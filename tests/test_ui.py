@@ -1,0 +1,72 @@
+"""The screens in src/ui: every control is a shadcn/ui component, every installed
+component is used, and the committed build in src/web is the one the source makes."""
+import hashlib
+import json
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI = os.path.join(ROOT, "src", "ui")
+SRC = os.path.join(UI, "src")
+KIT = os.path.join(SRC, "components", "ui")
+WEB = os.path.join(ROOT, "src", "web")
+TOP = ["index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json", "components.json"]
+
+
+def _files(top, exts=(".ts", ".tsx")):
+    for d, dirs, names in os.walk(top):
+        dirs[:] = [x for x in dirs if x != "node_modules"]
+        for n in names:
+            if n.endswith(exts):
+                yield os.path.join(d, n)
+
+
+def _app_files():
+    """Pages, layout and helpers: everything outside components/ui."""
+    return [p for p in _files(SRC) if not p.startswith(KIT + os.sep)]
+
+
+def test_no_raw_form_controls_outside_the_kit():
+    raw = re.compile(r"<(button|input|select|textarea)\b")
+    found = []
+    for p in _app_files():
+        for i, line in enumerate(open(p, encoding="utf-8"), 1):
+            if raw.search(line):
+                found.append(f"{os.path.relpath(p, ROOT)}:{i}: {line.strip()}")
+    assert not found, "use the shadcn/ui component instead:\n" + "\n".join(found)
+
+
+def test_every_installed_component_is_used():
+    used = "\n".join(open(p, encoding="utf-8").read() for p in _app_files())
+    kit = sorted(n[:-4] for n in os.listdir(KIT) if n.endswith(".tsx"))
+    assert len(kit) >= 20
+    unused = [n for n in kit if f'"@/components/ui/{n}"' not in used]
+    assert not unused, f"installed but no page imports them: {unused}"
+
+
+def _source_hash():
+    names = [os.path.join(UI, f) for f in TOP] + list(_files(SRC, ("",)))
+    rel = sorted(os.path.relpath(p, UI).replace(os.sep, "/") for p in names)
+    h = hashlib.sha256()
+    for f in rel:
+        text = open(os.path.join(UI, f), encoding="utf-8").read().replace("\r\n", "\n")
+        h.update((f + "\0" + text + "\0").encode("utf-8"))
+    return h.hexdigest(), len(rel)
+
+
+def test_committed_build_is_up_to_date_with_the_source():
+    stamp = json.load(open(os.path.join(WEB, "build-stamp.json"), encoding="utf-8"))
+    digest, n = _source_hash()
+    assert (stamp["sha256"], stamp["files"]) == (digest, n), \
+        "src/ui changed since the last build: cd src/ui && npm run build, then commit src/web"
+
+
+def test_built_page_loads_only_files_that_exist():
+    html = open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
+    refs = re.findall(r'(?:src|href)="\./([^"]+)"', html)
+    assert any(r.endswith(".js") for r in refs) and any(r.endswith(".css") for r in refs)
+    for r in refs:
+        assert os.path.exists(os.path.join(WEB, r)), r
+    # IRIS serves only names Packline.API's Asset route accepts.
+    for r in refs:
+        assert re.fullmatch(r"assets/[A-Za-z0-9._-]+\.(js|css)", r), r

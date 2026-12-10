@@ -10,6 +10,7 @@ def test_board_html_embeds_the_data(remapped, tmp_path, weather_payload):
     assert main(["board", "--data", remapped, "--weather", str(wx), "--html", str(out)]) == 0
     html = out.read_text()
     assert "window.BOARD = {" in html and "Prairie Crunch Snacks" in html
+    assert "./assets/" not in html            # script and styles inlined: opens with no server
 
 
 def test_lot_command(remapped, capsys):

@@ -23,7 +23,7 @@ unit test proves both agree.
 | 2 Expiring stock; Task 2 lot API (inventory, IRIS REST) | Next shippable lot by expiry time; removal and alert dates; pick plan with shortfall; stock by days-to-expiry bands; expired lots to pull; one "pack first" issue per lot | `Packline.Lots`, `GET /packline/lots/next`, `lots.py` |
 | Both, together | Parts short for store orders shipping this week (BOM explosion vs shippable stock) and the open PO that covers each | `packweek.py` |
 | 3 Humidity; Task 3 (Data Integration, Business KPI, Issue Management) | NWS hourly forecast for LOC-WARE-001; states Normal / Pending / Alerting / Recovering / NoData; one SCO issue per damp spell; offline mock replaying a recorded forecast at the current hour | `Packline.HumidityService`, `Packline.Humidity`, `Packline.Cube.Humidity`, `kpi/WarehouseHumidityHigh.json`, `weather.py`, `alerts.py`, `mock/weather_mock.py` |
-| Task 4 Dashboard (Cube, KPI, Dashboard) | The screen at `/packline/`; IRIS BI dashboard `Packline/Warehouse` with a KPI scorecard, supplier and humidity pivots, revenue KPI | `src/web/board.html`, `Packline.KPI.*`, `src/dfi/Packline/*` |
+| Task 4 Dashboard (Cube, KPI, Dashboard) | The screen at `/packline/`; IRIS BI dashboard `Packline/Warehouse` with a KPI scorecard, supplier and humidity pivots, revenue KPI | `src/ui` (built into `src/web`), `Packline.KPI.*`, `src/dfi/Packline/*` |
 
 Open organiser questions handled as settings: day-21 boundary (`minDays`); weather into Data Integration
 (service writes a table, cube and KPI read it).

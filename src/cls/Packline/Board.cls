@@ -23,4 +23,14 @@ ClassMethod Json(asof As %String = "2026-12-11") As %String [ Language = python 
     return json.dumps(board.monday_board(data, asof, humidity))
 }
 
+/// One supplier's late deliveries, overdue shipments and open POs (the supplier sheet).
+ClassMethod SupplierJson(supplierId As %String, asof As %String = "2026-12-11") As %String [ Language = python ]
+{
+    import json
+    import iris
+    from packline import board, scdata
+
+    return json.dumps(board.supplier_detail(scdata.load(iris), supplierId, asof))
+}
+
 }

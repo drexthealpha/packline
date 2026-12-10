@@ -211,34 +211,101 @@ def monday_board(data, asof=SNAPSHOT, humidity=None):
         pick.append({"productId": item, "name": names.get(item, item), "lot": res["lot"],
                      "skipped": len(res["skipped"])})
 
-    actions = []
+    # Each line is (kind, ref, text): kind and ref let the screen pick an icon and a link,
+    # text is the sentence Sam reads.
+    todo = []
     for r in week["short"][:3]:
         cover = r["cover"][0] if r["cover"] else None
         tail = (f"; chase {cover['supplier']} PO due {cover['requestedDeliveryDate']}" if cover
                 else "; no open PO covers it, order now")
-        actions.append(f"Short {r['shortfall']:.0f} x {r['name']} for store orders shipping within "
-                       f"{week['days']} days (need {r['need']:.0f}, shippable {r['shippable']:.0f}){tail}.")
+        todo.append(("short", r["productId"],
+                     f"Short {r['shortfall']:.0f} x {r['name']} for store orders shipping within "
+                     f"{week['days']} days (need {r['need']:.0f}, shippable {r['shippable']:.0f}){tail}."))
     for s in suppliers:
         if s["standing"] in ("Very poor", "Poor", "Average") and s["openPOsDueSoon"]:
-            actions.append(
+            todo.append(("call", s["supplierId"],
                 f"Call {s['name']} ({s['standing']}, score {s['score']}): on time {s['onTimePct']}% of "
-                f"{s['delivered']} deliveries, {s['openPOsDueSoon']} open PO(s) due within 7 days not yet shipped.")
+                f"{s['delivered']} deliveries, {s['openPOsDueSoon']} open PO(s) due within 7 days not yet shipped."))
     if writeoff:
-        actions.append(f"Pull {expiring['unitsExpired']:.0f} expired units in {len(writeoff)} lots off the shelf "
-                       f"({expiring['pctExpired']}% of stock on hand).")
+        todo.append(("pull", None,
+                     f"Pull {expiring['unitsExpired']:.0f} expired units in {len(writeoff)} lots off the shelf "
+                     f"({expiring['pctExpired']}% of stock on hand)."))
     if expiring["unitsExpiring"]:
         top = ", ".join(i["name"] for i in expiring["items"][:3] if i["expiring"])
-        actions.append(f"{expiring['unitsExpiring']:.0f} units expire within "
-                       f"{expiring['windowDays']} days ({expiring['pctExpiring']}%) and cannot go to stores; "
-                       f"mark down or use locally: {top}.")
+        todo.append(("expiring", None,
+                     f"{expiring['unitsExpiring']:.0f} units expire within "
+                     f"{expiring['windowDays']} days ({expiring['pctExpiring']}%) and cannot go to stores; "
+                     f"mark down or use locally: {top}."))
     if late["count"]:
-        actions.append(f"{late['count']} store orders are past their committed ship date "
-                       f"(${late['value']:,.2f}).")
+        todo.append(("late", None, f"{late['count']} store orders are past their committed ship date "
+                                   f"(${late['value']:,.2f})."))
     if humidity and humidity.get("spells"):
         sp = humidity["spells"][0]
-        actions.append(f"Damp air: outdoor humidity >= {humidity['threshold']}% from "
-                       f"{sp['start']} to {sp['end']} (peak {sp['peak']}%). Check the draftier "
-                       f"parts of the warehouse and cover the cookies.")
-    return {"asof": to_date(asof).isoformat(), "actions": actions, "suppliers": suppliers,
+        todo.append(("damp", None,
+                     f"Damp air: outdoor humidity >= {humidity['threshold']}% from "
+                     f"{sp['start']} to {sp['end']} (peak {sp['peak']}%). Check the draftier "
+                     f"parts of the warehouse and cover the cookies."))
+    actions = [t for _, _, t in todo]
+    action_items = [{"kind": k, "ref": r, "text": t} for k, r, t in todo]
+    return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
+            "suppliers": suppliers,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity}
+
+
+# ---------------------------------------------------------------- one supplier
+def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
+    """What Sam needs on the phone with one supplier: its late deliveries (latest first,
+    against the PO requested date, as in the scorecard), shipments still on the way that
+    are already past that date, and its open POs not yet shipped (earliest due first)."""
+    asof_d = to_date(asof)
+    names = {_g(s, "uid"): _g(s, "Name") for s in data["suppliers"]}
+    products = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
+    pos = {_g(p, "uid"): p for p in data["purchaseOrders"]}
+    po_ids = defaultdict(set)
+    shipped_pos = set()
+    for line in data["supplyShipmentLines"]:
+        po_ids[_g(line, "supplyShipmentId")].add(_g(line, "purchaseOrderId"))
+        shipped_pos.add(_g(line, "purchaseOrderId"))
+    late, overdue = [], []
+    for s in data["supplyShipments"]:
+        if _g(s, "SupplierId") != supplier_id:
+            continue
+        ids = sorted(i for i in po_ids.get(_g(s, "uid"), ()) if i in pos)
+        reqs = [to_date(_g(pos[i], "requestedDeliveryDate")) for i in ids]
+        reqs = [d for d in reqs if d]
+        requested = min(reqs) if reqs else to_date(_g(s, "requestedTimeOfArrival"))
+        committed = to_date(_g(s, "committedTimeOfArrival"))
+        delivered = to_date(_g(s, "deliveredDateTime"))
+        row = {"shipmentId": _g(s, "uid"), "poIds": ids,
+               "requestedDate": requested.isoformat() if requested else None,
+               "committedDate": committed.isoformat() if committed else None}
+        if delivered and delivered <= asof_d:
+            if requested and delivered > requested:
+                late.append(dict(row, deliveredDate=delivered.isoformat(),
+                                 daysLate=(delivered - requested).days))
+        elif requested and requested < asof_d:
+            overdue.append(dict(row, daysLate=(asof_d - requested).days))
+    late.sort(key=lambda r: (r["deliveredDate"], r["shipmentId"]), reverse=True)
+    overdue.sort(key=lambda r: -r["daysLate"])
+    lines = defaultdict(list)
+    for line in data["purchaseOrderLines"]:
+        lines[_g(line, "purchaseOrderId")].append(line)
+    horizon = asof_d + timedelta(days=window_days)
+    open_pos = []
+    for p in data["purchaseOrders"]:
+        if (_g(p, "SupplierId") != supplier_id or _g(p, "orderStatus") != "Open"
+                or _g(p, "uid") in shipped_pos):
+            continue
+        due = to_date(_g(p, "requestedDeliveryDate"))
+        open_pos.append({
+            "poId": _g(p, "uid"), "requestedDeliveryDate": due.isoformat() if due else None,
+            "daysToDue": (due - asof_d).days if due else None,
+            "dueSoon": bool(due and due <= horizon),
+            "value": round(to_number(_g(p, "OrderValue")), 2),
+            "lines": [{"productId": _g(l, "ProductId"),
+                       "name": products.get(_g(l, "ProductId"), _g(l, "ProductId")),
+                       "quantity": to_number(_g(l, "Quantity"))} for l in lines[_g(p, "uid")]]})
+    open_pos.sort(key=lambda r: (r["requestedDeliveryDate"] or "9999", r["poId"]))
+    return {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
+            "late": late, "overdueInTransit": overdue, "openPOs": open_pos}

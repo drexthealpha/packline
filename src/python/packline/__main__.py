@@ -39,12 +39,24 @@ def render(b):
 
 
 def write_html(res, path):
+    """The screens as one file that opens without a server: the built app from src/web with
+    its script and styles inlined and the board data embedded as window.BOARD."""
     import os
-    page = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "board.html")
-    with open(page, encoding="utf-8") as f:
-        html = f.read()
+    import re
+    web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web")
+
+    def read(rel):
+        with open(os.path.join(web, rel), encoding="utf-8") as f:
+            return f.read()
+
+    html = read("index.html")
+    html = re.sub(r'<link rel="stylesheet"[^>]*href="\./([^"]+)"[^>]*>',
+                  lambda m: "<style>" + read(m.group(1)) + "</style>", html)
+    html = re.sub(r'<script type="module"[^>]*src="\./([^"]+)"[^>]*></script>',
+                  lambda m: '<script type="module">' + read(m.group(1)).replace("</script", "<\\/script")
+                  + "</script>", html)
     data = json.dumps(res).replace("</", "<\\/")
-    html = html.replace("<script>", "<script>window.BOARD = " + data + ";\n", 1)
+    html = html.replace("</head>", "<script>window.BOARD = " + data + ";</script>\n</head>", 1)
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
 
@@ -90,6 +102,9 @@ def main(argv=None):
             hum = weather.summary(weather.readings(json.load(f)), a.threshold)
     res = board.monday_board(data, a.asof, hum)
     if a.html:
+        # The supplier sheets work offline too: one detail per supplier, embedded.
+        res["supplierDetails"] = {s["supplierId"]: board.supplier_detail(data, s["supplierId"], a.asof)
+                                  for s in res["suppliers"]}
         write_html(res, a.html)
         print("wrote", a.html)
     else:

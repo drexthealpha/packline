@@ -1,0 +1,256 @@
+import * as React from "react"
+import type { LucideIcon } from "lucide-react"
+import {
+  ArrowRight,
+  CalendarCheck,
+  Check,
+  CircleCheckBig,
+  Clock,
+  Droplets,
+  Hourglass,
+  PackageX,
+  Phone,
+  ShoppingCart,
+  Trash2,
+  Truck,
+  Undo2,
+} from "lucide-react"
+import { Link } from "react-router"
+import { toast } from "sonner"
+
+import { AlertStateBadge, onTimeTone } from "@/components/badges"
+import { PageHeader } from "@/components/page-header"
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/states"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useBoard, type ActionItem, type ActionKind, type Board } from "@/lib/api"
+import { day, money, money0, units } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
+  short: { icon: PackageX, label: "Short for this week", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
+  call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
+  pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
+  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/lots", go: "See the lots" },
+  late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
+  damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
+}
+
+/** Lines ticked off this morning, kept in this browser only. */
+function useDone(asof: string | undefined) {
+  const key = `packline.done.${asof}`
+  const [done, setDone] = React.useState<string[]>([])
+  React.useEffect(() => {
+    try {
+      setDone(JSON.parse(localStorage.getItem(key) ?? "[]"))
+    } catch {
+      setDone([])
+    }
+  }, [key])
+  const save = (next: string[]) => {
+    setDone(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      /* private window: ticks last for this visit only */
+    }
+  }
+  return [done, save] as const
+}
+
+function ActionCard({ item, n, done, onToggle }: { item: ActionItem; n: number; done: boolean; onToggle: () => void }) {
+  const k = KIND[item.kind]
+  return (
+    <Card className={cn("gap-3 py-4 transition-opacity", done && "opacity-55")}>
+      <CardHeader className="px-4">
+        <div className="flex items-start gap-3">
+          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", k.tone)}>
+            <k.icon className="size-5" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <CardDescription className="flex items-center gap-2">
+              <span className="font-medium">{n}.</span> {k.label}
+            </CardDescription>
+            <CardTitle className={cn("leading-snug font-medium", done && "line-through")}>{item.text}</CardTitle>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2 px-4 sm:pl-17">
+        <Button asChild variant={done ? "outline" : "default"} size="sm">
+          <Link to={k.link(item.ref)}>
+            {k.go} <ArrowRight />
+          </Link>
+        </Button>
+        <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done}>
+          {done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Kpi({ icon: Icon, label, value, sub, to, tone }: { icon: LucideIcon; label: string; value: React.ReactNode; sub: string; to: string; tone?: string }) {
+  return (
+    <Link to={to} className="focus-visible:ring-ring/50 rounded-xl outline-none focus-visible:ring-[3px]">
+      <Card className="hover:bg-accent/50 h-full gap-1 py-4 transition-colors">
+        <CardHeader className="px-4">
+          <CardDescription>{label}</CardDescription>
+          <CardAction>
+            <Icon className="text-muted-foreground size-5" aria-hidden />
+          </CardAction>
+          <CardTitle className={cn("text-2xl font-semibold tabular-nums", tone)}>{value}</CardTitle>
+        </CardHeader>
+        <CardContent className="text-muted-foreground px-4">{sub}</CardContent>
+      </Card>
+    </Link>
+  )
+}
+
+function KpiRow({ b }: { b: Board }) {
+  const worst = b.suppliers[0]
+  const e = b.expiring
+  return (
+    <section aria-label="The warehouse today" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+      <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${b.week.days} days`} to="/lots" tone={b.week.short.length ? "text-destructive" : "text-success"} />
+      <Kpi icon={Truck} label="Worst supplier on time" value={worst ? `${worst.onTimePct}%` : "n/a"} sub={worst?.name ?? "no deliveries"} to="/suppliers" tone={onTimeTone(worst?.onTimePct ?? null)} />
+      <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={`${e.pctExpiring}%`} sub={`${units(e.unitsExpiring)} units cannot go to stores`} to="/lots" tone={e.pctExpiring > 20 ? "text-destructive" : undefined} />
+      <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${b.writeOff.length} lots (${e.pctExpired}%)`} to="/lots" tone={e.unitsExpired ? "text-destructive" : undefined} />
+      <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={money(b.lateSalesOrders.value)} to="/orders" tone={b.lateSalesOrders.count ? "text-warning" : undefined} />
+      <Kpi
+        icon={Droplets}
+        label="Damp air"
+        value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
+        sub={b.humidity?.spells?.length ? `next spell ${day(b.humidity.spells[0].start)} ${b.humidity.spells[0].start.slice(11)}` : "no spell in the forecast"}
+        to="/weather"
+      />
+    </section>
+  )
+}
+
+function ShortThisWeek({ b }: { b: Board }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <PackageX className="text-destructive size-5" aria-hidden /> Short for store orders shipping this week
+        </CardTitle>
+        <CardDescription>
+          Open store orders due within {b.week.days} days, broken down into parts, against stock that can still ship.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {b.week.short.length === 0 ? (
+          <EmptyState icon={CircleCheckBig} title="Every part is covered">
+            Shippable stock covers all store orders due within {b.week.days} days.
+          </EmptyState>
+        ) : (
+          <Table aria-label="Parts short this week">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Part</TableHead>
+                <TableHead className="text-right">Need</TableHead>
+                <TableHead className="text-right">Shippable</TableHead>
+                <TableHead className="text-right">Short</TableHead>
+                <TableHead>Open PO that covers it</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {b.week.short.map((r) => (
+                <TableRow key={r.productId}>
+                  <TableCell>
+                    <Link to={`/lots/${r.productId}`} className="font-medium underline-offset-4 hover:underline">
+                      {r.name}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="text-right">{units(r.need)}</TableCell>
+                  <TableCell className="text-right">{units(r.shippable)}</TableCell>
+                  <TableCell className="text-right">
+                    <Badge variant="destructive">{units(r.shortfall)}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    {r.cover.length ? (
+                      r.cover.map((c) => (
+                        <Tooltip key={c.poId}>
+                          <TooltipTrigger asChild>
+                            <Link to={`/suppliers/${c.supplierId}`} className="flex items-center gap-1.5 underline-offset-4 hover:underline">
+                              <Truck className="text-muted-foreground size-4" aria-hidden />
+                              {c.supplier}, {units(c.quantity)} due {day(c.requestedDeliveryDate)}
+                            </Link>
+                          </TooltipTrigger>
+                          <TooltipContent>PO {c.poId.slice(0, 8)}: chase it</TooltipContent>
+                        </Tooltip>
+                      ))
+                    ) : (
+                      <Badge variant="destructive">No open PO: order now</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export default function MondayPage() {
+  const { data: b, error, loading, reload } = useBoard()
+  const [done, setDone] = useDone(b?.asof)
+  const toggle = (item: ActionItem) => {
+    const was = done.includes(item.text)
+    const next = was ? done.filter((t) => t !== item.text) : [...done, item.text]
+    setDone(next)
+    if (!was) {
+      toast.success(`Done: ${KIND[item.kind].label.toLowerCase()}`, {
+        description: `${next.length} of ${b?.actionItems.length} lines done this morning.`,
+        action: { label: "Undo", onClick: () => setDone(done) },
+      })
+    }
+  }
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <PageHeader
+        icon={CalendarCheck}
+        title="Monday morning"
+        description={b ? `What to do first, as of ${day(b.asof)}. Ranked: this week's baskets, then suppliers, stock, orders, weather.` : "What to do first."}
+      >
+        {b && (
+          <Badge variant="secondary" className="text-base">
+            <CircleCheckBig aria-hidden /> {done.filter((t) => b.actions.includes(t)).length} of {b.actionItems.length} done
+          </Badge>
+        )}
+      </PageHeader>
+      {error && <ErrorState error={error} onRetry={reload} title="Could not load the board" />}
+      {loading && !b && <PageSkeleton tiles={6} cards={3} />}
+      {b && (
+        <>
+          <KpiRow b={b} />
+          <section aria-labelledby="do-first" className="grid grid-cols-1 gap-3">
+            <h2 id="do-first" className="text-xl font-semibold">
+              Do first
+            </h2>
+            {b.actionItems.length === 0 ? (
+              <EmptyState icon={CircleCheckBig} title="Nothing urgent">
+                No shortfall, no supplier to chase, nothing expired.
+              </EmptyState>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {b.actionItems.map((a, i) => (
+                  <ActionCard key={a.text} item={a} n={i + 1} done={done.includes(a.text)} onToggle={() => toggle(a)} />
+                ))}
+              </div>
+            )}
+          </section>
+          <ShortThisWeek b={b} />
+          <p className="text-muted-foreground">
+            Revenue booked so far: {money0(b.revenue.total)}. <Link to="/orders" className="underline underline-offset-4">By basket</Link>
+          </p>
+        </>
+      )}
+    </div>
+  )
+}

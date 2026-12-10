@@ -92,3 +92,30 @@ def test_board_names_the_suppliers_to_call(data):
     calls = [a for a in b["actions"] if a.startswith("Call ")]
     assert calls and "Prairie Crunch Snacks" in calls[0]
     assert len(b["nextLots"]) == 16
+
+
+# ---- the screens: structured "do first" lines and one supplier's detail
+def test_action_items_match_the_sentences(data):
+    b = board.monday_board(data, "2026-12-11")
+    assert [a["text"] for a in b["actionItems"]] == b["actions"]
+    kinds = [a["kind"] for a in b["actionItems"]]
+    assert kinds[0] == "short" and b["actionItems"][0]["ref"] == "PART001"
+    assert {"call", "pull", "expiring", "late"} <= set(kinds)
+    calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
+    assert calls and all(r.startswith("SUP-") for r in calls)
+
+
+def test_supplier_detail_agrees_with_the_scorecard(data):
+    b = board.monday_board(data, "2026-12-11")
+    for s in b["suppliers"]:
+        d = board.supplier_detail(data, s["supplierId"], "2026-12-11")
+        assert d["name"] == s["name"]
+        assert len(d["late"]) == s["lateDeliveries"]
+        assert len(d["overdueInTransit"]) == s["overdueInTransit"]
+        assert sum(p["dueSoon"] for p in d["openPOs"]) == s["openPOsDueSoon"]
+        assert all(r["daysLate"] > 0 for r in d["late"])
+
+
+def test_supplier_detail_unknown_supplier_is_empty(data):
+    d = board.supplier_detail(data, "SUP-NOPE", "2026-12-11")
+    assert d["name"] is None and d["late"] == [] and d["openPOs"] == []

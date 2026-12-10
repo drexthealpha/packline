@@ -1,0 +1,208 @@
+import * as React from "react"
+import {
+  flexRender,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type Column,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
+  type VisibilityState,
+} from "@tanstack/react-table"
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Search, SearchX } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
+
+/** Column header that sorts on click and says which way. */
+export function SortHeader<T>({ column, title, align }: { column: Column<T, unknown>; title: string; align?: "right" }) {
+  const dir = column.getIsSorted()
+  const Icon = dir === "asc" ? ArrowUp : dir === "desc" ? ArrowDown : ArrowUpDown
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn("-mx-2 h-8 px-2", align === "right" && "ml-auto flex")}
+      onClick={() => column.toggleSorting(dir === "asc")}
+      aria-label={`Sort by ${title}`}
+    >
+      {title}
+      <Icon className={cn(!dir && "text-muted-foreground/60")} aria-hidden />
+    </Button>
+  )
+}
+
+type Props<T> = {
+  columns: ColumnDef<T, unknown>[]
+  data: T[]
+  /** Free-text search over these column ids. */
+  searchColumns?: string[]
+  searchPlaceholder?: string
+  initialSorting?: SortingState
+  pageSize?: number
+  toolbar?: React.ReactNode
+  columnFilters?: ColumnFiltersState
+  onRowClick?: (row: T) => void
+  rowLabel?: (row: T) => string
+  emptyText?: string
+  caption: string
+}
+
+export function DataTable<T>({
+  columns,
+  data,
+  searchColumns,
+  searchPlaceholder = "Search",
+  initialSorting = [],
+  pageSize = 0,
+  toolbar,
+  columnFilters = [],
+  onRowClick,
+  rowLabel,
+  emptyText = "Nothing matches.",
+  caption,
+}: Props<T>) {
+  const [sorting, setSorting] = React.useState<SortingState>(initialSorting)
+  const [globalFilter, setGlobalFilter] = React.useState("")
+  const [visibility, setVisibility] = React.useState<VisibilityState>({})
+  const table = useReactTable({
+    data,
+    columns,
+    state: { sorting, globalFilter, columnVisibility: visibility, columnFilters },
+    onSortingChange: setSorting,
+    onGlobalFilterChange: setGlobalFilter,
+    onColumnVisibilityChange: setVisibility,
+    globalFilterFn: (row, _id, value: string) => {
+      const q = value.toLowerCase()
+      return (searchColumns ?? []).some((c) => String(row.getValue(c) ?? "").toLowerCase().includes(q))
+    },
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    ...(pageSize ? { getPaginationRowModel: getPaginationRowModel(), initialState: { pagination: { pageSize } } } : {}),
+  })
+  const rows = table.getRowModel().rows
+  const total = table.getFilteredRowModel().rows.length
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {searchColumns && (
+          <div className="relative min-w-0 flex-1 basis-48">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden />
+            <Input
+              value={globalFilter}
+              onChange={(e) => setGlobalFilter(e.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              className="pl-8"
+            />
+          </div>
+        )}
+        {toolbar}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" aria-label="Choose columns">
+              <Columns3 /> <span className="max-sm:sr-only">Columns</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {table
+              .getAllLeafColumns()
+              .filter((c) => c.getCanHide())
+              .map((c) => (
+                <DropdownMenuCheckboxItem
+                  key={c.id}
+                  checked={c.getIsVisible()}
+                  onCheckedChange={(v) => c.toggleVisibility(!!v)}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {(c.columnDef.meta as { label?: string } | undefined)?.label ?? c.id}
+                </DropdownMenuCheckboxItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="min-w-0 overflow-x-auto rounded-md border">
+        <Table aria-label={caption}>
+          <TableHeader>
+            {table.getHeaderGroups().map((hg) => (
+              <TableRow key={hg.id}>
+                {hg.headers.map((h) => (
+                  <TableHead key={h.id} className={(h.column.columnDef.meta as { className?: string } | undefined)?.className}>
+                    {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {rows.length ? (
+              rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  className={cn(onRowClick && "cursor-pointer")}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.key === "Enter" && e.target === e.currentTarget) onRowClick(row.original)
+                        }
+                      : undefined
+                  }
+                  tabIndex={onRowClick ? 0 : undefined}
+                  aria-label={rowLabel?.(row.original)}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id} className={(cell.column.columnDef.meta as { className?: string } | undefined)?.className}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24">
+                  <span className="text-muted-foreground flex items-center justify-center gap-2">
+                    <SearchX className="size-5" aria-hidden /> {emptyText}
+                  </span>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      {pageSize > 0 && total > pageSize && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">
+            {table.getState().pagination.pageIndex * pageSize + 1}-
+            {Math.min(total, (table.getState().pagination.pageIndex + 1) * pageSize)} of {total}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+              <ChevronLeft /> <span className="max-sm:sr-only">Previous</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+              <span className="max-sm:sr-only">Next</span> <ChevronRight />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
