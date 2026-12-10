@@ -19,7 +19,7 @@ Parameter SNAPSHOT = "2026-12-11";
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
-<Route Url="/" Method="GET" Call="Page"/>
+<Route Url="/" Method="GET" Call="Screen"/>
 <Route Url="/info" Method="GET" Call="Info"/>
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
 <Route Url="/board" Method="GET" Call="Board"/>
@@ -28,7 +28,22 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 </Routes>
 }
 
-ClassMethod Page() As %Status
+/// The web application accepts a password or no login at all, so that a browser gets
+/// here; an anonymous request is then answered with a Basic challenge, which makes the
+/// browser ask for the user and password. (IRIS's own 401 has no such header, and the
+/// browser would just show an empty page.) Nothing is served without a login.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    if $username = "UnknownUser" {
+        set %response.Status = ..#HTTP401UNAUTHORIZED
+        do %response.SetHeader("WWW-Authenticate", "Basic realm=""Packline""")
+        set pContinue = 0
+    }
+    quit $$$OK
+}
+
+/// Not called Page: that name is the REST base class entry point for every request.
+ClassMethod Screen() As %Status
 {
     set %response.ContentType = "text/html"
     set file = ##class(%Stream.FileCharacter).%New()

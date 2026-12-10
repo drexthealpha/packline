@@ -160,7 +160,7 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT):
                          "status": _g(o, "orderStatus"),
                          "committedShipDate": committed.isoformat(),
                          "daysLate": (asof - committed).days,
-                         "value": to_number(_g(o, "OrderValue"))})
+                         "value": round(to_number(_g(o, "OrderValue")), 2)})
     late.sort(key=lambda r: (-r["daysLate"], -r["value"]))
     return {"count": len(late), "value": round(sum(r["value"] for r in late), 2), "orders": late}
 

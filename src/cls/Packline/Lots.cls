@@ -71,7 +71,7 @@ ClassMethod View(uid, location, quantity, exp, expAt, today As %Integer, minDays
 /// ship; a lot already raised (same uid) is skipped, so each lot is raised once.
 ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output raised As %Integer) As %Status
 {
-    set raised = 0, today = $zdateh(asof, 3)
+    set raised = 0, today = $zdateh(asof, 3), sc = $$$OK
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, productId, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp"
         _" FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
@@ -81,12 +81,13 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         continue:lot.state'="alert"
         set uid = "EXP-"_rs.uid
         continue:##class(Packline.Humidity).IssueExists(uid)
-        set text = "Pack first: lot "_rs.uid_" of "_rs.productId_", "_(+rs.quantity)_" units, expires "_rs.exp
-            _" ("_lot.daysLeft_" days); it stops being shippable on "_lot.removalDate_"."
+        set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_(+rs.quantity)_" units, expires "
+            _rs.exp_", ships until "_lot.removalDate
         set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "LotsToPackFirst")
-        if $$$ISOK(sc) set raised = raised + 1
+        if $$$ISERR(sc) quit
+        set raised = raised + 1
     }
-    quit $$$OK
+    quit sc
 }
 
 }

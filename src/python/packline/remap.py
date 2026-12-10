@@ -3,9 +3,9 @@
 The contest files use their own header spellings: purchaseOrders.csv has "Status" and
 "PlacedDate" where the SC_Data.PurchaseOrder table has orderStatus and orderPlacedDate.
 LOAD DATA matches a header to a column by name, so the files are rewritten first.
-Entries marked UNVERIFIED are names not yet seen in a live SC_Data schema;
-Packline.Loader checks every header against INFORMATION_SCHEMA before loading and
-reports any column the installed table does not have.
+Every name below was checked against SCO CE 2026.1-1.7.3, where all 17 files load
+with no column left out. Packline.Loader still checks each header against
+INFORMATION_SCHEMA and reports any column another SCO version does not have.
 
 Standard library only, so it runs with plain python3 on the host or with irispython
 inside the SCO container (no `import iris` needed).
@@ -40,11 +40,11 @@ SPEC = {
     }),
     "BOM.csv": ("BOM", {
         "bomid": "uid", "ProductId": "productId", "ItemId": "itemId",
-        "Parent Item Id": "parentItemId",       # UNVERIFIED
-        "Quantity": "quantity",                 # UNVERIFIED
-        "Unit of Measure": "unitOfMeasure",     # UNVERIFIED
+        "Parent Item Id": "parentItemId",
+        "Quantity": "quantity",
+        "Unit of Measure": "unitOfMeasure",
         "Is Alternate": "isAlternate",          # BIT: YES/NO -> 1/0
-        "SubstituteFor": "substituteFor",       # UNVERIFIED
+        "SubstituteFor": "substituteFor",
     }),
     "inventoryThresholds.csv": ("InventoryThreshold", {
         "id": "uid", "LocationId": "siteLocationId", "ProductId": "productId",
@@ -60,7 +60,7 @@ SPEC = {
         "ID": "uid", "Product": "productId", "Location": "locationId",
         "StartDate": "StartDate", "PeriodLength": "timeFrameDays",
         "Quantity": "Quantity",
-        "QuantityUOM": "quantityUom",           # UNVERIFIED
+        "QuantityUOM": "quantityUom",
     }),
     "purchaseOrders.csv": ("PurchaseOrder", {
         "ID": "uid", "SupplierId": "SupplierId", "Status": "orderStatus",
@@ -82,7 +82,7 @@ SPEC = {
         "RequestedDeliveryDate": "requestedTimeOfArrival",
         "CommittedDeliveryDate": "committedTimeOfArrival",
         "TransportMode": "transportMode",
-        "LatestCoordinate": "latestCoordinate",  # UNVERIFIED
+        "LatestCoordinate": "latestCoordinate",
     }),
     "supplyShipmentLines.csv": ("SupplyShipmentLine", {
         "ID": "uid", "ShipmentId": "supplyShipmentId", "lineNumber": "lineNumber",
@@ -114,7 +114,7 @@ SPEC = {
         "RequestedDeliveryDate": "requestedTimeOfArrival",
         "CommittedDeliveryDate": "committedTimeOfArrival",
         "TransportMode": "transportMode",
-        "LatestCoordinate": "latestCoordinate",  # UNVERIFIED
+        "LatestCoordinate": "latestCoordinate",
     }),
     "salesShipmentLines.csv": ("SalesShipmentLine", {
         "ID": "uid", "ShipmentId": "salesShipmentId", "lineNumber": "lineNumber",

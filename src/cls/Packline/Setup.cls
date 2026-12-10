@@ -37,12 +37,15 @@ ClassMethod WebApps(ns As %String) As %Status
 {
     new $namespace
     set $namespace = "%SYS"
-    if '##class(Security.Applications).Exists("/packline") {
-        set props("DispatchClass") = "Packline.API"
-        set props("NameSpace") = ns
-        set props("AutheEnabled") = 32          // password
-        set props("MatchRoles") = ":%All"
-        set props("Description") = "Packline REST API and screen"
+    set props("DispatchClass") = "Packline.API"
+    set props("NameSpace") = ns
+    set props("AutheEnabled") = 96          // password, or none: Packline.API then asks for one
+    set props("MatchRoles") = ":%All"
+    set props("Recurse") = 1
+    set props("Description") = "Packline REST API and screen"
+    if ##class(Security.Applications).Exists("/packline") {
+        $$$QuitOnError(##class(Security.Applications).Modify("/packline", .props))
+    } else {
         $$$QuitOnError(##class(Security.Applications).Create("/packline", .props))
     }
     set app = "/csp/"_$zconvert(ns, "L")

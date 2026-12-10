@@ -43,12 +43,6 @@ if ! docker compose ps --status running 2>/dev/null | grep -q sco; then
 fi
 echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok; ports free"
 
-if [ "$MODE" != "--offline" ] && ! curl -fsS -m 10 -A packline-weather-client -o /dev/null \
-     "https://api.weather.gov/points/40.2641,-76.7954"; then
-  echo "api.weather.gov does not answer from here: using the recorded weather mock"
-  MODE=--offline
-fi
-
 dc()  { if [ "$MODE" = "--offline" ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
 isc() { dc exec -T sco iris session IRIS -U "$1"; }
 
@@ -71,6 +65,22 @@ for i in $(seq 1 60); do
   [ "$i" = 60 ] && fail "namespace SC did not appear." "Look at: docker compose logs sco"
 done
 echo
+
+say "Weather source"
+# Probed from inside the SCO container, because that is where the hourly service runs:
+# a proxy or firewall can let the host through and still stop the container.
+if [ "$MODE" != "--offline" ] && ! dc exec -T sco /usr/irissys/bin/irispython -c "
+import urllib.request as u
+u.urlopen(u.Request('https://api.weather.gov/points/40.2641,-76.7954',
+          headers={'User-Agent': 'packline-weather-client'}), timeout=15)" >/dev/null 2>&1; then
+  echo "api.weather.gov cannot be reached from the container: using the recorded weather mock"
+  MODE=--offline
+fi
+if [ "$MODE" = "--offline" ]; then
+  docker compose --profile offline up -d weather-mock
+else
+  echo "live: api.weather.gov"
+fi
 
 say "Un-expiring the image's default passwords"
 isc %SYS <<'OS'

@@ -12,8 +12,8 @@ git clone <this repo> packline && cd packline
 open http://localhost:52773/packline/       # user superuser, password SYS
 ```
 
-> Status (10 Dec): the Python side, the screen and the weather mock run and are tested on the contest data.
-> The IRIS classes, dashboard and setup have not yet been run against the SCO image.
+> Tested 10 Dec 2026 from a fresh clone on Linux (Docker 29, Compose 5) against the SCO CE 2026.1-1.7.3 image:
+> setup, the screen, the API, the issues, the KPIs and the IRIS BI dashboard; 55 Python and 5 ObjectScript tests pass.
 
 ## What Sam sees (contest data, as of Friday 11 Dec 2026)
 
@@ -29,9 +29,9 @@ The "Do first" list at the top of the screen, as Packline computes it:
 6. 93 store orders are past their committed ship date ($8,673.27).
 7. Damp air: humidity at or above 85% from ... to ... (live forecast for the warehouse).
 
-Below it: the numbers behind each line. The same figures are in the IRIS BI dashboard `Packline/Warehouse`.
+Below it: the numbers behind each line, also in the IRIS BI dashboard `Packline/Warehouse`.
 
-No Docker at hand? The board runs on the CSV files with plain Python 3 (standard library only):
+No Docker? The board runs on the CSV files with plain Python 3:
 
 ```bash
 ./setup.sh --data-only
@@ -52,9 +52,8 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 
 How each number is worked out, so it can be checked:
 
-- **On time** = delivered on or before the purchase order's requested delivery date (through the shipment
-  lines), by calendar day. The committed date is shown beside it; the PO date is the headline because it tells
-  the suppliers apart (59.6% to 97.4%) where the committed date puts all six between 56% and 67%.
+- **On time** = delivered on or before the purchase order's requested date, by day. The committed date is
+  shown beside it but puts all six suppliers between 56% and 67%; the PO date tells them apart.
 - **Supplier score** = two criteria, weighted 50/50: share of shipments on time, and share of the ordered
   quantity delivered on time (lines that have had a delivery). Each week is scored on its own; week n back
   from today weighs (12 - n) / 12, so recent weeks count more and a week stops counting after twelve. The score
@@ -66,7 +65,7 @@ How each number is worked out, so it can be checked:
   1 Jan lot on 11 Dec); `minDays=20` changes that. The organisers have not answered this boundary question.
 - **Short this week** = open and part-shipped store orders due to ship within 7 days, minus what has shipped,
   exploded through the bill of materials (primary components), against shippable stock.
-- **Late store order** = Open or PartialShip and the committed ship date has passed.
+- **Late store order** = Open or PartialShip, committed ship date passed.
 - **Humidity**: hourly forecast for 40.26407, -76.79541 from the US National Weather Service. An hour at or
   above the threshold (85% by default: `set ^Packline("HumidityThreshold")=80`) is Pending; three in a row
   is Alerting; two hours after it ends it is Normal again; a missing hour is NoData and never alerts. Each damp
@@ -81,19 +80,16 @@ SC_Data --> cubes --> SCO Business KPIs, IRIS BI dashboard Packline/Warehouse
 SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSON) --> the screen
 ```
 
-The rules are one Python package, `src/python/packline`: `lots.py`, `scorecard.py`, `packweek.py`,
-`alerts.py`, `weather.py`, `board.py`. Inside IRIS it runs as Embedded Python over SC_Data; on the host it
-runs over the CSV files, which is how the tests check it, or over IRIS itself with
-`--iris iris://superuser:SYS@localhost:1972/SC` (needs `pip install sqlalchemy-iris`). The lot API is also
-written in plain SQL, so task 2 keeps working where Embedded Python cannot import `iris` (reported for the
-SCO CE image on arm64); an ObjectScript unit test checks that both give the same lot for every item.
+The rules are one Python package, `src/python/packline`. Inside IRIS it runs as Embedded Python over
+SC_Data; on the host it runs over the CSV files (the tests) or over IRIS with `--iris URL` (needs
+`pip install sqlalchemy-iris`). The lot API is also plain SQL, so task 2 works where Embedded Python cannot
+import `iris` (reported for SCO CE on arm64); a unit test checks both pick the same lot for every item.
 
 ## Requirements
 
 - Docker with Compose v2, git, bash, curl. Written for Linux and macOS; on Windows use WSL2 (not tested yet).
 - Disk for the images: SCO 1.62 GB compressed (amd64), several GB unpacked; web gateway 0.11 GB.
-- Ports 52773 and 1972 free. Internet for the first run (images, dataset).
-- No sudo: the `external` folder is handed to IRIS's user (51773) from inside the SCO container.
+- Ports 52773 and 1972 free; internet for the first run. No sudo needed.
 - Tests: Python 3 and pytest (tested with Python 3.13, pytest 9.1).
 
 ## What setup.sh does
@@ -105,14 +101,13 @@ SCO CE image on arm64); an ObjectScript unit test checks that both give the same
 4. Hands `external/` to 51773:51773, starts the containers and waits for the health check and namespace SC.
 5. Un-expires the image's default passwords (`Security.Users.UnExpireUserPasswords("*")`).
 6. Renames the CSV headers to SC_Data column names and loads them; headers the tables lack are reported.
-7. Compiles Packline, creates `/packline`, switches IRIS BI on for `/csp/sc` (off in the image), builds both
-   cubes, fetches the forecast, raises issues, imports the dashboard, adds the hourly service to the running
-   production, and posts the three KPIs to SCO's KPI API.
+7. Compiles Packline, creates `/packline`, switches IRIS BI on for `/csp/sc`, builds the cubes, fetches the
+   forecast, raises issues, imports the dashboard, adds the hourly service, posts the three KPIs.
 
-Running it again is safe: tables that already have rows are skipped, issues are raised once.
+Running it again is safe.
 
-IPM: `module.xml` installs the code, screen and web app, but not the data, and IPM does not install on the
-SCO CE image as shipped, so `setup.sh` is the supported path.
+IPM: `module.xml` installs the code and web app, not the data; IPM does not install on the SCO CE image
+as shipped, so `setup.sh` is the supported path.
 
 ## Tests
 
@@ -121,19 +116,27 @@ SCO CE image as shipped, so `setup.sh` is the supported path.
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
-The Python tests run on the real contest data: lot states at every boundary, pick plans, scorecard
-weights and standings, the weekly shortfall against a plain BOM count, humidity states, parsing of a recorded
-NWS response, and the offline mock end to end.
+The Python tests run on the real contest data; the ObjectScript ones check, among others, that the SQL lot
+API and the Python rules pick the same lot for all 16 items.
 
 ## What was hard
 
-- The contest CSVs do not use SC_Data's column names (`Status` vs `orderStatus`, `ShipTo` vs
-  `shipToLocationId`, ...). The loader checks each one against `INFORMATION_SCHEMA` instead of trusting a list.
-- Which date is "on time"? The data has two, and only one of them tells the suppliers apart.
-- SCO's production already runs in SC; a second one would stop it. The hourly service joins the running one.
-- An issue KPI on a cube without a listing stops SCO's scheduled task, so both cubes have listings.
-- A recorded forecast goes stale: the mock moves it to the current hour, so the offline run still has damp
-  spells ahead of it.
+Things that broke on the first real run against the SCO image, and the fix:
+
+- Every URL under `/packline` returned the same half page. The screen handler was named `Page`, which is the
+  REST base class's own entry point, so it ran for every request. Renamed it.
+- The browser showed a blank page: IRIS answers a missing login with a bare 401, so no login prompt appears.
+  The web application now lets the request in and the API itself answers with a Basic challenge.
+- The SCO portal and BI pages said "Server unavailable": the gateway image keeps its own `/csp` route to a
+  server called LOCAL on 127.0.0.1. Our gateway file now defines LOCAL as the SCO container.
+- Issues did not save: SCO keeps at most 128 characters of description. Texts are short now, and a failed
+  save is reported instead of counted.
+- In Embedded Python, a DELETE that finds no row raises an error (SQLCODE 100), and calling one class method
+  inside the argument list of another on the same class fails with "Class not found". Upserts and plain
+  local variables instead.
+- Behind a proxy the host reached the weather service and the container did not. The check now runs inside
+  the container and falls back to the recorded mock.
+- The humidity KPI read 0: its cube had been built before the first readings. It is rebuilt after each ingest.
 
 ## Bonus Table
 
