@@ -12,6 +12,8 @@ import json
 import urllib.parse
 import urllib.request
 
+from . import plain
+
 # CrunchCo Distribution Center, LOC-WARE-001 (dataset/locations.csv).
 WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
 # Outdoor relative humidity that starts an alert. Sam's setting, not a standard.
@@ -74,3 +76,10 @@ def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=3, since=None):
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None):
     return {"source": "nws", "threshold": threshold, "readings": len(rows),
             "spells": damp_spells(rows, threshold, since=since)}
+
+
+def issue_text(spell, threshold=DEFAULT_THRESHOLD):
+    """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
+    return (f"Damp air: humidity {threshold}% or more, "
+            f"{plain.span(spell['start'], plain.hour_after(spell['end']))} "
+            f"({plain.count(spell['hours'], 'hour')}, peak {spell['peak']}%). Cover soft goods.")

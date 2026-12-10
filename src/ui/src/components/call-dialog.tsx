@@ -14,24 +14,26 @@ import {
 } from "@/components/ui/dialog"
 import type { Supplier, SupplierDetail } from "@/lib/api"
 import { logCall, unlogCall } from "@/lib/calls"
-import { day, money, shortId, units } from "@/lib/format"
+import { count, day, money, num1, pct, shortId, units } from "@/lib/format"
 
-/** What Sam says on the phone: the POs due this week and the record that backs it up. */
+/** What Sam says on the phone, at most four points (UX law U3 R2: about four things held in
+ * mind): the record, then the POs due this week, the rest folded into the last point. */
 function talkingPoints(s: Supplier, d?: SupplierDetail): string[] {
   const due = d?.openPOs.filter((p) => p.dueSoon) ?? []
+  const po = (p: SupplierDetail["openPOs"][number]) =>
+    `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${money(p.value)}: ${p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")}.`
   const lines = [
-    `On time ${s.onTimePct}% of ${s.delivered} deliveries against the PO date (score ${s.score}, ${s.standing}).`,
-    `${s.lateDeliveries} late deliveries, ${s.avgDaysLate} days late on average.`,
+    `On time ${pct(s.onTimePct)} of ${count(s.delivered, "delivery", "deliveries")} against the PO date; ${count(s.lateDeliveries, "late delivery", "late deliveries")}, ${num1(s.avgDaysLate)} days late on average.`,
   ]
+  const rest: string[] = []
   if (due.length) {
-    for (const p of due)
-      lines.push(
-        `PO ${shortId(p.poId)} due ${day(p.requestedDeliveryDate)} (${money(p.value)}): ${p.lines.map((l) => `${units(l.quantity)} x ${l.name}`).join(", ")}. Confirm the ship date.`,
-      )
+    due.slice(0, 2).forEach((p) => lines.push(`${po(p)} Confirm the ship date.`))
+    if (due.length > 2) rest.push(`Also confirm ${due.slice(2).map((p) => `PO ${shortId(p.poId)} (${day(p.requestedDeliveryDate)})`).join(", ")}.`)
   } else if (s.openPOsDueSoon) {
-    lines.push(`${s.openPOsDueSoon} open PO(s) due within 7 days, not shipped yet: confirm the ship dates.`)
+    lines.push(`${count(s.openPOsDueSoon, "open PO")} due within 7 days, not shipped yet: confirm the ship dates.`)
   }
-  if (d?.overdueInTransit.length) lines.push(`${d.overdueInTransit.length} shipment(s) on the way and already past the PO date.`)
+  if (d?.overdueInTransit.length) rest.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date.`)
+  if (rest.length) lines.push(rest.join(" "))
   return lines
 }
 
@@ -42,23 +44,23 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
       <DialogTrigger asChild>
         {trigger ?? (
           <Button size="sm">
-            <PhoneOutgoing /> Call
+            <PhoneOutgoing aria-hidden /> Call
           </Button>
         )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex items-center gap-2 pr-28">
             <PhoneCall className="size-5" aria-hidden /> Call {supplier.name}
           </DialogTitle>
           <DialogDescription>{supplier.advice}</DialogDescription>
         </DialogHeader>
-        <ol className="grid list-decimal gap-2 pl-5">
+        <ol className="grid list-decimal gap-2 pl-5" data-user-content>
           {points.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ol>
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 max-sm:grid max-sm:grid-cols-2">
           <Button
             variant="outline"
             onClick={() => {
@@ -68,7 +70,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
               )
             }}
           >
-            <ClipboardCopy /> Copy
+            <ClipboardCopy aria-hidden /> Copy
           </Button>
           <DialogClose asChild>
             <Button
@@ -80,7 +82,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
                 })
               }}
             >
-              <PhoneCall /> Log the call
+              <PhoneCall aria-hidden /> Log the call
             </Button>
           </DialogClose>
         </DialogFooter>

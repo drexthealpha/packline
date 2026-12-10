@@ -4,8 +4,9 @@ import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, XAxis, YA
 import { toast } from "sonner"
 
 import { AlertStateBadge, SeverityBadge } from "@/components/badges"
+import { NextStep } from "@/components/next-step"
 import { PageHeader } from "@/components/page-header"
-import { EmptyState, ErrorState, PageSkeleton, TableSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading, TableSkeleton } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -13,15 +14,17 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useBoard, type Humidity, type Issue } from "@/lib/api"
-import { day, hour } from "@/lib/format"
+import { count, day, hour, hourAfter, span } from "@/lib/format"
 
 const config = { rh: { label: "Humidity %", color: "var(--chart-4)" } } satisfies ChartConfig
 
 function ForecastChart({ h }: { h: Humidity }) {
   const data = h.readings.filter((r) => r.time >= h.now.slice(0, 11) + "00:00")
+  // One tick per day, at midnight, named like the rest of the screens: "Fri 11 Dec".
+  const ticks = data.map((r) => r.time).filter((t) => t.endsWith("T00:00"))
   return (
     <ChartContainer config={config} className="aspect-auto h-80 w-full">
-      <AreaChart data={data} margin={{ left: 0, right: 8 }} accessibilityLayer>
+      <AreaChart data={data} margin={{ left: 0, right: 16 }} accessibilityLayer title="Hourly outdoor humidity forecast, area chart">
         <defs>
           <linearGradient id="rhFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="5%" stopColor="var(--color-rh)" stopOpacity={0.5} />
@@ -30,13 +33,13 @@ function ForecastChart({ h }: { h: Humidity }) {
         </defs>
         <CartesianGrid vertical={false} />
         {h.spells.map((s) => (
-          <ReferenceArea key={s.start} x1={s.start} x2={s.end} fill="var(--destructive)" fillOpacity={0.08} />
+          <ReferenceArea key={s.start} x1={s.start} x2={s.end} fill="var(--destructive)" fillOpacity={0.1} />
         ))}
-        <XAxis dataKey="time" tickLine={false} axisLine={false} minTickGap={40} tickFormatter={(t: string) => `${day(t).slice(0, 3)} ${t.slice(11, 16)}`} />
-        <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={60} tickFormatter={(v) => `${v}%`} />
+        <XAxis dataKey="time" ticks={ticks} tickLine={false} axisLine={false} minTickGap={8} tickFormatter={(t: string) => day(t).replace(/ \w+$/, "")} />
+        <YAxis domain={[0, 100]} ticks={[0, 50, 85, 100]} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `${v}%`} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, p) => hour(String(p?.[0]?.payload?.time ?? ""))} />} />
-        <ReferenceLine y={h.threshold} stroke="var(--destructive)" strokeDasharray="6 4" label={{ value: `${h.threshold}%`, position: "insideTopRight", fill: "var(--destructive)" }} />
-        <ReferenceLine x={h.now} stroke="var(--foreground)" strokeOpacity={0.4} />
+        <ReferenceLine y={h.threshold} stroke="var(--destructive)" strokeDasharray="6 4" />
+        <ReferenceLine x={h.now} stroke="var(--foreground)" strokeOpacity={0.5} />
         <Area dataKey="rh" type="monotone" stroke="var(--color-rh)" fill="url(#rhFill)" strokeWidth={2} connectNulls />
       </AreaChart>
     </ChartContainer>
@@ -57,7 +60,7 @@ export default function WeatherPage() {
     setChecking(true)
     try {
       const r = await api<{ issuesRaised: number }>("humidity/check", { method: "POST" })
-      toast.success(r.issuesRaised ? `${r.issuesRaised} new damp-air issue(s) raised in SCO` : "Forecast fetched: no new spell", {
+      toast.success(r.issuesRaised ? `${count(r.issuesRaised, "new damp-air issue")} raised in SCO` : "Forecast fetched: no new damp spell", {
         description: "Readings and issues are up to date.",
       })
       hum.reload()
@@ -72,17 +75,23 @@ export default function WeatherPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={CloudRain} title="Weather" description={`When damp air comes: outdoor humidity at or above ${threshold}% for 3 hours or more raises one SCO issue.`}>
-        {!offline && (
-          <Button onClick={check} disabled={checking}>
-            {checking ? <Spinner /> : <CloudDownload />} Check the forecast now
-          </Button>
-        )}
-      </PageHeader>
+      <PageHeader icon={CloudRain} title="Weather" description={`Damp air: ${threshold}% humidity or more for 3 hours.`} />
+      {!offline && (
+        <NextStep
+          icon={Droplets}
+          action={
+            <Button onClick={check} disabled={checking} data-primary className="max-sm:w-full">
+              {checking ? <Spinner /> : <CloudDownload aria-hidden />} {checking ? "Fetching the forecast…" : "Check the forecast now"}
+            </Button>
+          }
+        >
+          {spells[0] ? `Next damp spell: ${span(spells[0].start, hourAfter(spells[0].end))}. Cover the soft goods before it.` : "No damp spell in the forecast."}
+        </NextStep>
+      )}
       {hum.error && <ErrorState error={hum.error} onRetry={hum.reload} title="Could not load the forecast" />}
-      {!offline && !h && !hum.error && <PageSkeleton tiles={3} cards={1} />}
+      {!offline && !h && !hum.error && <Loading what="the forecast" tiles={3} cards={1} />}
       {(h || offline) && (
-        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
           <Card className="gap-2 py-4">
             <CardHeader className="px-4">
               <CardDescription>Now at the warehouse</CardDescription>
@@ -103,7 +112,7 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{spells.length}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{spells[0] ? `next ${hour(spells[0].start)}` : "none in the forecast"}</CardContent>
+            <CardContent className="text-muted-foreground px-4">{spells[0] ? `next ${span(spells[0].start, hourAfter(spells[0].end))}` : "none in the forecast"}</CardContent>
           </Card>
           <Card className="gap-2 py-4">
             <CardHeader className="px-4">
@@ -124,7 +133,7 @@ export default function WeatherPage() {
               <ThermometerSun className="size-5" aria-hidden /> Hourly humidity forecast
             </CardTitle>
             <CardDescription>
-              US National Weather Service, for the warehouse at {h.location}. Dashed line: {h.threshold}%. Shaded: damp spells.
+              US weather service, {h.location}. Shaded: damp spells.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -137,21 +146,20 @@ export default function WeatherPage() {
           <CardTitle className="flex items-center gap-2">
             <Droplets className="size-5" aria-hidden /> Damp spells
           </CardTitle>
-          <CardDescription>Cover the soft goods and check the draftier corners before each one.</CardDescription>
         </CardHeader>
         <CardContent>
           {board.loading && !board.data && !h ? (
-            <TableSkeleton rows={4} />
+            <TableSkeleton rows={4} what="the damp spells" />
           ) : spells.length === 0 ? (
             <EmptyState icon={ShieldCheck} title="No damp spell in the forecast">
               Nothing at or above {threshold}% for 3 hours.
             </EmptyState>
           ) : (
-            <Table aria-label="Damp spells">
+            <Table aria-label="Damp spells" data-user-content>
               <TableHeader>
                 <TableRow>
                   <TableHead>From</TableHead>
-                  <TableHead>To</TableHead>
+                  <TableHead>Until</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
                   <TableHead className="text-right">Peak</TableHead>
                 </TableRow>
@@ -160,10 +168,16 @@ export default function WeatherPage() {
                 {spells.map((s) => (
                   <TableRow key={s.start}>
                     <TableCell>{hour(s.start)}</TableCell>
-                    <TableCell>{hour(s.end)}</TableCell>
+                    <TableCell>{hour(hourAfter(s.end))}</TableCell>
                     <TableCell className="text-right">{s.hours}</TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={s.peak >= 95 ? "destructive" : "secondary"}>{s.peak}%</Badge>
+                      {s.peak >= 95 ? (
+                        <Badge variant="destructive" data-status>
+                          <Droplets aria-hidden /> {s.peak}%
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary">{s.peak}%</Badge>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -178,14 +192,14 @@ export default function WeatherPage() {
             <CardTitle className="flex items-center gap-2">
               <TriangleAlert className="size-5" aria-hidden /> Damp-air issues in SCO
             </CardTitle>
-            <CardDescription>Raised by the hourly service, once per spell. Also in SCO's issue list.</CardDescription>
+            <CardDescription>One per spell, in SCO's issue list.</CardDescription>
           </CardHeader>
           <CardContent>
             {issues.error && <ErrorState error={issues.error} onRetry={issues.reload} />}
-            {!issues.data && !issues.error && <TableSkeleton rows={3} />}
+            {!issues.data && !issues.error && <TableSkeleton rows={3} what="the issues" />}
             {issues.data && damp.length === 0 && <EmptyState icon={ShieldCheck} title="No damp-air issue raised" />}
             {damp.length > 0 && (
-              <Table aria-label="Damp-air issues">
+              <Table aria-label="Damp-air issues" data-user-content>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Severity</TableHead>

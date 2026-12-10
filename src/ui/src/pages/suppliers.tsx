@@ -1,15 +1,15 @@
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { ChartColumn, Filter, PanelRightOpen, PhoneCall, PhoneOutgoing, Truck } from "lucide-react"
+import { CalendarClock, ChartColumn, Filter, PanelRightOpen, PhoneCall, PhoneOutgoing, Truck } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 import { useNavigate, useParams } from "react-router"
 
-import { StandingBadge, onTimeTone } from "@/components/badges"
+import { StandingBadge, Tone, onTimeLevel } from "@/components/badges"
 import { CallDialog } from "@/components/call-dialog"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { PageHeader } from "@/components/page-header"
 import { SupplierSheet } from "@/components/supplier-sheet"
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -19,7 +19,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBoard, type Supplier } from "@/lib/api"
 import { useCalls } from "@/lib/calls"
-import { money } from "@/lib/format"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { count, money, num1, pct } from "@/lib/format"
+import { NextStep } from "@/components/next-step"
+import { WrapTick } from "@/components/wrap-tick"
 
 const chartConfig = {
   onTimePct: { label: "vs PO date", color: "var(--chart-1)" },
@@ -27,21 +30,21 @@ const chartConfig = {
 } satisfies ChartConfig
 
 function OnTimeChart({ suppliers }: { suppliers: Supplier[] }) {
-  const data = suppliers.map((s) => ({ ...s, short: s.name.length > 16 ? s.name.slice(0, 15) + "…" : s.name }))
+  const mobile = useIsMobile()
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <ChartColumn className="size-5" aria-hidden /> On time per supplier
         </CardTitle>
-        <CardDescription>Share of deliveries on or before the date asked for. The line marks 80%.</CardDescription>
+        <CardDescription>Deliveries on time. Dashed line: 80%.</CardDescription>
       </CardHeader>
-      <CardContent>
-        <ChartContainer config={chartConfig} className="aspect-auto h-80 w-full">
-          <BarChart data={data} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer>
+      <CardContent data-user-content>
+        <ChartContainer config={chartConfig} className="aspect-auto h-96 w-full">
+          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="On time per supplier, bar chart" desc="Per supplier: share of deliveries on time against the PO date and against the committed date.">
             <CartesianGrid horizontal={false} />
-            <YAxis dataKey="short" type="category" tickLine={false} axisLine={false} width={160} />
-            <XAxis type="number" domain={[0, 100]} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
+            <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 116 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
+            <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
             <ChartTooltip content={<ChartTooltipContent labelKey="name" />} />
             <ChartLegend content={<ChartLegendContent />} />
             <ReferenceLine x={80} stroke="var(--destructive)" strokeDasharray="4 4" />
@@ -61,6 +64,7 @@ export default function SuppliersPage() {
   const calls = useCalls()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
+  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Excellent")
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -75,11 +79,11 @@ export default function SuppliersPage() {
             {calls[row.original.supplierId] && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Badge variant="secondary">
+                  <Badge variant="secondary" data-status>
                     <PhoneCall aria-hidden /> Called
                   </Badge>
                 </TooltipTrigger>
-                <TooltipContent>Logged {new Date(calls[row.original.supplierId]).toLocaleString("en-GB")}</TooltipContent>
+                <TooltipContent>Logged {new Date(calls[row.original.supplierId]).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -89,7 +93,7 @@ export default function SuppliersPage() {
         accessorKey: "score",
         meta: { label: "Score", className: "text-right" },
         header: ({ column }) => <SortHeader column={column} title="Score" align="right" />,
-        cell: ({ getValue }) => <span className="font-medium">{getValue() as number}</span>,
+        cell: ({ getValue }) => <span className="font-medium">{num1(getValue() as number)}</span>,
       },
       {
         accessorKey: "standing",
@@ -105,7 +109,9 @@ export default function SuppliersPage() {
         cell: ({ row }) => (
           <div className="flex min-w-36 items-center gap-2">
             <Progress value={row.original.onTimePct ?? 0} className="h-2" aria-label={`On time ${row.original.onTimePct}%`} />
-            <span className={`w-14 text-right font-medium ${onTimeTone(row.original.onTimePct)}`}>{row.original.onTimePct}%</span>
+            <Tone level={onTimeLevel(row.original.onTimePct)} className="w-20 justify-end font-medium">
+              {pct(row.original.onTimePct)}
+            </Tone>
           </div>
         ),
       },
@@ -122,14 +128,14 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "POs due in 7 d", className: "text-right" },
-        header: ({ column }) => <SortHeader column={column} title="POs due in 7 d" align="right" />,
+        meta: { label: "POs due in 7 days", className: "text-right" },
+        header: ({ column }) => <SortHeader column={column} title="POs due in 7 days" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Badge variant="outline" className="border-warning/40 bg-warning/15 text-warning">
-                  {row.original.openPOsDueSoon}
+                <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
+                  <CalendarClock aria-hidden /> {row.original.openPOsDueSoon}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent>{money(row.original.openPOValueDueSoon)} not shipped yet</TooltipContent>
@@ -143,23 +149,18 @@ export default function SuppliersPage() {
         enableHiding: false,
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => (
-          <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             <CallDialog
               supplier={row.original}
               trigger={
-                <Button size="sm" variant={row.original.openPOsDueSoon ? "default" : "outline"} aria-label={`Call ${row.original.name}`}>
-                  <PhoneOutgoing /> <span className="max-md:sr-only">Call</span>
+                <Button size="sm" variant="outline" aria-label={`Call ${row.original.name}`}>
+                  <PhoneOutgoing aria-hidden /> <span>Call</span>
                 </Button>
               }
             />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label={`Open ${row.original.name}`} onClick={() => navigate(`/suppliers/${row.original.supplierId}`)}>
-                  <PanelRightOpen />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Late deliveries and open POs</TooltipContent>
-            </Tooltip>
+            <Button size="sm" variant="outline" aria-label={`Details of ${row.original.name}`} onClick={() => navigate(`/suppliers/${row.original.supplierId}`)}>
+              <PanelRightOpen aria-hidden /> <span>Details</span>
+            </Button>
           </div>
         ),
       },
@@ -169,16 +170,33 @@ export default function SuppliersPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={Truck} title="Suppliers" description="Whom to call: score, standing and on time against the date on the PO. Worst first." />
+      <PageHeader icon={Truck} title="Suppliers" description="Whom to call first, worst first." />
+      {toCall && (
+        <NextStep
+          icon={PhoneOutgoing}
+          action={
+            <CallDialog
+              supplier={toCall}
+              trigger={
+                <Button data-primary className="max-sm:w-full">
+                  <PhoneOutgoing aria-hidden /> Call {toCall.name}
+                </Button>
+              }
+            />
+          }
+        >
+          {count(toCall.openPOsDueSoon, "open PO")} due within 7 days.
+        </NextStep>
+      )}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {loading && !b && <PageSkeleton tiles={0} cards={2} />}
+      {loading && !b && <Loading what="the board" tiles={0} cards={2} />}
       {b && b.suppliers.length === 0 && <EmptyState icon={Truck} title="No suppliers in SCO yet" />}
       {b && b.suppliers.length > 0 && (
         <>
           <Card>
             <CardHeader>
               <CardTitle>Scorecard</CardTitle>
-              <CardDescription>Select a row for its late deliveries and open POs. Score: on time and on time in full, weekly, recent weeks weigh more.</CardDescription>
+              <CardDescription>Score: on time and in full. Recent weeks count more.</CardDescription>
             </CardHeader>
             <CardContent>
               <DataTable
@@ -190,11 +208,11 @@ export default function SuppliersPage() {
                 initialSorting={[{ id: "score", desc: false }]}
                 columnFilters={standing === "all" ? [] : [{ id: "standing", value: standing }]}
                 onRowClick={(s) => navigate(`/suppliers/${s.supplierId}`)}
-                rowLabel={(s) => `${s.name}, open details`}
+                rowLabel={(s) => `${s.name}, open the details`}
                 emptyText="No supplier matches."
                 toolbar={
                   <Select value={standing} onValueChange={setStanding}>
-                    <SelectTrigger className="w-44" aria-label="Filter by standing">
+                    <SelectTrigger className="min-w-48" aria-label="Filter by standing">
                       <Filter className="text-muted-foreground" aria-hidden />
                       <SelectValue />
                     </SelectTrigger>

@@ -1,31 +1,41 @@
 import * as React from "react"
-import { Compass } from "lucide-react"
+import { CalendarCheck, Compass } from "lucide-react"
 import { HashRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandMenu } from "@/components/command-menu"
 import { SiteHeader } from "@/components/site-header"
-import { EmptyState } from "@/components/states"
+import { PageHeader } from "@/components/page-header"
+import { EmptyState, Loading } from "@/components/states"
 import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { BoardProvider } from "@/lib/api"
 import { PAGES, pageFor } from "@/lib/nav"
-import IssuesPage from "@/pages/issues"
-import LotsPage from "@/pages/lots"
 import MondayPage from "@/pages/monday"
-import OrdersPage from "@/pages/orders"
-import SuppliersPage from "@/pages/suppliers"
-import WeatherPage from "@/pages/weather"
+
+// Monday comes with the first load; the other screens (and the chart and form code only
+// they use) load when first opened, so the first screen sends less script (UX law U1 R21).
+const SuppliersPage = React.lazy(() => import("@/pages/suppliers"))
+const LotsPage = React.lazy(() => import("@/pages/lots"))
+const WeatherPage = React.lazy(() => import("@/pages/weather"))
+const OrdersPage = React.lazy(() => import("@/pages/orders"))
+const IssuesPage = React.lazy(() => import("@/pages/issues"))
 
 function NotFound() {
   return (
-    <EmptyState icon={Compass} title="No such page">
-      <Button asChild variant="outline" className="mt-2">
-        <Link to="/">Back to Monday</Link>
-      </Button>
-    </EmptyState>
+    <div className="grid grid-cols-1 gap-6">
+      <PageHeader icon={Compass} title="No such page" description="This address does not match any Packline screen." />
+      <EmptyState icon={Compass} title="Pick a screen from the menu">
+        <Button asChild variant="outline" className="mt-2" data-primary>
+          <Link to="/">
+            <CalendarCheck aria-hidden /> Back to Monday
+          </Link>
+        </Button>
+      </EmptyState>
+    </div>
   )
 }
 
@@ -44,6 +54,58 @@ function usePageKeys() {
   }, [navigate])
 }
 
+/** A press on a link shows "Opening Lots…" at once, before the next screen has loaded
+ * (UX law U1 R1: a visible change within 64 to 200 ms of every press). */
+function NavProgress() {
+  const { pathname } = useLocation()
+  const [to, setTo] = React.useState<string | null>(null)
+  React.useEffect(() => setTo(null), [pathname])
+  React.useEffect(() => {
+    const click = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href^='#/']")
+      const path = a?.getAttribute("href")?.slice(1)
+      if (!path || path === window.location.hash.slice(1) || e.metaKey || e.ctrlKey) return
+      setTo(pageFor(path).title)
+    }
+    document.addEventListener("click", click, true)
+    return () => document.removeEventListener("click", click, true)
+  }, [])
+  // Every press marks its control at once (index.css [data-pressed]), before any slow render.
+  React.useEffect(() => {
+    let last: Element | null = null
+    const down = (e: PointerEvent) => {
+      last = (e.target as HTMLElement | null)?.closest?.("button, a, [role=button], [role=tab], [role=option], [role=menuitem]") ?? null
+      last?.setAttribute("data-pressed", "")
+    }
+    const up = () => {
+      const el = last
+      setTimeout(() => el?.removeAttribute("data-pressed"), 150)
+    }
+    document.addEventListener("pointerdown", down, true)
+    document.addEventListener("pointerup", up, true)
+    document.addEventListener("pointercancel", up, true)
+    return () => {
+      document.removeEventListener("pointerdown", down, true)
+      document.removeEventListener("pointerup", up, true)
+      document.removeEventListener("pointercancel", up, true)
+    }
+  }, [])
+  React.useEffect(() => {
+    if (!to) return
+    const t = setTimeout(() => setTo(null), 8000)
+    return () => clearTimeout(t)
+  }, [to])
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center">
+      {to && (
+        <span className="bg-popover text-popover-foreground flex items-center gap-2 rounded-full border px-4 py-2 shadow-md">
+          <Spinner /> Opening {to}…
+        </span>
+      )}
+    </div>
+  )
+}
+
 function Shell() {
   const [search, setSearch] = React.useState(false)
   const { pathname } = useLocation()
@@ -56,7 +118,8 @@ function Shell() {
       <AppSidebar />
       <SidebarInset className="min-w-0">
         <SiteHeader onSearch={() => setSearch(true)} />
-        <main id="main" className="mx-auto w-full max-w-7xl min-w-0 p-4 md:p-6">
+        <div id="main" className="mx-auto w-full max-w-7xl min-w-0 p-4 md:p-6">
+          <React.Suspense fallback={<Loading text="Opening the screen…" tiles={0} cards={2} />}>
           <Routes>
             <Route path="/" element={<MondayPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
@@ -68,9 +131,11 @@ function Shell() {
             <Route path="/issues" element={<IssuesPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </main>
+          </React.Suspense>
+        </div>
       </SidebarInset>
       <CommandMenu open={search} setOpen={setSearch} />
+      <NavProgress />
     </SidebarProvider>
   )
 }
@@ -81,7 +146,7 @@ export default function App() {
       <BoardProvider>
         <TooltipProvider delayDuration={300}>
           <Shell />
-          <Toaster richColors closeButton position="bottom-right" />
+          <Toaster position="bottom-right" />
         </TooltipProvider>
       </BoardProvider>
     </HashRouter>

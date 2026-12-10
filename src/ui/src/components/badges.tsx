@@ -9,9 +9,11 @@ import {
   Hourglass,
   OctagonX,
   ShieldAlert,
-  ThumbsDown,
+  CircleMinus,
   TriangleAlert,
 } from "lucide-react"
+
+import type * as React from "react"
 
 import { Badge } from "@/components/ui/badge"
 import type { AlertState, Lot, Standing } from "@/lib/api"
@@ -27,21 +29,43 @@ const tone = {
 export function StandingBadge({ standing }: { standing: Standing | null }) {
   const map = {
     "Very poor": [OctagonX, tone.bad],
-    Poor: [ThumbsDown, tone.bad],
+    Poor: [CircleMinus, tone.bad],
     Average: [TriangleAlert, tone.warn],
     Excellent: [BadgeCheck, tone.ok],
   } as const
   if (!standing) return <Badge variant="outline">No deliveries</Badge>
   const [Icon, cls] = map[standing]
   return (
-    <Badge variant="outline" className={cls}>
+    <Badge variant="outline" data-status className={cls}>
       <Icon aria-hidden /> {standing}
     </Badge>
   )
 }
 
-export function onTimeTone(p: number | null) {
-  return p == null ? "" : p < 80 ? "text-destructive" : p < 90 ? "text-warning" : "text-success"
+export type Level = "bad" | "warn" | "ok"
+
+export function onTimeLevel(p: number | null | undefined): Level | undefined {
+  return p == null ? undefined : p < 80 ? "bad" : p < 90 ? "warn" : "ok"
+}
+
+const LEVEL = {
+  bad: [OctagonX, "text-destructive", "bad"],
+  warn: [TriangleAlert, "text-warning", "watch"],
+  ok: [CircleCheck, "text-success", "good"],
+} as const
+
+/** A value whose colour means something: the colour always comes with an icon, and the
+ * icon with a word for screen readers, so red is never the only sign (UX law U5 R14). */
+export function Tone({ level, children, className }: { level?: Level; children: React.ReactNode; className?: string }) {
+  if (!level) return <span className={className}>{children}</span>
+  const [Icon, cls, word] = LEVEL[level]
+  return (
+    <span data-status={level} className={cn("inline-flex items-center gap-1.5", cls, className)}>
+      <Icon className="size-[0.8em] shrink-0" aria-hidden />
+      {children}
+      <span className="sr-only"> ({word})</span>
+    </span>
+  )
 }
 
 export function LotStateBadge({ state, reason }: { state: Lot["state"]; reason?: string }) {
@@ -54,7 +78,7 @@ export function LotStateBadge({ state, reason }: { state: Lot["state"]; reason?:
   } as const
   const [Icon, cls, label] = map[state]
   return (
-    <Badge variant="outline" className={cls}>
+    <Badge variant="outline" data-status className={cls}>
       <Icon aria-hidden /> {reason ? reason[0].toUpperCase() + reason.slice(1) : label}
     </Badge>
   )
@@ -70,7 +94,7 @@ export function AlertStateBadge({ state, className }: { state: AlertState["state
   } as const
   const [Icon, cls, label] = map[state ?? "NoData"]
   return (
-    <Badge variant="outline" className={cn(cls, className)}>
+    <Badge variant="outline" data-status className={cn(cls, className)}>
       <Icon aria-hidden /> {label}
     </Badge>
   )
@@ -82,7 +106,7 @@ export function SeverityBadge({ severity }: { severity: number }) {
     : severity === 2 ? ([TriangleAlert, tone.warn, "Medium"] as const)
     : ([CircleAlert, tone.muted, "Low"] as const)
   return (
-    <Badge variant="outline" className={cls}>
+    <Badge variant="outline" data-status className={cls}>
       <Icon aria-hidden /> {label}
     </Badge>
   )

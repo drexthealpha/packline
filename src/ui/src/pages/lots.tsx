@@ -21,7 +21,7 @@ import {
 } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { useNavigate, useParams } from "react-router"
-import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts"
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -29,13 +29,13 @@ import { LotStateBadge } from "@/components/badges"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { ItemPicker } from "@/components/item-picker"
 import { PageHeader } from "@/components/page-header"
-import { EmptyState, ErrorState, PageSkeleton, TableSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading, TableSkeleton } from "@/components/states"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -43,7 +43,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, offline, useApi, useBoard, type Board, type NextLot } from "@/lib/api"
-import { day, shortId, units } from "@/lib/format"
+import { count, day, shortId, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
 function NextLotCard({ item, b }: { item: string; b: Board }) {
@@ -54,20 +54,20 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       {res.error && <ErrorState error={res.error} onRetry={res.reload} />}
-      {!offline && !data && !res.error && <TableSkeleton rows={3} />}
+      {!offline && !data && !res.error && <TableSkeleton rows={3} what="the lots" />}
       {(offline || data) &&
         (lot ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-3" data-user-content>
             <Fact icon={Hash} label="Lot" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
             <Fact icon={CalendarX2} label="Expires" value={day(lot.expirationDate)} />
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
-            <Fact icon={Hourglass} label="Ships until" value={day(lot.removalDate)} />
-            <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-4">
+            <Fact icon={Hourglass} label="Ships to stores until" value={day(lot.removalDate)} />
+            <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />
               <span className="text-muted-foreground flex items-center gap-1">
-                <MapPin className="size-4" aria-hidden /> {lot.location}
+                <MapPin className="size-5" aria-hidden /> {lot.location}
               </span>
-              {lot.state === "alert" && <span className="text-warning">Within 30 days of expiry: pack this one first.</span>}
+              {lot.state === "alert" && <span>Expires within 30 days.</span>}
             </div>
           </div>
         ) : (
@@ -80,9 +80,9 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
       {data && data.skipped.length > 0 && (
         <div className="grid grid-cols-1 gap-2">
           <h3 className="flex items-center gap-2 font-medium">
-            <SkipForward className="size-4" aria-hidden /> Skipped first ({data.skipped.length})
+            <SkipForward className="size-5" aria-hidden /> Skipped: {count(data.skipped.length, "older lot")}
           </h3>
-          <Table aria-label="Skipped lots">
+          <Table aria-label="Skipped lots" data-user-content>
             <TableHeader>
               <TableRow>
                 <TableHead>Lot</TableHead>
@@ -107,7 +107,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
         </div>
       )}
       {offline && fromBoard && fromBoard.skipped > 0 && (
-        <p className="text-muted-foreground">{fromBoard.skipped} older lot(s) skipped. The reasons need the live lookup.</p>
+        <p className="text-muted-foreground">{count(fromBoard.skipped, "older lot")} skipped. The reasons need the live lookup.</p>
       )}
     </div>
   )
@@ -117,7 +117,7 @@ function Fact({ icon: Icon, label, value }: { icon: typeof Hash; label: string; 
   return (
     <div className="rounded-lg border p-3">
       <div className="text-muted-foreground flex items-center gap-1.5">
-        <Icon className="size-4" aria-hidden /> {label}
+        <Icon className="size-5 shrink-0" aria-hidden /> {label}
       </div>
       <div className="text-lg font-semibold">{value}</div>
     </div>
@@ -130,7 +130,7 @@ const planSchema = z.object({
     .string()
     .trim()
     .min(1, "Enter how many units to pick.")
-    .regex(/^\d+$/, "Whole units only, no letters or decimals.")
+    .regex(/^\d+$/, "Whole units only.")
     .refine((v) => Number(v) >= 1, "At least 1 unit.")
     .refine((v) => Number(v) <= 1_000_000, "At most 1,000,000 units."),
   minDays: z.enum(["14", "21", "28"]),
@@ -141,17 +141,17 @@ function PickPlan({ item }: { item: string }) {
   const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "", minDays: "21" } })
   const [plan, setPlan] = React.useState<NextLot | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [failed, setFailed] = React.useState<string | null>(null)
   React.useEffect(() => setPlan(null), [item])
 
   const onSubmit = async (v: PlanForm) => {
     setBusy(true)
+    setFailed(null)
     try {
-      const res = await api<NextLot>(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${v.minDays}`)
-      setPlan(res)
-      if (res.shortfall) toast.warning(`Short ${units(res.shortfall)} units`, { description: `Only ${units(res.picked ?? 0)} of ${units(Number(v.qty))} can ship.` })
-      else toast.success(`Plan ready: ${res.plan?.length ?? 0} lot(s)`, { description: `${units(Number(v.qty))} units, oldest shippable lot first.` })
+      setPlan(await api<NextLot>(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${v.minDays}`))
     } catch (e) {
-      toast.error("Could not plan the pick", { description: (e as Error).message })
+      setPlan(null)
+      setFailed((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -160,7 +160,7 @@ function PickPlan({ item }: { item: string }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-start" noValidate>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] items-start gap-4" noValidate>
           <FormField
             control={form.control}
             name="qty"
@@ -168,9 +168,8 @@ function PickPlan({ item }: { item: string }) {
               <FormItem>
                 <FormLabel>Units to pick</FormLabel>
                 <FormControl>
-                  <Input inputMode="numeric" placeholder="e.g. 150" autoComplete="off" {...field} />
+                  <Input inputMode="numeric" placeholder="150" autoComplete="off" {...field} />
                 </FormControl>
-                <FormDescription>Whole units of this item.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -180,7 +179,7 @@ function PickPlan({ item }: { item: string }) {
             name="minDays"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Must still have</FormLabel>
+                <FormLabel>Days left</FormLabel>
                 <Select onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger className="w-full">
@@ -188,46 +187,52 @@ function PickPlan({ item }: { item: string }) {
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="14">14 days to expiry</SelectItem>
-                    <SelectItem value="21">21 days (stores' rule)</SelectItem>
+                    <SelectItem value="14">14 days</SelectItem>
+                    <SelectItem value="21">21 days (stores)</SelectItem>
                     <SelectItem value="28">28 days</SelectItem>
                   </SelectContent>
                 </Select>
-                <FormDescription>Lots closer to expiry are skipped.</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
-          <Button type="submit" disabled={busy || offline} className="sm:mt-8">
-            {busy ? <Spinner /> : <ListOrdered />} Plan the pick
+          <Button type="submit" disabled={busy || offline} className="sm:mt-9">
+            {busy ? <Spinner /> : <ListOrdered aria-hidden />} {busy ? "Planning…" : "Plan the pick"}
           </Button>
         </form>
       </Form>
       {offline && <p className="text-muted-foreground">Pick plans need the running stack.</p>}
+      {failed && (
+        <Alert variant="destructive" role="alert">
+          <TriangleAlert />
+          <AlertTitle>Could not plan the pick</AlertTitle>
+          <AlertDescription>{failed} Your number is kept: press Plan the pick to try again.</AlertDescription>
+        </Alert>
+      )}
       {plan?.plan && (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 gap-3" role="status" data-user-content>
           {plan.shortfall ? (
             <Alert variant="destructive">
               <TriangleAlert />
-              <AlertTitle>Short {units(plan.shortfall)} units</AlertTitle>
-              <AlertDescription>All shippable lots together give {units(plan.picked ?? 0)}. Chase the open PO for this item.</AlertDescription>
+              <AlertTitle>Short {count(plan.shortfall, "unit")}</AlertTitle>
+              <AlertDescription>Lots that can ship give {units(plan.picked ?? 0)}. Chase the open PO.</AlertDescription>
             </Alert>
           ) : (
             <Alert>
               <CircleCheckBig />
-              <AlertTitle>Covered from {plan.plan.length} lot(s)</AlertTitle>
-              <AlertDescription>Take them in this order: oldest shippable first.</AlertDescription>
+              <AlertTitle>Covered from {count(plan.plan.length, "lot")}</AlertTitle>
+              <AlertDescription>Take them in this order.</AlertDescription>
             </Alert>
           )}
           {plan.plan.length > 0 && (
-            <Table aria-label="Pick plan">
+            <Table aria-label="Pick plan" data-user-content>
               <TableHeader>
                 <TableRow>
                   <TableHead>#</TableHead>
                   <TableHead>Lot</TableHead>
                   <TableHead>Expires</TableHead>
                   <TableHead className="text-right">Take</TableHead>
-                  <TableHead />
+                  <TableHead>Note</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -237,7 +242,7 @@ function PickPlan({ item }: { item: string }) {
                     <TableCell className="font-mono">{shortId(p.lotId)}</TableCell>
                     <TableCell>{day(p.expirationDate)}</TableCell>
                     <TableCell className="text-right font-medium">{units(p.take)}</TableCell>
-                    <TableCell>{p.packFirst && <LotStateBadge state="alert" />}</TableCell>
+                    <TableCell>{p.packFirst ? <LotStateBadge state="alert" /> : null}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -264,21 +269,19 @@ function BandsChart({ b }: { b: Board }) {
         <CardTitle className="flex items-center gap-2">
           <ChartColumn className="size-5" aria-hidden /> Stock by days to expiry
         </CardTitle>
-        <CardDescription>
-          Red cannot go to stores (expired, or under {b.expiring.windowDays} days left). Amber: pack first.
-        </CardDescription>
       </CardHeader>
-      <CardContent>
-        <ChartContainer config={bandConfig} className="aspect-auto h-72 w-full">
-          <BarChart data={b.expiring.bands} margin={{ left: 24, right: 8, top: 8 }} accessibilityLayer>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="band" tickLine={false} axisLine={false} interval={0} angle={-35} textAnchor="end" height={110} />
-            <YAxis tickLine={false} axisLine={false} width={64} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
+      <CardContent data-user-content>
+        <ChartContainer config={bandConfig} className="aspect-auto h-80 w-full">
+          <BarChart data={b.expiring.bands} layout="vertical" margin={{ left: 0, right: 56, top: 4 }} accessibilityLayer title="Units on hand by days to expiry, bar chart">
+            <CartesianGrid horizontal={false} />
+            <YAxis dataKey="band" type="category" tickLine={false} axisLine={false} width={120} interval={0} />
+            <XAxis type="number" hide />
             <ChartTooltip content={<ChartTooltipContent />} />
             <Bar dataKey="units" radius={4}>
               {b.expiring.bands.map((x) => (
                 <Cell key={x.band} fill={BAND_COLOR[x.band] ?? "var(--color-units)"} />
               ))}
+              <LabelList dataKey="units" position="right" className="fill-foreground" formatter={(v: unknown) => units(Number(v))} />
             </Bar>
           </BarChart>
         </ChartContainer>
@@ -289,9 +292,9 @@ function BandsChart({ b }: { b: Board }) {
 
 function WriteOff({ b }: { b: Board }) {
   const copy = () => {
-    const text = b.writeOff.map((l) => `${l.name}\tlot ${shortId(l.lotId)}\texpired ${l.expirationDate}\t${l.quantity}`).join("\n")
+    const text = b.writeOff.map((l) => `${l.name}\tlot ${shortId(l.lotId)}\texpired ${day(l.expirationDate)}\t${units(l.quantity)}`).join("\n")
     navigator.clipboard?.writeText(text).then(
-      () => toast.success(`Pull list copied: ${b.writeOff.length} lots`),
+      () => toast.success(`Pull list copied: ${count(b.writeOff.length, "lot")}`),
       () => toast.error("Could not copy: select the rows instead"),
     )
   }
@@ -299,13 +302,13 @@ function WriteOff({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Trash2 className="text-destructive size-5" aria-hidden /> Pull today: expired lots
+          <Trash2 className="text-destructive size-5" aria-hidden /> Pull today
         </CardTitle>
-        <CardDescription>{units(b.expiring.unitsExpired)} units still on the shelf, largest first.</CardDescription>
+        <CardDescription>{count(b.expiring.unitsExpired, "expired unit")}.</CardDescription>
         {b.writeOff.length > 0 && (
           <CardAction>
             <Button variant="outline" size="sm" onClick={copy}>
-              <ClipboardCopy /> <span className="max-sm:sr-only">Copy list</span>
+              <ClipboardCopy aria-hidden /> Copy list
             </Button>
           </CardAction>
         )}
@@ -314,7 +317,7 @@ function WriteOff({ b }: { b: Board }) {
         {b.writeOff.length === 0 ? (
           <EmptyState icon={PackageCheck} title="Nothing expired on the shelf" />
         ) : (
-          <Table aria-label="Expired lots to pull">
+          <Table aria-label="Expired lots to pull" data-user-content>
             <TableHeader>
               <TableRow>
                 <TableHead>Item</TableHead>
@@ -352,7 +355,14 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
         accessorFn: (r) => r.lot?.expirationDate ?? "",
         meta: { label: "Next lot expires" },
         header: ({ column }) => <SortHeader column={column} title="Next lot expires" />,
-        cell: ({ row }) => (row.original.lot ? day(row.original.lot.expirationDate) : <Badge variant="destructive">No lot can ship</Badge>),
+        cell: ({ row }) =>
+          row.original.lot ? (
+            day(row.original.lot.expirationDate)
+          ) : (
+            <Badge variant="destructive" data-status>
+              <TriangleAlert aria-hidden /> No lot can ship
+            </Badge>
+          ),
       },
       {
         id: "qty",
@@ -373,9 +383,8 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="size-5" aria-hidden /> Pack next, every item
+          <ClipboardList className="size-5" aria-hidden /> Every item
         </CardTitle>
-        <CardDescription>The oldest lot of each item that can still ship. Select a row to look closer.</CardDescription>
       </CardHeader>
       <CardContent>
         <DataTable
@@ -400,15 +409,15 @@ export default function LotsPage() {
   const item = param ?? b?.week.short[0]?.productId ?? b?.nextLots[0]?.productId
   const pick = (id: string) => {
     navigate(`/lots/${id}`)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
   }
   const known = b?.nextLots.find((p) => p.productId === item)
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={Package} title="Lots" description="Which lot to pack next, how to pick a quantity, and what to pull off the shelf." />
+      <PageHeader icon={Package} title="Lots" description="Which lot to pack, and what to pull." />
       {error && <ErrorState error={error} onRetry={reload} />}
-      {loading && !b && <PageSkeleton tiles={0} cards={3} />}
+      {loading && !b && <Loading what="the board" tiles={0} cards={3} />}
       {b && (
         <>
           <Card>
@@ -416,12 +425,11 @@ export default function LotsPage() {
               <CardTitle className="flex items-center gap-2">
                 <PackageSearch className="size-5" aria-hidden /> Pack next
               </CardTitle>
-              <CardDescription>Oldest lot first, skipping lots that are expired or expire within 21 days (stores need 3 weeks).</CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4">
-              <div className="grid gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 <Label htmlFor="item-picker">Item</Label>
-                <ItemPicker id="item-picker" items={b.nextLots.map((p) => ({ productId: p.productId, name: p.name }))} value={item} onChange={pick} />
+                <ItemPicker id="item-picker" primary items={b.nextLots.map((p) => ({ productId: p.productId, name: p.name }))} value={item} onChange={pick} />
               </div>
               {item && !known && <EmptyState icon={PackageOpen} title={`No item ${item}`}>Pick one from the list.</EmptyState>}
               {item && known && (

@@ -3,14 +3,73 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+/** On a phone each row becomes a small card: every cell shows its column name (from the
+ * header row) beside its value, so no column hides off the right edge (index.css,
+ * table[data-stack]). The labels are copied from the headers whenever rows change. */
+function useCellLabels(ref: React.RefObject<HTMLTableElement | null>) {
+  React.useEffect(() => {
+    const table = ref.current
+    if (!table) return
+    const label = () => {
+      const heads = [...table.querySelectorAll(":scope > thead > tr:last-child > th")].map(
+        (th) => (th as HTMLElement).dataset.label ?? th.textContent?.trim() ?? "",
+      )
+      table.querySelectorAll(":scope > tbody > tr").forEach((tr) =>
+        [...tr.children].forEach((td, i) => {
+          const want = heads[i] ?? ""
+          if ((td as HTMLElement).dataset.label !== want) (td as HTMLElement).dataset.label = want
+        }),
+      )
+    }
+    label()
+    const mo = new MutationObserver(label)
+    mo.observe(table, { childList: true, subtree: true, characterData: true })
+    return () => mo.disconnect()
+  }, [ref])
+}
+
+/** A table wider than its box scrolls inside it; then the box takes the keyboard focus, so
+ * arrow keys can scroll it too (WCAG 2.1.1, axe scrollable-region-focusable). */
+function useScrollFocus(ref: React.RefObject<HTMLDivElement | null>, label?: string) {
+  React.useEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const set = () => {
+      const scrolls = box.scrollWidth > box.clientWidth + 1
+      if (scrolls) {
+        box.tabIndex = 0
+        box.setAttribute("role", "region")
+        box.setAttribute("aria-label", label ? `${label}, scrolls sideways` : "Table, scrolls sideways")
+      } else {
+        box.removeAttribute("tabindex")
+        box.removeAttribute("role")
+        box.removeAttribute("aria-label")
+      }
+    }
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(box)
+    if (box.firstElementChild) ro.observe(box.firstElementChild)
+    return () => ro.disconnect()
+  }, [ref, label])
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const ref = React.useRef<HTMLTableElement>(null)
+  const box = React.useRef<HTMLDivElement>(null)
+  useCellLabels(ref)
+  useScrollFocus(box, props["aria-label"])
   return (
     <div
+      ref={box}
       data-slot="table-container"
+      data-user-content
       className="relative w-full overflow-x-auto"
     >
       <table
+        ref={ref}
         data-slot="table"
+        data-stack=""
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
@@ -69,7 +128,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-12 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className
       )}
       {...props}

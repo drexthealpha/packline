@@ -91,9 +91,7 @@ ClassMethod RaiseIssues() As %Integer [ Language = python ]
         uid = "HUM-" + loc + "-" + s["start"].replace(":", "")
         if me.IssueExists(uid):
             continue
-        end = s["end"][11:] if s["end"][:10] == s["start"][:10] else s["end"].replace("T", " ")
-        text = (f"Damp air: RH {threshold}%+ from {s['start'].replace('T', ' ')} to {end} "
-                f"({s['hours']} h, peak {s['peak']}%). Cover soft goods.")
+        text = weather.issue_text(s, threshold)
         sev = 1 if s["peak"] >= 95 else 2
         sc = me.NewIssue(uid, text, sev, "Location", loc, kpi)
         status = iris.cls("%SYSTEM.Status")

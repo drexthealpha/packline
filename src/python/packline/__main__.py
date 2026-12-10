@@ -40,7 +40,10 @@ def render(b):
 
 def write_html(res, path):
     """The screens as one file that opens without a server: the built app from src/web with
-    its script and styles inlined and the board data embedded as window.BOARD."""
+    its styles inlined, every script chunk inlined through an import map (each chunk as a
+    data: URL, imports between chunks renamed to bare names the map knows), and the board
+    data embedded as window.BOARD."""
+    import base64
     import os
     import re
     web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web")
@@ -49,12 +52,20 @@ def write_html(res, path):
         with open(os.path.join(web, rel), encoding="utf-8") as f:
             return f.read()
 
+    def bare(js):
+        # "./lots-abc.js" between two chunks -> "packline-asset/lots-abc.js"
+        return re.sub(r'(["\'`])\./([A-Za-z0-9._-]+\.js)\1', r'\1packline-asset/\2\1', js)
+
     html = read("index.html")
     html = re.sub(r'<link rel="stylesheet"[^>]*href="\./([^"]+)"[^>]*>',
                   lambda m: "<style>" + read(m.group(1)) + "</style>", html)
-    html = re.sub(r'<script type="module"[^>]*src="\./([^"]+)"[^>]*></script>',
-                  lambda m: '<script type="module">' + read(m.group(1)).replace("</script", "<\\/script")
-                  + "</script>", html)
+    chunks = sorted(n for n in os.listdir(os.path.join(web, "assets")) if n.endswith(".js"))
+    imports = {f"packline-asset/{n}": "data:text/javascript;base64,"
+               + base64.b64encode(bare(read("assets/" + n)).encode("utf-8")).decode("ascii")
+               for n in chunks}
+    importmap = '<script type="importmap">' + json.dumps({"imports": imports}) + "</script>"
+    html = re.sub(r'<script type="module"[^>]*src="\./assets/([^"]+)"[^>]*></script>',
+                  lambda m: importmap + f'<script type="module">import "packline-asset/{m.group(1)}";</script>', html)
     data = json.dumps(res).replace("</", "<\\/")
     html = html.replace("</head>", "<script>window.BOARD = " + data + ";</script>\n</head>", 1)
     with open(path, "w", encoding="utf-8") as f:

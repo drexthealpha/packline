@@ -13,6 +13,10 @@ export default defineConfig({
     outDir: "../web",
     emptyOutDir: true,
     chunkSizeWarningLimit: 2000,
+    // One stylesheet, and plain dynamic imports with no preload helper: the offline file
+    // (python3 -m packline board --html) inlines every chunk through an import map.
+    cssCodeSplit: false,
+    modulePreload: false,
   },
   server: {
     // npm run dev: the API comes from the running stack (./setup.sh).

@@ -3,17 +3,21 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Sam reads this on a warehouse PC and on his phone: no text under 16 px, so the two
-   small sizes shadcn uses are raised to 1rem. */
+/* Sam reads this on a warehouse PC and on his phone (UX law U5 R7): body text 18 px,
+   nothing under 16 px, all in rem so the phone's own text size is honoured. shadcn's
+   body size (text-sm) becomes 18 px and its smallest (text-xs) 16 px. */
 @theme {
   --text-xs: 1rem;
-  --text-xs--line-height: 1.4rem;
-  --text-sm: 1rem;
-  --text-sm--line-height: 1.5rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 1.125rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.6;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
   --background: oklch(0.985 0.003 150);
   --foreground: oklch(0.2 0.02 160);
@@ -26,15 +30,16 @@
   --secondary: oklch(0.95 0.01 150);
   --secondary-foreground: oklch(0.25 0.03 160);
   --muted: oklch(0.955 0.007 150);
-  --muted-foreground: oklch(0.47 0.02 160);
+  --muted-foreground: oklch(0.45 0.02 160);
   --accent: oklch(0.94 0.02 155);
   --accent-foreground: oklch(0.25 0.03 160);
-  --destructive: oklch(0.55 0.2 25);
-  --warning: oklch(0.62 0.15 60);
-  --success: oklch(0.52 0.12 155);
-  --border: oklch(0.91 0.01 150);
-  --input: oklch(0.89 0.01 150);
-  --ring: oklch(0.55 0.09 160);
+  --destructive: oklch(0.5 0.19 25);
+  --warning: oklch(0.5 0.12 55);
+  --success: oklch(0.46 0.11 155);
+  --border: oklch(0.9 0.01 150);
+  /* Control edges reach 3:1 against the page (U5 R3); card borders stay quiet. */
+  --input: oklch(0.6 0.02 160);
+  --ring: oklch(0.42 0.09 160);
   --chart-1: oklch(0.5 0.1 160);
   --chart-2: oklch(0.62 0.15 60);
   --chart-3: oklch(0.55 0.2 25);
@@ -47,10 +52,11 @@
   --sidebar-accent: oklch(0.93 0.02 155);
   --sidebar-accent-foreground: oklch(0.22 0.03 160);
   --sidebar-border: oklch(0.91 0.01 150);
-  --sidebar-ring: oklch(0.55 0.09 160);
+  --sidebar-ring: oklch(0.42 0.09 160);
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.17 0.012 160);
   --foreground: oklch(0.95 0.01 150);
   --card: oklch(0.21 0.014 160);
@@ -69,8 +75,8 @@
   --warning: oklch(0.78 0.14 70);
   --success: oklch(0.74 0.13 155);
   --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.6 0.1 160);
+  --input: oklch(0.6 0.02 160);
+  --ring: oklch(0.78 0.12 160);
   --chart-1: oklch(0.72 0.12 160);
   --chart-2: oklch(0.78 0.14 70);
   --chart-3: oklch(0.68 0.19 25);
@@ -83,7 +89,7 @@
   --sidebar-accent: oklch(0.27 0.02 160);
   --sidebar-accent-foreground: oklch(0.95 0.01 150);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.6 0.1 160);
+  --sidebar-ring: oklch(0.78 0.12 160);
 }
 
 @theme inline {
@@ -128,18 +134,132 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   html {
-    font-size: 16px;
+    /* No px root size: the browser's own text size setting wins (U5 R20). */
+    scroll-padding-top: 5rem;
   }
   body {
     @apply bg-background text-foreground antialiased;
     font-variant-numeric: tabular-nums;
   }
+  /* Reading text: 18 px, line height 1.6, lines of at most about 70 characters (U2 R7). */
+  p,
+  li {
+    font-size: max(1.125rem, 1em);
+    line-height: 1.6;
+  }
+  p {
+    max-inline-size: 68ch;
+  }
+  /* Long ids and words break instead of pushing the page sideways (U7 R6). */
+  body {
+    overflow-wrap: break-word;
+  }
   /* Chart ticks and legends are SVG text: same 16 px floor. */
   .recharts-text,
   .recharts-cartesian-axis-tick-value {
     font-size: 1rem;
+  }
+}
+
+/* Toasts: the same type sizes as the page. */
+[data-sonner-toast] [data-title] {
+  font-size: 1.125rem !important;
+  line-height: 1.5 !important;
+}
+[data-sonner-toast] [data-description] {
+  font-size: 1.125rem !important;
+  line-height: 1.5 !important;
+}
+[data-sonner-toast] [data-button] {
+  min-height: 3rem !important;
+  padding-inline: 0.875rem !important;
+  font-size: 1.125rem !important;
+}
+
+/* The keyboard focus is always seen: a 2 px ring at 3:1 or more, on every control,
+   whatever a component sets (U5 R5). */
+:focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* A pressed control darkens at once, even while the next screen is still being drawn (U1 R1). */
+[data-pressed] {
+  filter: brightness(0.9);
+}
+.dark [data-pressed] {
+  filter: brightness(1.2);
+}
+
+/* The one waiting animation: one turn every 2 s (U1 R19). */
+.animate-spin {
+  animation-duration: 2s;
+}
+
+/* Reduce motion: no sliding, zooming or spinning; things simply appear (U5 R6). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* On a phone a table row becomes a card: each value under its column name, nothing hidden
+   off the right edge (U5 R12). Labels come from the header row (components/ui/table.tsx). */
+@media (max-width: 639.98px) {
+  table[data-stack] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table[data-stack],
+  table[data-stack] > tbody,
+  table[data-stack] > tbody > tr {
+    display: block;
+    width: 100%;
+  }
+  table[data-stack] > tbody > tr {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.625rem;
+  }
+  table[data-stack] > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: 0 0.25rem;
+    text-align: end;
+    white-space: normal;
+  }
+  /* A long value moves under its label instead of being squeezed beside it. */
+  table[data-stack] > tbody > tr > td > * {
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+  table[data-stack] > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    color: var(--muted-foreground);
+    text-align: start;
+  }
+  table[data-stack] > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+  table[data-stack] > tbody > tr > td[colspan] {
+    justify-content: center;
   }
 }

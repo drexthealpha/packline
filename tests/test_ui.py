@@ -70,3 +70,18 @@ def test_built_page_loads_only_files_that_exist():
     # IRIS serves only names Packline.API's Asset route accepts.
     for r in refs:
         assert re.fullmatch(r"assets/[A-Za-z0-9._-]+\.(js|css)", r), r
+
+
+def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
+    """npm run check:ux and the screenshots use recorded API answers (src/ui/ux/fixtures);
+    they must still be what packline computes, so the checks test today's screens."""
+    from packline import alerts, board, weather
+    routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
+    rows = weather.readings(weather_payload)
+    hum = weather.summary(rows, since="2026-12-10T00:00")
+    hum["state"] = alerts.state_at(rows, "2026-12-10T07:00", weather.DEFAULT_THRESHOLD)
+    fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
+    assert routes["board"] == fresh, "run: npm run fixtures (in src/ui)"
+    assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004"} <= set(routes)
+    for issue in routes["issues"]["issues"]:
+        assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])

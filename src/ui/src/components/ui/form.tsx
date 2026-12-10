@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { CircleAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Label as LabelPrimitive } from "radix-ui"
 import { Slot } from "radix-ui"
@@ -100,7 +101,10 @@ function FormLabel({
       className={cn("data-[error=true]:text-destructive", className)}
       htmlFor={formItemId}
       {...props}
-    />
+    >
+      {error && <CircleAlert className="size-5 shrink-0" aria-hidden />}
+      {props.children}
+    </Label>
   )
 }
 
@@ -147,10 +151,11 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-sm text-destructive", className)}
+      className={cn("flex items-start gap-1.5 text-sm text-destructive", className)}
       {...props}
     >
-      {body}
+      <CircleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <span>{body}</span>
     </p>
   )
 }

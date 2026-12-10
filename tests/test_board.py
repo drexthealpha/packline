@@ -119,3 +119,39 @@ def test_supplier_detail_agrees_with_the_scorecard(data):
 def test_supplier_detail_unknown_supplier_is_empty(data):
     d = board.supplier_detail(data, "SUP-NOPE", "2026-12-11")
     assert d["name"] is None and d["late"] == [] and d["openPOs"] == []
+
+
+def test_action_texts_read_plainly(data, weather_payload):
+    """What Sam reads: no ISO dates or times, no "PO(s)", no ">=", thousands separated."""
+    import re
+    from packline import weather
+    hum = weather.summary(weather.readings(weather_payload))
+    b = board.monday_board(data, "2026-12-11", hum)
+    assert {a["kind"] for a in b["actionItems"]} >= {"short", "call", "pull", "expiring", "late", "damp"}
+    for t in b["actions"]:
+        assert not re.search(r"\d{4}-\d\d-\d\d|T\d\d:\d\d|\(s\)|>=|<=|\d\.0\b", t), t
+        assert not re.search(r"(?<![\d,.])\d{4,}(?![\d%])", t), t   # 5091 -> 5,091
+    damp = next(a["text"] for a in b["actionItems"] if a["kind"] == "damp")
+    assert re.search(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}, \d\d:\d\d-\d\d:\d\d", damp), damp
+
+
+def test_plain_words():
+    from packline import plain
+    assert plain.day("2026-12-15") == "Tue 15 Dec"
+    assert plain.span("2026-12-10T07:00", "2026-12-10T09:00") == "Thu 10 Dec, 07:00-09:00"
+    assert plain.span("2026-12-10T21:00", "2026-12-11T10:00") == "Thu 10 Dec 21:00 to Fri 11 Dec 10:00"
+    assert plain.hour_after("2026-12-10T23:00") == "2026-12-11T00:00"
+    assert plain.num(5091.0) == "5,091" and plain.num(59.0, 1) == "59" and plain.num(62.9, 1) == "62.9"
+    assert plain.count(1, "open PO") == "1 open PO" and plain.count(3, "open PO") == "3 open POs"
+    assert plain.count(2, "delivery") == "2 deliveries" and plain.count(1, "day") == "1 day"
+
+
+def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
+    import re
+    from packline import lots, weather
+    spells = weather.damp_spells(weather.readings(weather_payload))
+    texts = [weather.issue_text(s) for s in spells]
+    texts += [lots.issue_text(l) for l in lots.reached_alert(data["productInventory"], "2026-12-11")]
+    assert len(texts) > len(spells)
+    for t in texts:
+        assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])\d{4,}(?![\w])", t), t

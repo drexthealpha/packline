@@ -81,13 +81,21 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         continue:lot.state'="alert"
         set uid = "EXP-"_rs.uid
         continue:##class(Packline.Humidity).IssueExists(uid)
-        set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_(+rs.quantity)_" units, expires "
-            _rs.exp_", ships until "_lot.removalDate
+        // Same words as packline.lots.issue_text: plain dates, thousands separators.
+        set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_$fnumber(+rs.quantity, ",")_" units. Expires "
+            _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.removalDate, 3))_"."
         set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "LotsToPackFirst")
         if $$$ISERR(sc) quit
         set raised = raised + 1
     }
     quit sc
+}
+
+/// $H date -> "Tue 15 Dec", as on the screens.
+ClassMethod Day(h As %Integer) As %String
+{
+    set d = $zdate(h, 2)
+    quit $zdate(h, 11)_" "_(+$piece(d, " ", 1))_" "_$piece(d, " ", 2)
 }
 
 }

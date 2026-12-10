@@ -6,13 +6,15 @@ import { Link } from "react-router"
 import { SeverityBadge } from "@/components/badges"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { PageHeader } from "@/components/page-header"
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { offline, useApi, type Issue } from "@/lib/api"
+import { count } from "@/lib/format"
 
 function IssueTable({ issues }: { issues: Issue[] }) {
+  const [kind, setKind] = React.useState("all")
   const columns = React.useMemo<ColumnDef<Issue, unknown>[]>(
     () => [
       { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ getValue }) => <SeverityBadge severity={getValue() as number} /> },
@@ -20,6 +22,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
         accessorKey: "kind",
         meta: { label: "Kind" },
         header: "Kind",
+        filterFn: "equalsString",
         cell: ({ getValue }) =>
           getValue() === "damp" ? (
             <Badge variant="outline">
@@ -38,9 +41,9 @@ function IssueTable({ issues }: { issues: Issue[] }) {
         header: "About",
         cell: ({ row }) =>
           row.original.kind === "packFirst" ? (
-            <span className="font-mono">{row.original.objectId.slice(0, 8)}</span>
+            <span className="font-mono">lot {row.original.objectId.slice(0, 8)}</span>
           ) : (
-            <Link to="/weather" className="underline underline-offset-4">
+            <Link to="/weather" className="inline-flex min-h-12 items-center underline underline-offset-4">
               {row.original.objectId}
             </Link>
           ),
@@ -48,7 +51,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
     ],
     [],
   )
-  if (issues.length === 0) return <EmptyState icon={ShieldCheck} title="No issue of this kind" />
+  const n = (k: string) => issues.filter((i) => i.kind === k).length
   return (
     <DataTable
       caption="Issues Packline raised"
@@ -56,8 +59,23 @@ function IssueTable({ issues }: { issues: Issue[] }) {
       data={issues}
       searchColumns={["description", "objectId"]}
       searchPlaceholder="Find in the issues"
+      primarySearch
       initialSorting={[{ id: "severity", desc: false }]}
+      columnFilters={kind === "all" ? [] : [{ id: "kind", value: kind }]}
       pageSize={10}
+      toolbar={
+        <Select value={kind} onValueChange={setKind}>
+          <SelectTrigger className="min-w-56" aria-label="Show issues of one kind">
+            <ListFilter className="text-muted-foreground" aria-hidden />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All kinds ({issues.length})</SelectItem>
+            <SelectItem value="damp">Damp air ({n("damp")})</SelectItem>
+            <SelectItem value="packFirst">Pack first ({n("packFirst")})</SelectItem>
+          </SelectContent>
+        </Select>
+      }
     />
   )
 }
@@ -65,50 +83,25 @@ function IssueTable({ issues }: { issues: Issue[] }) {
 export default function IssuesPage() {
   const res = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const all = res.data?.issues ?? []
-  const damp = all.filter((i) => i.kind === "damp")
-  const pack = all.filter((i) => i.kind === "packFirst")
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={TriangleAlert} title="Issues" description="What Packline raised in SCO's issue list: one per damp spell, one per lot that reached its pack-first date." />
+      <PageHeader icon={TriangleAlert} title="Issues" description="What Packline raised in SCO." />
       {offline && (
         <EmptyState icon={Inbox} title="Issues live in SCO">
           This offline file has no SCO behind it. Open Packline on the running stack to see them.
         </EmptyState>
       )}
       {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the issues" />}
-      {!offline && !res.data && !res.error && <PageSkeleton tiles={0} cards={1} />}
+      {!offline && !res.data && !res.error && <Loading what="the issues" tiles={0} cards={1} />}
       {res.data && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ListFilter className="size-5" aria-hidden /> {res.data.count} issue(s)
+              <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
             </CardTitle>
-            <CardDescription>Each is raised once; running the check again does not repeat it.</CardDescription>
+            <CardDescription>One per damp spell, one per lot to pack first.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <Tabs defaultValue="all" className="gap-4">
-              <TabsList className="max-w-full">
-                <TabsTrigger value="all">
-                  <Inbox aria-hidden /> All <Badge variant="secondary">{all.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="damp">
-                  <Droplets aria-hidden /> <span className="max-sm:sr-only">Damp air</span> <Badge variant="secondary">{damp.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="pack">
-                  <Hourglass aria-hidden /> <span className="max-sm:sr-only">Pack first</span> <Badge variant="secondary">{pack.length}</Badge>
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="all">
-                <IssueTable issues={all} />
-              </TabsContent>
-              <TabsContent value="damp">
-                <IssueTable issues={damp} />
-              </TabsContent>
-              <TabsContent value="pack">
-                <IssueTable issues={pack} />
-              </TabsContent>
-            </Tabs>
-          </CardContent>
+          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={all} />}</CardContent>
         </Card>
       )}
     </div>

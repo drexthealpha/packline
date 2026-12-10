@@ -145,3 +145,10 @@ def reached_alert(inventory, asof):
         if lot["state"] == "alert":
             by_item[lot["productId"]].append(lot)
     return [l for item in sorted(by_item) for l in sorted(by_item[item], key=_fefo_key)]
+
+
+def issue_text(lot):
+    """The SCO issue for one lot to pack first (Packline.Lots.RaiseAlertIssues writes the same)."""
+    from . import plain
+    return (f"Pack first: {lot['productId']} lot {lot['lotId'][:8]}, {plain.num(lot['quantity'])} units. "
+            f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['removalDate'])}.")

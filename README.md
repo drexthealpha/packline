@@ -19,14 +19,13 @@ open http://localhost:52773/packline/       # user superuser, password SYS
 
 The "Do first" list on the Monday page, as Packline computes it:
 
-1. Short 110 x Candy Canes (12 ct) for store orders shipping within 7 days (need 180, shippable 70);
-   chase North Pole Confections PO due 2026-12-15.
-2. Call Prairie Crunch Snacks (Average, score 59.0): on time 59.6% of 267 deliveries, 3 open POs due.
-3. Call Golden Oven Bakery (Average, score 62.9): on time 63.7% of 292 deliveries, 3 open POs due.
+1. 110 Candy Canes (12 ct) short for orders shipping within 7 days; chase North Pole Confections, PO due Tue 15 Dec.
+2. Call Prairie Crunch Snacks (Average, score 59): on time 59.6% of 267 deliveries; 3 open POs due.
+3. Call Golden Oven Bakery (Average, score 62.9): on time 63.7% of 292 deliveries; 3 open POs due.
 4. Pull 5,091 expired units in 8 lots off the shelf (4.1% of stock on hand).
-5. 64,569 units expire within 21 days (52.6%) and cannot go to stores; mark down or use locally.
-6. 93 store orders are past their committed ship date ($8,673.27).
-7. Damp air: humidity at or above 85% from ... to ... (live forecast for the warehouse).
+5. 64,569 units expire within 21 days (52.6%) and cannot go to stores.
+6. 93 store orders are past the committed ship date ($8,673.27).
+7. Damp air: outdoor humidity 85% or more, e.g. Thu 10 Dec, 06:00-09:00 (live forecast).
 
 ## The pages
 
@@ -38,8 +37,8 @@ One question per page; Ctrl+K jumps to any page, supplier or item.
 - **Weather**: humidity forecast against the 85% line, damp spells, issues raised.
 - **Orders**: late store orders; revenue by basket. **Issues**: what Packline raised in SCO.
 
-Source in `src/ui` (React, shadcn/ui); the committed build in `src/web` needs no Node. After a change:
-`cd src/ui && npm install && npm run build`.
+Source in `src/ui` (React, shadcn/ui); the build in `src/web` needs no Node. After a change:
+`cd src/ui && npm install && npm run build && npm run check:ux` (UX law checks, no stack needed).
 
 No Docker? The board runs on the CSV files with plain Python 3:
 
@@ -120,7 +119,7 @@ as shipped, so `setup.sh` is the supported path.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 62 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 66 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 

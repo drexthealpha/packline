@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Moon, Package, RefreshCw, Sun, Truck } from "lucide-react"
+import { Monitor, Moon, Package, RefreshCw, Sun, Truck } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useNavigate } from "react-router"
 import { toast } from "sonner"
@@ -58,7 +58,7 @@ export function CommandMenu({ open, setOpen }: { open: boolean; setOpen: (v: boo
           {board?.suppliers.map((s) => (
             <CommandItem key={s.supplierId} value={`${s.name} ${s.supplierId}`} onSelect={() => go(`/suppliers/${s.supplierId}`)}>
               <Truck /> {s.name}
-              <CommandShortcut>{s.onTimePct}%</CommandShortcut>
+              <CommandShortcut>{s.onTimePct}% on time</CommandShortcut>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -88,7 +88,15 @@ export function CommandMenu({ open, setOpen }: { open: boolean; setOpen: (v: boo
               setTheme(resolvedTheme === "dark" ? "light" : "dark")
             }}
           >
-            {resolvedTheme === "dark" ? <Sun /> : <Moon />} Switch to {resolvedTheme === "dark" ? "light" : "dark"} theme
+            {resolvedTheme === "dark" ? <Sun /> : <Moon />} Switch to the {resolvedTheme === "dark" ? "light" : "dark"} theme
+          </CommandItem>
+          <CommandItem
+            onSelect={() => {
+              setOpen(false)
+              setTheme("system")
+            }}
+          >
+            <Monitor /> Follow this computer's light or dark setting
           </CommandItem>
         </CommandGroup>
       </CommandList>

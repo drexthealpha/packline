@@ -18,16 +18,16 @@ import {
 import { Link } from "react-router"
 import { toast } from "sonner"
 
-import { AlertStateBadge, onTimeTone } from "@/components/badges"
+import { AlertStateBadge, Tone, onTimeLevel, type Level } from "@/components/badges"
 import { PageHeader } from "@/components/page-header"
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBoard, type ActionItem, type ActionKind, type Board } from "@/lib/api"
-import { day, money, money0, units } from "@/lib/format"
+import { count, day, hourAfter, money, money0, pct, span, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -61,25 +61,33 @@ function useDone(asof: string | undefined) {
   return [done, save] as const
 }
 
-function ActionCard({ item, n, done, onToggle }: { item: ActionItem; n: number; done: boolean; onToggle: () => void }) {
+function ActionCard({ item, n, done, primary, onToggle }: { item: ActionItem; n: number; done: boolean; primary: boolean; onToggle: () => void }) {
   const k = KIND[item.kind]
   return (
-    <Card className={cn("gap-3 py-4 transition-opacity", done && "opacity-55")}>
+    <Card className={cn("gap-3 py-4", done && "bg-muted/60")}>
       <CardHeader className="px-4">
-        <div className="flex items-start gap-3">
-          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", k.tone)}>
+        {/* On a phone the sentence runs under the icon, across the whole card. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:items-start">
+          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg sm:row-span-2", k.tone)}>
             <k.icon className="size-5" aria-hidden />
           </div>
-          <div className="min-w-0">
-            <CardDescription className="flex items-center gap-2">
+          <div className="contents">
+            <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{n}.</span> {k.label}
+              {done && (
+                <Badge variant="secondary" data-status>
+                  <Check aria-hidden /> Done
+                </Badge>
+              )}
             </CardDescription>
-            <CardTitle className={cn("leading-snug font-medium", done && "line-through")}>{item.text}</CardTitle>
+            <CardTitle className="col-span-2 text-lg leading-relaxed font-medium sm:col-span-1 sm:col-start-2" data-user-content>
+              {item.text}
+            </CardTitle>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="flex flex-wrap gap-2 px-4 sm:pl-17">
-        <Button asChild variant={done ? "outline" : "default"} size="sm">
+      <CardContent className="grid grid-cols-1 gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17">
+        <Button asChild variant={primary ? "default" : "outline"} size="sm" data-primary={primary || undefined}>
           <Link to={k.link(item.ref)}>
             {k.go} <ArrowRight />
           </Link>
@@ -92,7 +100,7 @@ function ActionCard({ item, n, done, onToggle }: { item: ActionItem; n: number; 
   )
 }
 
-function Kpi({ icon: Icon, label, value, sub, to, tone }: { icon: LucideIcon; label: string; value: React.ReactNode; sub: string; to: string; tone?: string }) {
+function Kpi({ icon: Icon, label, value, sub, to, level }: { icon: LucideIcon; label: string; value: React.ReactNode; sub: string; to: string; level?: Level }) {
   return (
     <Link to={to} className="focus-visible:ring-ring/50 rounded-xl outline-none focus-visible:ring-[3px]">
       <Card className="hover:bg-accent/50 h-full gap-1 py-4 transition-colors">
@@ -101,9 +109,13 @@ function Kpi({ icon: Icon, label, value, sub, to, tone }: { icon: LucideIcon; la
           <CardAction>
             <Icon className="text-muted-foreground size-5" aria-hidden />
           </CardAction>
-          <CardTitle className={cn("text-2xl font-semibold tabular-nums", tone)}>{value}</CardTitle>
+          <CardTitle className="text-2xl font-semibold tabular-nums">
+            <Tone level={level}>{value}</Tone>
+          </CardTitle>
         </CardHeader>
-        <CardContent className="text-muted-foreground px-4">{sub}</CardContent>
+        <CardContent className="text-muted-foreground px-4" data-user-content>
+          {sub}
+        </CardContent>
       </Card>
     </Link>
   )
@@ -112,20 +124,26 @@ function Kpi({ icon: Icon, label, value, sub, to, tone }: { icon: LucideIcon; la
 function KpiRow({ b }: { b: Board }) {
   const worst = b.suppliers[0]
   const e = b.expiring
+  const spell = b.humidity?.spells?.[0]
   return (
-    <section aria-label="The warehouse today" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
-      <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${b.week.days} days`} to="/lots" tone={b.week.short.length ? "text-destructive" : "text-success"} />
-      <Kpi icon={Truck} label="Worst supplier on time" value={worst ? `${worst.onTimePct}%` : "n/a"} sub={worst?.name ?? "no deliveries"} to="/suppliers" tone={onTimeTone(worst?.onTimePct ?? null)} />
-      <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={`${e.pctExpiring}%`} sub={`${units(e.unitsExpiring)} units cannot go to stores`} to="/lots" tone={e.pctExpiring > 20 ? "text-destructive" : undefined} />
-      <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${b.writeOff.length} lots (${e.pctExpired}%)`} to="/lots" tone={e.unitsExpired ? "text-destructive" : undefined} />
-      <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={money(b.lateSalesOrders.value)} to="/orders" tone={b.lateSalesOrders.count ? "text-warning" : undefined} />
-      <Kpi
-        icon={Droplets}
-        label="Damp air"
-        value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
-        sub={b.humidity?.spells?.length ? `next spell ${day(b.humidity.spells[0].start)} ${b.humidity.spells[0].start.slice(11)}` : "no spell in the forecast"}
-        to="/weather"
-      />
+    <section aria-labelledby="today" className="grid grid-cols-1 gap-3">
+      <h2 id="today" className="text-xl font-semibold">
+        Today
+      </h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
+        <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${count(b.week.days, "day")}`} to="/lots" level={b.week.short.length ? "bad" : "ok"} />
+        <Kpi icon={Truck} label="Worst supplier on time" value={pct(worst?.onTimePct)} sub={worst?.name ?? "no deliveries"} to="/suppliers" level={onTimeLevel(worst?.onTimePct)} />
+        <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={e.pctExpiring > 20 ? "bad" : undefined} />
+        <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${count(b.writeOff.length, "lot")} (${pct(e.pctExpired)})`} to="/lots" level={e.unitsExpired ? "bad" : undefined} />
+        <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={`worth ${money(b.lateSalesOrders.value)}`} to="/orders" level={b.lateSalesOrders.count ? "warn" : undefined} />
+        <Kpi
+          icon={Droplets}
+          label="Damp air"
+          value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
+          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))}` : "no damp spell in the forecast"}
+          to="/weather"
+        />
+      </div>
     </section>
   )
 }
@@ -135,11 +153,8 @@ function ShortThisWeek({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <PackageX className="text-destructive size-5" aria-hidden /> Short for store orders shipping this week
+          <PackageX className="text-destructive size-5" aria-hidden /> Short this week
         </CardTitle>
-        <CardDescription>
-          Open store orders due within {b.week.days} days, broken down into parts, against stock that can still ship.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {b.week.short.length === 0 ? (
@@ -161,30 +176,34 @@ function ShortThisWeek({ b }: { b: Board }) {
               {b.week.short.map((r) => (
                 <TableRow key={r.productId}>
                   <TableCell>
-                    <Link to={`/lots/${r.productId}`} className="font-medium underline-offset-4 hover:underline">
+                    <Link to={`/lots/${r.productId}`} className="inline-flex min-h-12 items-center font-medium underline underline-offset-4">
                       {r.name}
                     </Link>
                   </TableCell>
                   <TableCell className="text-right">{units(r.need)}</TableCell>
                   <TableCell className="text-right">{units(r.shippable)}</TableCell>
                   <TableCell className="text-right">
-                    <Badge variant="destructive">{units(r.shortfall)}</Badge>
+                    <Badge variant="destructive" data-status>
+                      <PackageX aria-hidden /> {units(r.shortfall)}
+                    </Badge>
                   </TableCell>
                   <TableCell>
                     {r.cover.length ? (
                       r.cover.map((c) => (
                         <Tooltip key={c.poId}>
                           <TooltipTrigger asChild>
-                            <Link to={`/suppliers/${c.supplierId}`} className="flex items-center gap-1.5 underline-offset-4 hover:underline">
-                              <Truck className="text-muted-foreground size-4" aria-hidden />
-                              {c.supplier}, {units(c.quantity)} due {day(c.requestedDeliveryDate)}
+                            <Link to={`/suppliers/${c.supplierId}`} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4">
+                              <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                              {c.supplier}: {units(c.quantity)} due {day(c.requestedDeliveryDate)}
                             </Link>
                           </TooltipTrigger>
-                          <TooltipContent>PO {c.poId.slice(0, 8)}: chase it</TooltipContent>
+                          <TooltipContent>Chase PO {c.poId.slice(0, 8)}</TooltipContent>
                         </Tooltip>
                       ))
                     ) : (
-                      <Badge variant="destructive">No open PO: order now</Badge>
+                      <Badge variant="destructive" data-status>
+                        <PackageX aria-hidden /> No open PO: order now
+                      </Badge>
                     )}
                   </TableCell>
                 </TableRow>
@@ -206,48 +225,47 @@ export default function MondayPage() {
     setDone(next)
     if (!was) {
       toast.success(`Done: ${KIND[item.kind].label.toLowerCase()}`, {
-        description: `${next.length} of ${b?.actionItems.length} lines done this morning.`,
+        description: `${next.length} of ${b?.actionItems.length} done this morning.`,
         action: { label: "Undo", onClick: () => setDone(done) },
       })
     }
   }
+  const firstOpen = b?.actionItems.findIndex((a) => !done.includes(a.text)) ?? -1
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader
-        icon={CalendarCheck}
-        title="Monday morning"
-        description={b ? `What to do first, as of ${day(b.asof)}. Ranked: this week's baskets, then suppliers, stock, orders, weather.` : "What to do first."}
-      >
-        {b && (
-          <Badge variant="secondary" className="text-base">
-            <CircleCheckBig aria-hidden /> {done.filter((t) => b.actions.includes(t)).length} of {b.actionItems.length} done
-          </Badge>
-        )}
-      </PageHeader>
+      <PageHeader icon={CalendarCheck} title="Monday morning" description={b ? `Most urgent first. Data as of ${day(b.asof)}.` : "Most urgent first."} phoneDescription={false} />
       {error && <ErrorState error={error} onRetry={reload} title="Could not load the board" />}
-      {loading && !b && <PageSkeleton tiles={6} cards={3} />}
+      {loading && !b && <Loading what="the board" tiles={6} cards={3} />}
       {b && (
         <>
-          <KpiRow b={b} />
           <section aria-labelledby="do-first" className="grid grid-cols-1 gap-3">
-            <h2 id="do-first" className="text-xl font-semibold">
-              Do first
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="do-first" className="text-xl font-semibold">
+                Do first
+              </h2>
+              <Badge variant="secondary" className="text-base" data-status>
+                <CircleCheckBig aria-hidden /> {done.filter((t) => b.actions.includes(t)).length} of {b.actionItems.length} done
+              </Badge>
+            </div>
             {b.actionItems.length === 0 ? (
               <EmptyState icon={CircleCheckBig} title="Nothing urgent">
                 No shortfall, no supplier to chase, nothing expired.
               </EmptyState>
             ) : (
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={done.includes(a.text)} onToggle={() => toggle(a)} />
+                  <ActionCard key={a.text} item={a} n={i + 1} done={done.includes(a.text)} primary={i === firstOpen} onToggle={() => toggle(a)} />
                 ))}
               </div>
             )}
           </section>
+          <KpiRow b={b} />
           <ShortThisWeek b={b} />
           <p className="text-muted-foreground">
-            Revenue booked so far: {money0(b.revenue.total)}. <Link to="/orders" className="underline underline-offset-4">By basket</Link>
+            Revenue so far: {money0(b.revenue.total)}.{" "}
+            <Link to="/orders" className="inline-block py-1 underline underline-offset-4">
+              By basket
+            </Link>
           </p>
         </>
       )}

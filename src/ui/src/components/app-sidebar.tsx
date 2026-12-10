@@ -14,7 +14,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
-  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useBoard } from "@/lib/api"
@@ -41,18 +40,20 @@ export function AppSidebar() {
   const counts = useCounts()
   const { setOpenMobile } = useSidebar()
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="offcanvas">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="Packline">
+            {/* The warehouse's full name, on its own lines: never cut off (UX law U7 R5). */}
+            <SidebarMenuButton size="lg" asChild className="h-auto items-start py-2">
               <NavLink to="/" onClick={() => setOpenMobile(false)}>
-                <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
+                <div className="bg-sidebar-primary text-sidebar-primary-foreground mt-0.5 flex aspect-square size-9 items-center justify-center rounded-lg">
                   <Warehouse className="size-5" aria-hidden />
                 </div>
-                <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-semibold">Packline</span>
-                  <span className="text-muted-foreground truncate">CrunchCo, LOC-WARE-001</span>
+                <div className="grid min-w-0 flex-1 text-left leading-snug">
+                  <span className="font-semibold">Packline</span>
+                  <span className="text-muted-foreground">CrunchCo Distribution Center</span>
+                  <span className="text-muted-foreground">LOC-WARE-001</span>
                 </div>
               </NavLink>
             </SidebarMenuButton>
@@ -67,12 +68,12 @@ export function AppSidebar() {
               {PAGES.map((p) => (
                 <SidebarMenuItem key={p.path}>
                   <SidebarMenuButton asChild isActive={current.path === p.path} tooltip={`${p.title}: ${p.question}`}>
-                    <NavLink to={p.path} onClick={() => setOpenMobile(false)}>
+                    <NavLink to={p.path} onClick={() => setOpenMobile(false)} aria-label={counts[p.path] ? `${p.title}, ${counts[p.path]} waiting` : p.title}>
                       <p.icon aria-hidden />
                       <span>{p.title}</span>
                     </NavLink>
                   </SidebarMenuButton>
-                  {counts[p.path] ? <SidebarMenuBadge aria-label={`${counts[p.path]} waiting`}>{counts[p.path]}</SidebarMenuBadge> : null}
+                  {counts[p.path] ? <SidebarMenuBadge aria-hidden>{counts[p.path]}</SidebarMenuBadge> : null}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -85,8 +86,8 @@ export function AppSidebar() {
             {loading && !data ? (
               <SidebarMenuSkeleton showIcon />
             ) : (
-              <SidebarMenuButton tooltip="Data as of" className="cursor-default hover:bg-transparent" asChild>
-                <div>
+              <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
+                <div role="note">
                   <CalendarDays aria-hidden />
                   <span>Data as of {day(data?.asof)}</span>
                 </div>
@@ -95,7 +96,6 @@ export function AppSidebar() {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   )
 }

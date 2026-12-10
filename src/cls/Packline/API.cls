@@ -67,6 +67,8 @@ ClassMethod Asset(file As %String) As %Status
         quit $$$OK
     }
     do %response.SetHeader("Cache-Control", "public, max-age=31536000, immutable")
+    // Compressed when the browser accepts it: about a third of the bytes on a phone network.
+    if $zconvert($get(%request.CgiEnvs("HTTP_ACCEPT_ENCODING")), "L") [ "gzip" set %response.GzipOutput = 1
     quit ..SendFile("assets/"_file, type)
 }
 

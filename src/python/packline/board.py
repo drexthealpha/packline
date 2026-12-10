@@ -7,7 +7,7 @@ rows read from SC_Data inside IRIS (Packline.Board, Embedded Python).
 from collections import defaultdict
 from datetime import timedelta
 
-from . import lots, packweek, scorecard
+from . import lots, packweek, plain, scorecard
 from .dates import to_date, to_number
 
 # The contest data is a snapshot as of Friday 11 Dec 2026 (CONTEST_DESCRIPTION.md),
@@ -216,34 +216,38 @@ def monday_board(data, asof=SNAPSHOT, humidity=None):
     todo = []
     for r in week["short"][:3]:
         cover = r["cover"][0] if r["cover"] else None
-        tail = (f"; chase {cover['supplier']} PO due {cover['requestedDeliveryDate']}" if cover
-                else "; no open PO covers it, order now")
+        tail = (f" Chase {cover['supplier']}: PO due {plain.day(cover['requestedDeliveryDate'])}." if cover
+                else " No open PO covers it: order now.")
         todo.append(("short", r["productId"],
-                     f"Short {r['shortfall']:.0f} x {r['name']} for store orders shipping within "
-                     f"{week['days']} days (need {r['need']:.0f}, shippable {r['shippable']:.0f}){tail}."))
+                     f"{plain.num(r['shortfall'])} {r['name']} short for store orders shipping within "
+                     f"{plain.count(week['days'], 'day')} (need {plain.num(r['need'])}, "
+                     f"can ship {plain.num(r['shippable'])}).{tail}"))
     for s in suppliers:
         if s["standing"] in ("Very poor", "Poor", "Average") and s["openPOsDueSoon"]:
             todo.append(("call", s["supplierId"],
-                f"Call {s['name']} ({s['standing']}, score {s['score']}): on time {s['onTimePct']}% of "
-                f"{s['delivered']} deliveries, {s['openPOsDueSoon']} open PO(s) due within 7 days not yet shipped."))
+                f"Call {s['name']} ({s['standing']}, score {plain.num(s['score'], 1)}): on time "
+                f"{s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}; "
+                f"{plain.count(s['openPOsDueSoon'], 'open PO')} due within 7 days not shipped yet."))
     if writeoff:
         todo.append(("pull", None,
-                     f"Pull {expiring['unitsExpired']:.0f} expired units in {len(writeoff)} lots off the shelf "
+                     f"Pull {plain.count(expiring['unitsExpired'], 'expired unit')} in "
+                     f"{plain.count(len(writeoff), 'lot')} off the shelf "
                      f"({expiring['pctExpired']}% of stock on hand)."))
     if expiring["unitsExpiring"]:
         top = ", ".join(i["name"] for i in expiring["items"][:3] if i["expiring"])
         todo.append(("expiring", None,
-                     f"{expiring['unitsExpiring']:.0f} units expire within "
-                     f"{expiring['windowDays']} days ({expiring['pctExpiring']}%) and cannot go to stores; "
-                     f"mark down or use locally: {top}."))
+                     f"{plain.count(expiring['unitsExpiring'], 'unit')} expire within "
+                     f"{plain.count(expiring['windowDays'], 'day')} ({expiring['pctExpiring']}%) and cannot "
+                     f"go to stores. Mark them down or use them locally: {top}."))
     if late["count"]:
-        todo.append(("late", None, f"{late['count']} store orders are past their committed ship date "
-                                   f"(${late['value']:,.2f})."))
+        verb = "is" if late["count"] == 1 else "are"
+        todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "
+                                   f"ship date ({plain.money(late['value'])})."))
     if humidity and humidity.get("spells"):
         sp = humidity["spells"][0]
         todo.append(("damp", None,
-                     f"Damp air: outdoor humidity >= {humidity['threshold']}% from "
-                     f"{sp['start']} to {sp['end']} (peak {sp['peak']}%). Check the draftier "
+                     f"Damp air: outdoor humidity {humidity['threshold']}% or more, "
+                     f"{plain.span(sp['start'], plain.hour_after(sp['end']))} (peak {sp['peak']}%). Check the draftier "
                      f"parts of the warehouse and cover the cookies."))
     actions = [t for _, _, t in todo]
     action_items = [{"kind": k, "ref": r, "text": t} for k, r, t in todo]

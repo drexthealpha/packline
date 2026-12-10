@@ -5,19 +5,22 @@ import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts"
 
 import { DataTable, SortHeader } from "@/components/data-table"
 import { PageHeader } from "@/components/page-header"
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/states"
+import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBoard, type LateOrder } from "@/lib/api"
-import { day, money, money0, shortId, units } from "@/lib/format"
+import { count, day, money, money0, shortId } from "@/lib/format"
+import { useIsMobile } from "@/hooks/use-mobile"
+import { WrapTick } from "@/components/wrap-tick"
 
 const revenueConfig = { revenue: { label: "Revenue", color: "var(--chart-1)" } } satisfies ChartConfig
 
 export default function OrdersPage() {
   const { data: b, error, loading, reload } = useBoard()
   const [customer, setCustomer] = React.useState("all")
+  const mobile = useIsMobile()
   const customers = React.useMemo(() => [...new Set(b?.lateSalesOrders.orders.map((o) => o.customerId))].sort(), [b])
 
   const columns = React.useMemo<ColumnDef<LateOrder, unknown>[]>(
@@ -40,7 +43,14 @@ export default function OrdersPage() {
         accessorKey: "daysLate",
         meta: { label: "Days late", className: "text-right" },
         header: ({ column }) => <SortHeader column={column} title="Days late" align="right" />,
-        cell: ({ getValue }) => <Badge variant={(getValue() as number) >= 5 ? "destructive" : "outline"}>{getValue() as number}</Badge>,
+        cell: ({ getValue }) =>
+          (getValue() as number) >= 5 ? (
+            <Badge variant="destructive" data-status>
+              <Clock aria-hidden /> {getValue() as number}
+            </Badge>
+          ) : (
+            <Badge variant="outline">{getValue() as number}</Badge>
+          ),
       },
       { accessorKey: "value", meta: { label: "Value", className: "text-right" }, header: ({ column }) => <SortHeader column={column} title="Value" align="right" />, cell: ({ getValue }) => money(getValue() as number) },
     ],
@@ -49,9 +59,9 @@ export default function OrdersPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={ShoppingCart} title="Orders" description="Store orders past the ship date promised, and what each basket has brought in." />
+      <PageHeader icon={ShoppingCart} title="Orders" description="Late store orders, and revenue by basket." />
       {error && <ErrorState error={error} onRetry={reload} />}
-      {loading && !b && <PageSkeleton tiles={0} cards={2} />}
+      {loading && !b && <Loading what="the board" tiles={0} cards={2} />}
       {b && (
         <>
           <Card>
@@ -60,7 +70,7 @@ export default function OrdersPage() {
                 <Clock className="text-warning size-5" aria-hidden /> Late store orders
               </CardTitle>
               <CardDescription>
-                Open or part shipped, promised ship date passed: {b.lateSalesOrders.count} orders, {money(b.lateSalesOrders.value)}. Most overdue first.
+                {count(b.lateSalesOrders.count, "order")}, worth {money(b.lateSalesOrders.value)}. Most overdue first.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -73,13 +83,14 @@ export default function OrdersPage() {
                   data={b.lateSalesOrders.orders}
                   searchColumns={["orderId", "customerId"]}
                   searchPlaceholder="Find an order or store"
+                  primarySearch
                   initialSorting={[{ id: "daysLate", desc: true }]}
                   pageSize={10}
                   columnFilters={customer === "all" ? [] : [{ id: "customerId", value: customer }]}
                   emptyText="No late order for that store."
                   toolbar={
                     <Select value={customer} onValueChange={setCustomer}>
-                      <SelectTrigger className="w-44" aria-label="Filter by store">
+                      <SelectTrigger className="min-w-48" aria-label="Filter by store">
                         <Store className="text-muted-foreground" aria-hidden />
                         <SelectValue />
                       </SelectTrigger>
@@ -102,10 +113,10 @@ export default function OrdersPage() {
               <CardTitle className="flex items-center gap-2">
                 <ChartBar className="size-5" aria-hidden /> Revenue booked by basket
               </CardTitle>
-              <CardDescription>Store order lines placed up to {day(b.asof)}.</CardDescription>
+              <CardDescription>Store orders placed up to {day(b.asof)}.</CardDescription>
               <CardAction>
                 <Badge variant="secondary" className="text-base">
-                  <DollarSign aria-hidden /> {money0(b.revenue.total)}
+                  <DollarSign aria-hidden /> {money0(b.revenue.total)} in all
                 </Badge>
               </CardAction>
             </CardHeader>
@@ -113,12 +124,12 @@ export default function OrdersPage() {
               {b.revenue.products.length === 0 ? (
                 <EmptyState icon={Gift} title="No revenue booked yet" />
               ) : (
-                <ChartContainer config={revenueConfig} className="aspect-auto h-96 w-full">
-                  <BarChart data={b.revenue.products} layout="vertical" margin={{ left: 0, right: 56 }} accessibilityLayer>
+                <ChartContainer config={revenueConfig} className="aspect-auto h-[30rem] w-full" data-user-content>
+                  <BarChart data={b.revenue.products} layout="vertical" margin={{ left: 0, right: 64 }} accessibilityLayer title="Revenue booked by basket, bar chart">
                     <CartesianGrid horizontal={false} />
-                    <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={170} tickFormatter={(v: string) => (v.length > 18 ? v.slice(0, 17) + "…" : v)} />
+                    <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 120 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
                     <XAxis type="number" hide />
-                    <ChartTooltip content={<ChartTooltipContent formatter={(v, _n, p) => `${money(Number(v))} from ${units(p.payload.units)} baskets`} />} />
+                    <ChartTooltip content={<ChartTooltipContent formatter={(v, _n, p) => `${money(Number(v))} from ${count(p.payload.units, "basket")}`} />} />
                     <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4}>
                       <LabelList dataKey="revenue" position="right" formatter={(v: unknown) => `$${Math.round(Number(v) / 1000)}k`} className="fill-foreground" />
                     </Bar>

@@ -1,0 +1,66 @@
+// The screens and states the UX checks and the screenshots visit, served by serve.mjs.
+// Each state opens a route and may press things to reach it (a dialog, a filled form).
+
+export const SUPPLIER = "SUP-0005" // Prairie Crunch Snacks, the worst on time
+export const ITEM = "PART004" // Gingerbread Cookies (10 ct), several lots skipped
+
+async function settle(page) {
+  await page.waitForLoadState("networkidle")
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(150)
+}
+
+async function pickPlan(page, qty) {
+  await page.getByRole("tab", { name: "Pick plan" }).click()
+  await page.getByLabel("Units to pick").fill(qty)
+  await page.getByRole("button", { name: "Plan the pick" }).click()
+}
+
+export const STATES = [
+  { name: "monday", hash: "/" },
+  { name: "suppliers", hash: "/suppliers" },
+  { name: "supplier-sheet", hash: `/suppliers/${SUPPLIER}`, ready: (p) => p.getByRole("tab", { name: /Open POs/ }).waitFor() },
+  {
+    name: "call-dialog",
+    hash: "/suppliers/SUP-0002",
+    ready: async (p) => {
+      await p.getByRole("tab", { name: /Open POs/ }).waitFor()
+      await p.getByRole("dialog").getByRole("button", { name: /^Call Golden Oven Bakery/ }).click()
+      await p.getByRole("button", { name: "Log the call" }).waitFor()
+    },
+  },
+  {
+    name: "call-toast",
+    hash: "/suppliers",
+    ready: async (p) => {
+      await p.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
+      await p.getByRole("button", { name: "Log the call" }).click()
+      await p.locator("[data-sonner-toast]").first().waitFor()
+      await p.waitForTimeout(500)
+    },
+  },
+  { name: "lots", hash: `/lots/${ITEM}`, ready: (p) => p.getByText(/Skipped: \d/).waitFor() },
+  { name: "pick-plan", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "500"), p.getByText(/^Short /).first().waitFor()) },
+  { name: "pick-plan-invalid", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "12.5 boxes"), p.getByText(/Whole units only/).waitFor()) },
+  { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
+  { name: "orders", hash: "/orders" },
+  { name: "issues", hash: "/issues", ready: (p) => p.getByRole("cell", { name: /Damp air: humidity/ }).first().waitFor() },
+  {
+    name: "command-menu",
+    hash: "/",
+    ready: async (p) => {
+      await p.getByRole("button", { name: /^(Find|Go to)/ }).click()
+      await p.getByPlaceholder("Page, supplier or item...").fill("golden")
+      await p.waitForTimeout(200)
+    },
+  },
+  { name: "not-found", hash: "/no-such-page" },
+]
+
+export async function open(page, base, state) {
+  await page.goto(`${base}#${state.hash}`)
+  await page.locator("h1").first().waitFor()
+  await settle(page)
+  if (state.ready) await state.ready(page)
+  await settle(page)
+}

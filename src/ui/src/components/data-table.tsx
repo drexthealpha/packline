@@ -35,7 +35,7 @@ export function SortHeader<T>({ column, title, align }: { column: Column<T, unkn
     <Button
       variant="ghost"
       size="sm"
-      className={cn("-mx-2 h-8 px-2", align === "right" && "ml-auto flex")}
+      className={cn("-mx-2 px-2", align === "right" && "ml-auto flex")}
       onClick={() => column.toggleSorting(dir === "asc")}
       aria-label={`Sort by ${title}`}
     >
@@ -59,6 +59,8 @@ type Props<T> = {
   rowLabel?: (row: T) => string
   emptyText?: string
   caption: string
+  /** The search box is the screen's main action (UX law U5 R9). */
+  primarySearch?: boolean
 }
 
 export function DataTable<T>({
@@ -74,6 +76,7 @@ export function DataTable<T>({
   rowLabel,
   emptyText = "Nothing matches.",
   caption,
+  primarySearch,
 }: Props<T>) {
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting)
   const [globalFilter, setGlobalFilter] = React.useState("")
@@ -102,13 +105,14 @@ export function DataTable<T>({
       <div className="flex flex-wrap items-center gap-2">
         {searchColumns && (
           <div className="relative min-w-0 flex-1 basis-48">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden />
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" aria-hidden />
             <Input
               value={globalFilter}
               onChange={(e) => setGlobalFilter(e.target.value)}
               placeholder={searchPlaceholder}
               aria-label={searchPlaceholder}
-              className="pl-8"
+              data-primary={primarySearch || undefined}
+              className="pl-10"
             />
           </div>
         )}
@@ -116,7 +120,7 @@ export function DataTable<T>({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" aria-label="Choose columns">
-              <Columns3 /> <span className="max-sm:sr-only">Columns</span>
+              <Columns3 aria-hidden /> Columns
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -138,7 +142,7 @@ export function DataTable<T>({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="min-w-0 overflow-x-auto rounded-md border">
+      <div className="min-w-0 overflow-x-auto rounded-md border max-sm:px-2" data-user-content>
         <Table aria-label={caption}>
           <TableHeader>
             {table.getHeaderGroups().map((hg) => (
@@ -177,7 +181,7 @@ export function DataTable<T>({
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24">
+                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24" data-label="">
                   <span className="text-muted-foreground flex items-center justify-center gap-2">
                     <SearchX className="size-5" aria-hidden /> {emptyText}
                   </span>
@@ -188,17 +192,17 @@ export function DataTable<T>({
         </Table>
       </div>
       {pageSize > 0 && total > pageSize && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground">
-            {table.getState().pagination.pageIndex * pageSize + 1}-
+            {table.getState().pagination.pageIndex * pageSize + 1} to{" "}
             {Math.min(total, (table.getState().pagination.pageIndex + 1) * pageSize)} of {total}
           </span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-              <ChevronLeft /> <span className="max-sm:sr-only">Previous</span>
+              <ChevronLeft aria-hidden /> Previous
             </Button>
             <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-              <span className="max-sm:sr-only">Next</span> <ChevronRight />
+              Next <ChevronRight aria-hidden />
             </Button>
           </div>
         </div>
