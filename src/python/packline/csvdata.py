@@ -1,0 +1,15 @@
+"""Read remapped CSV files (see remap.py) into the dict monday_board() takes."""
+import csv
+import os
+
+FILES = ["suppliers", "supplyShipments", "supplyShipmentLines", "purchaseOrders",
+         "purchaseOrderLines", "productInventory", "products", "salesOrders",
+         "salesOrderLines", "salesShipmentLines", "BOM"]
+
+
+def load(directory):
+    data = {}
+    for name in FILES:
+        with open(os.path.join(directory, name + ".csv"), newline="", encoding="utf-8-sig") as f:
+            data[name] = list(csv.DictReader(f))
+    return data

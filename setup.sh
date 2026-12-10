@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Packline setup: checks, dataset, SCO Community Edition, Packline, data load, KPIs.
+#   ./setup.sh              everything (needs Docker)
+#   ./setup.sh --offline    the same, with the recorded weather mock instead of api.weather.gov
+#   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# The contest dataset, pinned to the commit the task was published at.
+DATA_URL=https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset
+DATA_DIR=data/dataset
+USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}
+BASE=http://localhost:52773
+MODE=${1:-}
+
+say()  { printf '\n== %s\n' "$*"; }
+fail() { printf '\nSTOP: %s\nFix:  %s\n' "$1" "$2"; exit 1; }
+sha()  { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+
+command -v curl >/dev/null || fail "curl is missing." "Install curl (apt install curl / brew install curl)."
+
+say "Contest dataset"
+mkdir -p "$DATA_DIR"
+while read -r sum file; do
+  if [ ! -f "$DATA_DIR/$file" ] || [ "$(sha "$DATA_DIR/$file" | cut -d' ' -f1)" != "$sum" ]; then
+    curl -fsSL "$DATA_URL/$file" -o "$DATA_DIR/$file" || fail "could not download $file." "Check the internet connection and run ./setup.sh again."
+    [ "$(sha "$DATA_DIR/$file" | cut -d' ' -f1)" = "$sum" ] || fail "checksum mismatch for $file." "Delete $DATA_DIR and run again."
+  fi
+done < scripts/dataset.sha256
+echo "17 files in $DATA_DIR, checksums match"
+[ "$MODE" = "--data-only" ] && exit 0
+
+say "Checks"
+command -v docker >/dev/null || fail "Docker is not installed." "Install Docker Desktop (macOS, Windows) or Docker Engine (Linux)."
+docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Start Docker Desktop, or: sudo systemctl start docker"
+docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
+if ! docker compose ps --status running 2>/dev/null | grep -q sco; then
+  for port in 52773 1972; do
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+      fail "port $port is already in use." "Stop what uses it (another IRIS?), then run again."
+    fi
+  done
+fi
+echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok; ports free"
+
+if [ "$MODE" != "--offline" ] && ! curl -fsS -m 10 -A packline-weather-client -o /dev/null \
+     "https://api.weather.gov/points/40.2641,-76.7954"; then
+  echo "api.weather.gov does not answer from here: using the recorded weather mock"
+  MODE=--offline
+fi
+
+dc()  { if [ "$MODE" = "--offline" ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
+isc() { dc exec -T sco iris session IRIS -U "$1"; }
+
+say "Durable folder for IRIS, owned by its user 51773 (no sudo: done inside the container)"
+mkdir -p external webgateway/durable
+dc run --rm --no-deps -u root --entrypoint chown sco 51773:51773 /external
+
+say "Starting SCO Community Edition (the first pull is about 1.7 GB)"
+dc up -d
+printf 'waiting for IRIS'
+for i in $(seq 1 120); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$(dc ps -q sco)")" = healthy ] && break
+  printf '.'; sleep 5
+  [ "$i" = 120 ] && fail "SCO did not become healthy in 10 minutes." "Look at: docker compose logs sco"
+done
+printf '\nwaiting for namespace SC'
+for i in $(seq 1 60); do
+  echo 'halt' | isc SC >/dev/null 2>&1 && break
+  printf '.'; sleep 5
+  [ "$i" = 60 ] && fail "namespace SC did not appear." "Look at: docker compose logs sco"
+done
+echo
+
+say "Un-expiring the image's default passwords"
+isc %SYS <<'OS'
+do ##class(Security.Users).UnExpireUserPasswords("*")
+halt
+OS
+
+say "Renaming the CSV headers to SC_Data column names"
+dc exec -T sco /usr/irissys/bin/irispython /usr/irissys/mgr/python/packline/remap.py \
+  /opt/packline/data/dataset /external/packline-data
+
+say "Installing Packline and loading the data"
+WEATHER=""
+[ "$MODE" = "--offline" ] && WEATHER="http://weather-mock:8080"
+isc SC <<OS
+set ^Packline("WeatherBase") = "$WEATHER"
+set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
+if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
+set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/")
+if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
+halt
+OS
+
+say "Business KPIs"
+for f in kpi/*.json; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -u "$USER_PW" -H 'Content-Type: application/json' \
+    -X POST "$BASE/api/SC/scbi/v1/kpi/definitions" --data-binary @"$f")
+  echo "  $(basename "$f" .json): HTTP $code (400 = already there)"
+done
+
+say "Done"
+echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
+echo "Next lot API:    curl -u $USER_PW '$BASE/packline/lots/next?item=PART004'"
+echo "IRIS BI board:   $BASE/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+echo "SCO portal:      $BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=SC"

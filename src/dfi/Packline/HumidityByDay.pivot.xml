@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache">
+<Document name="Packline-HumidityByDay.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="HumidityByDay" folderName="Packline" title="Peak humidity by day" cubeName="PacklineHumidity" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" measureLocation="columns">
+  <rowLevel spec="[readingTime].[H1].[Day].Members" text="Day"/>
+  <measure spec="[Measures].[maxRH]" text="Peak RH %"/>
+  <measure spec="[Measures].[%COUNT]" text="Hours"/>
+</pivot>
+</Document></Export>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache">
+<Document name="Packline-Warehouse.dashboard.DFI">
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Warehouse" folderName="Packline" title="CrunchCo warehouse, Monday" shared="true" public="true" locked="false" snapTo="true" snapGrid="true" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
+  <widget name="Today" type="scoreCardWidget" subtype="regular" title="Warehouse today" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="0" colSpanL="10" rowSpanL="2" showToolbar="false">
+    <dataProperty name="" label="% expiring in 21 days" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpiring"/>
+    <dataProperty name="" label="% expired" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpired"/>
+    <dataProperty name="" label="Late store orders" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="LateStoreOrders"/>
+    <dataProperty name="" label="Parts short this week" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="PartsShort"/>
+    <dataProperty name="" label="Worst supplier on time %" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="WorstOnTime"/>
+    <dataProperty name="" label="Revenue booked" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="Revenue"/>
+  </widget>
+  <widget name="Suppliers" type="pivot" subtype="barChartStacked" title="Supplier deliveries vs PO requested date" dataSource="Packline/SupplierOnTime.pivot" homeRowL="2" homeColL="0" colSpanL="5" rowSpanL="4" showToolbar="true"/>
+  <widget name="Revenue" type="pivot" subtype="pivot" title="Revenue by basket" dataSource="Packline/Revenue.kpi" homeRowL="2" homeColL="5" colSpanL="5" rowSpanL="4" showToolbar="true"/>
+  <widget name="Humidity" type="pivot" subtype="lineChart" title="Peak humidity by day (forecast)" dataSource="Packline/HumidityByDay.pivot" homeRowL="6" homeColL="0" colSpanL="10" rowSpanL="4" showToolbar="true"/>
+</dashboard>
+</Document></Export>

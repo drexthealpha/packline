@@ -1,0 +1,45 @@
+# SCO Community Edition (the image the contest requires) behind the IRIS web gateway,
+# with Packline's sources mounted read-only. ./setup.sh drives it; see README.md.
+services:
+  sco:
+    image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+    hostname: sco
+    ports:
+      - "1972:1972"
+    environment:
+      - ISC_DATA_DIRECTORY=/external/dur
+    volumes:
+      - ./external:/external                       # durable IRIS data; owned by 51773:51773
+      - ./:/opt/packline:ro                        # classes, screen, dashboard, KPI files, dataset
+      - ./src/python/packline:/usr/irissys/mgr/python/packline:ro   # on Embedded Python's path
+    healthcheck:
+      test: ["CMD-SHELL", "iris qlist | grep -qi running"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    hostname: webgateway
+    depends_on:
+      sco:
+        condition: service_healthy
+    ports:
+      - "52773:80"
+    environment:
+      - ISC_DATA_DIRECTORY=/webgateway-shared/durable
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - ./webgateway:/webgateway-shared
+
+  # Offline weather: replays a recorded National Weather Service forecast on the same
+  # paths, moved to the current hour. Started by `./setup.sh --offline`.
+  weather-mock:
+    profiles: ["offline"]
+    image: python:3.12.8-alpine
+    command: ["python", "/app/mock/weather_mock.py", "--port", "8080"]
+    volumes:
+      - ./:/app:ro

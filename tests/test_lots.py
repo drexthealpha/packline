@@ -1,0 +1,63 @@
+from packline import lots
+
+ASOF = "2026-12-11"
+
+
+def test_dates_and_state_of_a_lot():
+    lot = lots.lot_view({"uid": "a", "ProductId": "X", "Quantity": "5",
+                         "expirationDate": "2027-01-05 10:00:00"}, ASOF)
+    assert lot["removalDate"] == "2026-12-15" and lot["alertDate"] == "2026-12-06"
+    assert lot["state"] == "alert" and lot["daysLeft"] == 25
+
+
+def test_states_cover_the_boundaries():
+    def st(exp, qty="5"):
+        return lots.lot_view({"uid": "a", "ProductId": "X", "Quantity": qty, "expirationDate": exp}, ASOF)["state"]
+    assert st("2026-12-11") == "expired"
+    assert st("2027-01-01") == "remove"      # day 21: cannot ship
+    assert st("2027-01-02") == "alert"       # day 22: ship, first
+    assert st("2027-01-10") == "alert"       # day 30
+    assert st("2027-01-11") == "good"        # day 31
+    assert st("2027-06-01", qty="0") == "empty"
+
+
+def test_part004_next_lot(data):
+    res = lots.next_lot(data["productInventory"], "PART004", ASOF)
+    assert res["lot"]["expirationDate"] == "2027-01-04" and res["lot"]["quantity"] == 93
+    assert [s["reason"] for s in res["skipped"]].count("expires within 21 days") == 4
+
+
+def test_same_day_lots_go_by_time(data):
+    res = lots.next_lot(data["productInventory"], "PART006", ASOF)
+    assert res["lot"]["expiresAt"] == "2027-01-10 12:46:00"   # before the 12:48 lot
+
+
+def test_pick_plan_splits_across_lots_first_expiry_first(data):
+    plan = lots.pick_plan(data["productInventory"], "PART004", 150, ASOF)
+    dates = [p["expirationDate"] for p in plan["picks"]]
+    assert dates == sorted(dates) and dates[0] == "2027-01-04"
+    assert plan["picks"][0]["take"] == 93 and plan["picked"] == 150 and plan["shortfall"] == 0
+
+
+def test_pick_plan_reports_shortfall(data):
+    have = lots.available(data["productInventory"], "PART001", ASOF)
+    plan = lots.pick_plan(data["productInventory"], "PART001", have + 25, ASOF)
+    assert plan["shortfall"] == 25 and plan["picked"] == have
+
+
+def test_bands_add_up_to_stock_on_hand(data):
+    bands = lots.expiry_bands(data["productInventory"], ASOF)
+    total = sum(float(r["Quantity"]) for r in data["productInventory"] if float(r["Quantity"]) > 0)
+    assert sum(b["units"] for b in bands) == total
+    assert bands[0] == {"band": "expired", "units": 5091.0}
+
+
+def test_write_off_lists_expired_lots(data):
+    out = lots.write_off(data["productInventory"], data["products"], ASOF)
+    assert len(out) == 8 and sum(l["quantity"] for l in out) == 5091
+    assert all(l["state"] == "expired" for l in out)
+
+
+def test_reached_alert_only_shippable_lots(data):
+    out = lots.reached_alert(data["productInventory"], ASOF)
+    assert out and all(22 <= l["daysLeft"] <= 30 for l in out)

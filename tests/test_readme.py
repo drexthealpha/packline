@@ -1,0 +1,43 @@
+"""The README's promises hold: commands, paths and numbers it names exist and match."""
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+README = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+
+
+def test_tldr_first_and_short():
+    assert README.splitlines()[2].startswith("**TL;DR**")
+    assert len(README.split()) <= 1500          # readable in about five minutes
+
+
+def test_bonus_table_has_the_required_columns():
+    assert "| Bonus Title | Proof | Added |" in README
+
+
+def test_named_files_exist():
+    for path in re.findall(r"`((?:src|kpi|scripts|tests|mock)/[^`*\s]+)`", README):
+        assert os.path.exists(os.path.join(ROOT, path)), path
+    for path in ("setup.sh", "docker-compose.yml", "module.xml"):
+        assert os.path.exists(os.path.join(ROOT, path))
+
+
+def test_test_count_is_current():
+    n = int(re.search(r"# (\d+) tests, no Docker needed", README).group(1))
+    count = 0
+    for name in os.listdir(os.path.join(ROOT, "tests")):
+        if name.startswith("test_") and name.endswith(".py"):
+            count += len(re.findall(r"^def test_", open(os.path.join(ROOT, "tests", name)).read(), re.M))
+    assert n == count
+
+
+def test_routes_in_readme_exist_in_the_api():
+    api = open(os.path.join(ROOT, "src", "cls", "Packline", "API.cls")).read()
+    for route in ("/lots/next", "/humidity/check", "/board"):
+        assert f'Url="{route}"' in api
+
+
+def test_setup_modes_documented():
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    for mode in ("--data-only", "--offline"):
+        assert mode in setup and mode in README

@@ -1,0 +1,6 @@
+data/
+external/
+webgateway/durable/
+__pycache__/
+.pytest_cache/
+*.pyc

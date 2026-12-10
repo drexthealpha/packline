@@ -1,0 +1,51 @@
+import pytest
+
+from packline import scorecard
+
+
+def cards(data, asof="2026-12-11"):
+    return scorecard.scorecards(data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"],
+                                data["purchaseOrders"], data["purchaseOrderLines"], asof)
+
+
+def test_weights_must_add_to_100():
+    with pytest.raises(ValueError):
+        scorecard.validate({"onTime": 60, "onTimeInFull": 30})
+    with pytest.raises(ValueError):
+        scorecard.validate(standings=[(10, "a", ""), (50, "b", "")])
+
+
+def test_period_weight_fades_over_twelve_weeks():
+    assert scorecard.period_weight(0) == 1 and scorecard.period_weight(6) == 0.5
+    assert scorecard.period_weight(12) == 0 and scorecard.period_weight(20) == 0
+
+
+def test_standing_bands():
+    assert scorecard.standing(0)["standing"] == "Very poor"
+    assert scorecard.standing(29.9)["standing"] == "Very poor"
+    assert scorecard.standing(30)["standing"] == "Poor"
+    assert scorecard.standing(79.9)["standing"] == "Average"
+    assert scorecard.standing(100)["standing"] == "Excellent"
+
+
+def test_scorecards_on_real_data(data):
+    out = cards(data)
+    assert len(out) == 6
+    assert out[0]["name"] == "Prairie Crunch Snacks" and out[0]["standing"] == "Average"
+    assert out[-1]["name"] == "Ribbon & Box Packaging" and out[-1]["standing"] == "Excellent"
+    for c in out:
+        assert 0 <= c["score"] <= 100
+        assert sum(p["shipments"] for p in c["periods"]) > 0
+        assert all(0 <= p["onTimeInFull"] <= 100 for p in c["periods"] if p["onTimeInFull"] is not None)
+
+
+def test_score_is_the_weighted_mean_of_periods(data):
+    c = cards(data)[0]
+    num = sum(p["weight"] * p["score"] for p in c["periods"])
+    den = sum(p["weight"] * 100 for p in c["periods"])
+    assert abs(100 * num / den - c["score"]) < 0.2
+
+
+def test_four_weekly_periods_in_the_snapshot(data):
+    weeks = {p["week"] for c in cards(data) for p in c["periods"]}
+    assert weeks == {0, 1, 2, 3}       # 20 Nov to 11 Dec

@@ -1,0 +1,147 @@
+"""Lots: dates, states, first-expiry-first-out order, pick plans, expiry buckets.
+
+Each lot carries four dates derived from its expiry:
+  expiry   the product may no longer be sold
+  removal  expiry - SHIP_WINDOW_DAYS; from this day the lot cannot ship to a store,
+           so it no longer counts as available stock
+  alert    expiry - ALERT_DAYS; from this day the lot should be packed first
+A lot is in exactly one state on a given day: expired, remove, alert or good.
+Shippable lots are used in order of removal date, then lot id, so the oldest good
+stock always goes out first and the order is stable.
+"""
+from collections import defaultdict
+from datetime import timedelta
+
+from .dates import to_date, to_datetime, to_number
+
+SHIP_WINDOW_DAYS = 21   # task 2: skip lots expiring "within the next 3 weeks"
+ALERT_DAYS = 30         # Sam's setting: a lot enters "pack first" 30 days before expiry
+# Days-to-expiry bands for the stock view (upper bounds, inclusive).
+BANDS = [(0, "expired"), (SHIP_WINDOW_DAYS, "cannot ship"), (ALERT_DAYS, "pack first"),
+         (90, "31-90 days"), (180, "91-180 days"), (365, "181-365 days"), (None, "over a year")]
+
+
+def _get(row, key):
+    if key in row:
+        return row[key]
+    low = key.lower()
+    for k, v in row.items():
+        if k.lower() == low:
+            return v
+    return None
+
+
+def lot_view(row, asof, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
+    """One inventory row -> a lot with its dates and state on `asof`."""
+    asof = to_date(asof)
+    exp = to_date(_get(row, "expirationDate"))
+    qty = to_number(_get(row, "Quantity"))
+    at = to_datetime(_get(row, "expirationDate"))
+    lot = {"lotId": _get(row, "uid"), "productId": _get(row, "ProductId"),
+           "expiresAt": at.isoformat(sep=" ") if at else None,
+           "location": _get(row, "siteLocationId"), "quantity": qty,
+           "expirationDate": exp.isoformat() if exp else None,
+           "removalDate": (exp - timedelta(days=window)).isoformat() if exp else None,
+           "alertDate": (exp - timedelta(days=alert)).isoformat() if exp else None,
+           "daysLeft": (exp - asof).days if exp else None}
+    if qty <= 0:
+        lot["state"] = "empty"
+    elif exp is None:
+        lot["state"] = "good"
+    elif exp <= asof:
+        lot["state"] = "expired"
+    elif exp - timedelta(days=window) <= asof:
+        lot["state"] = "remove"
+    elif exp - timedelta(days=alert) <= asof:
+        lot["state"] = "alert"
+    else:
+        lot["state"] = "good"
+    return lot
+
+
+SHIPPABLE = ("alert", "good")
+REASONS = {"empty": "no stock", "expired": "expired", "remove": "expires within {w} days"}
+
+
+def _fefo_key(lot):
+    # Removal date is expiry minus a fixed window, so ordering by the full expiry
+    # timestamp is the same order, with same-day lots kept apart by their time.
+    return (lot["expiresAt"] is None, lot["expiresAt"] or "", lot["lotId"] or "")
+
+
+def lots_for(inventory, product_id, asof, window=SHIP_WINDOW_DAYS, location=None):
+    rows = [r for r in inventory if _get(r, "ProductId") == product_id
+            and (location is None or _get(r, "siteLocationId") == location)]
+    return sorted((lot_view(r, asof, window) for r in rows), key=_fefo_key)
+
+
+def next_lot(inventory, product_id, asof, window=SHIP_WINDOW_DAYS, location=None):
+    """The shippable lot that expires first, and every lot skipped before it, with the reason."""
+    skipped = []
+    for lot in lots_for(inventory, product_id, asof, window, location):
+        if lot["state"] in SHIPPABLE:
+            return {"lot": lot, "skipped": skipped, "asof": to_date(asof).isoformat(), "minDays": window}
+        skipped.append(dict(lot, reason=REASONS[lot["state"]].format(w=window)))
+    return {"lot": None, "skipped": skipped, "asof": to_date(asof).isoformat(), "minDays": window}
+
+
+def pick_plan(inventory, product_id, qty, asof, window=SHIP_WINDOW_DAYS, location=None):
+    """Spread `qty` over the shippable lots, first expiry first; report any shortfall."""
+    need = float(qty)
+    picks = []
+    for lot in lots_for(inventory, product_id, asof, window, location):
+        if need <= 0:
+            break
+        if lot["state"] not in SHIPPABLE:
+            continue
+        take = min(need, lot["quantity"])
+        picks.append({"lotId": lot["lotId"], "expirationDate": lot["expirationDate"], "take": take,
+                      "packFirst": lot["state"] == "alert"})
+        need -= take
+    return {"productId": product_id, "requested": float(qty), "picked": float(qty) - max(need, 0.0),
+            "shortfall": max(need, 0.0), "picks": picks}
+
+
+def available(inventory, product_id, asof, window=SHIP_WINDOW_DAYS):
+    return sum(l["quantity"] for l in lots_for(inventory, product_id, asof, window)
+               if l["state"] in SHIPPABLE)
+
+
+def expiry_bands(inventory, asof, window=SHIP_WINDOW_DAYS):
+    """Units on hand per days-to-expiry band."""
+    asof = to_date(asof)
+    out = {name: 0.0 for _, name in BANDS}
+    for r in inventory:
+        qty = to_number(_get(r, "Quantity"))
+        exp = to_date(_get(r, "expirationDate"))
+        if qty <= 0:
+            continue
+        if exp is None:
+            out["over a year"] += qty
+            continue
+        days = (exp - asof).days
+        for upper, name in BANDS:
+            if upper is None or days <= upper:
+                out[name] += qty
+                break
+    return [{"band": name, "units": out[name]} for _, name in BANDS]
+
+
+def write_off(inventory, products, asof):
+    """Expired lots still on the shelf, largest first: what to pull today."""
+    names = {_get(p, "uid"): _get(p, "Name") for p in products}
+    lots = [lot_view(r, asof) for r in inventory]
+    out = [dict(l, name=names.get(l["productId"], l["productId"])) for l in lots if l["state"] == "expired"]
+    out.sort(key=lambda l: -l["quantity"])
+    return out
+
+
+def reached_alert(inventory, asof):
+    """Lots with stock whose alert date has been reached but which can still ship:
+    each becomes one 'pack first' issue, raised once per lot."""
+    by_item = defaultdict(list)
+    for r in inventory:
+        lot = lot_view(r, asof)
+        if lot["state"] == "alert":
+            by_item[lot["productId"]].append(lot)
+    return [l for item in sorted(by_item) for l in sorted(by_item[item], key=_fefo_key)]

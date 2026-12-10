@@ -1,0 +1,63 @@
+"""Read the rows the board needs from SC_Data, inside IRIS (Embedded Python) or from
+the host over a SQLAlchemy URL such as iris://superuser:SYS@localhost:1972/SC
+(needs `pip install sqlalchemy-iris`). Dates are read with TO_CHAR so they arrive as
+ISO text whatever the column type.
+"""
+TS = "TO_CHAR({0},'YYYY-MM-DD HH24:MI:SS')"
+
+QUERIES = {
+    "suppliers": ("SELECT uid, name FROM SC_Data.Supplier", ["uid", "Name"]),
+    "supplyShipments": (
+        "SELECT uid, supplierId, " + TS.format("deliveredDateTime") + ", "
+        + TS.format("committedTimeOfArrival") + ", " + TS.format("requestedTimeOfArrival")
+        + " FROM SC_Data.SupplyShipment",
+        ["uid", "SupplierId", "deliveredDateTime", "committedTimeOfArrival", "requestedTimeOfArrival"]),
+    "supplyShipmentLines": (
+        "SELECT supplyShipmentId, purchaseOrderId, purchaseOrderLineId, quantityShipped"
+        " FROM SC_Data.SupplyShipmentLine",
+        ["supplyShipmentId", "purchaseOrderId", "purchaseOrderLineId", "quantityShipped"]),
+    "purchaseOrders": (
+        "SELECT uid, supplierId, %EXACT(orderStatus), " + TS.format("requestedDeliveryDate")
+        + ", orderValue FROM SC_Data.PurchaseOrder",
+        ["uid", "SupplierId", "orderStatus", "requestedDeliveryDate", "OrderValue"]),
+    "purchaseOrderLines": (
+        "SELECT uid, purchaseOrderId, productId, quantity FROM SC_Data.PurchaseOrderLine",
+        ["uid", "purchaseOrderId", "ProductId", "Quantity"]),
+    "productInventory": (
+        "SELECT uid, productId, siteLocationId, quantity, " + TS.format("expirationDate")
+        + " FROM SC_Data.ProductInventory",
+        ["uid", "ProductId", "siteLocationId", "Quantity", "expirationDate"]),
+    "products": ("SELECT uid, name FROM SC_Data.Product", ["uid", "Name"]),
+    "salesOrders": (
+        "SELECT uid, customerId, %EXACT(orderStatus), " + TS.format("committedShipDate") + ", "
+        + TS.format("requestedShipDate") + ", " + TS.format("orderPlacedDate")
+        + ", orderValue FROM SC_Data.SalesOrder",
+        ["uid", "CustomerId", "orderStatus", "committedShipDate", "requestedShipDate",
+         "orderPlacedDate", "OrderValue"]),
+    "salesOrderLines": (
+        "SELECT uid, salesOrderId, productId, quantity, %EXACT(value) FROM SC_Data.SalesOrderLine",
+        ["uid", "salesOrderId", "ProductId", "Quantity", "Value"]),
+    "salesShipmentLines": (
+        "SELECT salesOrderLineId, quantityShipped FROM SC_Data.SalesShipmentLine",
+        ["salesOrderLineId", "quantityShipped"]),
+    "BOM": ("SELECT productId, itemId, quantity, isAlternate FROM SC_Data.BOM",
+            ["productId", "itemId", "quantity", "isAlternate"]),
+}
+
+
+def _rows(cols, result):
+    return [dict(zip(cols, ["" if v is None else v for v in row])) for row in result]
+
+
+def load(iris):
+    """iris: the `iris` module of Embedded Python."""
+    return {name: _rows(cols, iris.sql.exec(sql)) for name, (sql, cols) in QUERIES.items()}
+
+
+def load_url(url):
+    """Same rows over a SQLAlchemy connection to IRIS."""
+    from sqlalchemy import create_engine, text
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        return {name: _rows(cols, conn.execute(text(sql)).fetchall())
+                for name, (sql, cols) in QUERIES.items()}

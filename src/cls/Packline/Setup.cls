@@ -1,0 +1,79 @@
+/// Installs Packline into the SCO namespace. Called by setup.sh.
+Class Packline.Setup
+{
+
+/// dataDir: remapped CSV folder. appDir: the repository root as mounted in the container.
+ClassMethod Run(dataDir As %String, appDir As %String) As %Status
+{
+    set ns = $namespace
+    set appDir = ##class(%File).NormalizeDirectory(appDir)
+    set ^Packline("WebDir") = ##class(%File).NormalizeDirectory(appDir_"src/web")
+    set:$get(^Packline("AsOf"))="" ^Packline("AsOf") = "2026-12-11"
+    write "Loading the contest data into SC_Data", !
+    if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
+    $$$QuitOnError(..WebApps(ns))
+    write "Building cube PacklineSupplierDelivery", !
+    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineSupplierDelivery", 0, 0))
+    write "Fetching the humidity forecast", !
+    set sc = ##class(Packline.Humidity).Check(.raised)
+    if $$$ISERR(sc) {
+        write "  weather source not reachable: ", $system.Status.GetErrorText(sc), !
+    } else {
+        write "  ", raised, " humidity issue(s) raised", !
+    }
+    write "Building cube PacklineHumidity", !
+    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
+    write "Raising pack-first issues for lots at their alert date", !
+    if $$$ISOK(##class(Packline.Lots).RaiseAlertIssues(, .lots)) write "  ", lots, " issue(s) raised", !
+    write "Importing the IRIS BI dashboard Packline/Warehouse", !
+    $$$QuitOnError($system.OBJ.LoadDir(appDir_"src/dfi", "ck", , 1))
+    write "Adding the hourly service to the running production", !
+    quit ..AddService("Packline.HumidityService", 3600)
+}
+
+/// /packline for the API and screen; IRIS BI switched on for the namespace's own web
+/// application, which the SCO image ships with BI off (its pages answer 403 otherwise).
+ClassMethod WebApps(ns As %String) As %Status
+{
+    new $namespace
+    set $namespace = "%SYS"
+    if '##class(Security.Applications).Exists("/packline") {
+        set props("DispatchClass") = "Packline.API"
+        set props("NameSpace") = ns
+        set props("AutheEnabled") = 32          // password
+        set props("MatchRoles") = ":%All"
+        set props("Description") = "Packline REST API and screen"
+        $$$QuitOnError(##class(Security.Applications).Create("/packline", .props))
+    }
+    set app = "/csp/"_$zconvert(ns, "L")
+    if ##class(Security.Applications).Exists(app) {
+        kill props
+        set props("DeepSeeEnabled") = 1
+        $$$QuitOnError(##class(Security.Applications).Modify(app, .props))
+    }
+    quit $$$OK
+}
+
+/// Adds a business service to the active production through the Ens.Config object API
+/// and applies it with UpdateProduction; a second production would stop SCO's own one.
+ClassMethod AddService(className As %String, interval As %Integer) As %Status
+{
+    set prodName = ##class(Ens.Director).GetActiveProductionName()
+    if prodName = "" quit $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
+    set prod = ##class(Ens.Config.Production).%OpenId(prodName)
+    if '$isobject(prod) quit $$$ERROR($$$GeneralError, "cannot open production "_prodName)
+    for i=1:1:prod.Items.Count() {
+        if prod.Items.GetAt(i).Name = className quit
+    }
+    if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) quit $$$OK
+    set item = ##class(Ens.Config.Item).%New()
+    set item.Name = className, item.ClassName = className, item.Enabled = 1, item.PoolSize = 1
+    set setting = ##class(Ens.Config.Setting).%New()
+    set setting.Name = "CallInterval", setting.Target = "Adapter", setting.Value = interval
+    do item.Settings.Insert(setting)
+    do prod.Items.Insert(item)
+    $$$QuitOnError(prod.%Save())
+    quit ##class(Ens.Director).UpdateProduction()
+}
+
+}

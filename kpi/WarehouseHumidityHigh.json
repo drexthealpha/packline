@@ -1,0 +1,22 @@
+{
+  "name": "WarehouseHumidityHigh",
+  "label": "Warehouse humidity high (hours)",
+  "description": "Forecast and recorded hours with outdoor relative humidity at or above 85 percent at the warehouse",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 6,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineHumidity",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": ["[humidityBand].[H1].[band].&[High]"],
+    "kpiDimensions": [
+      { "name": "location", "label": "Location", "cubeDimension": "[location].[H1].[id]" },
+      { "name": "day", "label": "Day", "cubeDimension": "[readingTime].[H1].[Day]" }
+    ]
+  }
+}

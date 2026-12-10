@@ -1,0 +1,92 @@
+/// Task 2 in plain SQL, so it keeps working where Embedded Python cannot run.
+/// Same rules as src/python/packline/lots.py (the tests compare the two):
+///   removal date = expiry - minDays: from that day a lot cannot ship
+///   alert date   = expiry - 30 days: from that day a lot is packed first
+/// Shippable lots go out in expiry order, then by lot id.
+Class Packline.Lots
+{
+
+Parameter ALERTDAYS = 30;
+
+Parameter LOCATION = "LOC-WARE-001";
+
+/// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
+/// a "plan" spreading qty over the shippable lots with any "shortfall".
+ClassMethod Next(item As %String, asof As %String, minDays As %Integer = 21, qty As %Numeric = 0) As %DynamicObject
+{
+    set res = {"item":(item), "asof":(asof), "minDays":(minDays), "lot":null, "skipped":[]}
+    set today = $zdateh(asof, 3)
+    set sql = "SELECT uid, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp,"
+        _" TO_CHAR(expirationDate,'YYYY-MM-DD HH24:MI:SS') AS expAt"
+        _" FROM SC_Data.ProductInventory WHERE productId = ?"
+        _" ORDER BY CASE WHEN expirationDate IS NULL THEN 1 ELSE 0 END, expirationDate, uid"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, sql, item)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    set need = +qty, plan = [], picked = 0
+    while rs.%Next() {
+        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, rs.expAt, today, minDays)
+        set state = lot.state
+        if (state = "alert") || (state = "good") {
+            if res.lot = "" set res.lot = lot
+            if need > 0 {
+                set take = $select(need < lot.quantity: need, 1: lot.quantity)
+                do plan.%Push({"lotId":(lot.lotId), "expirationDate":(lot.expirationDate), "take":(take),
+                               "packFirst":(state = "alert")})
+                set need = need - take, picked = picked + take
+            }
+            if (res.lot '= "") && (need <= 0) quit
+            continue
+        }
+        if res.lot = "" {
+            do lot.%Set("reason", $case(state, "empty":"no stock", "expired":"expired",
+                                         :"expires within "_minDays_" days"))
+            do res.skipped.%Push(lot)
+        }
+    }
+    if qty > 0 {
+        set res.plan = plan, res.picked = picked
+        set res.shortfall = $select(need > 0: need, 1: 0)
+    }
+    quit res
+}
+
+/// One lot with its dates and its state on `today` ($H).
+ClassMethod View(uid, location, quantity, exp, expAt, today As %Integer, minDays As %Integer) As %DynamicObject
+{
+    set lot = {"lotId":(uid), "location":(location), "quantity":(+quantity),
+               "expirationDate":(exp), "expiresAt":(expAt)}
+    if exp = "" {
+        set lot.state = $select(+quantity <= 0: "empty", 1: "good")
+        quit lot
+    }
+    set e = $zdateh(exp, 3)
+    set lot.removalDate = $zdate(e - minDays, 3), lot.alertDate = $zdate(e - ..#ALERTDAYS, 3)
+    set lot.daysLeft = e - today
+    set lot.state = $select(+quantity <= 0: "empty", e <= today: "expired",
+                            e - minDays <= today: "remove", e - ..#ALERTDAYS <= today: "alert", 1: "good")
+    quit lot
+}
+
+/// Opens one "pack first" issue per lot that has reached its alert date and can still
+/// ship; a lot already raised (same uid) is skipped, so each lot is raised once.
+ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output raised As %Integer) As %Status
+{
+    set raised = 0, today = $zdateh(asof, 3)
+    set rs = ##class(%SQL.Statement).%ExecDirect(,
+        "SELECT uid, productId, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp"
+        _" FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
+    if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", today, 21)
+        continue:lot.state'="alert"
+        set uid = "EXP-"_rs.uid
+        continue:##class(Packline.Humidity).IssueExists(uid)
+        set text = "Pack first: lot "_rs.uid_" of "_rs.productId_", "_(+rs.quantity)_" units, expires "_rs.exp
+            _" ("_lot.daysLeft_" days); it stops being shippable on "_lot.removalDate_"."
+        set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "LotsToPackFirst")
+        if $$$ISOK(sc) set raised = raised + 1
+    }
+    quit $$$OK
+}
+
+}
