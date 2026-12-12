@@ -1,0 +1,27 @@
+{
+  "name": "RevenueByBasket",
+  "label": "Revenue booked by basket",
+  "description": "Value of store order lines, by gift basket",
+  "type": "DeepSee",
+  "baseObject": "SalesOrderLine",
+  "status": "Active",
+  "watchingThreshold": 0,
+  "warningThreshold": 0,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineRevenue",
+    "kpiMeasure": "revenue",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[booked].[H1].[flag].&[Yes]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "basket",
+        "label": "Basket",
+        "cubeDimension": "[basket].[H1].[name]"
+      }
+    ]
+  }
+}

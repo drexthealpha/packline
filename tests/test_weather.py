@@ -83,3 +83,12 @@ def test_mock_moves_the_forecast_to_now(weather_payload):
     moved = mock.shifted(weather_payload, now)
     assert moved["properties"]["periods"][0]["startTime"] == "2026-12-21T08:00:00-05:00"
     assert [r["rh"] for r in weather.readings(moved)] == [r["rh"] for r in weather.readings(weather_payload)]
+
+
+def test_outdoor_high_hours_are_shown_not_filed(weather_payload):
+    """Outdoor 85%+ hours are counted and explained on the Weather page; only the ones damp
+    inside become an issue."""
+    rows = weather.readings(weather_payload)
+    o = weather.outdoor_high(rows)
+    assert o["hours"] > 0 and o["days"] >= 6 and 0 < o["dampInside"] < o["hours"]
+    assert "raise no issue" in o["text"]

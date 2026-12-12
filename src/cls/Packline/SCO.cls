@@ -32,13 +32,13 @@ ClassMethod KpiDefinition(name As %String) As %DynamicObject
     quit $select($isobject(def): def, 1: ##class(%DynamicObject).%FromJSON(def))
 }
 
-/// The three KPIs Packline posts, as SCO reports them:
+/// The seven KPIs Packline posts, as SCO reports them:
 /// [{"name", "label", "value", "raw", "base", "watching", "warning"}].
 ClassMethod Kpis() As %DynamicArray
 {
     new %request, %response
     set out = []
-    for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "WarehouseHumidityHigh" {
+    for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
         set row = {"name":(name)}
         try {
             set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
@@ -57,27 +57,40 @@ ClassMethod Kpis() As %DynamicArray
 }
 
 /// Delivered and on-time shipments per supplier, worked out as SCO's SupplierOnTimeRate
-/// KPI works out its value: its cube, its base and KPI conditions, by its supplier
-/// dimension, all read from the KPI definition in SCO.
-/// {"Prairie Crunch Snacks": {"delivered": 267, "onTime": 159}, ...}. The screens show
-/// these, so the supplier table, the calls and the KPI are one number.
+/// KPI works out its value (see KpiBreakdown): {"Prairie Crunch Snacks": {"delivered": 267,
+/// "onTime": 159}, ...}. The screens show these, so the supplier table, the calls and the
+/// KPI are one number.
 ClassMethod SupplierOnTime() As %DynamicObject
 {
-    set spec = ..KpiDefinition("SupplierOnTimeRate").deepseeKpiSpec
+    set out = {}, all = ..KpiBreakdown("SupplierOnTimeRate", "supplier")
+    set it = all.%GetIterator()
+    while it.%GetNext(.name, .row) { do out.%Set(name, {"delivered":(row.base), "onTime":(row.value)}) }
+    quit out
+}
+
+/// One SCO Business KPI split by one of its dimensions, worked out the way the KPI works
+/// out its value: its cube, measure, KPI and base conditions and the dimension, all read
+/// from the KPI definition in SCO. {"<member>": {"value": n, "base": n}, ...}; base only
+/// for a KPI with base conditions.
+ClassMethod KpiBreakdown(kpi As %String, dimension As %String) As %DynamicObject
+{
+    set spec = ..KpiDefinition(kpi).deepseeKpiSpec
     set dim = ""
     set it = spec.kpiDimensions.%GetIterator()
-    while it.%GetNext(, .d) { if d.name = "supplier" set dim = d.cubeDimension }
-    if dim = "" $$$ThrowStatus($$$ERROR($$$GeneralError, "SupplierOnTimeRate has no supplier dimension"))
-    set out = {}
-    for pass = "delivered", "onTime" {
-        set filter = $select(pass = "delivered": spec.baseConditions.%Get(0), 1: spec.kpiConditions.%Get(0))
+    while it.%GetNext(, .d) { if d.name = dimension set dim = d.cubeDimension }
+    if dim = "" $$$ThrowStatus($$$ERROR($$$GeneralError, kpi_" has no dimension "_dimension))
+    set out = {}, passes = $listbuild("value") _ $select($isobject(spec.baseConditions) && spec.baseConditions.%Size(): $listbuild("base"), 1: "")
+    for i = 1:1:$listlength(passes) {
+        set pass = $list(passes, i)
+        set filter = $select(pass = "base": spec.baseConditions.%Get(0), 1: spec.kpiConditions.%Get(0))
         set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT {[Measures].["_spec.kpiMeasure_"]} ON 0, NON EMPTY "_dim_".Members ON 1 FROM ["_spec.cube_"] %FILTER "_filter, , .sc)
         $$$ThrowOnError(sc)
-        for i = 1:1:rs.%GetRowCount() {
-            set name = rs.%GetOrdinalLabel(.labels, 2, i), name = $get(labels(1))
-            set row = out.%Get(name)
-            if '$isobject(row) set row = {"delivered":0, "onTime":0} do out.%Set(name, row)
-            do row.%Set(pass, +rs.%GetOrdinalValue(1, i), "number")
+        for r = 1:1:rs.%GetRowCount() {
+            kill labels
+            do rs.%GetOrdinalLabel(.labels, 2, r)
+            set name = $get(labels(1)), row = out.%Get(name)
+            if '$isobject(row) set row = {"value":0} do out.%Set(name, row)
+            do row.%Set(pass, +rs.%GetOrdinalValue(1, r), "number")
         }
     }
     quit out

@@ -36,4 +36,62 @@ ClassMethod SupplierName(supplierId As %String) As %String
     quit $select(SQLCODE=0:name, 1:supplierId)
 }
 
+/// The data's "today" (the snapshot date), as $H.
+ClassMethod AsOf() As %Integer
+{
+    quit $zdateh($get(^Packline("AsOf"), "2026-12-11"), 3)
+}
+
+/// $H date of a %Date or %TimeStamp value, or "".
+ClassMethod H(value As %String) As %String
+{
+    if value = "" quit ""
+    if value?1.N quit +value
+    quit $zdateh($piece(value, " "), 3, , , , , , , "")
+}
+
+/// Expiry band of one stock row on the snapshot date, as packline.board counts it:
+/// Expired (expiry on or before today), Within21 (cannot ship to stores), Later, NoDate;
+/// Empty for rows with no stock.
+ClassMethod ExpiryBand(expiration As %String, quantity As %Numeric) As %String
+{
+    if +quantity <= 0 quit "Empty"
+    set h = ..H(expiration)
+    if h = "" quit "NoDate"
+    set days = h - ..AsOf()
+    quit $select(days <= 0: "Expired", days <= 21: "Within21", 1: "Later")
+}
+
+/// Late when an open or part-shipped store order's committed ship date has passed.
+ClassMethod OrderLate(status As %String, committed As %String) As %String
+{
+    if (status '= "Open") && (status '= "PartialShip") quit "Done"
+    set h = ..H(committed)
+    quit $select(h = "": "NoDate", h < ..AsOf(): "Late", 1: "OnTime")
+}
+
+ClassMethod ProductName(productId As %String) As %String
+{
+    set name = ""
+    &sql(SELECT name INTO :name FROM SC_Data.Product WHERE uid = :productId)
+    quit $select(SQLCODE=0:name, 1:productId)
+}
+
+ClassMethod CustomerName(customerId As %String) As %String
+{
+    set name = ""
+    &sql(SELECT name INTO :name FROM SC_Data.Customer WHERE uid = :customerId)
+    quit $select(SQLCODE=0:name, 1:customerId)
+}
+
+/// Yes when the line's store order was placed on or before the snapshot date.
+ClassMethod Booked(salesOrderId As %String) As %String
+{
+    set placed = ""
+    &sql(SELECT orderPlacedDate INTO :placed FROM SC_Data.SalesOrder WHERE uid = :salesOrderId)
+    if SQLCODE quit "No"
+    set h = ..H(placed)
+    quit $select(h = "": "No", h <= ..AsOf(): "Yes", 1: "No")
+}
+
 }

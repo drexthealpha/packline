@@ -17,6 +17,11 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
       <level name="band" sourceProperty="inRH" rangeExpression="(,60):Normal;[60,):High;"/>
     </hierarchy>
   </dimension>
+  <dimension name="outdoorBand" type="data">
+    <hierarchy name="H1">
+      <level name="band" sourceProperty="rh" rangeExpression="(,85):Normal;[85,):High;"/>
+    </hierarchy>
+  </dimension>
   <dimension name="readingTime" sourceProperty="readingTime" type="time">
     <hierarchy name="H1">
       <level name="Day" timeFunction="DayMonthYear"/>

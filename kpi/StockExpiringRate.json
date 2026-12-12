@@ -1,0 +1,30 @@
+{
+  "name": "StockExpiringRate",
+  "label": "Stock expiring within 21 days",
+  "description": "Units on hand that expire within 21 days of the snapshot date and can no longer ship to stores, as a share of units on hand",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 10,
+  "warningThreshold": 25,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineStock",
+    "kpiMeasure": "units",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[expiry].[H1].[band].&[Within21]"
+    ],
+    "baseConditions": [
+      "[onHand].[H1].[flag].&[Yes]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "item",
+        "label": "Item",
+        "cubeDimension": "[item].[H1].[name]"
+      }
+    ]
+  }
+}

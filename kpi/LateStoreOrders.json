@@ -1,0 +1,27 @@
+{
+  "name": "LateStoreOrders",
+  "label": "Late store orders",
+  "description": "Open or part-shipped store orders whose committed ship date has passed",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 20,
+  "warningThreshold": 50,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineStoreOrders",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[shipping].[H1].[status].&[Late]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "store",
+        "label": "Store",
+        "cubeDimension": "[store].[H1].[name]"
+      }
+    ]
+  }
+}

@@ -154,6 +154,7 @@ ClassMethod Json() As %String [ Language = python ]
     source = next(iter(src), [None])[0]
     return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
                        "rule": weather.rule(t, inside), "source": source,
+                       "outdoor": weather.outdoor_high(rows, now[:11] + "00:00", threshold=t),
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": weather.damp_spells(rows, t, since=now[:11] + "00:00")})
 }

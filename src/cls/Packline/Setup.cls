@@ -12,8 +12,10 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
     $$$QuitOnError(..WebApps(ns))
-    write "Building cube PacklineSupplierDelivery", !
-    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineSupplierDelivery", 0, 0))
+    for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
+        write "Building cube ", cube, !
+        $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
+    }
     do ..Weather()
     write "Building cube PacklineHumidity", !
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))

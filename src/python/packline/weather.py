@@ -29,6 +29,9 @@ WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
 WAREHOUSE_TEMP_C = 15
 DEFAULT_THRESHOLD = 60
 MIN_HOURS = 3
+# Outdoor humidity this high is shown and counted (KPI OutdoorHumidityHigh), but raises no
+# issue on its own: in winter that air is dry once inside (see the rule above).
+OUTDOOR_HIGH = 85
 API = "https://api.weather.gov"
 USER_AGENT = "packline-weather-client"
 
@@ -115,9 +118,22 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
                      f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
 
 
+def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD):
+    """Hours with outdoor humidity at `level` or more, and how many of them are damp inside
+    too. The screens say why the others raise no issue."""
+    hours = [r for r in rows if (not since or r["time"] >= since) and r.get("rh") is not None and r["rh"] >= level]
+    damp = [r for r in hours if r.get("inRH") is not None and r["inRH"] >= threshold]
+    days = sorted({r["time"][:10] for r in hours})
+    return {"level": level, "hours": len(hours), "days": len(days), "dampInside": len(damp),
+            "text": (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')} "
+                     f"of the forecast; {plain.count(len(damp), 'hour')} of them damp inside. The rest raise no issue: "
+                     f"that cold air is dry once it warms up inside.")}
+
+
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C):
     return {"source": "nws", "threshold": threshold, "rule": rule(threshold, inside_c),
-            "readings": len(rows), "spells": damp_spells(rows, threshold, since=since)}
+            "readings": len(rows), "spells": damp_spells(rows, threshold, since=since),
+            "outdoor": outdoor_high(rows, since, threshold=threshold)}
 
 
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):

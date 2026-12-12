@@ -1,0 +1,31 @@
+/// Task 4 cube: one fact per stock row (lot) on hand, banded by days to expiry on the
+/// snapshot date. SCO's Business KPI StockExpiringRate (kpi/StockExpiringRate.json) reads it:
+/// units within 21 days of expiry, as a share of units on hand.
+Class Packline.Cube.Stock Extends %DeepSee.CubeDefinition [ DependsOn = Packline.Cube.Util ]
+{
+
+XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
+{
+<cube name="PacklineStock" displayName="Stock by expiry" sourceClass="SC.Data.ProductInventory"
+      countMeasureName="%COUNT" defaultListing="Lots">
+  <dimension name="expiry" type="data">
+    <hierarchy name="H1">
+      <level name="band" sourceExpression="##class(Packline.Cube.Util).ExpiryBand(%source.expirationDate,%source.quantity)"/>
+    </hierarchy>
+  </dimension>
+  <dimension name="onHand" type="data">
+    <hierarchy name="H1">
+      <level name="flag" sourceExpression="$select(+%source.quantity&gt;0:&quot;Yes&quot;,1:&quot;No&quot;)"/>
+    </hierarchy>
+  </dimension>
+  <dimension name="item" type="data">
+    <hierarchy name="H1">
+      <level name="name" sourceExpression="##class(Packline.Cube.Util).ProductName(%source.productId)"/>
+    </hierarchy>
+  </dimension>
+  <measure name="units" displayName="Units" sourceExpression="$select(+%source.quantity&gt;0:+%source.quantity,1:0)" aggregate="SUM" type="number"/>
+  <listing name="Lots" fieldList="uid,productId,siteLocationId,quantity,expirationDate"/>
+</cube>
+}
+
+}

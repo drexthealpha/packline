@@ -24,7 +24,7 @@ Method TestOneOnTimeNumber()
     do $$$AssertEquals(v.details.rawValue, onTime, "KPI raw = on-time deliveries")
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
     do $$$AssertEquals(b.suppliers.%Get(0).onTimeSource, "SCO KPI SupplierOnTimeRate")
-    do $$$AssertEquals(b.kpis.%Size(), 3, "three Business KPIs read back")
+    do $$$AssertEquals(b.kpis.%Size(), 7, "seven Business KPIs read back")
 }
 
 /// "Done" closes the line's issue in SCO with the note, "Not done" opens it again.
@@ -51,6 +51,22 @@ Method TestCallsAreKept()
     do $$$AssertNotEquals(a, b)
     do $$$AssertEquals(##class(Packline.Actions).Statuses(b).%Get(b).status, "closed")
     &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b))
+}
+
+/// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own
+/// rules give: % stock expiring within 21 days, late store orders, revenue by basket.
+Method TestTask4Kpis()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set v = ##class(Packline.SCO).KpiValue("StockExpiringRate").values.%Get(0)
+    do $$$AssertEquals(+v.details.rawValue, +b.expiring.unitsExpiring, "units expiring within 21 days")
+    do $$$AssertEquals(+v.details.baseValue, +b.expiring.unitsOnHand, "units on hand")
+    do $$$AssertEquals(+##class(Packline.SCO).KpiValue("LateStoreOrders").values.%Get(0).value, b.lateSalesOrders.count, "late store orders")
+    set rev = ##class(Packline.SCO).KpiBreakdown("RevenueByBasket", "basket"), it = b.revenue.products.%GetIterator()
+    while it.%GetNext(, .p) {
+        do $$$AssertTrue($zabs(rev.%Get(p.name).value - p.revenue) < 0.01, p.name_": revenue")
+    }
+    do $$$AssertTrue($zabs(##class(Packline.SCO).KpiValue("RevenueByBasket").values.%Get(0).value - b.revenue.total) < 1, "revenue total")
 }
 
 }
