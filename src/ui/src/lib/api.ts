@@ -105,7 +105,7 @@ export type Board = {
   revenue: { total: number; products: { productId: string; name: string; revenue: number; units: number }[] }
   week: { days: number; parts: ShortPart[]; short: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
-  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; error?: string } | null
+  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's three Business KPIs as SCO reports them (null off the stack). */
   kpis?: Kpi[] | null

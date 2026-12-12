@@ -161,7 +161,7 @@ function KpiRow({ b }: { b: Board }) {
           icon={Droplets}
           label="Damp air"
           value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
-          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))} (live forecast)` : "no damp spell in the live forecast"}
+          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))} (${b.humidity?.source === "mock" ? "recorded" : "live"} forecast)` : "no damp spell in the forecast"}
           to="/weather"
         />
       </div>
@@ -287,7 +287,7 @@ export default function MondayPage() {
         title="Monday morning"
         description={
           b
-            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: live forecast${now ? `, ${hour(now)}` : ""}.`
+            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: ${b.humidity?.source === "mock" ? "recorded forecast" : "live forecast"}${now ? `, ${hour(now)}` : ""}.`
             : "Most urgent first."
         }
         phoneDescription={false}
