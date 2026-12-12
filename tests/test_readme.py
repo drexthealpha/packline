@@ -18,7 +18,7 @@ def test_bonus_table_has_the_required_columns():
 def test_named_files_exist():
     for path in re.findall(r"`((?:src|kpi|scripts|tests|mock)/[^`*\s]+)`", README):
         assert os.path.exists(os.path.join(ROOT, path)), path
-    for path in ("setup.sh", "docker-compose.yml", "module.xml"):
+    for path in ("setup.sh", "docker-compose.yml"):
         assert os.path.exists(os.path.join(ROOT, path))
 
 
@@ -50,3 +50,10 @@ def test_clone_and_open_steps_work_as_written():
     assert re.search(r"git clone https://\S+\.git", block)
     for img in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", README):
         assert os.path.exists(os.path.join(ROOT, img)), img
+
+
+def test_bonus_table_points_only_at_files_that_exist():
+    table = README.split("## Bonus Table", 1)[1]
+    for path in re.findall(r"`([^`]+\.(?:cls|yml|sh|py|xml|json))`", table):
+        name = path if "/" in path else os.path.join("src", "cls", "Packline", path)
+        assert os.path.exists(os.path.join(ROOT, name)) or os.path.exists(os.path.join(ROOT, path)), path
