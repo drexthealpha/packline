@@ -41,3 +41,12 @@ def test_setup_modes_documented():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     for mode in ("--data-only", "--offline"):
         assert mode in setup and mode in README
+
+
+def test_clone_and_open_steps_work_as_written():
+    """No placeholder in the commands a reviewer pastes, and no macOS-only `open`."""
+    block = README.split("```bash", 1)[1].split("```", 1)[0]
+    assert "<" not in block and not re.search(r"^\s*open ", block, re.M)
+    assert re.search(r"git clone https://\S+\.git", block)
+    for img in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", README):
+        assert os.path.exists(os.path.join(ROOT, img)), img
