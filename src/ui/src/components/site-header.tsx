@@ -26,7 +26,8 @@ const stack = "max-sm:h-14 max-sm:min-w-14 max-sm:flex-col max-sm:gap-0 max-sm:p
 export function SiteHeader({ onSearch }: { onSearch: () => void }) {
   const { pathname } = useLocation()
   const page = pageFor(pathname)
-  const leaf = decodeURIComponent(pathname.slice(page.path.length + 1))
+  // Monday is "/": any other path under it is not a Monday leaf (the no-such-page screen).
+  const leaf = page.path === "/" ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
   const { loading, reload } = useBoard()
   const { toggleSidebar } = useSidebar()
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
