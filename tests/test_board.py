@@ -132,12 +132,42 @@ def test_action_texts_read_plainly(data, weather_payload):
         assert not re.search(r"\d{4}-\d\d-\d\d|T\d\d:\d\d|\(s\)|>=|<=|\d\.0\b", t), t
         assert not re.search(r"(?<![\d,.])\d{4,}(?![\d%])", t), t   # 5091 -> 5,091
     damp = next(a["text"] for a in b["actionItems"] if a["kind"] == "damp")
-    assert re.search(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}, \d\d:\d\d-\d\d:\d\d", damp), damp
+    assert re.search(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}[, ]+\d\d:\d\d", damp), damp
+    assert "inside at 15 °C" in damp
+
+
+def test_each_line_is_an_sco_issue_with_owner_and_next_step(data, weather_payload):
+    from packline import weather
+    rows = weather.readings(weather_payload)
+    b = board.monday_board(data, "2026-12-11", weather.summary(rows))
+    uids = [a["uid"] for a in b["actionItems"]]
+    assert len(set(uids)) == len(uids)
+    assert all(u.startswith("DO-2026-12-11-") for u in uids)
+    assert all(a["owner"] and a["nextStep"] for a in b["actionItems"])
+    for a in b["actionItems"]:
+        body = board.action_issue(a)
+        assert len(body["description"]) <= 128 and len(body["issueData"]) <= 512
+        assert body["uid"] == a["uid"] and body["impactedObjectId"]
+
+
+def test_sco_on_time_counts_win(data):
+    b0 = board.monday_board(data, "2026-12-11")
+    worst = b0["suppliers"][0]
+    kpi = {s["name"]: {"delivered": s["delivered"], "onTime": s["delivered"] - s["lateDeliveries"]}
+           for s in b0["suppliers"]}
+    b1 = board.monday_board(data, "2026-12-11", on_time=kpi)
+    assert [s["onTimePct"] for s in b1["suppliers"]] == [s["onTimePct"] for s in b0["suppliers"]]
+    assert b1["suppliers"][0]["onTimeSource"].startswith("SCO KPI")
+    kpi[worst["name"]] = {"delivered": 10, "onTime": 1}
+    b2 = board.monday_board(data, "2026-12-11", on_time=kpi)
+    assert b2["suppliers"][0]["name"] == worst["name"] and b2["suppliers"][0]["onTimePct"] == 10.0
 
 
 def test_plain_words():
     from packline import plain
-    assert plain.day("2026-12-15") == "Tue 15 Dec"
+    assert plain.day("2026-12-15", this_year=2026) == "Tue 15 Dec"
+    assert plain.day("2028-01-14", this_year=2026) == "Fri 14 Jan 2028"
+    assert plain.day("2027-01-04", this_year=2027) == "Mon 4 Jan"
     assert plain.span("2026-12-10T07:00", "2026-12-10T09:00") == "Thu 10 Dec, 07:00-09:00"
     assert plain.span("2026-12-10T21:00", "2026-12-11T10:00") == "Thu 10 Dec 21:00 to Fri 11 Dec 10:00"
     assert plain.hour_after("2026-12-10T23:00") == "2026-12-11T00:00"
@@ -154,4 +184,4 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     texts += [lots.issue_text(l) for l in lots.reached_alert(data["productInventory"], "2026-12-11")]
     assert len(texts) > len(spells)
     for t in texts:
-        assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])\d{4,}(?![\w])", t), t
+        assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])(?<![A-Z][a-z]{2} )\d{4,}(?![\w])", t), t

@@ -1,0 +1,111 @@
+/// What Sam does on the screens goes back into SCO as issue updates, through SCO's issue
+/// API (Packline.SCO), so a second person or another device sees it:
+///   each "Do first" line is one SCO issue (uid DO-<date>-<kind>[-<ref>]) with an owner and
+///   a next step in issueData; "Done" closes it with a note, "Not done" opens it again;
+///   "Log the call" closes the supplier's call line with what was agreed, or records the
+///   call as a closed issue of its own (CALL-<date>-<supplier>) when there is no such line.
+Class Packline.Actions
+{
+
+/// Raises the issue of every "Do first" line that has none yet. Returns how many were new.
+ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output raised As %Integer) As %Status
+{
+    set raised = 0, sc = $$$OK
+    try {
+        set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
+        set it = b.actionItems.%GetIterator()
+        while it.%GetNext(, .item) {
+            continue:##class(Packline.Humidity).IssueExists(item.uid)
+            $$$ThrowOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
+            set raised = raised + 1
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+ClassMethod Body(item As %DynamicObject) As %DynamicObject [ Language = python ]
+{
+    import iris, json
+    from packline import board
+    return iris.cls("%DynamicObject")._FromJSON(json.dumps(board.action_issue(json.loads(item._ToJSON()))))
+}
+
+/// Closes one Packline issue in SCO with Sam's note. A "Do first" line not raised yet is
+/// raised first (the board can be newer than the hourly run).
+ClassMethod Done(uid As %String, note As %String = "") As %Status
+{
+    if '##class(Packline.Humidity).IssueExists(uid) {
+        set item = ..Item(uid)
+        if '$isobject(item) quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
+        $$$QuitOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
+    }
+    &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
+    if $get(status) = "closed" quit $$$OK          // done already: SCO allows no second close
+    if note = "" set note = "Done in Packline by "_$username
+    quit ##class(Packline.SCO).CloseIssue(uid, $extract(note, 1, 500))
+}
+
+ClassMethod Undo(uid As %String) As %Status
+{
+    if '##class(Packline.Humidity).IssueExists(uid) quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
+    quit ##class(Packline.SCO).ReopenIssue(uid)
+}
+
+/// A supplier call: closes the supplier's "Call" line of the day with the note. A call with
+/// no open line (the line was closed already, or the supplier has none) is kept as a
+/// closed issue of its own, CALL-<date>-<supplier>-<time>, so every call is in SCO.
+/// Returns the uid used.
+ClassMethod LogCall(supplierId As %String, note As %String, asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output uid As %String) As %Status
+{
+    set note = $extract("Call logged by "_$username_$select(note = "": ".", 1: ": "_note), 1, 500)
+    set uid = "DO-"_asof_"-call-"_supplierId
+    if ##class(Packline.Humidity).IssueExists(uid) {
+        &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
+        if status '= "closed" quit ..Done(uid, note)
+    } elseif $isobject(..Item(uid)) {
+        quit ..Done(uid, note)
+    }
+    &sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :supplierId)
+    if SQLCODE quit $$$ERROR($$$GeneralError, "no supplier "_supplierId)
+    set uid = "CALL-"_asof_"-"_supplierId_"-"_$translate($ztime($piece($ztimestamp, ",", 2), 1), ":")
+    set data = {"owner":"Sam", "nextStep":"None: the call is logged.", "raisedBy":"Packline"}
+    set body = {"uid":(uid), "description":("Call to "_name_" logged."), "severity":3,
+        "impactedObjectType":"Supplier", "impactedObjectId":(supplierId),
+        "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
+    $$$QuitOnError(##class(Packline.SCO).CreateIssue(body))
+    quit ##class(Packline.SCO).CloseIssue(uid, note)
+}
+
+/// The "Do first" line with this uid on today's board, or "".
+ClassMethod Item(uid As %String) As %DynamicObject
+{
+    set asof = $piece(uid, "-", 2, 4)
+    quit:asof'?4N1"-"2N1"-"2N ""
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
+    set it = b.actionItems.%GetIterator()
+    while it.%GetNext(, .item) { if item.uid = uid return item }
+    quit ""
+}
+
+/// Status of Packline's issues in SCO, by uid: {"DO-...": {"status", "note", "closed", "owner", "nextStep"}}.
+ClassMethod Statuses(prefix As %String = "") As %DynamicObject
+{
+    set out = {}
+    set rs = ##class(%SQL.Statement).%ExecDirect(,
+        "SELECT uid, status, resolutionNote, COALESCE(closeTime, lastUpdatedTime) AS closeTime, issueData FROM SC_Data.Issue"
+        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-'")
+    while rs.%Next() {
+        continue:(prefix'="")&&($extract(rs.uid, 1, $length(prefix))'=prefix)
+        set row = {"status":(rs.status), "note":(rs.resolutionNote), "closed":(rs.closeTime)}
+        try {
+            set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
+            set row.owner = data.owner, row.nextStep = data.nextStep
+        } catch { }
+        do out.%Set(rs.uid, row)
+    }
+    quit out
+}
+
+}

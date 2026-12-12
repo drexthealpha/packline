@@ -1,5 +1,6 @@
 /// Data Integration: polls the weather source every hour (CallInterval) and raises humidity
-/// issues; once a day it also raises "pack first" issues for lots reaching their alert date.
+/// issues; once a day it also raises "pack first" issues for lots reaching their alert date
+/// and one issue per "Do first" line.
 /// Setup adds it to the namespace's running production instead of starting a second
 /// production, which would stop SCO's own hosts.
 Class Packline.HumidityService Extends Ens.BusinessService
@@ -15,6 +16,8 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
         set sc2 = ##class(Packline.Lots).RaiseAlertIssues(, .lots)
         if $$$ISOK(sc2) set ^Packline("LotsCheckedOn") = +$horolog
         if lots $$$LOGINFO("pack-first issues raised: "_lots)
+        set sc3 = ##class(Packline.Actions).Raise(, .lines)
+        if $$$ISOK(sc3), lines $$$LOGINFO("Do-first issues raised: "_lines)
     }
     quit sc
 }

@@ -14,21 +14,37 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..WebApps(ns))
     write "Building cube PacklineSupplierDelivery", !
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineSupplierDelivery", 0, 0))
-    write "Fetching the humidity forecast", !
-    set sc = ##class(Packline.Humidity).Check(.raised)
-    if $$$ISERR(sc) {
-        write "  weather source not reachable: ", $system.Status.GetErrorText(sc), !
-    } else {
-        write "  ", raised, " humidity issue(s) raised", !
-    }
+    do ..Weather()
     write "Building cube PacklineHumidity", !
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
     write "Raising pack-first issues for lots at their alert date", !
-    if $$$ISOK(##class(Packline.Lots).RaiseAlertIssues(, .lots)) write "  ", lots, " issue(s) raised", !
+    set sc = ##class(Packline.Lots).RaiseAlertIssues(, .lots)
+    if $$$ISERR(sc) write "  could not raise them: ", $system.Status.GetErrorText(sc), !
+    if $$$ISOK(sc) write "  ", lots, " issue(s) raised", !
+    write "Raising one SCO issue per ""Do first"" line, with owner and next step", !
+    set sc = ##class(Packline.Actions).Raise(, .lines)
+    if $$$ISERR(sc) write "  could not raise them: ", $system.Status.GetErrorText(sc), !
+    if $$$ISOK(sc) write "  ", lines, " issue(s) raised", !
     write "Importing the IRIS BI dashboard Packline/Warehouse", !
     $$$QuitOnError($system.OBJ.LoadDir(appDir_"src/dfi", "ck", , 1))
     write "Adding the hourly service to the running production", !
     quit ..AddService("Packline.HumidityService", 3600)
+}
+
+/// Fetches the forecast inside IRIS and raises damp-air issues. On failure it prints a
+/// line starting "WEATHER FAILED:", which setup.sh looks for to switch to the recorded mock.
+ClassMethod Weather() As %Status
+{
+    write "Fetching the forecast from ", $select($get(^Packline("WeatherBase"))="": "api.weather.gov", 1: ^Packline("WeatherBase")), !
+    set sc = ##class(Packline.Humidity).Check(.raised)
+    &sql(SELECT COUNT(*) INTO :n FROM Packline.HumidityReading)
+    if $$$ISOK(sc) && '+$get(n) set sc = $$$ERROR($$$GeneralError, "no readings stored")
+    if $$$ISERR(sc) {
+        write "WEATHER FAILED: ", $system.Status.GetErrorText(sc), !
+    } else {
+        write "  ", n, " hourly readings; ", raised, " damp-air issue(s) raised", !
+    }
+    quit sc
 }
 
 /// /packline for the API and screen; IRIS BI switched on for the namespace's own web

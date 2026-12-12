@@ -7,7 +7,11 @@
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
-///   GET  /issues                             the SCO issues Packline raised (damp spells, pack first)
+///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
+///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
+///   POST /issues/<uid>/undo                  open it again in SCO
+///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
+///   GET  /kpis                               Packline's three Business KPIs, as SCO reports them
 Class Packline.API Extends %CSP.REST
 {
 
@@ -31,6 +35,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/humidity/check" Method="POST" Call="HumidityCheck"/>
 <Route Url="/suppliers/:id" Method="GET" Call="Supplier"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
+<Route Url="/issues/:uid/done" Method="POST" Call="IssueDone"/>
+<Route Url="/issues/:uid/undo" Method="POST" Call="IssueUndo"/>
+<Route Url="/suppliers/:id/call" Method="POST" Call="SupplierCall"/>
+<Route Url="/kpis" Method="GET" Call="Kpis"/>
 </Routes>
 }
 
@@ -67,6 +75,8 @@ ClassMethod Asset(file As %String) As %Status
         quit $$$OK
     }
     do %response.SetHeader("Cache-Control", "public, max-age=31536000, immutable")
+    // The answer depends on Accept-Encoding: caches must keep the two versions apart.
+    do %response.SetHeader("Vary", "Accept-Encoding")
     // Compressed when the browser accepts it: about a third of the bytes on a phone network.
     if $zconvert($get(%request.CgiEnvs("HTTP_ACCEPT_ENCODING")), "L") [ "gzip" set %response.GzipOutput = 1
     quit ..SendFile("assets/"_file, type)
@@ -90,7 +100,8 @@ ClassMethod Info() As %Status
 {
     write {"app":"packline","snapshot":(..#SNAPSHOT),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check",
-                     "/suppliers/SUP-0005","/issues"]}.%ToJSON()
+                     "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
+                     "POST /suppliers/SUP-0005/call","/kpis"]}.%ToJSON()
     quit $$$OK
 }
 
@@ -141,22 +152,75 @@ ClassMethod Supplier(id As %String) As %Status
     quit $$$OK
 }
 
-/// The issues Packline raised in SCO: HUM-... one per damp spell, EXP-... one per lot to
-/// pack first. Newest first.
+/// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, EXP-... one
+/// per lot to pack first, DO-... one per "Do first" line, CALL-... a call logged. Each with
+/// its SCO status, resolution note, owner and next step.
 ClassMethod Issues() As %Status
 {
     set out = []
     set rs = ##class(%SQL.Statement).%ExecDirect(,
-        "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId"
-        _" FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-' ORDER BY ID DESC")
+        "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
+        _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        do out.%Push({"uid":(rs.uid), "kind":($select($extract(rs.uid, 1, 4) = "HUM-": "damp", 1: "packFirst")),
-                      "description":(rs.description), "severity":(+rs.severity),
-                      "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
-                      "trigger":(rs.triggerObjectId)})
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "EXP":"packFirst", "CALL":"call", :"doFirst")
+        set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
+                   "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
+                   "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
+                   "closed":(rs.closeTime), "owner":"", "nextStep":""}
+        try {
+            set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
+            set row.owner = data.owner, row.nextStep = data.nextStep
+        } catch { }
+        do out.%Push(row)
     }
     write {"count":(out.%Size()), "issues":(out)}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod IssueDone(uid As %String) As %Status
+{
+    quit ..Reply(##class(Packline.Actions).Done(uid, ..Note()), uid, "closed")
+}
+
+ClassMethod IssueUndo(uid As %String) As %Status
+{
+    quit ..Reply(##class(Packline.Actions).Undo(uid), uid, "open")
+}
+
+ClassMethod SupplierCall(id As %String) As %Status
+{
+    set sc = ##class(Packline.Actions).LogCall(id, ..Note(), , .uid)
+    quit ..Reply(sc, $get(uid), "closed")
+}
+
+ClassMethod Kpis() As %Status
+{
+    write {"kpis":(##class(Packline.SCO).Kpis())}.%ToJSON()
+    quit $$$OK
+}
+
+/// {"note": "..."} from the request body, or "".
+ClassMethod Note() As %String [ Private ]
+{
+    set note = ""
+    try {
+        set note = $extract(##class(%DynamicObject).%FromJSON(%request.Content).note, 1, 400)
+    } catch { }
+    quit note
+}
+
+/// The issue as SCO now has it, or the error SCO gave.
+ClassMethod Reply(sc As %Status, uid As %String, want As %String) As %Status [ Private ]
+{
+    if $$$ISERR(sc) {
+        set %response.Status = ..#HTTP400BADREQUEST
+        write {"error":($system.Status.GetErrorText(sc))}.%ToJSON()
+        quit $$$OK
+    }
+    set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
+    write {"uid":(uid), "status":($select($isobject(st):st.status, 1:want)), "note":($select($isobject(st):st.note, 1:""))}.%ToJSON()
     quit $$$OK
 }
 

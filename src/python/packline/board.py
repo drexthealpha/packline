@@ -185,10 +185,76 @@ def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT):
 
 
 # ---------------------------------------------------------------- the board
-def monday_board(data, asof=SNAPSHOT, humidity=None):
-    """data: the dict csvdata.load() or scdata.load() returns."""
+# Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
+# so the owner and the next step travel with it into SCO.
+OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
+         "late": "Dispatch", "damp": "Warehouse floor"}
+NEXT_STEP = {
+    "short": "Chase the covering PO for a firm ship date; if none, order from the preferred supplier.",
+    "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
+    "pull": "Pull the expired lots on the pull list and book them as write-off.",
+    "expiring": "Mark the items down or use them locally before they reach 21 days.",
+    "late": "Ship the oldest late store orders first; tell the stores the new date.",
+    "damp": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall.",
+}
+
+
+def action_uid(kind, ref, asof):
+    """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
+    return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
+
+
+SEVERITY = {"short": 1, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}
+LABEL = {"short": "Short this week", "call": "Supplier", "pull": "Pull expired stock",
+         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather"}
+
+
+def fit(text, n=128):
+    """Cut at a word so it fits SCO's description (128 characters), with an ellipsis."""
+    if len(text) <= n:
+        return text
+    return text[:n - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def action_issue(item):
+    """The SCO issue body for one "Do first" line (POST /api/SC/scdata/v1/issues)."""
+    import json
+    obj = {"short": "Product", "call": "Supplier"}.get(item["kind"], "Location")
+    return {"uid": item["uid"], "description": fit(f"{LABEL[item['kind']]}: {item['text']}"),
+            "severity": SEVERITY[item["kind"]], "impactedObjectType": obj,
+            "impactedObjectId": item["ref"] or "LOC-WARE-001", "triggerType": "API",
+            "triggerObjectId": "PacklineDoFirst",
+            "issueData": json.dumps({"owner": item["owner"], "nextStep": item["nextStep"],
+                                     "raisedBy": "Packline"})}
+
+
+def apply_on_time(suppliers, on_time, source):
+    """Use the on-time counts SCO's KPI reports (by supplier name) for the screens, so
+    the table, the calls and the KPI tile show one number. Python's own count stays the
+    offline fallback; the in-IRIS tests check the two agree."""
+    for s in suppliers:
+        k = on_time.get(s["name"]) or on_time.get(s["supplierId"])
+        if not k or not k.get("delivered"):
+            continue
+        late = k["delivered"] - k["onTime"]
+        if late != s["lateDeliveries"] and late:
+            s["avgDaysLate"] = round(s["avgDaysLate"] * s["lateDeliveries"] / late, 1) if s["lateDeliveries"] else 0.0
+        s.update(delivered=k["delivered"], lateDeliveries=late,
+                 onTimePct=round(100.0 * k["onTime"] / k["delivered"], 1), onTimeSource=source)
+    suppliers.sort(key=lambda r: (r["onTimePct"] is None, r["onTimePct"] or 0))
+    return suppliers
+
+
+def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
+                 on_time_source="SCO KPI SupplierOnTimeRate"):
+    """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
+    {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them."""
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof)
+    for s in suppliers:
+        s["onTimeSource"] = "Packline (CSV files)"
+    if on_time:
+        apply_on_time(suppliers, on_time, on_time_source)
     cards = scorecard.scorecards(data["suppliers"], data["supplyShipments"],
                                  data["supplyShipmentLines"], data["purchaseOrders"],
                                  data["purchaseOrderLines"], asof)
@@ -245,12 +311,15 @@ def monday_board(data, asof=SNAPSHOT, humidity=None):
                                    f"ship date ({plain.money(late['value'])})."))
     if humidity and humidity.get("spells"):
         sp = humidity["spells"][0]
+        inside = (humidity.get("rule") or {}).get("insideC", 15)
+        dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
-                     f"Damp air: outdoor humidity {humidity['threshold']}% or more, "
-                     f"{plain.span(sp['start'], plain.hour_after(sp['end']))} (peak {sp['peak']}%). Check the draftier "
-                     f"parts of the warehouse and cover the cookies."))
+                     f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} (forecast): "
+                     f"{sp['peak']}% humidity inside at {plain.num(inside)} °C{dew}. Keep dock doors shut "
+                     f"and cover the candy and cookies."))
     actions = [t for _, _, t in todo]
-    action_items = [{"kind": k, "ref": r, "text": t} for k, r, t in todo]
+    action_items = [{"kind": k, "ref": r, "text": t, "uid": action_uid(k, r, asof), "owner": OWNER[k],
+                     "nextStep": NEXT_STEP[k]} for k, r, t in todo]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "suppliers": suppliers,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
