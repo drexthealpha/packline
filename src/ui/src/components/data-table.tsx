@@ -45,6 +45,8 @@ export function SortHeader<T>({ column, title, align }: { column: Column<T, unkn
   )
 }
 
+const NO_FILTERS: ColumnFiltersState = []
+
 type Props<T> = {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -71,20 +73,25 @@ export function DataTable<T>({
   initialSorting = [],
   pageSize = 0,
   toolbar,
-  columnFilters = [],
+  columnFilters = NO_FILTERS,
   onRowClick,
   rowLabel,
   emptyText = "Nothing matches.",
   caption,
   primarySearch,
 }: Props<T>) {
+  // Callers pass filters as a new array on every render. Held by value here: a new
+  // identity each render made the table reset its page on every render, and pressing Back
+  // between two items hung the tab in that loop.
+  const filterKey = JSON.stringify(columnFilters)
+  const filters = React.useMemo<ColumnFiltersState>(() => JSON.parse(filterKey), [filterKey])
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting)
   const [globalFilter, setGlobalFilter] = React.useState("")
   const [visibility, setVisibility] = React.useState<VisibilityState>({})
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, globalFilter, columnVisibility: visibility, columnFilters },
+    state: { sorting, globalFilter, columnVisibility: visibility, columnFilters: filters },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onColumnVisibilityChange: setVisibility,

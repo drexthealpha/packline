@@ -80,8 +80,18 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     rows = weather.readings(weather_payload)
     hum = weather.summary(rows, since="2026-12-10T00:00")
     hum["state"] = alerts.state_at(rows, "2026-12-10T07:00", weather.DEFAULT_THRESHOLD)
+    hum["now"] = "2026-12-10T07:00"
     fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
-    assert routes["board"] == fresh, "run: npm run fixtures (in src/ui)"
+    # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
+    got = json.loads(json.dumps(routes["board"]))
+    got.pop("kpis")
+    for s in got["suppliers"] + fresh["suppliers"]:
+        s.pop("onTimeSource"), s.pop("lastCall", None)
+    for a in got["actionItems"]:
+        a.pop("status"), a.pop("note")
+    assert got == fresh, "run: npm run fixtures (in src/ui)"
+    assert [k["name"] for k in routes["board"]["kpis"]] == ["SupplierOnTimeRate", "LateSupplierDeliveries",
+                                                           "WarehouseHumidityHigh"]
     assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004"} <= set(routes)
     for issue in routes["issues"]["issues"]:
         assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])

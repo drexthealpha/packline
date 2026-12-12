@@ -6,7 +6,10 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import csvdata, remap  # noqa: E402
+from packline import csvdata, plain, remap  # noqa: E402
+
+# The data is a snapshot of Dec 2026: read dates as Sam did that week, in any year.
+plain.THIS_YEAR = 2026
 
 
 def _dataset_dir():

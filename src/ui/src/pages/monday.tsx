@@ -2,6 +2,7 @@ import * as React from "react"
 import type { LucideIcon } from "lucide-react"
 import {
   ArrowRight,
+  BarChart3,
   CalendarCheck,
   Check,
   CircleCheckBig,
@@ -14,6 +15,7 @@ import {
   Trash2,
   Truck,
   Undo2,
+  UserRound,
 } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
@@ -26,8 +28,9 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useBoard, type ActionItem, type ActionKind, type Board } from "@/lib/api"
-import { count, day, hourAfter, money, money0, pct, span, units } from "@/lib/format"
+import { Spinner } from "@/components/ui/spinner"
+import { closeIssue, offline, reopenIssue, useBoard, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
+import { count, day, hour, hourAfter, money, money0, pct, span, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -39,29 +42,36 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
 }
 
-/** Lines ticked off this morning, kept in this browser only. */
-function useDone(asof: string | undefined) {
-  const key = `packline.done.${asof}`
-  const [done, setDone] = React.useState<string[]>([])
-  React.useEffect(() => {
-    try {
-      setDone(JSON.parse(localStorage.getItem(key) ?? "[]"))
-    } catch {
-      setDone([])
+/** Lines ticked off this morning. Each line is an SCO issue: "Done" closes it in SCO and
+ * "Not done" opens it again, so everyone sees the same ticks. The offline board file has
+ * no SCO behind it; there ticks last for this visit. */
+function useDone(b: Board | undefined, reload: () => void) {
+  const [local, setLocal] = React.useState<Record<string, boolean>>({})
+  const [busy, setBusy] = React.useState<string | null>(null)
+  React.useEffect(() => setLocal({}), [b])
+  const isDone = (a: ActionItem) => local[a.text] ?? a.status === "closed"
+  const set = async (a: ActionItem, done: boolean) => {
+    if (offline || !a.uid) {
+      setLocal((m) => ({ ...m, [a.text]: done }))
+      return true
     }
-  }, [key])
-  const save = (next: string[]) => {
-    setDone(next)
+    setBusy(a.text)
     try {
-      localStorage.setItem(key, JSON.stringify(next))
-    } catch {
-      /* private window: ticks last for this visit only */
+      await (done ? closeIssue(a.uid, `Done on the Monday page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(a.uid))
+      setLocal((m) => ({ ...m, [a.text]: done }))
+      reload()
+      return true
+    } catch (e) {
+      toast.error("SCO did not take the change", { description: (e as Error).message })
+      return false
+    } finally {
+      setBusy(null)
     }
   }
-  return [done, save] as const
+  return { isDone, set, busy }
 }
 
-function ActionCard({ item, n, done, primary, onToggle }: { item: ActionItem; n: number; done: boolean; primary: boolean; onToggle: () => void }) {
+function ActionCard({ item, n, done, busy, primary, onToggle }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void }) {
   const k = KIND[item.kind]
   return (
     <Card className={cn("gap-3 py-4", done && "bg-muted/60")}>
@@ -74,6 +84,11 @@ function ActionCard({ item, n, done, primary, onToggle }: { item: ActionItem; n:
           <div className="contents">
             <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{n}.</span> {k.label}
+              {item.owner && (
+                <span className="inline-flex items-center gap-1 max-sm:hidden">
+                  <UserRound className="size-5" aria-hidden /> {item.owner}
+                </span>
+              )}
               {done && (
                 <Badge variant="secondary" data-status>
                   <Check aria-hidden /> Done
@@ -83,6 +98,12 @@ function ActionCard({ item, n, done, primary, onToggle }: { item: ActionItem; n:
             <CardTitle className="col-span-2 text-lg leading-relaxed font-medium sm:col-span-1 sm:col-start-2" data-user-content>
               {item.text}
             </CardTitle>
+            {item.nextStep && (
+              <p className="text-muted-foreground col-span-2 max-sm:hidden sm:col-span-1 sm:col-start-2" data-user-content>
+                Next: {item.nextStep}
+                {done && item.note ? ` SCO note: ${item.note}` : ""}
+              </p>
+            )}
           </div>
         </div>
       </CardHeader>
@@ -92,8 +113,8 @@ function ActionCard({ item, n, done, primary, onToggle }: { item: ActionItem; n:
             {k.go} <ArrowRight />
           </Link>
         </Button>
-        <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done}>
-          {done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
+        <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the line's issue in SCO"}>
+          {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
         </Button>
       </CardContent>
     </Card>
@@ -140,9 +161,38 @@ function KpiRow({ b }: { b: Board }) {
           icon={Droplets}
           label="Damp air"
           value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
-          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))}` : "no damp spell in the forecast"}
+          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))} (live forecast)` : "no damp spell in the live forecast"}
           to="/weather"
         />
+      </div>
+    </section>
+  )
+}
+
+/** Packline's three Business KPIs, as SCO's KPI API reports them. */
+function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
+  const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string; level: (k: ScoKpi) => Level | undefined }> = {
+    SupplierOnTimeRate: {
+      icon: Truck,
+      to: "/suppliers",
+      value: (k) => pct(k.value),
+      sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} deliveries, all suppliers` : "all suppliers"),
+      level: (k) => onTimeLevel(k.value),
+    },
+    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "bad" : (k.value ?? 0) >= (k.watching ?? Infinity) ? "warn" : undefined) },
+    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "warn" : undefined) },
+  }
+  return (
+    <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">
+      <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
+        <BarChart3 className="size-5" aria-hidden /> SCO KPIs
+      </h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
+        {kpis.map((k) => {
+          const v = show[k.name]
+          if (!v) return null
+          return <Kpi key={k.name} icon={v.icon} label={k.label ?? k.name} value={k.error ? "n/a" : v.value(k)} sub={k.error ? "SCO did not answer" : v.sub(k)} to={v.to} level={k.error ? undefined : v.level(k)} />
+        })}
       </div>
     </section>
   )
@@ -218,22 +268,30 @@ function ShortThisWeek({ b }: { b: Board }) {
 
 export default function MondayPage() {
   const { data: b, error, loading, reload } = useBoard()
-  const [done, setDone] = useDone(b?.asof)
-  const toggle = (item: ActionItem) => {
-    const was = done.includes(item.text)
-    const next = was ? done.filter((t) => t !== item.text) : [...done, item.text]
-    setDone(next)
-    if (!was) {
-      toast.success(`Done: ${KIND[item.kind].label.toLowerCase()}`, {
-        description: `${next.length} of ${b?.actionItems.length} done this morning.`,
-        action: { label: "Undo", onClick: () => setDone(done) },
-      })
-    }
+  const { isDone, set, busy } = useDone(b, reload)
+  const toggle = async (item: ActionItem) => {
+    const was = isDone(item)
+    if (!(await set(item, !was)) || was || !b) return
+    const n = b.actionItems.filter((a) => a === item || isDone(a)).length
+    toast.success(`Done: ${KIND[item.kind].label.toLowerCase()}`, {
+      description: offline ? `${n} of ${b.actionItems.length} done this morning.` : `${n} of ${b.actionItems.length} done. Closed in SCO.`,
+      action: { label: "Undo", onClick: () => void set(item, false) },
+    })
   }
-  const firstOpen = b?.actionItems.findIndex((a) => !done.includes(a.text)) ?? -1
+  const firstOpen = b?.actionItems.findIndex((a) => !isDone(a)) ?? -1
+  const now = b?.humidity?.now
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={CalendarCheck} title="Monday morning" description={b ? `Most urgent first. Data as of ${day(b.asof)}.` : "Most urgent first."} phoneDescription={false} />
+      <PageHeader
+        icon={CalendarCheck}
+        title="Monday morning"
+        description={
+          b
+            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: live forecast${now ? `, ${hour(now)}` : ""}.`
+            : "Most urgent first."
+        }
+        phoneDescription={false}
+      />
       {error && <ErrorState error={error} onRetry={reload} title="Could not load the board" />}
       {loading && !b && <Loading what="the board" tiles={6} cards={3} />}
       {b && (
@@ -244,7 +302,7 @@ export default function MondayPage() {
                 Do first
               </h2>
               <Badge variant="secondary" className="text-base" data-status>
-                <CircleCheckBig aria-hidden /> {done.filter((t) => b.actions.includes(t)).length} of {b.actionItems.length} done
+                <CircleCheckBig aria-hidden /> {b.actionItems.filter(isDone).length} of {b.actionItems.length} done
               </Badge>
             </div>
             {b.actionItems.length === 0 ? (
@@ -254,12 +312,13 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={done.includes(a.text)} primary={i === firstOpen} onToggle={() => toggle(a)} />
+                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} />
                 ))}
               </div>
             )}
           </section>
           <KpiRow b={b} />
+          {b.kpis && b.kpis.length > 0 && <ScoKpis kpis={b.kpis} />}
           <ShortThisWeek b={b} />
           <p className="text-muted-foreground">
             Revenue so far: {money0(b.revenue.total)}.{" "}

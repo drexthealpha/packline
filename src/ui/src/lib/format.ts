@@ -17,12 +17,23 @@ export function count(n: number, noun: string, plural?: string) {
   return `${int.format(n)} ${plural ?? (/[^aeiou]y$/.test(noun) ? noun.slice(0, -1) + "ies" : noun + "s")}`
 }
 
-/** "2026-12-15" -> "Tue 15 Dec" */
-export function day(iso: string | null | undefined): string {
+/** "2026-12-15" -> "Tue 15 Dec" this year; "2028-01-14" -> "Fri 14 Jan 2028" in any other. */
+export function day(iso: string | null | undefined, thisYear = new Date().getFullYear()): string {
   if (!iso) return "no date"
   const d = new Date(iso.slice(0, 10) + "T12:00:00")
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+  const s = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+  return d.getFullYear() === thisYear ? s : `${s} ${d.getFullYear()}`
+}
+
+/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "Thu 10 Dec, 10:40" in this computer's time. */
+export function when(iso: string | null | undefined): string {
+  if (!iso) return ""
+  const t = iso.replace(" ", "T")
+  const d = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(t) || !t.includes("T") ? t : `${t}Z`)
+  if (Number.isNaN(d.getTime())) return iso
+  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  return `${day(local)}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
 }
 
 /** "2026-12-10T20:00" -> "Thu 10 Dec, 20:00" */

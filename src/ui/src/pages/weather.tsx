@@ -1,6 +1,6 @@
 import * as React from "react"
 import { CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert } from "lucide-react"
-import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
+import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
 import { AlertStateBadge, SeverityBadge } from "@/components/badges"
@@ -16,7 +16,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api, offline, useApi, useBoard, type Humidity, type Issue } from "@/lib/api"
 import { count, day, hour, hourAfter, span } from "@/lib/format"
 
-const config = { rh: { label: "Humidity %", color: "var(--chart-4)" } } satisfies ChartConfig
+const config = {
+  inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
+  rh: { label: "Outdoors", color: "var(--muted-foreground)" },
+} satisfies ChartConfig
 
 function ForecastChart({ h }: { h: Humidity }) {
   const data = h.readings.filter((r) => r.time >= h.now.slice(0, 11) + "00:00")
@@ -24,24 +27,25 @@ function ForecastChart({ h }: { h: Humidity }) {
   const ticks = data.map((r) => r.time).filter((t) => t.endsWith("T00:00"))
   return (
     <ChartContainer config={config} className="aspect-auto h-80 w-full">
-      <AreaChart data={data} margin={{ left: 0, right: 16 }} accessibilityLayer title="Hourly outdoor humidity forecast, area chart">
+      <ComposedChart data={data} margin={{ left: 0, right: 16 }} accessibilityLayer title="Hourly humidity forecast: inside at the warehouse temperature (area) and outdoors (line)">
         <defs>
           <linearGradient id="rhFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="var(--color-rh)" stopOpacity={0.5} />
-            <stop offset="95%" stopColor="var(--color-rh)" stopOpacity={0.05} />
+            <stop offset="5%" stopColor="var(--color-inRH)" stopOpacity={0.5} />
+            <stop offset="95%" stopColor="var(--color-inRH)" stopOpacity={0.05} />
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} />
         {h.spells.map((s) => (
           <ReferenceArea key={s.start} x1={s.start} x2={s.end} fill="var(--destructive)" fillOpacity={0.1} />
         ))}
-        <XAxis dataKey="time" ticks={ticks} tickLine={false} axisLine={false} minTickGap={8} tickFormatter={(t: string) => day(t).replace(/ \w+$/, "")} />
-        <YAxis domain={[0, 100]} ticks={[0, 50, 85, 100]} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `${v}%`} />
+        <XAxis dataKey="time" ticks={ticks} tickLine={false} axisLine={false} minTickGap={8} tickFormatter={(t: string) => day(t, Number(t.slice(0, 4))).replace(/ \w+$/, "")} />
+        <YAxis domain={[0, 100]} ticks={[0, 50, h.threshold, 100]} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `${v}%`} />
         <ChartTooltip content={<ChartTooltipContent labelFormatter={(_, p) => hour(String(p?.[0]?.payload?.time ?? ""))} />} />
         <ReferenceLine y={h.threshold} stroke="var(--destructive)" strokeDasharray="6 4" />
         <ReferenceLine x={h.now} stroke="var(--foreground)" strokeOpacity={0.5} />
-        <Area dataKey="rh" type="monotone" stroke="var(--color-rh)" fill="url(#rhFill)" strokeWidth={2} connectNulls />
-      </AreaChart>
+        <Line dataKey="rh" type="monotone" stroke="var(--color-rh)" strokeWidth={1.5} strokeDasharray="3 3" dot={false} connectNulls />
+        <Area dataKey="inRH" type="monotone" stroke="var(--color-inRH)" fill="url(#rhFill)" strokeWidth={2} connectNulls />
+      </ComposedChart>
     </ChartContainer>
   )
 }
@@ -53,8 +57,10 @@ export default function WeatherPage() {
   const [checking, setChecking] = React.useState(false)
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
-  const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 85
+  const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 60
+  const rule = h?.rule ?? board.data?.humidity?.rule
   const damp = issues.data?.issues.filter((i) => i.kind === "damp") ?? []
+  const openDamp = damp.filter((i) => i.status !== "closed")
 
   const check = async () => {
     setChecking(true)
@@ -75,7 +81,11 @@ export default function WeatherPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={CloudRain} title="Weather" description={`Damp air: ${threshold}% humidity or more for 3 hours.`} />
+      <PageHeader
+        icon={CloudRain}
+        title="Weather"
+        description={`Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
+      />
       {!offline && (
         <NextStep
           icon={Droplets}
@@ -85,7 +95,9 @@ export default function WeatherPage() {
             </Button>
           }
         >
-          {spells[0] ? `Next damp spell: ${span(spells[0].start, hourAfter(spells[0].end))}. Cover the soft goods before it.` : "No damp spell in the forecast."}
+          {spells[0]
+            ? `Next damp spell: ${span(spells[0].start, hourAfter(spells[0].end))}. Cover the candy.`
+            : "No damp spell in the forecast."}
         </NextStep>
       )}
       {hum.error && <ErrorState error={hum.error} onRetry={hum.reload} title="Could not load the forecast" />}
@@ -101,7 +113,7 @@ export default function WeatherPage() {
             </CardHeader>
             <CardContent className="px-4">
               <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
-              {h && <p className="text-muted-foreground mt-1">{hour(h.now)}</p>}
+              {h && <p className="text-muted-foreground mt-1">{hour(h.now)}, {h.source === "mock" ? "recorded forecast" : "live forecast"}</p>}
             </CardContent>
           </Card>
           <Card className="gap-2 py-4">
@@ -120,9 +132,9 @@ export default function WeatherPage() {
               <CardAction>
                 <TriangleAlert className="text-muted-foreground size-5" aria-hidden />
               </CardAction>
-              <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? damp.length : "…"}</CardTitle>
+              <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">one per damp spell</CardContent>
+            <CardContent className="text-muted-foreground px-4">open</CardContent>
           </Card>
         </div>
       )}
@@ -133,7 +145,7 @@ export default function WeatherPage() {
               <ThermometerSun className="size-5" aria-hidden /> Hourly humidity forecast
             </CardTitle>
             <CardDescription>
-              US weather service, {h.location}. Shaded: damp spells.
+              Area: inside at {h.rule?.insideC ?? 15} °C. Dashed: outdoors.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -146,13 +158,14 @@ export default function WeatherPage() {
           <CardTitle className="flex items-center gap-2">
             <Droplets className="size-5" aria-hidden /> Damp spells
           </CardTitle>
+          {rule && <CardDescription data-user-content>{rule.text}</CardDescription>}
         </CardHeader>
         <CardContent>
           {board.loading && !board.data && !h ? (
             <TableSkeleton rows={4} what="the damp spells" />
           ) : spells.length === 0 ? (
             <EmptyState icon={ShieldCheck} title="No damp spell in the forecast">
-              Nothing at or above {threshold}% for 3 hours.
+              No {rule?.minHours ?? 3} hours in a row at {threshold}% or more inside.
             </EmptyState>
           ) : (
             <Table aria-label="Damp spells" data-user-content>
@@ -171,7 +184,7 @@ export default function WeatherPage() {
                     <TableCell>{hour(hourAfter(s.end))}</TableCell>
                     <TableCell className="text-right">{s.hours}</TableCell>
                     <TableCell className="text-right">
-                      {s.peak >= 95 ? (
+                      {s.peak >= 80 ? (
                         <Badge variant="destructive" data-status>
                           <Droplets aria-hidden /> {s.peak}%
                         </Badge>

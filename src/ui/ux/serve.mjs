@@ -32,6 +32,15 @@ export function serve(port = 0) {
       })
       return res.end(gz ? gzipSync(body) : body)
     }
+    // Writes back to SCO: answered as Packline.API does, nothing is kept.
+    if (req.method === "POST") {
+      const m = path.match(/^issues\/([^/]+)\/(done|undo)$/) ?? path.match(/^suppliers\/([^/]+)\/(call)$/)
+      if (m) {
+        const uid = m[2] === "call" ? `DO-2026-12-11-call-${decodeURIComponent(m[1])}` : decodeURIComponent(m[1])
+        res.writeHead(200, { "Content-Type": "application/json" })
+        return res.end(JSON.stringify({ uid, status: m[2] === "undo" ? "open" : "closed", note: m[2] === "call" ? "Call logged by Sam." : "" }))
+      }
+    }
     const key = path + url.search
     const body = API[key] ?? API[path]
     res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" })

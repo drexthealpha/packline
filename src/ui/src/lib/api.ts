@@ -2,7 +2,18 @@ import * as React from "react"
 
 // ---------------------------------------------------------------- shapes of the JSON
 export type ActionKind = "short" | "call" | "pull" | "expiring" | "late" | "damp"
-export type ActionItem = { kind: ActionKind; ref: string | null; text: string }
+/** One "Do first" line. Each is an SCO issue (uid); status is that issue's status in SCO
+ * ("closed" once done), note its resolution note. */
+export type ActionItem = {
+  kind: ActionKind
+  ref: string | null
+  text: string
+  uid?: string
+  owner?: string
+  nextStep?: string
+  status?: string | null
+  note?: string | null
+}
 
 export type Period = {
   week: number
@@ -29,6 +40,10 @@ export type Supplier = {
   standing: Standing | null
   advice: string | null
   periods: Period[]
+  /** Where the on-time numbers come from: SCO's SupplierOnTimeRate KPI on the stack. */
+  onTimeSource?: string
+  /** The last call logged in SCO (a closed call issue). */
+  lastCall?: { when: string | null; note: string | null } | null
 }
 export type Standing = "Very poor" | "Poor" | "Average" | "Excellent"
 
@@ -64,7 +79,10 @@ export type LateOrder = {
   value: number
 }
 
-export type Spell = { start: string; end: string; hours: number; peak: number }
+/** peak: humidity inside at the warehouse temperature; dewC: outdoor dew point. */
+export type Spell = { start: string; end: string; hours: number; peak: number; dewC?: number | null; outdoorPeak?: number | null }
+export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string }
+export type Kpi = { name: string; label?: string; value?: number; raw?: number; base?: number; watching?: number; warning?: number; valueType?: string; error?: string }
 export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recovering" | "NoData"; [k: string]: unknown }
 
 export type Board = {
@@ -87,8 +105,11 @@ export type Board = {
   revenue: { total: number; products: { productId: string; name: string; revenue: number; units: number }[] }
   week: { days: number; parts: ShortPart[]; short: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
-  humidity: { threshold: number; spells: Spell[]; state?: AlertState; error?: string } | null
+  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
+  /** Packline's three Business KPIs as SCO reports them (null off the stack). */
+  kpis?: Kpi[] | null
+  scoErrors?: string[]
 }
 
 export type SupplierDetail = {
@@ -122,20 +143,39 @@ export type Humidity = {
   location: string
   threshold: number
   now: string
+  rule?: DampRule
+  source?: string | null
   state: AlertState
-  readings: { time: string; rh: number | null; tempC: number | null; rainPct: number | null }[]
+  readings: { time: string; rh: number | null; tempC: number | null; dewC?: number | null; inRH?: number | null; rainPct: number | null }[]
   spells: Spell[]
 }
 
 export type Issue = {
   uid: string
-  kind: "damp" | "packFirst"
+  kind: "damp" | "packFirst" | "doFirst" | "call"
   description: string
   severity: number
   objectType: string
   objectId: string
   trigger: string
+  status?: string
+  note?: string
+  closed?: string
+  owner?: string
+  nextStep?: string
 }
+
+// ---------------------------------------------------------------- writing back to SCO
+export type IssueChange = { uid: string; status: string; note: string }
+const post = (path: string, body?: unknown) =>
+  api<IssueChange>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
+
+/** Closes a Packline issue in SCO (SCO's closeissue), with Sam's note as resolution. */
+export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURIComponent(uid)}/done`, { note })
+/** Opens it again in SCO. */
+export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
+/** Logs a supplier call in SCO: closes the supplier's "Call" line of the day with the note. */
+export const logCall = (supplierId: string, note = "") => post(`suppliers/${encodeURIComponent(supplierId)}/call`, { note })
 
 // ---------------------------------------------------------------- fetching
 declare global {

@@ -18,9 +18,8 @@ import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBoard, type Supplier } from "@/lib/api"
-import { useCalls } from "@/lib/calls"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { count, money, num1, pct } from "@/lib/format"
+import { count, money, num1, pct, when } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -61,10 +60,9 @@ export default function SuppliersPage() {
   const { data: b, error, loading, reload } = useBoard()
   const { id } = useParams()
   const navigate = useNavigate()
-  const calls = useCalls()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
-  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Excellent")
+  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Excellent" && !s.lastCall)
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -76,14 +74,17 @@ export default function SuppliersPage() {
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
             <span className="font-medium">{row.original.name}</span>
-            {calls[row.original.supplierId] && (
+            {row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="secondary" data-status>
                     <PhoneCall aria-hidden /> Called
                   </Badge>
                 </TooltipTrigger>
-                <TooltipContent>Logged {new Date(calls[row.original.supplierId]).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</TooltipContent>
+                <TooltipContent>
+                  Logged in SCO {when(row.original.lastCall.when)}
+                  {row.original.lastCall.note ? `: ${row.original.lastCall.note}` : ""}
+                </TooltipContent>
               </Tooltip>
             )}
           </div>
@@ -165,7 +166,7 @@ export default function SuppliersPage() {
         ),
       },
     ],
-    [calls, navigate],
+    [navigate],
   )
 
   return (
@@ -196,7 +197,9 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>Scorecard</CardTitle>
-              <CardDescription>Score: on time and in full. Recent weeks count more.</CardDescription>
+              <CardDescription>
+                Score: on time and in full, recent weeks first.{b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: SCO's KPI." : ""}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <DataTable

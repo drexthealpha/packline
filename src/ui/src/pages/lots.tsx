@@ -445,7 +445,8 @@ export default function LotsPage() {
                   <TabsContent value="next">
                     <NextLotCard item={item} b={b} />
                   </TabsContent>
-                  <TabsContent value="plan">
+                  {/* Mounted from the start, so the tab opens at once on a slow phone (UX law U1 R1). */}
+                  <TabsContent value="plan" forceMount className="data-[state=inactive]:hidden">
                     <PickPlan item={item} />
                   </TabsContent>
                 </Tabs>

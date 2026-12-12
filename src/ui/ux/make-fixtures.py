@@ -15,11 +15,36 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, lots, remap, weather  # noqa: E402
+from packline import alerts, board, csvdata, lots, plain, remap, weather  # noqa: E402
+
+plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
 ASOF = "2026-12-11"
 NOW = "2026-12-10T07:00"
 OUT = os.path.join(HERE, "fixtures")
+
+
+def sco_view(b):
+    """What Packline.Board adds on the stack, read back from SCO: the three Business KPIs
+    (worked out here from the same counts) and each line's issue, all open."""
+    sup = b["suppliers"]
+    delivered = sum(s["delivered"] for s in sup)
+    late = sum(s["lateDeliveries"] for s in sup)
+    damp = sum(s["hours"] for s in b["humidity"]["spells"]) if b.get("humidity") else 0
+    b["kpis"] = [
+        {"name": "SupplierOnTimeRate", "label": "Supplier on-time delivery (vs PO requested date)",
+         "value": round(100 * (delivered - late) / delivered), "raw": delivered - late, "base": delivered,
+         "watching": 90, "warning": 80, "valueType": "percentage"},
+        {"name": "LateSupplierDeliveries", "label": "Late supplier deliveries", "value": late,
+         "watching": 50, "warning": 100, "valueType": "raw"},
+        {"name": "WarehouseHumidityHigh", "label": "Damp hours at the warehouse", "value": damp,
+         "watching": 1, "warning": 6, "valueType": "raw"},
+    ]
+    for s in sup:
+        s["onTimeSource"] = "SCO KPI SupplierOnTimeRate"
+        s["lastCall"] = None
+    for a in b["actionItems"]:
+        a["status"], a["note"] = "open", None
 
 
 def main():
@@ -34,9 +59,12 @@ def main():
 
     hum = weather.summary(rows, t, since=since)
     hum["state"] = alerts.state_at(rows, NOW, t)
+    hum["now"] = NOW
     b = board.monday_board(data, ASOF, hum)
+    sco_view(b)
     out = {"board": b}
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
+                       "rule": weather.rule(t), "source": "nws",
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "spells": weather.damp_spells(rows, t, since=since)}
     for s in b["suppliers"]:
@@ -54,16 +82,26 @@ def main():
                 plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "packFirst")} for x in plan["picks"]])
 
     issues = []
+    for a in reversed(b["actionItems"]):
+        body = board.action_issue(a)
+        issues.append({"uid": a["uid"], "kind": "doFirst", "description": body["description"],
+                       "severity": body["severity"], "objectType": body["impactedObjectType"],
+                       "objectId": body["impactedObjectId"], "trigger": "PacklineDoFirst", "status": "open",
+                       "note": "", "closed": "", "owner": a["owner"], "nextStep": a["nextStep"]})
     for s in reversed(weather.damp_spells(rows, t, since=since)):
         issues.append({"uid": "HUM-LOC-WARE-001-" + s["start"].replace(":", ""), "kind": "damp",
-                       "description": weather.issue_text(s, t), "severity": 1 if s["peak"] >= 95 else 2,
-                       "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh"})
+                       "description": weather.issue_text(s, t), "severity": 1 if s["peak"] >= 80 else 2,
+                       "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh",
+                       "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
+                       "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors, cover candy and cookies."})
     for lot in reversed(lots.reached_alert(inv, ASOF)):
         issues.append({"uid": "EXP-" + lot["lotId"], "kind": "packFirst", "description": lots.issue_text(lot),
                        "severity": 3, "objectType": "ProductInventory", "objectId": lot["lotId"],
-                       "trigger": "LotsToPackFirst"})
+                       "trigger": "LotsToPackFirst", "status": "open", "note": "", "closed": "",
+                       "owner": "Pickers", "nextStep": f"Pick lot {lot['lotId'][:8]} of {lot['productId']} first."})
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = {"issuesRaised": 0}
+    out["kpis"] = {"kpis": b["kpis"]}
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "api.json"), "w", encoding="utf-8") as f:

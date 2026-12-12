@@ -44,7 +44,7 @@ export const STATES = [
   { name: "pick-plan-invalid", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "12.5 boxes"), p.getByText(/Whole units only/).waitFor()) },
   { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
   { name: "orders", hash: "/orders" },
-  { name: "issues", hash: "/issues", ready: (p) => p.getByRole("cell", { name: /Damp air: humidity/ }).first().waitFor() },
+  { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Mon/).first().waitFor() },
   {
     name: "command-menu",
     hash: "/",
