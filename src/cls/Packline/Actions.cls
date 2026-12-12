@@ -15,6 +15,8 @@ ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Out
         set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
         set it = b.actionItems.%GetIterator()
         while it.%GetNext(, .item) {
+            // Lines about an event with its own issue (HUM-, EXP-) point at it: not filed again.
+            continue:$extract(item.uid, 1, 3)'="DO-"
             continue:##class(Packline.Humidity).IssueExists(item.uid)
             $$$ThrowOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
             set raised = raised + 1
@@ -37,6 +39,7 @@ ClassMethod Body(item As %DynamicObject) As %DynamicObject [ Language = python ]
 ClassMethod Done(uid As %String, note As %String = "") As %Status
 {
     if '##class(Packline.Humidity).IssueExists(uid) {
+        if $extract(uid, 1, 3) '= "DO-" quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
         set item = ..Item(uid)
         if '$isobject(item) quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
         $$$QuitOnError(##class(Packline.SCO).CreateIssue(..Body(item)))

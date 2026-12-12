@@ -36,14 +36,22 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             kpis = json.loads(api.Kpis()._ToJSON())
         except Exception as exc:
             errors.append("KPI values: " + str(exc))
+        try:
+            revenue = json.loads(api.KpiBreakdown("RevenueByBasket", "basket")._ToJSON())
+        except Exception as exc:
+            revenue = None
+            errors.append("revenue KPI: " + str(exc))
     b = board.monday_board(data, asof, humidity, on_time=on_time)
     b["kpis"] = kpis
+    if sco and revenue:
+        board.apply_revenue(b["revenue"], {k: v["value"] for k, v in revenue.items()}, "SCO KPI RevenueByBasket")
     if sco:
         status = json.loads(iris.cls("Packline.Actions").Statuses()._ToJSON())
+        # A line is done when every SCO issue it stands for is closed.
         for a in b["actionItems"]:
-            st = status.get(a["uid"]) or {}
-            a["status"] = st.get("status")
-            a["note"] = st.get("note")
+            sts = [status.get(u) or {} for u in a["uids"]]
+            a["status"] = "closed" if sts and all(x.get("status") == "closed" for x in sts) else (sts[0].get("status") or None)
+            a["note"] = sts[0].get("note") if sts else None
         # The last call logged per supplier, from the closed call lines in SCO.
         for s in b["suppliers"]:
             calls = [dict(v, uid=k) for k, v in status.items() if v.get("status") == "closed"

@@ -18,13 +18,17 @@ from .dates import to_date, to_number
 CRITERIA = {"onTime": 50, "onTimeInFull": 50}
 HORIZON_WEEKS = 12
 # (lower bound, standing, what Sam does). Bands cover 0-100 with no gaps; the top band
-# includes 100.
+# includes 100. They sit on the same lines as the on-time colours on the screens (red
+# under 80, amber 80-90, green 90 and over), so a supplier Sam must call never reads as
+# fine next to a red figure.
 STANDINGS = [
-    (0, "Very poor", "Move open POs to another supplier where you can."),
-    (30, "Poor", "Call before placing the next PO; ask for firm dates."),
-    (50, "Average", "Watch: chase open POs due this week."),
-    (80, "Excellent", "No action."),
+    (0, "Very poor", "Call now; move open POs to another supplier where you can."),
+    (60, "Poor", "Call before the next PO; ask for firm ship dates."),
+    (80, "Watch", "Chase open POs due this week."),
+    (90, "Reliable", "No action."),
 ]
+RULE = ("Standing comes from the score (on time and in full, recent weeks first): under 60 Very poor, "
+        "60 to 80 Poor, 80 to 90 Watch, 90 or more Reliable.")
 
 
 def _get(row, key):

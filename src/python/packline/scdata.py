@@ -28,6 +28,7 @@ QUERIES = {
         + " FROM SC_Data.ProductInventory",
         ["uid", "ProductId", "siteLocationId", "Quantity", "expirationDate"]),
     "products": ("SELECT uid, name FROM SC_Data.Product", ["uid", "Name"]),
+    "customers": ("SELECT uid, name FROM SC_Data.Customer", ["uid", "Name"]),
     "salesOrders": (
         "SELECT uid, customerId, %EXACT(orderStatus), " + TS.format("committedShipDate") + ", "
         + TS.format("requestedShipDate") + ", " + TS.format("orderPlacedDate")

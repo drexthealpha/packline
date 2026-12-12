@@ -147,9 +147,10 @@ def expiring_inventory(inventory, products, asof=SNAPSHOT, window=SHIP_WINDOW_DA
     }
 
 
-def late_sales_orders(sales_orders, asof=SNAPSHOT):
+def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=()):
     """Open or part-shipped store orders whose committed ship date has passed."""
     asof = to_date(asof)
+    stores = {_g(c, "uid"): _g(c, "Name") for c in customers}
     late = []
     for o in sales_orders:
         if _g(o, "orderStatus") not in OPEN_SALES_STATUSES:
@@ -157,6 +158,7 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT):
         committed = to_date(_g(o, "committedShipDate"))
         if committed and committed < asof:
             late.append({"orderId": _g(o, "uid"), "customerId": _g(o, "CustomerId"),
+                         "customer": stores.get(_g(o, "CustomerId")) or _g(o, "CustomerId"),
                          "status": _g(o, "orderStatus"),
                          "committedShipDate": committed.isoformat(),
                          "daysLate": (asof - committed).days,
@@ -193,7 +195,7 @@ NEXT_STEP = {
     "short": "Chase the covering PO for a firm ship date; if none, order from the preferred supplier.",
     "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
-    "expiring": "Mark the items down or use them locally before they reach 21 days.",
+    "expiring": "Pack the lots at their alert date first (one SCO issue each); mark the rest down or use them locally.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
     "damp": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall.",
 }
@@ -202,6 +204,24 @@ NEXT_STEP = {
 def action_uid(kind, ref, asof):
     """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
     return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
+
+
+def damp_uid(spell, location="LOC-WARE-001"):
+    """The issue Packline.Humidity raises for one damp spell (HUM-<location>-<start>)."""
+    return f"HUM-{location}-" + spell["start"].replace(":", "")
+
+
+def line_issues(kind, ref, asof, inventory, humidity):
+    """The SCO issues one "Do first" line stands for. A line about an event that already has
+    its own issue points at it instead of filing it again: the damp line at its damp-spell
+    issue, the expiring line at the pack-first issues of the lots at their alert date."""
+    if kind == "damp" and humidity and humidity.get("spells"):
+        return [damp_uid(humidity["spells"][0])]
+    if kind == "expiring":
+        alerts = ["EXP-" + l["lotId"] for l in lots.reached_alert(inventory, asof)]
+        if alerts:
+            return alerts
+    return [action_uid(kind, ref, asof)]
 
 
 SEVERITY = {"short": 1, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}
@@ -226,6 +246,17 @@ def action_issue(item):
             "triggerObjectId": "PacklineDoFirst",
             "issueData": json.dumps({"owner": item["owner"], "nextStep": item["nextStep"],
                                      "raisedBy": "Packline"})}
+
+
+def apply_revenue(revenue, by_name, source):
+    """Use SCO's RevenueByBasket KPI values (by basket name) for the screens."""
+    for p in revenue["products"]:
+        if p["name"] in by_name:
+            p["revenue"] = round(by_name[p["name"]], 2)
+    revenue["products"].sort(key=lambda r: -r["revenue"])
+    revenue["total"] = round(sum(p["revenue"] for p in revenue["products"]), 2)
+    revenue["source"] = source
+    return revenue
 
 
 def apply_on_time(suppliers, on_time, source):
@@ -266,7 +297,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     expiring = expiring_inventory(data["productInventory"], data["products"], asof)
     expiring["bands"] = lots.expiry_bands(data["productInventory"], asof)
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
-    late = late_sales_orders(data["salesOrders"], asof)
+    late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()))
     revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof)
     week = packweek.week_check(data, asof)
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
@@ -289,7 +320,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"{plain.count(week['days'], 'day')} (need {plain.num(r['need'])}, "
                      f"can ship {plain.num(r['shippable'])}).{tail}"))
     for s in suppliers:
-        if s["standing"] in ("Very poor", "Poor", "Average") and s["openPOsDueSoon"]:
+        if s["standing"] in ("Very poor", "Poor", "Watch") and s["openPOsDueSoon"]:
             todo.append(("call", s["supplierId"],
                 f"Call {s['name']} ({s['standing']}, score {plain.num(s['score'], 1)}): on time "
                 f"{s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}; "
@@ -318,10 +349,13 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"{sp['peak']}% humidity inside at {plain.num(inside)} °C{dew}. Keep dock doors shut "
                      f"and cover the candy and cookies."))
     actions = [t for _, _, t in todo]
-    action_items = [{"kind": k, "ref": r, "text": t, "uid": action_uid(k, r, asof), "owner": OWNER[k],
-                     "nextStep": NEXT_STEP[k]} for k, r, t in todo]
+    action_items = []
+    for k, r, t in todo:
+        uids = line_issues(k, r, asof, data["productInventory"], humidity)
+        action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
+                             "owner": OWNER[k], "nextStep": NEXT_STEP[k]})
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
-            "suppliers": suppliers,
+            "suppliers": suppliers, "standingRule": scorecard.RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity}
 

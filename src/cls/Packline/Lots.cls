@@ -92,12 +92,13 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
     quit sc
 }
 
-/// $H date -> "Tue 15 Dec" this year, "Fri 14 Jan 2028" in any other, as on the screens.
+/// $H date -> "Tue 15 Dec" in the data's year, "Fri 14 Jan 2028" in any other, as on the screens.
 ClassMethod Day(h As %Integer) As %String
 {
     set d = $zdate(h, 2)
     set year = $piece(d, " ", 3)
-    quit $zdate(h, 11)_" "_(+$piece(d, " ", 1))_" "_$piece(d, " ", 2)_$select(year = $piece($zdate(+$horolog, 2), " ", 3): "", 1: " "_year)
+    // The data's year (the snapshot date), not the clock's: as packline.plain.day.
+    quit $zdate(h, 11)_" "_(+$piece(d, " ", 1))_" "_$piece(d, " ", 2)_$select(year = $extract($get(^Packline("AsOf"), "2026-12-11"), 1, 4): "", 1: " "_year)
 }
 
 }

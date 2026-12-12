@@ -136,18 +136,24 @@ def test_action_texts_read_plainly(data, weather_payload):
     assert "inside at 15 °C" in damp
 
 
-def test_each_line_is_an_sco_issue_with_owner_and_next_step(data, weather_payload):
-    from packline import weather
+def test_one_sco_issue_per_event(data, weather_payload):
+    """Each line stands for SCO issues; an event that has its own issue (a damp spell, a lot
+    at its alert date) is pointed at, never filed a second time."""
+    from packline import lots, weather
     rows = weather.readings(weather_payload)
     b = board.monday_board(data, "2026-12-11", weather.summary(rows))
-    uids = [a["uid"] for a in b["actionItems"]]
-    assert len(set(uids)) == len(uids)
-    assert all(u.startswith("DO-2026-12-11-") for u in uids)
-    assert all(a["owner"] and a["nextStep"] for a in b["actionItems"])
+    every = [u for a in b["actionItems"] for u in a["uids"]]
+    assert len(set(every)) == len(every)
+    by = {a["kind"]: a for a in b["actionItems"]}
+    assert by["damp"]["uids"] == [board.damp_uid(weather.damp_spells(rows)[0])]
+    assert by["expiring"]["uids"] == ["EXP-" + l["lotId"] for l in lots.reached_alert(data["productInventory"], "2026-12-11")]
     for a in b["actionItems"]:
-        body = board.action_issue(a)
-        assert len(body["description"]) <= 128 and len(body["issueData"]) <= 512
-        assert body["uid"] == a["uid"] and body["impactedObjectId"]
+        assert a["owner"] and a["nextStep"] and a["uid"] == a["uids"][0]
+        if a["uid"].startswith("DO-2026-12-11-"):
+            body = board.action_issue(a)
+            assert len(body["description"]) <= 128 and len(body["issueData"]) <= 512
+        else:
+            assert a["kind"] in ("damp", "expiring")
 
 
 def test_sco_on_time_counts_win(data):

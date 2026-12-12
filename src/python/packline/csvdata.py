@@ -4,7 +4,7 @@ import os
 
 FILES = ["suppliers", "supplyShipments", "supplyShipmentLines", "purchaseOrders",
          "purchaseOrderLines", "productInventory", "products", "salesOrders",
-         "salesOrderLines", "salesShipmentLines", "BOM"]
+         "salesOrderLines", "salesShipmentLines", "BOM", "customers"]
 
 
 def load(directory):

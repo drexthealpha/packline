@@ -1,28 +1,29 @@
 """Dates, times, numbers and counts the way a person reads them on the board.
 
 The board's sentences are read by people, so no ISO dates, no "PO(s)", no ">=":
-  day("2026-12-15")                               -> "Tue 15 Dec"     (this year)
+  day("2026-12-15")                               -> "Tue 15 Dec"     (the data's year)
   day("2028-01-14")                               -> "Fri 14 Jan 2028" (any other year)
   span("2026-12-10T07:00", "2026-12-10T09:00")    -> "Thu 10 Dec, 07:00-09:00"
   span("2026-12-10T21:00", "2026-12-11T10:00")    -> "Thu 10 Dec 21:00 to Fri 11 Dec 10:00"
   num(5091.0)                                     -> "5,091"
   count(3, "open PO")                             -> "3 open POs"
 """
-from datetime import date, timedelta
+from datetime import timedelta
 
 from .dates import to_date, to_datetime
 
 
-# The current year; None reads the clock. The tests pin it so they pass in any year.
-THIS_YEAR = None
+# The year dates are read in: the data's year (the snapshot of Fri 11 Dec 2026), not the
+# clock's, so a reviewer in January still reads "Tue 15 Dec" for this week's POs.
+THIS_YEAR = 2026
 
 
 def day(value, this_year=None):
-    """The year is left out only for dates in the current year."""
+    """The year is left out only for dates in the data's year."""
     d = to_date(value)
     if not d:
         return "no date"
-    year = "" if d.year == (this_year or THIS_YEAR or date.today().year) else f" {d.year}"
+    year = "" if d.year == (this_year or THIS_YEAR) else f" {d.year}"
     return f"{d:%a} {d.day} {d:%b}{year}"
 
 

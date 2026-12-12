@@ -22,17 +22,18 @@ def test_period_weight_fades_over_twelve_weeks():
 
 def test_standing_bands():
     assert scorecard.standing(0)["standing"] == "Very poor"
-    assert scorecard.standing(29.9)["standing"] == "Very poor"
-    assert scorecard.standing(30)["standing"] == "Poor"
-    assert scorecard.standing(79.9)["standing"] == "Average"
-    assert scorecard.standing(100)["standing"] == "Excellent"
+    assert scorecard.standing(59.9)["standing"] == "Very poor"
+    assert scorecard.standing(60)["standing"] == "Poor"
+    assert scorecard.standing(79.9)["standing"] == "Poor"
+    assert scorecard.standing(85)["standing"] == "Watch"
+    assert scorecard.standing(100)["standing"] == "Reliable"
 
 
 def test_scorecards_on_real_data(data):
     out = cards(data)
     assert len(out) == 6
-    assert out[0]["name"] == "Prairie Crunch Snacks" and out[0]["standing"] == "Average"
-    assert out[-1]["name"] == "Ribbon & Box Packaging" and out[-1]["standing"] == "Excellent"
+    assert out[0]["name"] == "Prairie Crunch Snacks" and out[0]["standing"] == "Very poor"
+    assert out[-1]["name"] == "Ribbon & Box Packaging" and out[-1]["standing"] == "Reliable"
     for c in out:
         assert 0 <= c["score"] <= 100
         assert sum(p["shipments"] for p in c["periods"]) > 0
@@ -49,3 +50,11 @@ def test_score_is_the_weighted_mean_of_periods(data):
 def test_four_weekly_periods_in_the_snapshot(data):
     weeks = {p["week"] for c in cards(data) for p in c["periods"]}
     assert weeks == {0, 1, 2, 3}       # 20 Nov to 11 Dec
+
+
+def test_no_supplier_to_call_reads_fine(data):
+    """A supplier under 80% on time (red on the screens) never gets a standing that reads as fine."""
+    from packline import board
+    for s in board.monday_board(data, "2026-12-11")["suppliers"]:
+        if s["onTimePct"] is not None and s["onTimePct"] < 80:
+            assert s["standing"] in ("Very poor", "Poor"), s
