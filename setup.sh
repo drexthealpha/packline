@@ -95,7 +95,8 @@ dc exec -T sco /usr/irissys/bin/irispython /usr/irissys/mgr/python/packline/rema
 say "Installing Packline and loading the data"
 WEATHER=""
 [ "$MODE" = "--offline" ] && WEATHER="http://weather-mock:8080"
-isc SC <<OS
+LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
+isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherBase") = "$WEATHER"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
@@ -103,13 +104,37 @@ set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/"
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
 halt
 OS
+if grep -q "^WEATHER FAILED:" "$LOG"; then
+  say "Weather: the fetch inside IRIS failed"
+  grep "^WEATHER FAILED:" "$LOG" | sed 's/^WEATHER FAILED: /  /'
+  [ "$MODE" = "--offline" ] && fail "the recorded weather mock did not answer either." "Look at: docker compose --profile offline logs weather-mock"
+  echo "  Switching to the recorded weather mock (same answers as api.weather.gov, moved to this hour)."
+  MODE=--offline
+  docker compose --profile offline up -d weather-mock
+  isc SC <<'OS' | tee "$LOG"
+set ^Packline("WeatherBase") = "http://weather-mock:8080"
+do ##class(Packline.Setup).Weather()
+do ##class(Packline.Actions).Raise()
+halt
+OS
+  grep -q "^WEATHER FAILED:" "$LOG" && fail "no weather data: the recorded mock failed too." "Look at: docker compose --profile offline logs weather-mock"
+fi
 
 say "Business KPIs"
 for f in kpi/*.json; do
+  name=$(basename "$f" .json)
   code=$(curl -s -o /dev/null -w '%{http_code}' -u "$USER_PW" -H 'Content-Type: application/json' \
     -X POST "$BASE/api/SC/scbi/v1/kpi/definitions" --data-binary @"$f")
-  echo "  $(basename "$f" .json): HTTP $code (400 = already there)"
+  if [ "$code" = 400 ]; then      # already there: bring it up to date
+    code=$(curl -s -o /dev/null -w '%{http_code}' -u "$USER_PW" -H 'Content-Type: application/json' \
+      -X PUT "$BASE/api/SC/scbi/v1/kpi/definitions/$name" --data-binary @"$f")
+    echo "  $name: updated (HTTP $code)"
+  else
+    echo "  $name: created (HTTP $code)"
+  fi
+  [ "${code:0:1}" = 2 ] || fail "SCO did not accept the KPI $name (HTTP $code)." "Look at: docker compose logs sco"
 done
+echo "  values: curl -u $USER_PW $BASE/packline/kpis"
 
 say "Done"
 echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
