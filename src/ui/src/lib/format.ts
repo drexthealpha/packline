@@ -17,8 +17,16 @@ export function count(n: number, noun: string, plural?: string) {
   return `${int.format(n)} ${plural ?? (/[^aeiou]y$/.test(noun) ? noun.slice(0, -1) + "ies" : noun + "s")}`
 }
 
-/** "2026-12-15" -> "Tue 15 Dec" this year; "2028-01-14" -> "Fri 14 Jan 2028" in any other. */
-export function day(iso: string | null | undefined, thisYear = new Date().getFullYear()): string {
+/** The year dates are read in: the data's (the snapshot of Fri 11 Dec 2026), not the clock's,
+ * so a reviewer in January still reads "Tue 15 Dec" for this week's POs. */
+let dataYear = 2026
+export function setDataYear(asof: string) {
+  const y = Number(asof.slice(0, 4))
+  if (y) dataYear = y
+}
+
+/** "2026-12-15" -> "Tue 15 Dec" in the data's year; "2028-01-14" -> "Fri 14 Jan 2028" in any other. */
+export function day(iso: string | null | undefined, thisYear = dataYear): string {
   if (!iso) return "no date"
   const d = new Date(iso.slice(0, 10) + "T12:00:00")
   if (Number.isNaN(d.getTime())) return iso

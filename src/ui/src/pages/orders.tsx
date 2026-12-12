@@ -21,13 +21,16 @@ export default function OrdersPage() {
   const { data: b, error, loading, reload } = useBoard()
   const [customer, setCustomer] = React.useState("all")
   const mobile = useIsMobile()
-  const customers = React.useMemo(() => [...new Set(b?.lateSalesOrders.orders.map((o) => o.customerId))].sort(), [b])
+  const store = (o: LateOrder) => o.customer ?? o.customerId
+  const customers = React.useMemo(() => [...new Set(b?.lateSalesOrders.orders.map((o) => o.customer ?? o.customerId))].sort(), [b])
+  const shown = b?.lateSalesOrders.orders.filter((o) => customer === "all" || store(o) === customer) ?? []
 
   const columns = React.useMemo<ColumnDef<LateOrder, unknown>[]>(
     () => [
       { accessorKey: "orderId", meta: { label: "Order" }, enableHiding: false, header: "Order", cell: ({ getValue }) => <span className="font-mono">{shortId(getValue() as string)}</span> },
       {
-        accessorKey: "customerId",
+        id: "store",
+        accessorFn: (o) => o.customer ?? o.customerId,
         meta: { label: "Store" },
         filterFn: "equalsString",
         header: ({ column }) => <SortHeader column={column} title="Store" />,
@@ -70,7 +73,8 @@ export default function OrdersPage() {
                 <Clock className="text-warning size-5" aria-hidden /> Late store orders
               </CardTitle>
               <CardDescription>
-                {count(b.lateSalesOrders.count, "order")}, worth {money(b.lateSalesOrders.value)}. Most overdue first.
+                {count(shown.length, "order")}
+                {customer === "all" ? "" : ` for ${customer}`}, worth {money(shown.reduce((t, o) => t + o.value, 0))}. Most overdue first.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -81,12 +85,12 @@ export default function OrdersPage() {
                   caption="Late store orders"
                   columns={columns}
                   data={b.lateSalesOrders.orders}
-                  searchColumns={["orderId", "customerId"]}
+                  searchColumns={["orderId", "store"]}
                   searchPlaceholder="Find an order or store"
                   primarySearch
                   initialSorting={[{ id: "daysLate", desc: true }]}
                   pageSize={10}
-                  columnFilters={customer === "all" ? [] : [{ id: "customerId", value: customer }]}
+                  columnFilters={customer === "all" ? [] : [{ id: "store", value: customer }]}
                   emptyText="No late order for that store."
                   toolbar={
                     <Select value={customer} onValueChange={setCustomer}>

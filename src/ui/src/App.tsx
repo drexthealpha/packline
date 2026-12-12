@@ -1,6 +1,7 @@
 import * as React from "react"
 import { CalendarCheck, Compass } from "lucide-react"
 import { HashRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router"
+import { toast } from "sonner"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandMenu } from "@/components/command-menu"
@@ -112,6 +113,7 @@ function Shell() {
   usePageKeys()
   React.useEffect(() => {
     document.title = `${pageFor(pathname).title} · Packline`
+    toast.dismiss() // a message belongs to the page it came from
   }, [pathname])
   return (
     <SidebarProvider>

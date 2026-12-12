@@ -62,7 +62,7 @@ export default function SuppliersPage() {
   const navigate = useNavigate()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
-  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Excellent" && !s.lastCall)
+  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.lastCall)
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -197,8 +197,9 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>Scorecard</CardTitle>
-              <CardDescription>
-                Score: on time and in full, recent weeks first.{b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: SCO's KPI." : ""}
+              <CardDescription data-user-content>
+                {b.standingRule ?? "Score: on time and in full, recent weeks first."}
+                {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: SCO's KPI." : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -223,8 +224,8 @@ export default function SuppliersPage() {
                       <SelectItem value="all">All standings</SelectItem>
                       <SelectItem value="Very poor">Very poor</SelectItem>
                       <SelectItem value="Poor">Poor</SelectItem>
-                      <SelectItem value="Average">Average</SelectItem>
-                      <SelectItem value="Excellent">Excellent</SelectItem>
+                      <SelectItem value="Watch">Watch</SelectItem>
+                      <SelectItem value="Reliable">Reliable</SelectItem>
                     </SelectContent>
                   </Select>
                 }

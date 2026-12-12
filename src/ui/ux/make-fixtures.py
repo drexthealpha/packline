@@ -25,8 +25,8 @@ OUT = os.path.join(HERE, "fixtures")
 
 
 def sco_view(b):
-    """What Packline.Board adds on the stack, read back from SCO: the three Business KPIs
-    (worked out here from the same counts) and each line's issue, all open."""
+    """What Packline.Board adds on the stack, read back from SCO: the seven Business KPIs
+    (worked out here from the same counts) and each line's issues, all open."""
     sup = b["suppliers"]
     delivered = sum(s["delivered"] for s in sup)
     late = sum(s["lateDeliveries"] for s in sup)
@@ -37,9 +37,19 @@ def sco_view(b):
          "watching": 90, "warning": 80, "valueType": "percentage"},
         {"name": "LateSupplierDeliveries", "label": "Late supplier deliveries", "value": late,
          "watching": 50, "warning": 100, "valueType": "raw"},
+        {"name": "StockExpiringRate", "label": "Stock expiring within 21 days",
+         "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
+         "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},
+        {"name": "LateStoreOrders", "label": "Late store orders", "value": b["lateSalesOrders"]["count"],
+         "watching": 20, "warning": 50, "valueType": "raw"},
+        {"name": "RevenueByBasket", "label": "Revenue booked by basket", "value": round(b["revenue"]["total"]),
+         "watching": 0, "warning": 0, "valueType": "raw"},
         {"name": "WarehouseHumidityHigh", "label": "Damp hours at the warehouse", "value": damp,
          "watching": 1, "warning": 6, "valueType": "raw"},
+        {"name": "OutdoorHumidityHigh", "label": "Outdoor humidity 85% or more (hours)",
+         "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 24, "valueType": "raw"},
     ]
+    b["revenue"]["source"] = "SCO KPI RevenueByBasket"
     for s in sup:
         s["onTimeSource"] = "SCO KPI SupplierOnTimeRate"
         s["lastCall"] = None
@@ -65,6 +75,7 @@ def main():
     out = {"board": b}
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
                        "rule": weather.rule(t), "source": "nws",
+                       "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "spells": weather.damp_spells(rows, t, since=since)}
     for s in b["suppliers"]:
@@ -83,6 +94,8 @@ def main():
 
     issues = []
     for a in reversed(b["actionItems"]):
+        if not a["uid"].startswith("DO-"):
+            continue      # points at the damp-spell or pack-first issues below
         body = board.action_issue(a)
         issues.append({"uid": a["uid"], "kind": "doFirst", "description": body["description"],
                        "severity": body["severity"], "objectType": body["impactedObjectType"],

@@ -85,13 +85,17 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
     got = json.loads(json.dumps(routes["board"]))
     got.pop("kpis")
+    got["revenue"].pop("source")
     for s in got["suppliers"] + fresh["suppliers"]:
         s.pop("onTimeSource"), s.pop("lastCall", None)
     for a in got["actionItems"]:
         a.pop("status"), a.pop("note")
     assert got == fresh, "run: npm run fixtures (in src/ui)"
-    assert [k["name"] for k in routes["board"]["kpis"]] == ["SupplierOnTimeRate", "LateSupplierDeliveries",
-                                                           "WarehouseHumidityHigh"]
+    assert [k["name"] for k in routes["board"]["kpis"]] == [
+        "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "LateStoreOrders",
+        "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh"]
+    kpi_files = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "kpi")))
+    assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])
     assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004"} <= set(routes)
     for issue in routes["issues"]["issues"]:
         assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])

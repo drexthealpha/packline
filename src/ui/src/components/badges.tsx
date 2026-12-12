@@ -30,8 +30,8 @@ export function StandingBadge({ standing }: { standing: Standing | null }) {
   const map = {
     "Very poor": [OctagonX, tone.bad],
     Poor: [CircleMinus, tone.bad],
-    Average: [TriangleAlert, tone.warn],
-    Excellent: [BadgeCheck, tone.ok],
+    Watch: [TriangleAlert, tone.warn],
+    Reliable: [BadgeCheck, tone.ok],
   } as const
   if (!standing) return <Badge variant="outline">No deliveries</Badge>
   const [Icon, cls] = map[standing]

@@ -7,7 +7,9 @@ import {
   Check,
   CircleCheckBig,
   Clock,
+  CloudFog,
   Droplets,
+  Gift,
   Hourglass,
   PackageX,
   Phone,
@@ -57,7 +59,10 @@ function useDone(b: Board | undefined, reload: () => void) {
     }
     setBusy(a.text)
     try {
-      await (done ? closeIssue(a.uid, `Done on the Monday page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(a.uid))
+      // A line can stand for several SCO issues (the pack-first lots): all of them change.
+      for (const uid of a.uids ?? [a.uid]) {
+        await (done ? closeIssue(uid, `Done on the Monday page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(uid))
+      }
       setLocal((m) => ({ ...m, [a.text]: done }))
       reload()
       return true
@@ -154,9 +159,9 @@ function KpiRow({ b }: { b: Board }) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
         <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${count(b.week.days, "day")}`} to="/lots" level={b.week.short.length ? "bad" : "ok"} />
         <Kpi icon={Truck} label="Worst supplier on time" value={pct(worst?.onTimePct)} sub={worst?.name ?? "no deliveries"} to="/suppliers" level={onTimeLevel(worst?.onTimePct)} />
-        <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={e.pctExpiring > 20 ? "bad" : undefined} />
+        {!b.kpis && <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={e.pctExpiring > 20 ? "bad" : undefined} />}
         <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${count(b.writeOff.length, "lot")} (${pct(e.pctExpired)})`} to="/lots" level={e.unitsExpired ? "bad" : undefined} />
-        <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={`worth ${money(b.lateSalesOrders.value)}`} to="/orders" level={b.lateSalesOrders.count ? "warn" : undefined} />
+        {!b.kpis && <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={`worth ${money(b.lateSalesOrders.value)}`} to="/orders" level={b.lateSalesOrders.count ? "warn" : undefined} />}
         <Kpi
           icon={Droplets}
           label="Damp air"
@@ -180,7 +185,17 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
       level: (k) => onTimeLevel(k.value),
     },
     LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "bad" : (k.value ?? 0) >= (k.watching ?? Infinity) ? "warn" : undefined) },
-    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "warn" : undefined) },
+    StockExpiringRate: {
+      icon: Hourglass,
+      to: "/lots",
+      value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
+      sub: (k) => `${units(k.raw ?? 0)} units within 21 days cannot go to stores`,
+      level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "bad" : undefined),
+    },
+    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date", level: (k) => ((k.value ?? 0) >= (k.watching ?? Infinity) ? "warn" : undefined) },
+    RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => "revenue booked, by basket on Orders", level: () => undefined },
+    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast: issues raised", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "warn" : undefined) },
+    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours 85% or more outdoors: shown, no issue", level: () => undefined },
   }
   return (
     <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">

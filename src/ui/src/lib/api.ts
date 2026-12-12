@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { setDataYear } from "@/lib/format"
+
 // ---------------------------------------------------------------- shapes of the JSON
 export type ActionKind = "short" | "call" | "pull" | "expiring" | "late" | "damp"
 /** One "Do first" line. Each is an SCO issue (uid); status is that issue's status in SCO
@@ -9,6 +11,8 @@ export type ActionItem = {
   ref: string | null
   text: string
   uid?: string
+  /** Every SCO issue the line stands for (a damp spell's issue, the pack-first issues). */
+  uids?: string[]
   owner?: string
   nextStep?: string
   status?: string | null
@@ -45,7 +49,7 @@ export type Supplier = {
   /** The last call logged in SCO (a closed call issue). */
   lastCall?: { when: string | null; note: string | null } | null
 }
-export type Standing = "Very poor" | "Poor" | "Average" | "Excellent"
+export type Standing = "Very poor" | "Poor" | "Watch" | "Reliable"
 
 export type Lot = {
   lotId: string
@@ -73,6 +77,8 @@ export type ShortPart = {
 export type LateOrder = {
   orderId: string
   customerId: string
+  /** The store's name from SC_Data.Customer. */
+  customer?: string
   status: string
   committedShipDate: string
   daysLate: number
@@ -81,6 +87,7 @@ export type LateOrder = {
 
 /** peak: humidity inside at the warehouse temperature; dewC: outdoor dew point. */
 export type Spell = { start: string; end: string; hours: number; peak: number; dewC?: number | null; outdoorPeak?: number | null }
+export type OutdoorHigh = { level: number; hours: number; days: number; dampInside: number; text: string }
 export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string }
 export type Kpi = { name: string; label?: string; value?: number; raw?: number; base?: number; watching?: number; warning?: number; valueType?: string; error?: string }
 export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recovering" | "NoData"; [k: string]: unknown }
@@ -102,10 +109,11 @@ export type Board = {
   }
   writeOff: Lot[]
   lateSalesOrders: { count: number; value: number; orders: LateOrder[] }
-  revenue: { total: number; products: { productId: string; name: string; revenue: number; units: number }[] }
+  revenue: { total: number; source?: string; products: { productId: string; name: string; revenue: number; units: number }[] }
+  standingRule?: string
   week: { days: number; parts: ShortPart[]; short: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
-  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; error?: string } | null
+  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's three Business KPIs as SCO reports them (null off the stack). */
   kpis?: Kpi[] | null
@@ -144,6 +152,7 @@ export type Humidity = {
   threshold: number
   now: string
   rule?: DampRule
+  outdoor?: OutdoorHigh
   source?: string | null
   state: AlertState
   readings: { time: string; rh: number | null; tempC: number | null; dewC?: number | null; inRH?: number | null; rainPct: number | null }[]
@@ -245,6 +254,8 @@ const BoardContext = React.createContext<Resource<Board> | null>(null)
 
 export function BoardProvider({ children }: { children: React.ReactNode }) {
   const board = useApi<Board>("board")
+  // Dates are read in the data's year (the snapshot), not the clock's.
+  if (board.data?.asof) setDataYear(board.data.asof)
   return React.createElement(BoardContext.Provider, { value: board }, children)
 }
 

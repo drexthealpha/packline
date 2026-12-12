@@ -159,6 +159,7 @@ export default function WeatherPage() {
             <Droplets className="size-5" aria-hidden /> Damp spells
           </CardTitle>
           {rule && <CardDescription data-user-content>{rule.text}</CardDescription>}
+          {(h?.outdoor ?? board.data?.humidity?.outdoor) && <CardDescription data-user-content>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</CardDescription>}
         </CardHeader>
         <CardContent>
           {board.loading && !board.data && !h ? (

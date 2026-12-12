@@ -529,7 +529,7 @@ async function resizeCheck(page, where, mode) {
         const wide = over > 0 ? [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).map((e) => U.label(e)).slice(-2) : []
         document.getElementById("ux-resize").remove()
         ok({ clipped, over, wide })
-      }, 300),
+      }, 1000), // charts redraw for the new size on their next resize event: let them settle
     )
   }, mode)
   const fails = [...res.clipped.map((c) => `clipped: ${c}`), ...(res.over > 0 ? [`page ${res.over}px too wide (${res.wide.join(", ")})`] : [])]
