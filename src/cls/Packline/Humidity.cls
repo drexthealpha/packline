@@ -1,8 +1,10 @@
-/// Task 3: ingest the hourly humidity forecast for the warehouse from the US National
-/// Weather Service, and open one SCO issue per damp spell (consecutive hours at or above
-/// the threshold for at least three hours).
+/// Task 3: ingest the hourly forecast for the warehouse from the US National Weather
+/// Service, and open one SCO issue per damp spell: three hours or more in a row in which
+/// the outdoor air, once at the warehouse's own temperature, would be at the threshold
+/// humidity or above (the rule is in src/python/packline/weather.py).
 /// Settings (globals, so Sam can change them without a deploy):
-///   ^Packline("HumidityThreshold")  default 85 (% outdoor relative humidity)
+///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
+///   ^Packline("WarehouseTempC")     default 15 (the warehouse's air temperature, C)
 ///   ^Packline("WeatherBase")        another server answering the same paths (the offline mock)
 Class Packline.Humidity
 {
@@ -13,7 +15,12 @@ Parameter KPI = "WarehouseHumidityHigh";
 
 ClassMethod Threshold() As %Integer
 {
-    quit +$get(^Packline("HumidityThreshold"), 85)
+    quit +$get(^Packline("HumidityThreshold"), 60)
+}
+
+ClassMethod InsideC() As %Numeric
+{
+    quit +$get(^Packline("WarehouseTempC"), 15)
 }
 
 /// Fetch, store, raise. raised returns the number of new issues.
@@ -39,16 +46,20 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     import iris
     from packline import weather
     base = iris.gref("^Packline")["WeatherBase"] or None
-    rows = weather.readings(weather.fetch(base=base))
-    loc = iris.cls("Packline.Humidity")._GetParameter("LOCATION")
+    me = iris.cls("Packline.Humidity")
+    inside = float(me.InsideC())
+    rows = weather.readings(weather.fetch(base=base), inside)
+    if not rows:
+        raise RuntimeError("the weather source answered with no hourly readings")
+    loc = me._GetParameter("LOCATION")
     for r in rows:
         ts = r["time"].replace("T", " ") + ":00"
         # One statement per hour: a newer forecast replaces the older one on the unique
         # (locationId, readingTime) index. (A DELETE that finds no row returns SQLCODE 100,
         # which Embedded Python raises as an error.)
-        iris.sql.exec("INSERT OR UPDATE INTO Packline.HumidityReading (locationId, readingTime, rh, tempC, rainPct, source) "
-                      "VALUES (?, ?, ?, ?, ?, ?)", loc, ts, r["rh"], r["tempC"], r["rainPct"],
-                      "mock" if base else "nws")
+        iris.sql.exec("INSERT OR UPDATE INTO Packline.HumidityReading (locationId, readingTime, rh, tempC, dewC, inRH, rainPct, source) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", loc, ts, r["rh"], r["tempC"], r["dewC"], r["inRH"],
+                      r["rainPct"], "mock" if base else "nws")
     return len(rows)
 }
 
@@ -56,10 +67,17 @@ ClassMethod Ingest() As %Integer [ Language = python ]
 ClassMethod Rows() As %String [ Language = python ]
 {
     import iris, json
-    loc = iris.cls("Packline.Humidity")._GetParameter("LOCATION")
-    # TO_CHAR takes no quoted literal, so the "T" is put in here.
-    rows = [{"time": r[0].replace(" ", "T"), "rh": r[1], "tempC": r[2], "rainPct": r[3]} for r in iris.sql.exec(
-        "SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), rh, tempC, rainPct "
+    from packline import weather
+    me = iris.cls("Packline.Humidity")
+    loc = me._GetParameter("LOCATION")
+    inside = float(me.InsideC())
+    # TO_CHAR takes no quoted literal, so the "T" is put in here. inRH is worked out
+    # again from the dew point, so a new warehouse temperature counts at once.
+    rows = [{"time": r[0].replace(" ", "T"), "rh": r[1], "tempC": r[2],
+             "dewC": None if r[3] is None else float(r[3]),
+             "inRH": weather.inside_rh(None if r[3] is None else float(r[3]), inside), "rainPct": r[4]}
+            for r in iris.sql.exec(
+        "SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), rh, tempC, dewC, rainPct "
         "FROM Packline.HumidityReading WHERE locationId = ? ORDER BY readingTime", loc)]
     return json.dumps(rows)
 }
@@ -83,6 +101,7 @@ ClassMethod RaiseIssues() As %Integer [ Language = python ]
     loc = me._GetParameter("LOCATION")
     kpi = me._GetParameter("KPI")
     threshold = int(me.Threshold())
+    inside = float(me.InsideC())
     rows = json.loads(me.Rows())
     raised = 0
     for s in weather.damp_spells(rows, threshold, since=me.Now()[:11] + "00:00"):
@@ -91,9 +110,10 @@ ClassMethod RaiseIssues() As %Integer [ Language = python ]
         uid = "HUM-" + loc + "-" + s["start"].replace(":", "")
         if me.IssueExists(uid):
             continue
-        text = weather.issue_text(s, threshold)
-        sev = 1 if s["peak"] >= 95 else 2
-        sc = me.NewIssue(uid, text, sev, "Location", loc, kpi)
+        text = weather.issue_text(s, threshold, inside)
+        sev = 1 if s["peak"] >= 80 else 2
+        sc = me.NewIssue(uid, text, sev, "Location", loc, kpi, "Warehouse floor",
+                         "Before " + weather.plain.at(s["start"]) + ": shut the dock doors, cover candy and cookies.")
         status = iris.cls("%SYSTEM.Status")
         if not status.IsOK(sc):
             raise RuntimeError(status.GetErrorText(sc))
@@ -107,21 +127,17 @@ ClassMethod IssueExists(uid As %String) As %Boolean
     quit (SQLCODE=0) && (n>0)
 }
 
-/// Writes an issue through SC.Data.Issue. SCO's data API refuses an issue without
+/// Raises an issue through SCO's issue API (Packline.SCO). SCO refuses an issue without
 /// impactedObjectType and impactedObjectId. triggerType KPI with the KPI's name puts the
 /// issue under that KPI in SCO's issue views. SCO keeps at most 128 characters of
-/// description; a longer one fails the save, so it is cut here.
-ClassMethod NewIssue(uid As %String, description As %String, severity As %Integer, objectType As %String, objectId As %String, kpi As %String) As %Status
+/// description, so it is cut here. issueData carries who acts and what they do next.
+ClassMethod NewIssue(uid As %String, description As %String, severity As %Integer, objectType As %String, objectId As %String, kpi As %String, owner As %String = "Sam", nextStep As %String = "") As %Status
 {
-    set issue = ##class(SC.Data.Issue).%New()
-    set issue.uid = uid
-    set issue.description = $extract(description, 1, 128)
-    set issue.impactedObjectType = objectType
-    set issue.impactedObjectId = objectId
-    set issue.triggerType = "KPI"
-    set issue.triggerObjectId = kpi
-    set issue.severity = severity
-    quit issue.%Save()
+    set data = {"owner":(owner), "nextStep":($extract(nextStep, 1, 400)), "raisedBy":"Packline"}
+    quit ##class(Packline.SCO).CreateIssue({
+        "uid":(uid), "description":($extract(description, 1, 128)), "severity":(severity),
+        "impactedObjectType":(objectType), "impactedObjectId":(objectId),
+        "triggerType":"KPI", "triggerObjectId":(kpi), "issueData":(data.%ToJSON())})
 }
 
 /// Readings, the alert state now, and the damp spells, for the screen.
@@ -131,9 +147,13 @@ ClassMethod Json() As %String [ Language = python ]
     from packline import alerts, weather
     me = iris.cls("Packline.Humidity")
     t = int(me.Threshold())
+    inside = float(me.InsideC())
     rows = json.loads(me.Rows())
     now = me.Now()
+    src = iris.sql.exec("SELECT TOP 1 source FROM Packline.HumidityReading ORDER BY readingTime DESC")
+    source = next(iter(src), [None])[0]
     return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
+                       "rule": weather.rule(t, inside), "source": source,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": weather.damp_spells(rows, t, since=now[:11] + "00:00")})
 }

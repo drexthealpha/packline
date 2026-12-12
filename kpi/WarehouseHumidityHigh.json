@@ -1,7 +1,7 @@
 {
   "name": "WarehouseHumidityHigh",
-  "label": "Warehouse humidity high (hours)",
-  "description": "Forecast and recorded hours with outdoor relative humidity at or above 85 percent at the warehouse",
+  "label": "Damp hours at the warehouse",
+  "description": "Forecast and recorded hours in which outdoor air would be at 60 percent humidity or more inside the warehouse at 15 C",
   "type": "DeepSee",
   "baseObject": "Location",
   "status": "Active",

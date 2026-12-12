@@ -1,4 +1,7 @@
-"""Humidity alert state for one location at one hour.
+"""Damp-air alert state for one location at one hour.
+
+Each row's level is its inside humidity, inRH (see weather.py: outdoor air at the
+warehouse's own temperature).
 
 States:
   NoData      no reading for the current hour (a missing value never raises an alert)
@@ -12,14 +15,17 @@ FOR_HOURS = 3
 KEEP_HOURS = 2
 
 
+KEY = "inRH"
+
+
 def state_at(rows, now, threshold, for_hours=FOR_HOURS, keep_hours=KEEP_HOURS):
-    """rows: [{"time": "YYYY-MM-DDTHH:MM", "rh": int|None}] sorted by time. now: same format."""
+    """rows: [{"time": "YYYY-MM-DDTHH:MM", "inRH": int|None}] sorted by time. now: same format."""
     upto = [r for r in rows if r["time"] <= now]
-    if not upto or upto[-1]["time"] != now or upto[-1].get("rh") is None:
+    if not upto or upto[-1]["time"] != now or upto[-1].get(KEY) is None:
         return {"state": "NoData", "since": None}
     run = 0
     for r in reversed(upto):
-        if r.get("rh") is not None and r["rh"] >= threshold:
+        if r.get(KEY) is not None and r[KEY] >= threshold:
             run += 1
         else:
             break
@@ -28,7 +34,7 @@ def state_at(rows, now, threshold, for_hours=FOR_HOURS, keep_hours=KEEP_HOURS):
     if run > 0:
         return {"state": "Pending", "since": upto[-run]["time"], "hours": run}
     # Below now: did an alert end in the last keep_hours hours?
-    high = lambda r: r.get("rh") is not None and r["rh"] >= threshold
+    high = lambda r: r.get(KEY) is not None and r[KEY] >= threshold
     i, below = len(upto) - 1, 0
     while i >= 0 and not high(upto[i]):
         below, i = below + 1, i - 1
