@@ -57,7 +57,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
     sending.current = true
     setBusy(true)
     try {
-      const r = await logCall(supplier.supplierId, note.trim())
+      const r = await logCall(supplier.supplierId, note.trim(), asof)
       setOpen(false)
       setNote("")
       reload()

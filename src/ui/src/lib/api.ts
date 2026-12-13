@@ -48,6 +48,8 @@ export type Supplier = {
   onTimeSource?: string
   /** The last call logged in SCO (a closed call issue). */
   lastCall?: { when: string | null; note: string | null } | null
+  /** A call is logged for the day on the page: Monday's call line for it is closed too. */
+  called?: boolean
 }
 export type Standing = "Very poor" | "Poor" | "Watch" | "Reliable"
 
@@ -263,7 +265,8 @@ export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURICo
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
 /** Logs a supplier call in SCO: closes the supplier's "Call" line of the day with the note. */
-export const logCall = (supplierId: string, note = "") => post(`suppliers/${encodeURIComponent(supplierId)}/call`, { note })
+export const logCall = (supplierId: string, note = "", asof: string | null = null) =>
+  post(withAsOf(`suppliers/${encodeURIComponent(supplierId)}/call`, asof), { note })
 
 // ---------------------------------------------------------------- fetching
 declare global {

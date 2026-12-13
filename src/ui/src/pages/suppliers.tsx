@@ -62,7 +62,8 @@ export default function SuppliersPage() {
   const navigate = useNavigate()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
-  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.lastCall)
+  // The same rule as Monday's call lines: a call counts for the day it was logged for.
+  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.called)
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [

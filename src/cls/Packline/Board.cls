@@ -74,6 +74,10 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
                      and (k.endswith("-call-" + s["supplierId"]) or k.startswith("CALL-") and ("-" + s["supplierId"] + "-") in k)]
             calls.sort(key=lambda c: c.get("closed") or "")
             s["lastCall"] = {"when": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None
+            # One rule for "who to call" on Monday and Suppliers: a call counts for the day it
+            # was logged for (its uid carries that day), as the day's Monday call line does.
+            day = board.to_date(asof).isoformat()
+            s["called"] = any(c["uid"].startswith(("DO-" + day + "-", "CALL-" + day + "-")) for c in calls)
     if errors:
         b["scoErrors"] = errors
     return json.dumps(b)

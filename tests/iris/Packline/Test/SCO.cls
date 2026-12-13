@@ -82,6 +82,28 @@ Method TestCallsAreKept()
     &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b, :c))
 }
 
+/// A call logged from the page on 14 Dec counts for 14 Dec on both Monday (its call line is
+/// closed) and Suppliers ("called"); on 11 Dec the two pages agree too: one rule for whom to call.
+Method TestCallCountsForItsDay()
+{
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "call logged")
+    do $$$AssertEquals(out.uid, "DO-2026-12-14-call-SUP-0005", "it closes the 14 Dec call line")
+    for day = "2026-12-14", "2026-12-11" {
+        set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(day, 1))
+        set it = b.suppliers.%GetIterator()
+        while it.%GetNext(, .s) { quit:s.supplierId="SUP-0005" }
+        set it = b.actionItems.%GetIterator(), line = ""
+        while it.%GetNext(, .a) { if a.uid = ("DO-"_day_"-call-SUP-0005") set line = a quit }
+        if day = "2026-12-14" do $$$AssertEquals(+s.called, 1, day_": Suppliers counts the call")
+        // 11 Dec: whatever was logged that day, Monday and Suppliers say the same.
+        do $$$AssertTrue($isobject(line), day_": Monday has a call line for Prairie Crunch")
+        if $isobject(line) do $$$AssertEquals(line.status = "closed", +s.called, day_": Monday's call line agrees")
+    }
+    set uid = out.uid
+    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+}
+
 /// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own
 /// rules give: % stock expiring within 21 days, late store orders, revenue by basket.
 Method TestTask4Kpis()
