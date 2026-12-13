@@ -22,7 +22,7 @@ import {
 import { Link } from "react-router"
 import { toast } from "sonner"
 
-import { AlertStateBadge, Tone, onTimeLevel, type Level } from "@/components/badges"
+import { AlertStateBadge, Tone, onTimeLevel, thresholdLevel, type Level } from "@/components/badges"
 import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -126,9 +126,13 @@ function ActionCard({ item, n, done, busy, primary, onToggle }: { item: ActionIt
   )
 }
 
-function Kpi({ icon: Icon, label, value, sub, to, level }: { icon: LucideIcon; label: string; value: React.ReactNode; sub: string; to: string; level?: Level }) {
+function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIcon; label: string; value: React.ReactNode; sub: string; to: string; level?: Level; kpi?: ScoKpi }) {
   return (
-    <Link to={to} className="focus-visible:ring-ring/50 rounded-xl outline-none focus-visible:ring-[3px]">
+    <Link
+      to={to}
+      className="focus-visible:ring-ring/50 rounded-xl outline-none focus-visible:ring-[3px]"
+      {...(kpi ? { "data-kpi": kpi.name, "data-value": kpi.value ?? "", "data-watching": kpi.watching ?? "", "data-warning": kpi.warning ?? "", "data-level": level ?? "none" } : {})}
+    >
       <Card className="hover:bg-accent/50 h-full gap-1 py-4 transition-colors">
         <CardHeader className="px-4">
           <CardDescription>{label}</CardDescription>
@@ -147,6 +151,10 @@ function Kpi({ icon: Icon, label, value, sub, to, level }: { icon: LucideIcon; l
   )
 }
 
+/** Watching and warning thresholds of kpi/StockExpiringRate.json and kpi/LateStoreOrders.json,
+ * for the offline board, which has no SCO to read them from. */
+const KPI_OFFLINE = { StockExpiringRate: [10, 25], LateStoreOrders: [20, 50] } as const
+
 function KpiRow({ b }: { b: Board }) {
   const worst = b.suppliers[0]
   const e = b.expiring
@@ -159,14 +167,21 @@ function KpiRow({ b }: { b: Board }) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
         <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${count(b.week.days, "day")}`} to="/lots" level={b.week.short.length ? "bad" : "ok"} />
         <Kpi icon={Truck} label="Worst supplier on time" value={pct(worst?.onTimePct)} sub={worst?.name ?? "no deliveries"} to="/suppliers" level={onTimeLevel(worst?.onTimePct)} />
-        {!b.kpis && <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={e.pctExpiring > 20 ? "bad" : undefined} />}
+        {!b.kpis && <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={thresholdLevel(e.pctExpiring, KPI_OFFLINE.StockExpiringRate[0], KPI_OFFLINE.StockExpiringRate[1])} />}
         <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${count(b.writeOff.length, "lot")} (${pct(e.pctExpired)})`} to="/lots" level={e.unitsExpired ? "bad" : undefined} />
-        {!b.kpis && <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={`worth ${money(b.lateSalesOrders.value)}`} to="/orders" level={b.lateSalesOrders.count ? "warn" : undefined} />}
+        {!b.kpis && <Kpi icon={ShoppingCart} label="Late store orders" value={b.lateSalesOrders.count} sub={`worth ${money(b.lateSalesOrders.value)}`} to="/orders" level={thresholdLevel(b.lateSalesOrders.count, KPI_OFFLINE.LateStoreOrders[0], KPI_OFFLINE.LateStoreOrders[1])} />}
         <Kpi
           icon={Droplets}
           label="Damp air"
-          value={<AlertStateBadge state={b.humidity?.state?.state} className="text-base" />}
-          sub={spell ? `next ${span(spell.start, hourAfter(spell.end))} (${b.humidity?.source === "mock" ? "recorded" : "live"} forecast)` : "no damp spell in the forecast"}
+          value={
+            spell && b.humidity?.state?.state !== "Alerting" ? (
+              <span className="text-xl">Coming {hour(spell.start)}</span>
+            ) : (
+              <AlertStateBadge state={b.humidity?.state?.state} className="text-base" />
+            )
+          }
+          level={spell && b.humidity?.state?.state !== "Alerting" ? (spell.peak >= 80 ? "bad" : "warn") : undefined}
+          sub={spell ? `${span(spell.start, hourAfter(spell.end))}, up to ${spell.peak}% inside (${b.humidity?.source === "mock" ? "recorded" : "live"} forecast)` : "no damp spell in the forecast"}
           to="/weather"
         />
       </div>
@@ -174,28 +189,27 @@ function KpiRow({ b }: { b: Board }) {
   )
 }
 
-/** Packline's three Business KPIs, as SCO's KPI API reports them. */
+/** Packline's Business KPIs, as SCO's KPI API reports them, coloured by SCO's own two
+ * thresholds (watching: amber, warning: red). */
 function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
-  const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string; level: (k: ScoKpi) => Level | undefined }> = {
+  const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
     SupplierOnTimeRate: {
       icon: Truck,
       to: "/suppliers",
       value: (k) => pct(k.value),
       sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} deliveries, all suppliers` : "all suppliers"),
-      level: (k) => onTimeLevel(k.value),
     },
-    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "bad" : (k.value ?? 0) >= (k.watching ?? Infinity) ? "warn" : undefined) },
+    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date" },
     StockExpiringRate: {
       icon: Hourglass,
       to: "/lots",
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
       sub: (k) => `${units(k.raw ?? 0)} units within 21 days cannot go to stores`,
-      level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "bad" : undefined),
     },
-    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date", level: (k) => ((k.value ?? 0) >= (k.watching ?? Infinity) ? "warn" : undefined) },
-    RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => "revenue booked, by basket on Orders", level: () => undefined },
-    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast: issues raised", level: (k) => ((k.value ?? 0) >= (k.warning ?? Infinity) ? "warn" : undefined) },
-    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours 85% or more outdoors: shown, no issue", level: () => undefined },
+    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date" },
+    RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => "revenue booked, by basket on Orders" },
+    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast; one issue per spell" },
+    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours 85% or more outdoors; dry once inside, so no issue" },
   }
   return (
     <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">
@@ -206,7 +220,7 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
         {kpis.map((k) => {
           const v = show[k.name]
           if (!v) return null
-          return <Kpi key={k.name} icon={v.icon} label={k.label ?? k.name} value={k.error ? "n/a" : v.value(k)} sub={k.error ? "SCO did not answer" : v.sub(k)} to={v.to} level={k.error ? undefined : v.level(k)} />
+          return <Kpi key={k.name} icon={v.icon} label={k.label ?? k.name} value={k.error ? "n/a" : v.value(k)} sub={k.error ? "SCO did not answer" : v.sub(k)} to={v.to} level={k.error ? undefined : thresholdLevel(k.value, k.watching, k.warning)} kpi={k} />
         })}
       </div>
     </section>

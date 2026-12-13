@@ -135,7 +135,7 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">open</CardContent>
+            <CardContent className="text-muted-foreground px-4">open, one per spell ahead</CardContent>
           </Card>
         </div>
       )}

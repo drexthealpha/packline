@@ -44,6 +44,16 @@ export function StandingBadge({ standing }: { standing: Standing | null }) {
 
 export type Level = "bad" | "warn" | "ok"
 
+/** The colour of a value against SCO's two KPI thresholds: at the warning threshold red, at
+ * the watching threshold amber, else green. A KPI whose warning threshold is below its
+ * watching one is "lower is worse" (on time: under 80% red, under 90% amber). A KPI with
+ * both thresholds at 0 has none and gets no colour. */
+export function thresholdLevel(v: number | null | undefined, watching: number | null | undefined, warning: number | null | undefined): Level | undefined {
+  if (v == null || watching == null || warning == null || (watching === 0 && warning === 0)) return undefined
+  if (warning >= watching) return v >= warning ? "bad" : v >= watching ? "warn" : "ok"
+  return v < warning ? "bad" : v < watching ? "warn" : "ok"
+}
+
 export function onTimeLevel(p: number | null | undefined): Level | undefined {
   return p == null ? undefined : p < 80 ? "bad" : p < 90 ? "warn" : "ok"
 }
