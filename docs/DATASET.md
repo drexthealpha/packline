@@ -6,7 +6,7 @@ that data does not have: humidity measured inside the warehouse.
 | | |
 |---|---|
 | What | Hourly readings from four humidity sensors inside the CrunchCo Distribution Center (`LOC-WARE-001`) |
-| Period | Fri 4 Dec 2026 07:00 to Fri 11 Dec 2026 06:00 (168 hours), warehouse local time |
+| Period | Fri 4 Dec 2026 07:00 to Fri 11 Dec 2026 07:00 (168 hourly readings, the last at 06:00), warehouse local time |
 | Rows | 672: 4 zones x 168 hours |
 | Made by | `src/python/packline/zones.py` (`generate`, seed 11); `PYTHONPATH=src/python python3 -m packline zones --out DIR` writes `DIR/zoneReadings.csv` |
 | Checksum | sha256 `8ab48d10200b702ac06cb4376955a3b507480d299a045c06577a388965131a72` (checked by `tests/test_zones.py`) |
