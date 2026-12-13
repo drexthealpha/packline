@@ -88,6 +88,15 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           </DialogTitle>
           <DialogDescription>{supplier.advice}</DialogDescription>
         </DialogHeader>
+        {/* Called already: said first, so a second call is a choice, not a slip. */}
+        {supplier.lastCall && (
+          <p className="bg-muted/50 flex items-start gap-2 rounded-md px-3 py-2" data-last-call>
+            <PhoneCall className="mt-1 size-5 shrink-0" aria-hidden />
+            <span>
+              Already called: logged in SCO <span data-user-content>{when(supplier.lastCall.when)}{supplier.lastCall.note ? `: ${supplier.lastCall.note}` : ""}</span>
+            </span>
+          </p>
+        )}
         <ol className="grid list-decimal gap-2 pl-5" data-user-content>
           {points.map((p) => (
             <li key={p}>{p}</li>
@@ -116,11 +125,6 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             )}
           </section>
         )}
-        {supplier.lastCall && (
-          <p className="text-muted-foreground" data-user-content>
-            Last call in SCO: {when(supplier.lastCall.when)}. {supplier.lastCall.note}
-          </p>
-        )}
         {!offline && (
           <div className="grid gap-2">
             <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
@@ -145,7 +149,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             </DialogClose>
           ) : (
             <Button onClick={() => void log()} disabled={busy}>
-              {busy ? <Spinner /> : <PhoneCall aria-hidden />} Log the call
+              {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.lastCall ? "Log another call" : "Log the call"}
             </Button>
           )}
         </DialogFooter>
