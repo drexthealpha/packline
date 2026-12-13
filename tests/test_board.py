@@ -134,7 +134,7 @@ def test_expiring_line_has_a_next_step(data):
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     first = b["expiring"]["markdown"][0]
     assert line["nextStep"].startswith(f"Mark down {first['quantity']:,.0f} {first['name']} first")
-    assert "53 lots" in line["nextStep"] and "Issues page" in line["nextStep"]
+    assert "53 lots follow" in line["nextStep"] and "Issues page" not in line["nextStep"]
 
 
 def test_supplier_detail_agrees_with_the_scorecard(data):

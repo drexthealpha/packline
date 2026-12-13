@@ -279,15 +279,14 @@ CALL_STANDINGS = ("Very poor", "Poor")
 
 
 def expiring_next_step(markdown):
-    """The expiring line's next step: the first lot of the mark-down order, by name, then
-    where the rest are."""
+    """The expiring line's next step: the first lot of the mark-down order, by name, then how
+    many follow (the card's button opens the order: today's SCO issues, or the lots)."""
     if not markdown:
         return NEXT_STEP["expiring"]
     first = markdown[0]
     rest = len(markdown) - 1
     return (f"Mark down {plain.num(first['quantity'])} {first['name']} first (expiry "
-            f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow in the "
-            f"mark-down order on the Issues page, soonest expiry first.")
+            f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow, soonest expiry first.")
 
 
 def action_uid(kind, ref, asof):
