@@ -380,10 +380,10 @@ export default function MondayPage() {
           <KpiRow b={b} />
           {b.kpis && b.kpis.length > 0 && <ScoKpis kpis={b.kpis} />}
           <ShortThisWeek b={b} />
+          {/* Booked: order value, open orders included; shipped: units sent. By basket on Orders. */}
           <p className="text-muted-foreground">
-            Revenue booked: {money0(b.revenue.total)}, of which shipped: {money0(b.revenue.shipped)}. The rest is on open orders.{" "}
-            <Link to="/orders" className="inline-block py-1 underline underline-offset-4">
-              By basket
+            <Link to="/orders" className="inline-flex min-h-12 items-center underline underline-offset-4">
+              Revenue: {money0(b.revenue.total)} booked, {money0(b.revenue.shipped)} shipped
             </Link>
           </p>
         </>

@@ -120,9 +120,7 @@ export default function OrdersPage() {
               <CardTitle className="flex items-center gap-2">
                 <ChartBar className="size-5" aria-hidden /> Revenue by basket
               </CardTitle>
-              <CardDescription>
-                Store orders placed up to {day(b.asof)}. Booked: order value, open orders too. Shipped: units sent.
-              </CardDescription>
+              <CardDescription>Store orders placed up to {day(b.asof)}; booked includes open orders.</CardDescription>
               <CardAction className="grid justify-items-end gap-1">
                 <Badge variant="secondary" className="text-base">
                   <DollarSign aria-hidden /> {money0(b.revenue.total)} booked
