@@ -8,8 +8,10 @@ Class Packline.Setup
 ClassMethod Ipm(root As %String) As %Status
 {
     // IPM runs this inside its own transaction and commits it after; some steps below
-    // (SCO's production and KPI code) end open transactions. Give IPM back its level.
+    // (SCO's production and KPI code) end open transactions anyway. Commit it first, so the
+    // data load runs outside it, unjournaled as with ./setup.sh, then give IPM back its level.
     set tl = $tlevel
+    while $tlevel { tcommit }
     set sc = ..IpmSteps(root)
     while $tlevel < tl { tstart }
     quit sc
