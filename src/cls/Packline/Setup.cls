@@ -7,6 +7,16 @@ Class Packline.Setup
 /// contest CSV files in data/dataset (./setup.sh --data-only downloads and checks them).
 ClassMethod Ipm(root As %String) As %Status
 {
+    // IPM runs this inside its own transaction and commits it after; some steps below
+    // (SCO's production and KPI code) end open transactions. Give IPM back its level.
+    set tl = $tlevel
+    set sc = ..IpmSteps(root)
+    while $tlevel < tl { tstart }
+    quit sc
+}
+
+ClassMethod IpmSteps(root As %String) As %Status [ Private ]
+{
     set root = ##class(%File).NormalizeDirectory(root)
     set csv = root_"data/dataset/"
     if '##class(%File).Exists(csv_"salesOrders.csv") {

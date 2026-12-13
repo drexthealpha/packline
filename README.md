@@ -120,7 +120,7 @@ live one fails, or with `--offline`), raises the issues, imports the dashboard, 
 the seven KPIs. Running it again is safe.
 
 `./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10, installed if missing): `zpm "load /opt/packline"` reads
-`module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `echo 'zpm "list"' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
+`module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
 
 ## Tests
 
