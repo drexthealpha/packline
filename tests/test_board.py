@@ -74,14 +74,27 @@ def test_expiring_inventory(data):
 
 
 def test_late_sales_orders(data):
+    """Without the lines, every open or part-shipped order past its committed date: 93."""
     late = board.late_sales_orders(data["salesOrders"], "2026-12-11")
     expect = [o for o in data["salesOrders"] if o["orderStatus"] in ("Open", "PartialShip")
               and o["committedShipDate"][:10] < "2026-12-11"]
     assert late["count"] == len(expect) == 93
 
 
+def test_shipped_in_full_is_not_late(data):
+    """11 of those 93 are PartialShip in the data but every unit is shipped (425dc658: 1
+    ordered, 1 shipped). Nothing is left to ship, so they are not late: 82 late orders,
+    $8,133.38 booked, $4,909.04 unshipped (the same in IRIS SQL), and none at $0.00."""
+    late = board.late_sales_orders(data["salesOrders"], "2026-12-11", (), data["salesOrderLines"],
+                                   data["salesShipmentLines"])
+    assert (late["count"], late["value"], late["unshipped"], late["shippedInFull"]) == (82, 8133.38, 4909.04, 11)
+    assert all(o["unshipped"] > 0 for o in late["orders"])
+    assert not any(o["orderId"].startswith("425dc658") for o in late["orders"])
+    assert late["orders"][0]["orderId"].startswith("6950087e")
+
+
 def test_late_orders_say_what_is_still_unshipped(data):
-    """82 of the 93 late orders are part-shipped: the money still to ship is what is left on
+    """Late orders are mostly part-shipped: the money still to ship is what is left on
     their lines (units not shipped x unit price), not the orders' full value."""
     late = board.late_sales_orders(data["salesOrders"], "2026-12-11", (), data["salesOrderLines"],
                                    data["salesShipmentLines"])
@@ -92,7 +105,7 @@ def test_late_orders_say_what_is_still_unshipped(data):
     left = sum(float(l["Value"]) / float(l["Quantity"]) * max(0.0, float(l["Quantity"]) - sent[l["uid"]])
                for l in data["salesOrderLines"] if l["salesOrderId"] in ids and float(l["Quantity"]) > 0)
     assert late["unshipped"] == round(left, 2) == 4909.04
-    assert late["value"] == 8673.27
+    assert late["value"] == 8133.38
     assert all(o["unshipped"] <= o["value"] + 0.01 for o in late["orders"])
 
 

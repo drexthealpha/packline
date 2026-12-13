@@ -1,7 +1,7 @@
 {
   "name": "LateStoreOrders",
   "label": "Late store orders",
-  "description": "Open or part-shipped store orders whose committed ship date has passed",
+  "description": "Open or part-shipped store orders whose committed ship date has passed, with units still to ship",
   "type": "DeepSee",
   "baseObject": "SalesOrder",
   "status": "Active",

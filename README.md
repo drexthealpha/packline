@@ -21,7 +21,7 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ## A 5-minute walk for reviewers
 
-Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
+Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.
@@ -65,7 +65,7 @@ How each number is worked out:
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot expiring within 21 days is skipped (`minDays=20` keeps day 21); pack first from expiry - 30.
 - **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
-- **Late store order**: open or part-shipped, committed ship date passed.
+- **Late store order**: open or part-shipped, committed ship date passed, units still to ship.
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
 - **Issues**: one per event, with owner and next step. Hourly, Do-first issues whose problem cleared are closed.
@@ -118,7 +118,7 @@ live one fails, or `--offline`), raises the issues, adds the dashboard, hourly s
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 114 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 115 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # one-minute smoke: pytest, one API call per page

@@ -222,7 +222,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
       sub: (k) => `${units(k.raw ?? 0)} units within 21 days: too late for stores, mark down`,
     },
-    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date" },
+    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date, units still to ship" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped. By basket on Orders` },
     WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast; one issue per spell" },
     OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours at 85% or more outdoors (watch); damp air inside is the alert" },

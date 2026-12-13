@@ -62,12 +62,21 @@ ClassMethod ExpiryBand(expiration As %String, quantity As %Numeric) As %String
     quit $select(days <= 0: "Expired", days <= 21: "Within21", 1: "Later")
 }
 
-/// Late when an open or part-shipped store order's committed ship date has passed.
-ClassMethod OrderLate(status As %String, committed As %String) As %String
+/// Late when an open or part-shipped store order's committed ship date has passed and it
+/// still has units to ship; Shipped when every line is shipped in full but the status was
+/// never updated (nothing left to ship, so not late), as packline.board counts it.
+ClassMethod OrderLate(status As %String, committed As %String, uid As %String = "") As %String
 {
     if (status '= "Open") && (status '= "PartialShip") quit "Done"
     set h = ..H(committed)
-    quit $select(h = "": "NoDate", h < ..AsOf(): "Late", 1: "OnTime")
+    if h = "" quit "NoDate"
+    if h '< ..AsOf() quit "OnTime"
+    if uid = "" quit "Late"
+    set left = 0
+    &sql(SELECT COUNT(*) INTO :left FROM SC_Data.SalesOrderLine l
+         WHERE l.salesOrderId = :uid AND l.quantity > ISNULL(
+           (SELECT SUM(s.quantityShipped) FROM SC_Data.SalesShipmentLine s WHERE s.salesOrderLineId = l.uid), 0))
+    quit $select(SQLCODE '= 0: "Late", left > 0: "Late", 1: "Shipped")
 }
 
 ClassMethod ProductName(productId As %String) As %String

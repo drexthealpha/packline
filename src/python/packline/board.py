@@ -163,17 +163,22 @@ def unshipped_value(sales_lines, shipment_lines):
 
 
 def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=(), sales_lines=None, shipment_lines=()):
-    """Open or part-shipped store orders whose committed ship date has passed. value is the
-    order's full value; unshipped (with the lines) what is still to ship of it."""
+    """Open or part-shipped store orders whose committed ship date has passed and that still
+    have something to ship. value is the order's full value; unshipped (with the lines) what
+    is still to ship of it. With the lines, an order shipped in full whose status was never
+    updated is not late (nothing left to ship): those are counted in shippedInFull."""
     asof = to_date(asof)
     stores = {_g(c, "uid"): _g(c, "Name") for c in customers}
     left = unshipped_value(sales_lines, shipment_lines) if sales_lines is not None else None
-    late = []
+    late, done = [], 0
     for o in sales_orders:
         if _g(o, "orderStatus") not in OPEN_SALES_STATUSES:
             continue
         committed = to_date(_g(o, "committedShipDate"))
         if committed and committed < asof:
+            if left is not None and round(left[_g(o, "uid")], 2) <= 0:
+                done += 1
+                continue
             late.append({"orderId": _g(o, "uid"), "customerId": _g(o, "CustomerId"),
                          "customer": stores.get(_g(o, "CustomerId")) or _g(o, "CustomerId"),
                          "status": _g(o, "orderStatus"),
@@ -186,6 +191,7 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=(), sales_lines=Non
     out = {"count": len(late), "value": round(sum(r["value"] for r in late), 2), "orders": late}
     if left is not None:
         out["unshipped"] = round(sum(r["unshipped"] for r in late), 2)
+        out["shippedInFull"] = done
     return out
 
 
@@ -520,7 +526,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     if late["count"]:
         verb = "is" if late["count"] == 1 else "are"
         todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "
-                                   f"ship date, {plain.money(late['unshipped'])} still unshipped."))
+                                   f"ship date with units still to ship: {plain.money(late['unshipped'])} unshipped."))
     if humidity and humidity.get("spells"):
         sp = humidity["spells"][0]
         inside = (humidity.get("rule") or {}).get("insideC", 15)

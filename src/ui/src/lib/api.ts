@@ -171,7 +171,8 @@ export type Board = {
     unitCosts?: Record<string, number>
   }
   writeOff: Lot[]
-  lateSalesOrders: { count: number; value: number; unshipped: number; orders: LateOrder[] }
+  /** Late: committed ship date passed, units still to ship. shippedInFull: past the date, every unit shipped, status never updated (not late). */
+  lateSalesOrders: { count: number; value: number; unshipped: number; shippedInFull?: number; orders: LateOrder[] }
   /** total and revenue: booked (order line value, open orders too); shipped: units shipped x unit price. */
   revenue: { total: number; shipped: number; source?: string; products: { productId: string; name: string; revenue: number; shipped: number; units: number }[] }
   standingRule?: string
