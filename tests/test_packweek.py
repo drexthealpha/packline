@@ -108,3 +108,60 @@ def test_need_matches_a_plain_count(data):
             if b["productId"] == prod and b["isAlternate"] == "0":
                 need[b["itemId"]] += units * float(b["quantity"])
     assert {r["productId"]: r["need"] for r in week["parts"]} == dict(need)
+
+
+def test_reorder_on_real_data(data):
+    """Candy Canes: if the overdue FedEx shipment does not come, the 117 on Prairie Crunch's
+    shipment due Fri 11 Dec (on time) cover the 104, so nothing extra is ordered. The best
+    source for more: Ribbon & Box Packaging, 33 of 33 candy-cane deliveries by the PO date,
+    5 days (median) from PO to delivery."""
+    from packline import board
+    r = {x["productId"]: x for x in packweek.week_check(data, "2026-12-11", 7)["atRisk"]}["PART001"]
+    ro = r["reorder"]
+    assert ro["quantity"] == 0
+    assert (ro["backup"]["supplierId"], ro["backup"]["quantity"], ro["backup"]["date"]) == ("SUP-0005", 117, "2026-12-11")
+    assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
+    step = board.monday_board(data, "2026-12-11")["actionItems"][0]["nextStep"]
+    assert "117 from Prairie Crunch Snacks arrive on time Fri 11 Dec: no extra order needed" in step
+    assert "Ribbon & Box Packaging (100% on time for this part, about 5 days)" in step
+
+
+def test_part_sources_match_a_plain_count(dataset, data):
+    """Deliveries, on time and lead time per part and supplier, counted on the raw CSVs."""
+    import csv
+    import os
+    from datetime import date
+    rd = lambda n: list(csv.DictReader(open(os.path.join(dataset, n + ".csv"), encoding="utf-8-sig")))
+    po = {p["ID"]: p for p in rd("purchaseOrders")}
+    ship = {s["ID"]: s for s in rd("supplyShipments")}
+    d = lambda v: date.fromisoformat(v[:10])
+    for sup in ("SUP-0005", "SUP-0006"):
+        seen, on, lead = set(), 0, []
+        for l in rd("supplyShipmentLines"):
+            s, p = ship[l["ShipmentId"]], po.get(l["OrderId"])
+            if l["ProductId"] != "PART001" or not p or p["SupplierId"] != sup or not s["DeliveryDate"] or l["ShipmentId"] in seen:
+                continue
+            seen.add(l["ShipmentId"])
+            on += d(s["DeliveryDate"]) <= d(p["RequestedDeliveryDate"])
+            lead.append((d(s["DeliveryDate"]) - d(p["PlacedDate"])).days)
+        got = packweek.part_sources(data)[("PART001", sup)]
+        assert (got["delivered"], got["onTime"], got["leadDays"]) == (len(seen), on, sorted(lead)[len(lead) // 2])
+
+
+def test_reorder_orders_what_on_time_supply_leaves():
+    """Gap 100: an overdue 80 does not count, an on-time 30 within the week does, a 50 after
+    the week does not: order 70, from the source with the best on-time share over 5 or more
+    deliveries (a perfect record over 2 deliveries is not enough)."""
+    supply = [{"kind": "shipment", "shipmentId": "S1", "poId": "P1", "supplierId": "A", "date": "2026-12-08", "quantity": 80, "overdue": True},
+              {"kind": "po", "poId": "P2", "supplierId": "B", "date": "2026-12-14", "quantity": 30, "overdue": False},
+              {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-25", "quantity": 50, "overdue": False}]
+    sources = {("X", "A"): {"delivered": 10, "onTime": 9, "leadDays": 6},
+               ("X", "B"): {"delivered": 10, "onTime": 7, "leadDays": 3},
+               ("X", "C"): {"delivered": 2, "onTime": 2, "leadDays": 1}}
+    row = {"productId": "X", "gap": 100}
+    ro = packweek.reorder(row, supply, sources, {"A": "Acme"}, "2026-12-11", "2026-12-18")
+    assert ro["quantity"] == 70 and ro["backup"]["poId"] == "P2"
+    assert (ro["supplierId"], ro["supplier"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("A", "Acme", 90.0, 6, "2026-12-17")
+    from packline import board
+    step = board.short_next_step(dict(row, cover=supply[:1], reorder=ro))
+    assert step == "Chase it for a firm date. If the chase fails, order 70 now from Acme (90% on time for this part, about 6 days)."

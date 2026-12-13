@@ -32,7 +32,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
 import { count, day, hour, money0, pct, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -234,6 +234,23 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
   )
 }
 
+/** If the overdue cover does not come: what to order, or the on-time arrival that covers
+ * the gap instead, and the best source for the part (worked out in packweek.reorder). */
+function Fallback({ r }: { r: ShortPart }) {
+  const o = r.reorder!
+  const lead = r.cover.some((c) => c.overdue) ? "If that fails: " : ""
+  return (
+    <p className="text-muted-foreground py-1" data-reorder>
+      {o.quantity > 0
+        ? `${lead || "Order now: "}${lead ? "order " : ""}${units(o.quantity)}${o.supplier ? ` from ${o.supplier}` : ""}.`
+        : o.backup
+          ? `${lead}${units(o.backup.quantity)} from ${o.backup.supplier} arrive on time ${day(o.backup.date)}.`
+          : ""}
+      {o.supplier && o.leadDays != null ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time, about ${count(o.leadDays, "day")} from order to delivery.` : ""}
+    </p>
+  )
+}
+
 function ShortThisWeek({ b }: { b: Board }) {
   return (
     <Card>
@@ -281,7 +298,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                         <PackageX aria-hidden /> {units(r.shortfall)} short, nothing arrives in time
                       </Badge>
                     ) : r.cover.some((c) => c.overdue) ? (
-                      <Tone level="bad">{units(r.gap)} short; only cover is overdue</Tone>
+                      <Tone level="bad">{units(r.gap)} short; first cover is overdue</Tone>
                     ) : (
                       <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
                     )}
@@ -310,6 +327,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                         <PackageX aria-hidden /> Nothing arrives in time: order now
                       </Badge>
                     )}
+                    {r.reorder && <Fallback r={r} />}
                   </TableCell>
                 </TableRow>
               ))}

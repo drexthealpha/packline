@@ -137,6 +137,67 @@ def open_supply(purchase_orders, po_lines, shipment_lines):
     return out
 
 
+def part_sources(data):
+    """Per (part, supplier), from the deliveries in the data: how many, how many by the PO
+    requested date, and the median days from PO placed to delivered (the lead time)."""
+    po = {_get(p, "uid"): p for p in data["purchaseOrders"]}
+    part_of = {_get(l, "uid"): _get(l, "ProductId") for l in data["purchaseOrderLines"]}
+    ship = {_get(s, "uid"): s for s in data["supplyShipments"]}
+    seen = set()
+    rows = defaultdict(lambda: {"delivered": 0, "onTime": 0, "lead": []})
+    for sl in data["supplyShipmentLines"]:
+        s, p = ship.get(_get(sl, "supplyShipmentId")), po.get(_get(sl, "purchaseOrderId"))
+        part = part_of.get(_get(sl, "purchaseOrderLineId"))
+        got = to_date(_get(s, "deliveredDateTime")) if s else None
+        if not (p and part and got) or (part, _get(sl, "supplyShipmentId")) in seen:
+            continue
+        seen.add((part, _get(sl, "supplyShipmentId")))
+        r = rows[(part, _get(p, "SupplierId"))]
+        r["delivered"] += 1
+        due, placed = to_date(_get(p, "requestedDeliveryDate")), to_date(_get(p, "orderPlacedDate"))
+        r["onTime"] += bool(due and got <= due)
+        if placed:
+            r["lead"].append((got - placed).days)
+    out = {}
+    for k, r in rows.items():
+        lead = sorted(r["lead"])
+        out[k] = {"delivered": r["delivered"], "onTime": r["onTime"],
+                  "leadDays": lead[len(lead) // 2] if lead else None}
+    return out
+
+
+def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5):
+    """What to do if the overdue shipment or PO a short part waits for does not come.
+      quantity  the gap that on-time supply (not overdue, arriving within the week) leaves
+                open: what to order now; 0 when on-time supply covers it
+      backup    the first on-time arrival within the week, if any
+      supplier  the source for this part with the best on-time share over at least
+                `min_deliveries` deliveries of it (ties: the shorter lead time), its lead
+                time (median days PO placed to delivered) and the day an order placed
+                today would arrive"""
+    asof = to_date(asof)
+    on_time = [r for r in supply if r["date"] and r["date"] <= horizon and not r["overdue"]]
+    quantity = max(0.0, row["gap"] - sum(r["quantity"] for r in on_time))
+    best = None
+    for (part, sid), s in sources.items():
+        if part != row["productId"] or s["delivered"] < min_deliveries or s["leadDays"] is None:
+            continue
+        key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
+        if best is None or key < best[0]:
+            best = (key, sid, s)
+    out = {"quantity": quantity, "backup": None, "supplierId": None}
+    if on_time:
+        b = on_time[0]
+        out["backup"] = {k: b.get(k) for k in ("kind", "shipmentId", "poId", "date", "quantity", "supplierId")}
+        out["backup"]["supplier"] = sup_names.get(b["supplierId"], b["supplierId"])
+    if best:
+        _, sid, s = best
+        out.update(supplierId=sid, supplier=sup_names.get(sid, sid), deliveries=s["delivered"],
+                   onTimePct=round(100.0 * s["onTime"] / s["delivered"], 1), leadDays=s["leadDays"],
+                   arrives=(asof + timedelta(days=s["leadDays"])).isoformat())
+    return out
+
+
 def week_check(data, asof, days=7):
     """Per part: need for the week, shippable stock, the gap between them, the supply that
     arrives by the end of the week (in transit, then PO lines still to ship), and what is
@@ -153,6 +214,7 @@ def week_check(data, asof, days=7):
     names = {_get(p, "uid"): _get(p, "Name") for p in data["products"]}
     sup_names = {_get(s, "uid"): _get(s, "Name") for s in data["suppliers"]}
     rows = []
+    sources = None
     for part, need in sorted(parts.items()):
         have = lots.available(data["productInventory"], part, asof)
         gap = max(0.0, need - have)
@@ -169,6 +231,10 @@ def week_check(data, asof, days=7):
             row["cover"].append(dict(r, supplier=sup_names.get(r["supplierId"], r["supplierId"])))
             left -= r["quantity"]
         row["atRisk"] = bool(row["shortfall"] or any(c["overdue"] for c in row["cover"]))
+        if gap > 0 and row["atRisk"]:
+            if sources is None:
+                sources = part_sources(data)
+            row["reorder"] = reorder(row, supply.get(part, []), sources, sup_names, asof_d, horizon)
         rows.append(row)
     rows.sort(key=lambda r: (-r["shortfall"], -r["gap"]))
     return {"days": days, "baskets": demand, "parts": rows,

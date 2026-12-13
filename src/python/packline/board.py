@@ -219,6 +219,29 @@ def short_text(r, days):
 
 
 
+def short_next_step(r):
+    """The "Short this week" line's next step, with the fallback worked out from the data
+    (packweek.reorder): chase what is overdue; if that fails, the quantity to order and
+    from whom, or the on-time arrival that covers the gap; and the best source for more."""
+    ro = r.get("reorder")
+    if not ro:
+        return NEXT_STEP["short"]
+    chase = any(c["overdue"] for c in r["cover"])
+    src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time for this part, about "
+           f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
+    out = "Chase it for a firm date. " if chase else ""
+    if ro["quantity"] > 0:
+        out += f"{'If the chase fails, order' if chase else 'Order'} {plain.num(ro['quantity'])}"
+        return out + (f" now from {src}." if src else " now.")
+    b = ro["backup"]
+    if b:
+        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} arrive on time "
+                f"{plain.day(b['date'])}: no extra order needed.")
+    if src:
+        out += f" Best source for more: {src}."
+    return out.strip()
+
+
 # Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
 # so the owner and the next step travel with it into SCO.
 OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
@@ -365,6 +388,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     # Each line is (kind, ref, text): kind and ref let the screen pick an icon and a link,
     # text is the sentence Sam reads.
     todo = []
+    short_rows = {r["productId"]: r for r in week["atRisk"]}
     for r in week["atRisk"][:3]:
         todo.append(("short", r["productId"], short_text(r, week["days"])))
     # A call line only for a supplier in the red bands of the standing (Very poor, Poor) with
@@ -402,7 +426,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, data["productInventory"], humidity)
-        step = expiring_next_step(expiring["markdown"]) if k == "expiring" else NEXT_STEP[k]
+        step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
+                else short_next_step(short_rows[r]) if k == "short" else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
                              "owner": OWNER[k], "nextStep": step})
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,

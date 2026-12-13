@@ -21,8 +21,8 @@ QUERIES = {
         ["supplyShipmentId", "purchaseOrderId", "purchaseOrderLineId", "quantityShipped"]),
     "purchaseOrders": (
         "SELECT uid, supplierId, %EXACT(orderStatus), " + TS.format("requestedDeliveryDate")
-        + ", orderValue FROM SC_Data.PurchaseOrder",
-        ["uid", "SupplierId", "orderStatus", "requestedDeliveryDate", "OrderValue"]),
+        + ", " + TS.format("orderPlacedDate") + ", orderValue FROM SC_Data.PurchaseOrder",
+        ["uid", "SupplierId", "orderStatus", "requestedDeliveryDate", "orderPlacedDate", "OrderValue"]),
     "purchaseOrderLines": (
         "SELECT uid, purchaseOrderId, productId, quantity, %EXACT(value) FROM SC_Data.PurchaseOrderLine",
         ["uid", "purchaseOrderId", "ProductId", "Quantity", "Value"]),

@@ -78,6 +78,18 @@ export type ShortPart = {
   /** What the arriving supply does not cover in time. */
   shortfall: number
   atRisk: boolean
+  /** If the overdue cover does not come (packweek.reorder): what to order, the on-time
+   * arrival that covers the gap instead, and the best source for this part. */
+  reorder?: {
+    quantity: number
+    backup: { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string } | null
+    supplierId: string | null
+    supplier?: string
+    deliveries?: number
+    onTimePct?: number
+    leadDays?: number
+    arrives?: string
+  }
   cover: {
     kind: "shipment" | "po"
     shipmentId?: string
