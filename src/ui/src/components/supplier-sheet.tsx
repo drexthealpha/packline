@@ -11,7 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useApi, useAsOf, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
+import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
 import { count, day, money, num1, pct, shortId, units } from "@/lib/format"
 
 const weekly = {
@@ -31,6 +31,9 @@ function Stat({ label, value, level }: { label: string; value: React.ReactNode; 
 }
 
 function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
+  const { data: b } = useBoard()
+  const chase = (b?.week.atRisk ?? []).flatMap((r) =>
+    r.cover.filter((c) => c.overdue && c.supplierId === s.supplierId).map((c) => ({ ...c, part: r.name })))
   const weeks = [...s.periods].sort((a, b) => b.week - a.week).map((p) => ({ ...p, label: p.week === 0 ? "this week" : `${p.week} wk ago` }))
   return (
     <Tabs defaultValue="pos" className="gap-3">
@@ -46,6 +49,20 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="pos">
+        {/* First: what this supplier owes for this week's short parts, overdue (Monday's
+            card 1 opens this sheet to chase it), from the same board. */}
+        {chase.length > 0 && (
+          <ul className="text-warning mb-3 grid gap-1" aria-label="To chase for this week's short parts" data-user-content data-chase>
+            {chase.map((c) => (
+              <li key={(c.shipmentId ?? "") + c.poId} className="flex items-start gap-2">
+                <Truck className="mt-1 size-5 shrink-0" aria-hidden />
+                {c.kind === "shipment"
+                  ? `Chase ${c.carrier} shipment ${shortId(c.shipmentId ?? "")}: ${units(c.quantity)} ${c.part}, ETA ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`
+                  : `Chase PO ${shortId(c.poId)}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}
+              </li>
+            ))}
+          </ul>
+        )}
         {d.openPOs.length === 0 ? (
           <EmptyState icon={PackageCheck} title="No open POs">
             Everything ordered from {s.name} has shipped.

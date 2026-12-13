@@ -112,4 +112,9 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
             f"{z['name']} {plain.count(len(z['spells']), 'spell')}" for z in damp) + ". Check the stock stored there."
     else:
         text = f"No storage zone was at {threshold}% or more for {min_hours} hours last week."
+    # The dock too, so its damp hours in the table are not left unexplained.
+    for z in zones:
+        if not z["storage"] and z["spells"]:
+            text += (f" {z['name']}: {plain.count(len(z['spells']), 'damp spell')}, {z['hoursDamp']} damp hours,"
+                     f" normal while the doors are open for receiving.")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text}

@@ -108,7 +108,15 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
   )
 }
 
-function ActionCard({ item, n, done, busy, primary, onToggle, kpis }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[] }) {
+/** A short part's card opens the supplier sheet of the overdue shipment or PO to chase,
+ * where that shipment is listed; without one, the item's lots. */
+function chaseLink(b: Board, item: ActionItem): { to: string; go: string } | undefined {
+  if (item.kind !== "short") return undefined
+  const c = b.week.atRisk.find((r) => r.productId === item.ref)?.cover.find((x) => x.overdue)
+  return c ? { to: `/suppliers/${c.supplierId}`, go: c.kind === "shipment" ? "Open the shipment to chase" : "Open the PO to chase" } : undefined
+}
+
+function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; chase?: { to: string; go: string } }) {
   const k = KIND[item.kind]
   const ck = CARD_KPI[item.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
@@ -141,7 +149,7 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis }: { item: Ac
         </div>
       </CardHeader>
       {/* The next step is shown at every width; on a phone it follows the buttons, so the
-          main action stays mid-screen. */}
+          main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
       {(item.nextStep || (kpi && ck)) && (
         <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
           {item.nextStep && (
@@ -159,8 +167,8 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis }: { item: Ac
       )}
       <CardContent className="grid grid-cols-1 gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17">
         <Button asChild variant={primary ? "default" : "outline"} size="sm" data-primary={primary || undefined}>
-          <Link to={k.link(item.ref)}>
-            {k.go} <ArrowRight />
+          <Link to={chase?.to ?? k.link(item.ref)}>
+            {chase?.go ?? k.go} <ArrowRight />
           </Link>
         </Button>
         <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the line's issue in SCO"}>
@@ -417,7 +425,7 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={postedFor(b) ? undefined : (b.kpis ?? undefined)} />
+                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={postedFor(b) ? undefined : (b.kpis ?? undefined)} chase={chaseLink(b, a)} />
                 ))}
               </div>
             )}

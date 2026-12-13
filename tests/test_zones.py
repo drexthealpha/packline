@@ -35,7 +35,10 @@ def test_the_wet_front_shows_in_the_candy_aisle_only():
     assert candy[0]["text"].startswith("Wed 9 Dec, 10:00-15:00, peak ")
     assert by["COOKIE"]["spells"] == [] and by["CHOC"]["spells"] == []
     assert len(by["DOCK"]["spells"]) == 5 and not by["DOCK"]["storage"]   # weekday receiving hours
-    assert s["text"] == "Damp inside last week: Candy aisle 1 spell. Check the stock stored there."
+    dock = next(z for z in s["zones"] if z["zoneId"] == "DOCK")
+    assert s["text"] == ("Damp inside last week: Candy aisle 1 spell. Check the stock stored there. Receiving dock: "
+                         f"{len(dock['spells'])} damp spells, {dock['hoursDamp']} damp hours, normal while the doors "
+                         "are open for receiving.")
 
 
 def test_threshold_setting_counts():
