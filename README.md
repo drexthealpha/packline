@@ -16,7 +16,7 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ![The plan page, served by SCO](docs/monday.png)
 
-> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup, `--reset`, `--ipm` (IPM 0.10.11),
+> Tested 14 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup, `--reset`, `--ipm` (IPM 0.10.11),
 > pytest, ObjectScript tests, `npm run check:ux`, pages at 1280, 390 and 360 px.
 
 ## A 5-minute walk for reviewers
