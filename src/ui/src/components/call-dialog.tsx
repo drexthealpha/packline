@@ -30,7 +30,7 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetai
   ]
   const n = due?.length ?? s.openPOsDueSoon
   if (n) lines.push(`Confirm the ship date of ${n === 1 ? "the PO" : `each of the ${n} open POs`} due within 7 days, not shipped yet.`)
-  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date.`)
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date: ${d.overdueInTransit.map((t) => shortId(t.shipmentId)).join(", ")}.`)
   return lines
 }
 
