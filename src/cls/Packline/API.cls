@@ -12,6 +12,8 @@
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
 ///   GET  /kpis                               Packline's three Business KPIs, as SCO reports them
+/// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
+/// unknown supplier, issue, item or route, 405 a method the route does not take.
 Class Packline.API Extends %CSP.REST
 {
 
@@ -51,6 +53,8 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
     if $username = "UnknownUser" {
         set %response.Status = ..#HTTP401UNAUTHORIZED
         do %response.SetHeader("WWW-Authenticate", "Basic realm=""Packline""")
+        set pContinue = 0
+    } elseif ..NoRoute(pUrl, pMethod) {
         set pContinue = 0
     }
     quit $$$OK
@@ -141,7 +145,8 @@ ClassMethod NextLot() As %Status
 
 ClassMethod Board() As %Status
 {
-    write ##class(Packline.Board).Json($get(%request.Data("asof", 1), ..#SNAPSHOT))
+    quit:'..AsOf(.asof) $$$OK
+    write ##class(Packline.Board).Json(asof)
     quit $$$OK
 }
 
@@ -153,6 +158,7 @@ ClassMethod Humidity() As %Status
 
 ClassMethod HumidityCheck() As %Status
 {
+    quit:'..ReadBody(.body) $$$OK
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     if $$$ISERR(sc) quit sc
     set out = {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed), "watchRaised":0}
@@ -163,7 +169,9 @@ ClassMethod HumidityCheck() As %Status
 
 ClassMethod Supplier(id As %String) As %Status
 {
-    write ##class(Packline.Board).SupplierJson(id, $get(%request.Data("asof", 1), ..#SNAPSHOT))
+    quit:'..AsOf(.asof) $$$OK
+    quit:'..KnownSupplier(id) $$$OK
+    write ##class(Packline.Board).SupplierJson(id, asof)
     quit $$$OK
 }
 
@@ -220,17 +228,23 @@ ClassMethod Issues() As %Status
 
 ClassMethod IssueDone(uid As %String) As %Status
 {
-    quit ..Reply(##class(Packline.Actions).Done(uid, ..Note()), uid, "closed")
+    quit:'..ReadBody(.body) $$$OK
+    quit:'..KnownIssue(uid, 1) $$$OK
+    quit ..Reply(##class(Packline.Actions).Done(uid, body.note), uid, "closed")
 }
 
 ClassMethod IssueUndo(uid As %String) As %Status
 {
+    quit:'..ReadBody(.body) $$$OK
+    quit:'..KnownIssue(uid, 0) $$$OK
     quit ..Reply(##class(Packline.Actions).Undo(uid), uid, "open")
 }
 
 ClassMethod SupplierCall(id As %String) As %Status
 {
-    set sc = ##class(Packline.Actions).LogCall(id, ..Note(), , .uid)
+    quit:'..ReadBody(.body) $$$OK
+    quit:'..KnownSupplier(id) $$$OK
+    set sc = ##class(Packline.Actions).LogCall(id, body.note, , .uid)
     quit ..Reply(sc, $get(uid), "closed")
 }
 
@@ -240,22 +254,107 @@ ClassMethod Kpis() As %Status
     quit $$$OK
 }
 
-/// {"note": "..."} from the request body, or "".
-ClassMethod Note() As %String [ Private ]
+/// Reads the request body: none, or a JSON object whose optional "note" is text (kept to
+/// 400 characters). Anything else is answered 400 here, and the caller changes nothing.
+ClassMethod ReadBody(Output body As %DynamicObject) As %Boolean
 {
-    set note = ""
-    try {
-        set note = $extract(##class(%DynamicObject).%FromJSON(%request.Content).note, 1, 400)
-    } catch { }
-    quit note
+    set body = {"note":""}, err = ..ParseBody(%request.Content, .body)
+    if err = "" quit 1
+    quit ..Fail(..#HTTP400BADREQUEST, err_"; send nothing, or JSON like {""note"": ""Ships Tuesday""}")
 }
 
-/// The issue as SCO now has it, or the error SCO gave.
+/// "" and the body, or what is wrong with it. Testable without a request.
+ClassMethod ParseBody(content, Output body As %DynamicObject) As %String
+{
+    set body = {"note":""}
+    set text = ""
+    if $isobject(content) {
+        do content.Rewind()
+        while 'content.AtEnd { set text = text_content.Read(32000) }
+    } else {
+        set text = $get(content)
+    }
+    quit:$zstrip(text, "<>WC")="" ""
+    try {
+        set obj = ##class(%DynamicAbstractObject).%FromJSON(text)
+    } catch {
+        return "the body is not valid JSON"
+    }
+    quit:'obj.%IsA("%DynamicObject") "the body must be a JSON object"
+    set type = obj.%GetTypeOf("note")
+    quit:'$listfind($listbuild("unassigned", "null", "string", "number"), type) "note must be text"
+    set body.note = $extract($zstrip(obj.%Get("note"), "<>WC"), 1, 400)
+    quit ""
+}
+
+/// ?asof=, a date like 2026-12-11 (default the snapshot), or a 400.
+ClassMethod AsOf(Output asof As %String) As %Boolean
+{
+    set asof = $get(%request.Data("asof", 1), ..#SNAPSHOT)
+    quit:asof?4N1"-"2N1"-"2N&&$zdateh(asof, 3, , , , , , , "") 1
+    quit ..Fail(..#HTTP400BADREQUEST, "asof must be a date like 2026-12-11")
+}
+
+/// A supplier in SC_Data.Supplier, or a 404.
+ClassMethod KnownSupplier(id As %String) As %Boolean
+{
+    quit:..SupplierExists(id) 1
+    quit ..Fail(..#HTTP404NOTFOUND, "no supplier "_id_" in SC_Data.Supplier")
+}
+
+ClassMethod SupplierExists(id As %String) As %Boolean
+{
+    quit:id="" 0
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Supplier WHERE uid = :id)
+    quit (SQLCODE = 0) && (n > 0)
+}
+
+/// A Packline issue in SCO, or (canRaise) a "Do first" line of the board not filed yet; else a 404.
+ClassMethod KnownIssue(uid As %String, canRaise As %Boolean) As %Boolean
+{
+    quit:..IssueExists(uid, canRaise) 1
+    quit ..Fail(..#HTTP404NOTFOUND, "no Packline issue "_uid_"; GET /packline/issues lists them")
+}
+
+ClassMethod IssueExists(uid As %String, canRaise As %Boolean = 0) As %Boolean
+{
+    quit:uid="" 0
+    quit:##class(Packline.Humidity).IssueExists(uid) 1
+    quit:'canRaise||($extract(uid, 1, 3)'="DO-") 0
+    quit $isobject(##class(Packline.Actions).Item(uid))
+}
+
+/// Sets the status and writes {"error": text}. Returns 0, so a check reads quit:'..Check() $$$OK.
+ClassMethod Fail(status As %String, text As %String) As %Boolean
+{
+    set %response.Status = status
+    write {"error":(text)}.%ToJSON()
+    quit 0
+}
+
+/// An unknown path or a method the path does not take, answered in JSON (404 or 405 with
+/// an Allow header), not with the REST base class's empty page.
+ClassMethod NoRoute(url As %String, method As %String) As %Boolean
+{
+    quit:method="OPTIONS" 0
+    set match = ..DispatchMap(url, method, .verbs, .args)
+    quit:match'="" 0
+    set verbs = $zstrip($replace($replace(verbs, ",OPTIONS", ""), "OPTIONS", ""), "<>", ",")
+    if verbs = "" {
+        do ..Fail(..#HTTP404NOTFOUND, "no route "_url_"; GET /packline/info lists them")
+    } else {
+        do %response.SetHeader("Allow", verbs)
+        do ..Fail(..#HTTP405METHODNOTALLOWED, method_" is not allowed on "_url_"; use "_verbs)
+    }
+    quit 1
+}
+
+/// The issue as SCO now has it, or the error SCO gave (the request itself was checked
+/// already, so that is a 500).
 ClassMethod Reply(sc As %Status, uid As %String, want As %String) As %Status [ Private ]
 {
     if $$$ISERR(sc) {
-        set %response.Status = ..#HTTP400BADREQUEST
-        write {"error":($system.Status.GetErrorText(sc))}.%ToJSON()
+        do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the change: "_$system.Status.GetErrorText(sc))
         quit $$$OK
     }
     set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
