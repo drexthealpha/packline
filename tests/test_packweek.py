@@ -195,6 +195,19 @@ def test_fallback_only_poor_arrivals_orders_all():
                     "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (due Wed 9 Dec).")
 
 
+def test_best_source_falls_back_to_the_overall_record():
+    """No supplier has delivered the part 5 times: the best overall on-time record is named,
+    and said to be overall."""
+    from packline import board
+    sources = {("Y", "A"): {"delivered": 10, "onTime": 10, "leadDays": 2},
+               (None, "A"): {"delivered": 20, "onTime": 14, "leadDays": 4},
+               (None, "B"): {"delivered": 20, "onTime": 18, "leadDays": 5}}
+    row = {"productId": "X", "gap": 100, "cover": [_LATE]}
+    ro = packweek.reorder(row, [_LATE], sources, {"A": "Acme", "B": "Best"}, "2026-12-11", "2026-12-18")
+    assert (ro["supplier"], ro["onTimePct"], ro["onTimeFor"]) == ("Best", 90.0, "all")
+    assert "from Best (90% on time overall, about 5 days)" in board.short_next_step(dict(row, reorder=ro))
+
+
 def test_part_sources_match_a_plain_count(dataset, data):
     """Deliveries, on time and lead time per part and supplier, counted on the raw CSVs."""
     import csv

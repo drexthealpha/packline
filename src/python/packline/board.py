@@ -235,7 +235,8 @@ def short_next_step(r):
     if not ro:
         return NEXT_STEP["short"]
     chase = any(c["overdue"] for c in r["cover"])
-    src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time for this part, about "
+    src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time "
+           f"{'for this part' if ro.get('onTimeFor') == 'part' else 'overall'}, about "
            f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
     out = "Chase it for a firm date. " if chase else ""
     covers = ro.get("covers") or []

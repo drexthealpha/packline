@@ -139,7 +139,8 @@ def open_supply(purchase_orders, po_lines, shipment_lines):
 
 def part_sources(data):
     """Per (part, supplier), from the deliveries in the data: how many, how many by the PO
-    requested date, and the median days from PO placed to delivered (the lead time)."""
+    requested date, and the median days from PO placed to delivered (the lead time); and
+    per (None, supplier) the same over all parts (the supplier's overall record)."""
     po = {_get(p, "uid"): p for p in data["purchaseOrders"]}
     part_of = {_get(l, "uid"): _get(l, "ProductId") for l in data["purchaseOrderLines"]}
     ship = {_get(s, "uid"): s for s in data["supplyShipments"]}
@@ -149,15 +150,18 @@ def part_sources(data):
         s, p = ship.get(_get(sl, "supplyShipmentId")), po.get(_get(sl, "purchaseOrderId"))
         part = part_of.get(_get(sl, "purchaseOrderLineId"))
         got = to_date(_get(s, "deliveredDateTime")) if s else None
-        if not (p and part and got) or (part, _get(sl, "supplyShipmentId")) in seen:
+        if not (p and part and got):
             continue
-        seen.add((part, _get(sl, "supplyShipmentId")))
-        r = rows[(part, _get(p, "SupplierId"))]
-        r["delivered"] += 1
         due, placed = to_date(_get(p, "requestedDeliveryDate")), to_date(_get(p, "orderPlacedDate"))
-        r["onTime"] += bool(due and got <= due)
-        if placed:
-            r["lead"].append((got - placed).days)
+        for key in (part, None):
+            if (key, _get(sl, "supplyShipmentId")) in seen:
+                continue
+            seen.add((key, _get(sl, "supplyShipmentId")))
+            r = rows[(key, _get(p, "SupplierId"))]
+            r["delivered"] += 1
+            r["onTime"] += bool(due and got <= due)
+            if placed:
+                r["lead"].append((got - placed).days)
     out = {}
     for k, r in rows.items():
         lead = sorted(r["lead"])
@@ -169,9 +173,10 @@ def part_sources(data):
 def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, poor=()):
     """What to do if the overdue shipment or PO a short part waits for does not come.
       supplier  the source for this part with the best on-time share over at least
-                `min_deliveries` deliveries of it (ties: the shorter lead time), its lead
-                time (median days PO placed to delivered) and the day an order placed
-                today would arrive
+                `min_deliveries` deliveries of it (ties: the shorter lead time); when no
+                supplier has delivered it that often, the best overall record (onTimeFor
+                "part" or "all"); its lead time (median days PO placed to delivered) and
+                the day an order placed today would arrive
       covers    the on-time arrivals (not overdue) from suppliers not in `poor` (Poor and
                 Very poor are not counted on) that come before a backup order could
                 (else by the end of the week), first ones first, until they cover the gap
@@ -181,12 +186,15 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
       chase     the other overdue arrivals of the part, to chase as well"""
     asof = to_date(asof)
     best = None
-    for (part, sid), s in sources.items():
-        if part != row["productId"] or s["delivered"] < min_deliveries or s["leadDays"] is None:
-            continue
-        key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
-        if best is None or key < best[0]:
-            best = (key, sid, s)
+    for scope in (row["productId"], None):
+        for (part, sid), s in sources.items():
+            if part != scope or s["delivered"] < min_deliveries or s["leadDays"] is None:
+                continue
+            key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
+            if best is None or key < best[0]:
+                best = (key, sid, s)
+        if best:
+            break
     by = horizon
     if best:
         by = min(horizon, (asof + timedelta(days=best[2]["leadDays"])).isoformat())
@@ -210,6 +218,7 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
     if best:
         _, sid, s = best
         out.update(supplierId=sid, supplier=sup_names.get(sid, sid), deliveries=s["delivered"],
+                   onTimeFor="part" if scope else "all",
                    onTimePct=round(100.0 * s["onTime"] / s["delivered"], 1), leadDays=s["leadDays"],
                    arrives=(asof + timedelta(days=s["leadDays"])).isoformat())
     return out

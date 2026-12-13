@@ -96,6 +96,8 @@ export type ShortPart = {
     supplier?: string
     deliveries?: number
     onTimePct?: number
+    /** Whose record onTimePct is: this part's deliveries, or all of the supplier's. */
+    onTimeFor?: "part" | "all"
     leadDays?: number
     arrives?: string
   }

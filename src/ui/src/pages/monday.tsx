@@ -256,7 +256,8 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
 
 /** If the overdue cover does not come: the on-time arrivals (not from a Poor or Very poor
  * supplier) that cover the gap, a backup order for what they leave short, and the best
- * source for the part (all worked out in packweek.reorder, the same numbers as card 1). */
+ * source, by its on-time record for this part, else overall (all worked out in
+ * packweek.reorder, the same numbers as card 1). */
 function Fallback({ r }: { r: ShortPart }) {
   const o = r.reorder!
   const lead = r.cover.some((c) => c.overdue) ? "If that fails: " : ""
@@ -269,7 +270,9 @@ function Fallback({ r }: { r: ShortPart }) {
         : got
           ? `${lead}${got} cover${covers.length === 1 ? "s" : ""} it.`
           : ""}
-      {o.supplier && o.leadDays != null ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time, about ${count(o.leadDays, "day")} from order to delivery.` : ""}
+      {o.supplier && o.leadDays != null
+        ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time ${o.onTimeFor === "part" ? `for ${r.name} over ${count(o.deliveries ?? 0, "delivery", "deliveries")}` : "overall"}, about ${count(o.leadDays, "day")} from order to delivery.`
+        : ""}
     </p>
   )
 }
