@@ -281,7 +281,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                     {units(r.arriving)}
                     <span className="text-muted-foreground block text-xs">{units(r.inTransit)} in transit</span>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-normal">
                     {r.shortfall ? (
                       <Badge variant="destructive" data-status>
                         <PackageX aria-hidden /> {units(r.shortfall)}
@@ -290,12 +290,13 @@ function ShortThisWeek({ b }: { b: Board }) {
                       <span>{units(r.gap)} off the shelf, covered</span>
                     )}
                   </TableCell>
-                  <TableCell>
+                  {/* Wraps, one cover per line, so the column that answers card 1 stays in the card at 1280. */}
+                  <TableCell className="whitespace-normal sm:min-w-64">
                     {r.cover.length ? (
                       r.cover.map((c) => (
                         <Tooltip key={(c.shipmentId ?? "") + c.poId + c.date}>
                           <TooltipTrigger asChild>
-                            <Link to={`/suppliers/${c.supplierId}`} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4">
+                            <Link to={`/suppliers/${c.supplierId}`} className="flex min-h-12 items-center gap-1.5 py-1 underline underline-offset-4">
                               <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
                               {c.kind === "shipment"
                                 ? `${c.carrier} shipment ${c.shipmentId?.slice(0, 8)}: ${units(c.quantity)}, ETA ${day(c.date)}`

@@ -114,7 +114,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
         cell: ({ getValue }) => {
           const k = KINDS[getValue() as Issue["kind"]] ?? KINDS.doFirst
           return (
-            <Badge variant="outline">
+            <Badge variant="outline" className="whitespace-normal">
               <k.icon aria-hidden /> {k.label}
             </Badge>
           )
@@ -127,7 +127,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
         filterFn: "equalsString",
         cell: ({ row }) =>
           row.original.status === "closed" ? (
-            <Badge variant="secondary" data-status>
+            <Badge variant="secondary" data-status className="whitespace-normal">
               <Check aria-hidden /> Closed {when(row.original.closed)}
             </Badge>
           ) : (
@@ -138,7 +138,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
       },
       {
         accessorKey: "description",
-        meta: { label: "Issue", className: "whitespace-normal min-w-64" },
+        meta: { label: "Issue", className: "whitespace-normal sm:min-w-64" },
         enableHiding: false,
         header: "Issue",
         cell: ({ row }) => (
@@ -169,7 +169,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
       },
       {
         accessorKey: "objectId",
-        meta: { label: "About" },
+        meta: { label: "About", className: "whitespace-normal" },
         header: "About",
         cell: ({ row }) =>
           row.original.lots ? (

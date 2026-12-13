@@ -68,11 +68,11 @@ export default function SuppliersPage() {
     () => [
       {
         accessorKey: "name",
-        meta: { label: "Supplier" },
+        meta: { label: "Supplier", className: "whitespace-normal" },
         enableHiding: false,
         header: ({ column }) => <SortHeader column={column} title="Supplier" />,
         cell: ({ row }) => (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{row.original.name}</span>
             {row.original.lastCall && (
               <Tooltip>
@@ -129,8 +129,8 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "POs due in 7 days", className: "text-right" },
-        header: ({ column }) => <SortHeader column={column} title="POs due in 7 days" align="right" />,
+        meta: { label: "Due in 7 days", className: "text-right" },
+        header: ({ column }) => <SortHeader column={column} title="Due in 7 days" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (
             <Tooltip>
@@ -210,6 +210,9 @@ export default function SuppliersPage() {
                 searchColumns={["name"]}
                 searchPlaceholder="Find a supplier"
                 initialSorting={[{ id: "score", desc: false }]}
+                // Late counts are in the call dialog and the details; hidden here so Call and
+                // Details stay in the card at 1280 px (Columns brings them back).
+                initialHidden={["lateDeliveries", "avgDaysLate"]}
                 columnFilters={standing === "all" ? [] : [{ id: "standing", value: standing }]}
                 onRowClick={(s) => navigate(`/suppliers/${s.supplierId}`)}
                 rowLabel={(s) => `${s.name}, open the details`}

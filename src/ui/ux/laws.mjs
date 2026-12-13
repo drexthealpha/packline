@@ -461,6 +461,39 @@ function primaryChecks(data, where, vp, state) {
   check("U5 R9, U3 R6, R8, R10, U4 R1", "Main action: whole, mid-screen on phones, first in order, word and icon", where, fails)
 }
 
+// U7 R1, R6, U5 R12: every table fits its card at every width, so no column (the cover on
+// Monday, Call and Details on Suppliers) hides past the right edge or needs a sideways
+// scroll inside the card; the controls in a table lie wholly inside its box and the window.
+// The two tables Sam acts on must show their key control.
+const MUST_SHOW = {
+  monday: { table: "Parts short this week", control: /shipment|PO /, what: "the cover link" },
+  suppliers: { table: "Supplier scorecard", control: /^Call /, what: "the Call button" },
+}
+async function tableFitCheck(page, where, stateName) {
+  const must = MUST_SHOW[stateName]
+  const fails = await page.evaluate((must) => {
+    const U = window.__ux
+    const out = []
+    let seen = !must
+    for (const box of document.querySelectorAll("[data-slot=table-container]")) {
+      if (!U.visible(box)) continue
+      const name = box.firstElementChild?.getAttribute("aria-label") ?? "table"
+      if (box.scrollWidth > box.clientWidth + 1) out.push(`${name}: ${box.scrollWidth}px wide in a ${box.clientWidth}px box`)
+      const b = box.getBoundingClientRect()
+      for (const el of box.querySelectorAll("a[href], button")) {
+        if (!U.visible(el)) continue
+        const r = el.getBoundingClientRect()
+        if (r.right > b.right + 1 || r.right > window.innerWidth || r.left < b.left - 1) out.push(`${name}: ${U.label(el)} ends at ${Math.round(r.right)}px, past the box (${Math.round(b.right)}px)`)
+        const text = (el.getAttribute("aria-label") || el.textContent || "").trim()
+        if (must && name === must.table && new RegExp(must.control.source, must.control.flags).test(text)) seen = true
+      }
+    }
+    if (!seen) out.push(`${must.table}: ${must.what} is not shown`)
+    return out
+  }, must ? { table: must.table, what: must.what, control: { source: must.control.source, flags: must.control.flags } } : null)
+  check("U7 R1, R6, U5 R12", "Tables fit their card: no sideways scroll inside, Call and the cover in view", where, fails)
+}
+
 async function axeCheck(page, where) {
   await page.addScriptTag({ content: AXE })
   const res = await page.evaluate(async () => {
@@ -701,6 +734,7 @@ try {
         if (theme === "light") {
           const data = await pageChecks(page, where, vp, theme)
           primaryChecks(data, where, vp, { primary: PRIMARY.has(state.name) })
+          await tableFitCheck(page, where, state.name)
           if (!state.name.includes("dialog") && !state.name.includes("menu") && !state.name.includes("sheet")) await focusCheck(page, where)
           if (vp.width === 1280) await resizeCheck(page, where, "zoom")
           if (vp.width === 390) await resizeCheck(page, where, "spacing")

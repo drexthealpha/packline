@@ -54,6 +54,8 @@ type Props<T> = {
   searchColumns?: string[]
   searchPlaceholder?: string
   initialSorting?: SortingState
+  /** Columns hidden until chosen in the Columns menu (they stay in the details elsewhere). */
+  initialHidden?: string[]
   pageSize?: number
   toolbar?: React.ReactNode
   columnFilters?: ColumnFiltersState
@@ -71,6 +73,7 @@ export function DataTable<T>({
   searchColumns,
   searchPlaceholder = "Search",
   initialSorting = [],
+  initialHidden,
   pageSize = 0,
   toolbar,
   columnFilters = NO_FILTERS,
@@ -87,7 +90,7 @@ export function DataTable<T>({
   const filters = React.useMemo<ColumnFiltersState>(() => JSON.parse(filterKey), [filterKey])
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting)
   const [globalFilter, setGlobalFilter] = React.useState("")
-  const [visibility, setVisibility] = React.useState<VisibilityState>({})
+  const [visibility, setVisibility] = React.useState<VisibilityState>(() => Object.fromEntries((initialHidden ?? []).map((c) => [c, false])))
   const table = useReactTable({
     data,
     columns,
