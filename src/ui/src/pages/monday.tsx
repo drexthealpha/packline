@@ -306,7 +306,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                   <TableCell className="text-right">{units(r.shippable)}</TableCell>
                   <TableCell className="text-right">
                     {units(r.arriving)}
-                    <span className="text-muted-foreground block text-xs">this week; {units(r.inTransit)} on the way</span>
+                    <span className="text-muted-foreground block text-xs">{units(r.inTransit)} on the way</span>
                   </TableCell>
                   <TableCell className="text-right whitespace-normal">
                     {/* One truth with card 1: the part is short; the cell says whether what
