@@ -257,16 +257,22 @@ ClassMethod Kpis() As %Status
 }
 
 /// Reads the request body: none, or a JSON object whose optional "note" is text (kept to
-/// 400 characters). Anything else is answered 400 here, and the caller changes nothing.
+/// 400 characters), sent as application/json. Anything else is answered 400 here, and the
+/// caller changes nothing. (IRIS reads a form body, such as curl -d sends, into
+/// %request.Data and leaves %request.Content empty: without the type check such a note
+/// would be dropped without a word.)
 ClassMethod ReadBody(Output body As %DynamicObject) As %Boolean
 {
-    set body = {"note":""}, err = ..ParseBody(%request.Content, .body)
+    set type = %request.ContentType
+    set:type="" type = $get(%request.CgiEnvs("CONTENT_TYPE"))
+    set err = ..ParseBody(%request.Content, .body, type, $get(%request.CgiEnvs("CONTENT_LENGTH")))
     if err = "" quit 1
-    quit ..Fail(..#HTTP400BADREQUEST, err_"; send nothing, or JSON like {""note"": ""Ships Tuesday""}")
+    quit ..Fail(..#HTTP400BADREQUEST, err_"; send nothing, or JSON like {""note"": ""Ships Tuesday""} with Content-Type: application/json")
 }
 
-/// "" and the body, or what is wrong with it. Testable without a request.
-ClassMethod ParseBody(content, Output body As %DynamicObject) As %String
+/// "" and the body, or what is wrong with it. Testable without a request: content is the
+/// raw body (text or stream), type the Content-Type, length the Content-Length.
+ClassMethod ParseBody(content, Output body As %DynamicObject, type As %String = "", length As %String = "") As %String
 {
     set body = {"note":""}
     set text = ""
@@ -276,6 +282,9 @@ ClassMethod ParseBody(content, Output body As %DynamicObject) As %String
     } else {
         set text = $get(content)
     }
+    set empty = ($zstrip(text, "<>WC") = "") && (+length = 0)
+    set mime = $zconvert($zstrip($piece(type, ";"), "<>W"), "L")
+    quit:'empty&&(mime'="")&&(mime'="application/json") "the body is "_mime_", not JSON"
     quit:$zstrip(text, "<>WC")="" ""
     try {
         set obj = ##class(%DynamicAbstractObject).%FromJSON(text)

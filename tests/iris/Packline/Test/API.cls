@@ -29,6 +29,25 @@ Method TestBadBodyChangesNothing()
     do $$$AssertEquals(b.note, "Ships Tuesday", "note read and trimmed")
     do $$$AssertEquals(##class(Packline.API).ParseBody("{}", .b), "", "an empty object is fine")
     do $$$AssertNotEquals(##class(Packline.API).ParseBody("{not json", .b), "", "malformed JSON is refused")
+    do $$$AssertEquals(##class(Packline.API).ParseBody("{""note"":""x""}", .b, "application/json; charset=utf-8", 12), "", "JSON with a charset is fine")
+    do $$$AssertNotEquals(##class(Packline.API).ParseBody("", .b, "application/x-www-form-urlencoded", 8), "", "a form body is refused (IRIS leaves Content empty)")
+    do $$$AssertNotEquals(##class(Packline.API).ParseBody("{""note"":""x""}", .b, "text/plain", 12), "", "JSON sent as text/plain is refused")
+    do $$$AssertEquals(##class(Packline.API).ParseBody("", .b, "application/x-www-form-urlencoded", 0), "", "an empty form body is no body")
+}
+
+/// A note sent as a form body (curl -d's default) is a 400 and logs no call, on every POST
+/// route; the same note as JSON is taken.
+Method TestFormBodyIsRefused()
+{
+    set before = ..Calls("SUP-0001")
+    for url = "/suppliers/SUP-0001/call", "/issues/DO-2026-12-11-pull/done", "/issues/DO-2026-12-11-pull/undo", "/humidity/check" {
+        set out = ..Call("POST", url, "note=Ships+Tuesday", .status, , "application/x-www-form-urlencoded")
+        do $$$AssertEquals(status, 400, "form body on "_url_" is 400")
+        do $$$AssertTrue($isobject(out) && (out.error [ "JSON"), "the message asks for JSON")
+        set out = ..Call("POST", url, "{""note"":""Ships Tuesday""}", .status, , "text/plain")
+        do $$$AssertEquals(status, 400, "text/plain body on "_url_" is 400")
+    }
+    do $$$AssertEquals(..Calls("SUP-0001"), before, "no call was logged")
 }
 
 /// Unknown ids are 404 with a message; known ones are 200.
@@ -78,7 +97,7 @@ ClassMethod Calls(supplierId As %String) As %Integer
 
 /// Sends one request through Packline.API's dispatcher, as the current user; returns the
 /// JSON answer (or ""), the HTTP status code and the Allow header.
-ClassMethod Call(method As %String, url As %String, body As %String, Output status As %Integer, Output allow As %String) As %DynamicAbstractObject
+ClassMethod Call(method As %String, url As %String, body As %String, Output status As %Integer, Output allow As %String, type As %String = "") As %DynamicAbstractObject
 {
     new %request, %response, %session
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
@@ -89,10 +108,18 @@ ClassMethod Call(method As %String, url As %String, body As %String, Output stat
         continue:kv=""
         set %request.Data($piece(kv, "="), 1) = $piece(kv, "=", 2, *)
     }
-    if body '= "" {
+    if type = "application/x-www-form-urlencoded" {
+        // As IRIS does with a form: the fields go into %request.Data, Content stays empty.
+        for i = 1:1:$length(body, "&") {
+            set kv = $piece(body, "&", i)
+            set:kv'="" %request.Data($zconvert($piece(kv, "="), "I", "URL"), 1) = $zconvert($piece(kv, "=", 2, *), "I", "URL")
+        }
+    } elseif body '= "" {
         set %request.Content = ##class(%Stream.TmpCharacter).%New()
         do %request.Content.Write(body)
     }
+    set:type'="" %request.CgiEnvs("CONTENT_TYPE") = type
+    set:body'="" %request.CgiEnvs("CONTENT_LENGTH") = $length(body)
     set file = ##class(%File).TempFilename("json"), io = $io
     open file:"WNS":2
     use file
