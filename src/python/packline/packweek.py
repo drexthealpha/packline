@@ -26,6 +26,22 @@ def _get(row, key):
     return None
 
 
+def days_overdue(eta, delivered, asof):
+    """The one overdue rule for anything Sam waits on (Monday's card 1, the supplier sheets
+    and call dialogs, the scorecard): its ETA (a shipment's estimated arrival, an unshipped
+    PO line's requested date) is before asof and it was not delivered by asof. Returns the
+    days overdue, 0 when it is not overdue."""
+    eta, delivered, asof = to_date(eta), to_date(delivered), to_date(asof)
+    if not (eta and asof) or (delivered and delivered <= asof) or eta >= asof:
+        return 0
+    return (asof - eta).days
+
+
+def shipment_eta(s):
+    """A supply shipment's ETA: its estimated arrival, else the arrival the carrier committed to."""
+    return to_date(_get(s, "estimatedTimeOfArrival") or _get(s, "committedTimeOfArrival"))
+
+
 def ship_by(order):
     """The date an order must ship: its committed ship date (the promise, the same date the
     late-store-orders count uses), else its requested ship date."""
@@ -68,10 +84,10 @@ def explode(demand, bom):
 def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carriers=(), asof=None):
     """Supply not in the warehouse yet, per part, earliest arrival first. Two kinds:
       shipment  a supply shipment still on its way (status Shipped, not delivered): its
-                lines, by ETA; overdue when the ETA is before asof
+                lines, by ETA (shipment_eta)
       po        what is left to ship on an Open or PartialShip PO line (ordered minus every
-                shipment line against it, delivered or not), by the PO requested date;
-                overdue when that date is before asof
+                shipment line against it, delivered or not), by the PO requested date
+    Overdue by days_overdue, the rule the supplier sheets use too.
     """
     asof = to_date(asof) if asof else None
     po = {_get(p, "uid"): p for p in purchase_orders}
@@ -89,7 +105,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
             continue
         line = line_of.get(lid)
         part = _get(line, "ProductId") if line else _get(sl, "ProductId")
-        eta = to_date(_get(s, "estimatedTimeOfArrival") or _get(s, "committedTimeOfArrival"))
+        eta = shipment_eta(s)
         carrier = _get(s, "CarrierID")
         out[part].append({
             "kind": "shipment", "shipmentId": _get(s, "uid"), "poId": _get(sl, "purchaseOrderId"),
@@ -111,7 +127,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
     for part, rows in out.items():
         for r in rows:
             d = to_date(r["date"])
-            r["daysOverdue"] = (asof - d).days if asof and d and d < asof else 0
+            r["daysOverdue"] = days_overdue(d, None, asof) if asof else 0
             r["overdue"] = r["daysOverdue"] > 0
         # On the way first (it is nearer), then by date, then id, so the order is stable.
         rows.sort(key=lambda r: (r["date"] or "9999", r["kind"] != "shipment",
@@ -199,7 +215,7 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
     if best:
         by = min(horizon, (asof + timedelta(days=best[2]["leadDays"])).isoformat())
     on_time = [r for r in supply if r["date"] and r["date"] <= by and not r["overdue"]]
-    keep = ("kind", "shipmentId", "poId", "date", "quantity", "supplierId")
+    keep = ("kind", "shipmentId", "poId", "date", "quantity", "supplierId", "carrier")
     pick = lambda r: dict({k: r.get(k) for k in keep}, supplier=sup_names.get(r["supplierId"], r["supplierId"]))
     covers, left = [], row["gap"]
     for r in on_time:

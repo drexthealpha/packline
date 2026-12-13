@@ -79,7 +79,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
         )}
         {d.overdueInTransit.length > 0 && (
           <p className="text-warning mt-3 flex items-center gap-2">
-            <Truck className="size-5 shrink-0" aria-hidden /> {count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date.
+            <Truck className="size-5 shrink-0" aria-hidden /> {count(d.overdueInTransit.length, "shipment")} on the way and past their ETA.
           </p>
         )}
       </TabsContent>

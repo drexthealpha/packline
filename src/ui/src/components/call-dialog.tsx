@@ -30,7 +30,7 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetai
   ]
   const n = due?.length ?? s.openPOsDueSoon
   if (n) lines.push(`Confirm the ship date of ${n === 1 ? "the PO" : `each of the ${n} open POs`} due within 7 days, not shipped yet.`)
-  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date: ${d.overdueInTransit.map((t) => shortId(t.shipmentId)).join(", ")}.`)
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past their ETA: ${d.overdueInTransit.map((t) => shortId(t.shipmentId)).join(", ")}.`)
   return lines
 }
 
@@ -38,10 +38,11 @@ const poLine = (p: OpenPO) => `PO ${shortId(p.poId)}, due ${day(p.requestedDeliv
 const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")
 
 /** What this supplier owes for this week's short parts and is overdue (carrier, shipment
- * id, part, ETA), from the same board as Monday's card 1: the thing to chase on the call. */
+ * id, part, ETA): the same list as Monday's card 1, the thing to chase on the call. */
 export function ChaseList({ supplierId }: { supplierId: string }) {
   const { data: b } = useBoard()
-  const chase = (b?.week.atRisk ?? []).flatMap((r) => r.cover.filter((c) => c.overdue && c.supplierId === supplierId).map((c) => ({ ...c, part: r.name })))
+  // The board's one chase list (board.chase_by_supplier): every arrival card 1 says to chase.
+  const chase = b?.suppliers.find((s) => s.supplierId === supplierId)?.chase ?? []
   if (!chase.length) return null
   return (
     <ul className="text-warning mb-3 grid gap-1" aria-label="To chase for this week's short parts" data-user-content data-chase>

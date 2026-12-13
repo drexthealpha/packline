@@ -50,7 +50,10 @@ export type Supplier = {
   lastCall?: { when: string | null; note: string | null } | null
   /** A call is logged today: Monday's call line for it is closed too. */
   called?: boolean
+  /** What card 1 says to chase from this supplier for this week's short parts (ETA passed). */
+  chase?: Chase[]
 }
+export type Chase = { kind: "shipment" | "po"; shipmentId: string | null; poId: string; carrier: string | null; quantity: number; date: string; daysOverdue: number; productId: string; part: string }
 export type Standing = "Very poor" | "Poor" | "Watch" | "Reliable"
 
 export type Lot = {
@@ -183,7 +186,7 @@ export type SupplierDetail = {
   name: string | null
   asof: string
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
-  overdueInTransit: { shipmentId: string; poIds: string[]; requestedDate: string | null; daysLate: number }[]
+  overdueInTransit: { shipmentId: string; poIds: string[]; requestedDate: string | null; eta: string; daysLate: number }[]
   openPOs: {
     poId: string
     requestedDeliveryDate: string | null

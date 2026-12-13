@@ -77,7 +77,7 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
                 st["daysLate"] += (delivered - requested).days
         else:
             st["inTransit"] += 1
-            if requested and requested < asof:
+            if packweek.days_overdue(packweek.shipment_eta(s), delivered, asof):
                 st["overdueInTransit"] += 1
 
     horizon = asof + timedelta(days=call_window_days)
@@ -289,6 +289,39 @@ def expiring_next_step(markdown):
             f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow, soonest expiry first.")
 
 
+def chase_by_supplier(week):
+    """Everything Monday's card 1 says to chase for this week's short parts (the overdue
+    arrival it names first and the others under "Also chase"), per supplier, most overdue
+    first. One list, so the card, the supplier sheet and the call dialog name the same."""
+    out = defaultdict(list)
+    for r in week["atRisk"]:
+        rows = [c for c in r["cover"] if c["overdue"]][:1] + (r.get("reorder") or {}).get("chase", [])
+        for c in rows:
+            out[c["supplierId"]].append({"kind": c["kind"], "shipmentId": c.get("shipmentId"),
+                                         "poId": c["poId"], "carrier": c.get("carrier"),
+                                         "quantity": c["quantity"], "date": c["date"],
+                                         "daysOverdue": c["daysOverdue"], "productId": r["productId"],
+                                         "part": r["name"]})
+    for rows in out.values():
+        rows.sort(key=lambda c: (-c["daysOverdue"], c["shipmentId"] or c["poId"]))
+    return dict(out)
+
+
+def chase_line(c):
+    """'Chase FedEx shipment 5b2b1e26: 280 Candy Canes (12 ct), ETA Tue 8 Dec, 3 days overdue.'"""
+    late = f"{plain.day(c['date'])}, {plain.count(c['daysOverdue'], 'day')} overdue"
+    if c["kind"] == "shipment":
+        return (f"Chase {c['carrier'] or 'the'} shipment {c['shipmentId'][:8]}: "
+                f"{plain.num(c['quantity'])} {c['part']}, ETA {late}.")
+    return f"Chase PO {c['poId'][:8]}: {plain.num(c['quantity'])} {c['part']}, due {late}."
+
+
+def chase_advice(chase):
+    """A supplier with something to chase starts with it, never with "No action."."""
+    more = len(chase) - 1
+    return chase_line(chase[0]) + (f" And {more} more to chase below." if more else "")
+
+
 def action_uid(kind, ref, asof):
     """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
     return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
@@ -420,6 +453,13 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             if b.get("supplierId") in by_sup:
                 b.update(standing=by_sup[b["supplierId"]]["standing"],
                          onTimePct=by_sup[b["supplierId"]]["onTimePct"])
+    chase = chase_by_supplier(week)
+    for s in suppliers:
+        s["chase"] = chase.get(s["supplierId"], [])
+        if s["chase"]:
+            s["advice"] = chase_advice(s["chase"])
+        elif s["overdueInTransit"] and s["advice"] == scorecard.STANDINGS[-1][2]:
+            s["advice"] = f"Chase the {plain.count(s['overdueInTransit'], 'shipment')} past their ETA."
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pick = []
@@ -487,7 +527,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
 def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     """What Sam needs on the phone with one supplier: its late deliveries (latest first,
     against the PO requested date, as in the scorecard), shipments still on the way that
-    are already past that date, and its open POs not yet shipped (earliest due first)."""
+    are overdue (packweek.days_overdue: ETA passed, not delivered, Monday's card 1 rule),
+    and its open POs not yet shipped (earliest due first)."""
     asof_d = to_date(asof)
     names = {_g(s, "uid"): _g(s, "Name") for s in data["suppliers"]}
     products = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
@@ -510,12 +551,13 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
         row = {"shipmentId": _g(s, "uid"), "poIds": ids,
                "requestedDate": requested.isoformat() if requested else None,
                "committedDate": committed.isoformat() if committed else None}
+        eta = packweek.shipment_eta(s)
         if delivered and delivered <= asof_d:
             if requested and delivered > requested:
                 late.append(dict(row, deliveredDate=delivered.isoformat(),
                                  daysLate=(delivered - requested).days))
-        elif requested and requested < asof_d:
-            overdue.append(dict(row, daysLate=(asof_d - requested).days))
+        elif packweek.days_overdue(eta, delivered, asof_d):
+            overdue.append(dict(row, eta=eta.isoformat(), daysLate=packweek.days_overdue(eta, delivered, asof_d)))
     late.sort(key=lambda r: (r["deliveredDate"], r["shipmentId"]), reverse=True)
     overdue.sort(key=lambda r: -r["daysLate"])
     lines = defaultdict(list)

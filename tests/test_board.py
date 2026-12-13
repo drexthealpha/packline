@@ -240,3 +240,28 @@ def test_zone_damp_spell_is_one_do_first_line_with_its_sco_issue(data):
     assert body["severity"] == 3 and body["impactedObjectId"] == "LOC-WARE-001" and len(body["description"]) <= 128
     assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-20", zones=zs)["actionItems"])
     assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-11")["actionItems"])
+
+
+def test_card_1_chase_list_is_in_every_supplier_sheet(data):
+    """One overdue rule (packweek.days_overdue: ETA passed, not delivered): every shipment
+    Monday's card 1 says to chase is in that supplier's chase list and its overdue shipments
+    (sheet and call dialog), and that supplier never reads "No action."."""
+    import re
+    b = board.monday_board(data, "2026-12-11")
+    card = next(a for a in b["actionItems"] if a["kind"] == "short")
+    by_id = {s["supplierId"]: s for s in b["suppliers"]}
+    named = set(re.findall(r"shipment ([0-9a-f]{8})", card["text"]))
+    row = b["week"]["atRisk"][0]
+    for c in row["reorder"]["chase"] + [c for c in row["cover"] if c["overdue"]][:1]:
+        s = by_id[c["supplierId"]]
+        assert c["kind"] != "shipment" or c["shipmentId"] in {x["shipmentId"] for x in s["chase"]}
+        assert s["advice"].startswith("Chase"), s["name"]
+        if c["kind"] == "shipment":
+            d = board.supplier_detail(data, c["supplierId"], "2026-12-11")
+            assert c["shipmentId"] in {o["shipmentId"] for o in d["overdueInTransit"]}
+            named.discard(c["shipmentId"][:8])
+    assert not named
+    assert len(row["reorder"]["chase"]) >= 3
+    # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
+    assert by_id["SUP-0004"]["advice"].startswith("Chase FedEx shipment 5b2b1e26")
+    assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
