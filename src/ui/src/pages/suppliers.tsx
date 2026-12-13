@@ -201,7 +201,7 @@ export default function SuppliersPage() {
               <CardTitle>Scorecard</CardTitle>
               <CardDescription data-user-content>
                 {b.standingRule ?? "Score: on time and in full, recent weeks first."}
-                {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: SCO's KPI." : ""}
+                {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>

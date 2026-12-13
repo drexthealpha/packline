@@ -32,9 +32,9 @@ def test_stats_group_by_component_and_kind_errors_first():
     assert (g["first"], g["last"], g["code"]) == ("2026-12-10 11:00:12", "2026-12-10 12:00:12", "5002")
     assert (s["errors"], s["warnings"], s["errorKinds"]) == (3, 1, 2)
     assert s["text"] == ("3 errors logged in 7 days (2 kinds), 1 warning."
-                         " Separately, 1 of 120 messages between SCO's parts failed.")
+                         " Separately, 1 of 120 hand-offs inside SCO failed.")
     assert errstats.stats([], 9)["text"] == ("No errors logged in 7 days, 0 warnings."
-                                             " Separately, all 9 messages between SCO's parts went through.")
+                                             " Separately, all 9 hand-offs inside SCO went through.")
     assert "0 of" not in errstats.stats([{"component": "x", "type": "error", "text": FETCH}], 15)["text"]
 
 

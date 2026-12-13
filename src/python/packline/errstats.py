@@ -93,10 +93,10 @@ def stats(entries, messages=0, errored=0, days=7):
     else:
         text = f"No errors logged in {plain.count(days, 'day')}, {plain.count(warnings, 'warning')}."
     if not messages:
-        text += " No messages passed between SCO's parts."
+        text += " No hand-offs inside SCO yet."
     elif errored:
-        text += f" Separately, {plain.num(errored)} of {plain.count(messages, 'message')} between SCO's parts failed."
+        text += f" Separately, {plain.num(errored)} of {plain.count(messages, 'hand-off')} inside SCO failed."
     else:
-        text += f" Separately, all {plain.count(messages, 'message')} between SCO's parts went through."
+        text += f" Separately, all {plain.count(messages, 'hand-off')} inside SCO went through."
     return {"days": days, "messages": messages, "erroredMessages": errored, "errors": errors,
             "warnings": warnings, "errorKinds": kinds, "groups": rows, "text": text}

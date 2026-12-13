@@ -27,12 +27,12 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
    this week; chase FedEx shipment d9882c88, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Plan** count drops. Reload: the tick stays (closed in SCO).
-3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
+3. **Issues**: that issue is now closed. SCO raises one issue per lot too late for stores, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: **Last day to ship**: Gingerbread lot 7c6c1fec ships until Sun 13 Dec, the last day `lots/next` offers it. Pick Gingerbread Cookies (PART004),
    then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
-6. **Weather** (recorded forecast): `docker compose --profile offline stop weather-mock`, click **Check the forecast now**: a plain error toast, and **Hourly checks** counts one more error. `... start weather-mock` restores it. On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+6. **Weather** (recorded forecast): `docker compose --profile offline stop weather-mock`, click **Check the forecast now**: a plain error toast, and **Hourly checks** counts one more error. `... start weather-mock` restores it. On **Issues**, the damp-air issue shows 3 ways to respond.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
@@ -55,7 +55,7 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 |---|---|---|
 | 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
-| 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`; each fetch also goes through SCO's bulk upload into the custom object `WeatherReading`; SCO issue analysis runs the SOP `Packline.DampAirSOP` per damp-air issue; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
+| 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`; each fetch is also loaded into SCO's data model (`WeatherReading`); for each damp-air issue SCO runs `Packline.DampAirSOP`, which offers 3 responses; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How each number is worked out:

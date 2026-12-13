@@ -22,7 +22,7 @@ const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   outdoor: { label: "Outdoor humidity", icon: CloudFog },
   packFirst: { label: "Pack first", icon: Hourglass },
   call: { label: "Call", icon: PhoneCall },
-  kpi: { label: "Raised by SCO's KPI", icon: BarChart3 },
+  kpi: { label: "Too late for stores", icon: BarChart3 },
 }
 
 /** A row of the table: one issue, or the lot issues of one kind expiring in the same week. */
@@ -67,7 +67,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       description: `${count(list.length, "lot")} ${what}, expiring in ${week} days: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
       objectType: "Week",
       objectId: `${week} days`,
-      nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each issue when its lot leaves the KPI." : "Pick these lots first, in the order below.",
+      nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
       note: "",
       lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}, lot ${i.objectId.slice(0, 8)}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
       units,
@@ -151,7 +151,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             </Badge>
           ) : (
             <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
-              <TriangleAlert aria-hidden /> {row.original.lots ? `${row.original.lots.filter((i) => i.status !== "closed").length} of ${row.original.lots.length} open` : "Open"}
+              <TriangleAlert aria-hidden /> {row.original.lots ? `${row.original.lots.filter((i) => i.status !== "closed").length} of ${count(row.original.lots.length, "lot")} open` : "Open"}
             </Badge>
           ),
       },
@@ -172,7 +172,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             {row.original.workflow && row.original.workflow.options.length > 0 && (
               <details className="group" data-workflow={row.original.workflow.process}>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
-                  SOP in SCO: {count(row.original.workflow.options.length, "option")}
+                  {count(row.original.workflow.options.length, "way", "ways")} to respond
                 </summary>
                 <div className="text-muted-foreground grid gap-1">
                   {row.original.workflow.rootCause && <span>Why: {row.original.workflow.rootCause}</span>}

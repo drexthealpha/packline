@@ -124,12 +124,11 @@ def main():
     # no longer go to stores, worded as Packline.API.Issues words it.
     for i, lot in enumerate(b["expiring"]["markdown"]):
         issues.append({"uid": f"KPI-{i + 1:04d}", "kind": "kpi",
-                       "description": f"Cannot go to stores: {lot['productId']} lot {lot['lotId'][:8]}, "
-                                      f"{plain.num(lot['quantity'])} units, expires {plain.day(lot['expirationDate'])} "
-                                      f"(SCO KPI StockExpiringRate).",
+                       "description": f"Too late for stores, mark down: {lot['productId']} lot {lot['lotId'][:8]}, "
+                                      f"{plain.num(lot['quantity'])} units, expires {plain.day(lot['expirationDate'])}.",
                        "severity": 2, "objectType": "ProductInventory", "objectId": lot["lotId"],
                        "trigger": "StockExpiringRate", "status": "open", "note": "", "closed": "",
-                       "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI.",
+                       "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue by itself once the lot is gone or expired.",
                        "productId": lot["productId"], "quantity": lot["quantity"],
                        "expirationDate": lot["expirationDate"]})
     for a in b["actionItems"]:      # Packline.Board fills in SCO's mark-down issues on the stack
