@@ -126,6 +126,7 @@ export default function WeatherPage() {
               {h && (
                 <p className="text-muted-foreground mt-1" data-forecast-line>
                   {h.source === "mock" ? "Forecast: recorded (live site unreachable), replayed for the coming hours." : `Forecast: live${h.fetchedAt ? `, fetched at ${when(h.fetchedAt).slice(-5)}` : ""}.`} Times are warehouse time ({WAREHOUSE_ZONE}).
+                  {" "}The forecast is the real coming week; stock and orders are the contest's Fri 11 Dec.
                 </p>
               )}
             </CardContent>

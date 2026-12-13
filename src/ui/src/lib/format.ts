@@ -58,16 +58,17 @@ export function when(iso: string | null | undefined): string {
   return d ? hour(d) : iso
 }
 
-/** When Sam logged something (a call, a Done tick, an issue closed), on the contest's calendar:
- * the real clock time, on the day as many days before the contest's today as it was before
- * the real today. Logged today -> "today at 14:02"; a day earlier -> "Thu 10 Dec, 14:02". */
+/** When Sam logged something (a call, a Done tick, an issue closed), on the contest's calendar,
+ * with no clock time: the pages run on the contest's today (Fri 11 Dec), the real clock does
+ * not, so the exact time stays in SCO and the API. Logged today -> "today"; a day earlier ->
+ * "Thu 10 Dec" (as many days before the contest's today as before the real today). */
 export function logged(iso: string | null | undefined): string {
   if (!iso) return ""
   const d = local(iso)
   if (!d) return iso
   const back = Math.round((Date.parse(local(new Date())!.slice(0, 10)) - Date.parse(d.slice(0, 10))) / 864e5)
-  if (back <= 0) return `today at ${d.slice(11, 16)}`
-  return `${day(new Date(Date.parse(CONTEST_TODAY) - back * 864e5).toISOString())}, ${d.slice(11, 16)}`
+  if (back <= 0) return "today"
+  return day(new Date(Date.parse(CONTEST_TODAY) - back * 864e5).toISOString())
 }
 
 /** "2026-12-10T20:00" -> "Thu 10 Dec, 20:00" */
