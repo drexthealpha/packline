@@ -37,8 +37,12 @@ export function serve(port = 0) {
       const m = path.match(/^issues\/([^/]+)\/(done|undo)$/) ?? path.match(/^suppliers\/([^/]+)\/(call)$/)
       if (m) {
         const uid = m[2] === "call" ? `DO-2026-12-11-call-${decodeURIComponent(m[1])}` : decodeURIComponent(m[1])
-        res.writeHead(200, { "Content-Type": "application/json" })
-        return res.end(JSON.stringify({ uid, status: m[2] === "undo" ? "open" : "closed", note: m[2] === "call" ? "Call logged by Sam." : "" }))
+        const answer = () => {
+          res.writeHead(200, { "Content-Type": "application/json" })
+          res.end(JSON.stringify({ uid, status: m[2] === "undo" ? "open" : "closed", note: m[2] === "call" ? "Call logged by Sam." : "" }))
+        }
+        // A call takes a moment, as SCO does: long enough for a double click to land twice.
+        return m[2] === "call" ? void setTimeout(answer, 300) : answer()
       }
     }
     const key = path + url.search

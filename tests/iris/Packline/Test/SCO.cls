@@ -42,15 +42,19 @@ Method TestDoneRoundTrip()
     do $$$AssertStatusNotOK(##class(Packline.Actions).Done("DO-2026-12-11-nothing"))
 }
 
-/// Every call is kept: a second call to the same supplier is its own closed issue.
+/// Every call is kept: a second call to the same supplier is its own closed issue, even
+/// three in the same second (a double click); and a taken uid gets -2.
 Method TestCallsAreKept()
 {
     do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "first", , .a))
-    hang 1
     do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "second", , .b))
+    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "third", , .c))
     do $$$AssertNotEquals(a, b)
+    do $$$AssertNotEquals(b, c)
+    do $$$AssertNotEquals(a, c)
     do $$$AssertEquals(##class(Packline.Actions).Statuses(b).%Get(b).status, "closed")
-    &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b))
+    do $$$AssertEquals(##class(Packline.Actions).Statuses(c).%Get(c).status, "closed")
+    &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b, :c))
 }
 
 /// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own

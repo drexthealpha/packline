@@ -47,9 +47,13 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
   const points = talkingPoints(supplier, due, d)
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
+  // A double click fires twice before the button re-renders disabled: one call at a time.
+  const sending = React.useRef(false)
   const id = `call-note-${supplier.supplierId}`
   // The call goes into SCO: the supplier's "Call" line is closed with what was agreed.
   const log = async () => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true)
     try {
       const r = await logCall(supplier.supplierId, note.trim())
@@ -63,6 +67,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
     } catch (e) {
       toast.error("SCO did not take the call", { description: `${(e as Error).message} Your note is kept: try again.` })
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }

@@ -40,6 +40,20 @@ try {
     }
     console.log(`PASS  ${name}: ${h1} (${page.url().split("#")[1]})`)
   }
+  // A double click on "Log the call" logs one call, not two.
+  if (!failed) {
+    let calls = 0
+    page.on("request", (r) => r.method() === "POST" && /\/call$/.test(r.url()) && calls++)
+    await page.goto(`${base}#/suppliers`)
+    await page.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
+    await page.getByRole("button", { name: "Log the call" }).dblclick()
+    await page.waitForTimeout(800)
+    if (calls === 1) console.log("PASS  double click on Log the call: one call sent")
+    else {
+      failed++
+      console.log(`FAIL  double click on Log the call: ${calls} calls sent`)
+    }
+  }
 } finally {
   await browser.close()
   server.close()

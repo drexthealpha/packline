@@ -72,13 +72,35 @@ ClassMethod LogCall(supplierId As %String, note As %String, asof As %String = {$
     }
     &sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :supplierId)
     if SQLCODE quit $$$ERROR($$$GeneralError, "no supplier "_supplierId)
-    set uid = "CALL-"_asof_"-"_supplierId_"-"_$translate($ztime($piece($ztimestamp, ",", 2), 1), ":")
-    set data = {"owner":"Sam", "nextStep":"None: the call is logged.", "raisedBy":"Packline"}
-    set body = {"uid":(uid), "description":("Call to "_name_" logged."), "severity":3,
-        "impactedObjectType":"Supplier", "impactedObjectId":(supplierId),
-        "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
-    $$$QuitOnError(##class(Packline.SCO).CreateIssue(body))
-    quit ##class(Packline.SCO).CloseIssue(uid, note)
+    // Two calls in the same second (a double click, two people) each get their own uid:
+    // the time to the millisecond, then -2, -3, ... if that is taken; under a lock so two
+    // processes do not pick the same one.
+    lock +^Packline("Call", supplierId):10
+    if '$test quit $$$ERROR($$$GeneralError, "another call to "_supplierId_" is being logged; try again")
+    set sc = $$$OK
+    try {
+        set uid = ..CallUid(asof, supplierId)
+        set data = {"owner":"Sam", "nextStep":"None: the call is logged.", "raisedBy":"Packline"}
+        set body = {"uid":(uid), "description":("Call to "_name_" logged."), "severity":3,
+            "impactedObjectType":"Supplier", "impactedObjectId":(supplierId),
+            "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
+        $$$ThrowOnError(##class(Packline.SCO).CreateIssue(body))
+        set sc = ##class(Packline.SCO).CloseIssue(uid, note)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    lock -^Packline("Call", supplierId)
+    quit sc
+}
+
+/// CALL-<date>-<supplier>-<hhmmssmmm>, with -2, -3, ... when SCO has that uid already.
+ClassMethod CallUid(asof As %String, supplierId As %String) As %String
+{
+    set t = $piece($ztimestamp, ",", 2)
+    set base = "CALL-"_asof_"-"_supplierId_"-"_$translate($ztime(t\1, 1), ":")_$extract($piece($fnumber(t, "", 3), ".", 2)_"000", 1, 3)
+    set uid = base
+    for n = 2:1 { quit:'##class(Packline.Humidity).IssueExists(uid)  set uid = base_"-"_n }
+    quit uid
 }
 
 /// The "Do first" line with this uid on today's board, or "".
