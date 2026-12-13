@@ -147,7 +147,8 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
           <span>Reload</span>
         </Button>
       )}
-      <ThemeToggle className={stack} />
+      {/* Under 390 px the row has no room for it: the theme switch is in Find (Go to menu). */}
+      <ThemeToggle className={`${stack} max-[389px]:hidden`} />
     </header>
   )
 }
