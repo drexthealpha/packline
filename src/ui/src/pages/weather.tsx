@@ -14,7 +14,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
-import { count, day, hour, hourAfter, span, when } from "@/lib/format"
+import { WAREHOUSE_ZONE, count, day, hour, hourAfter, span, when } from "@/lib/format"
 
 const config = {
   inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
@@ -121,7 +121,7 @@ export default function WeatherPage() {
             </CardHeader>
             <CardContent className="px-4">
               <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
-              {h && <p className="text-muted-foreground mt-1">{hour(h.now)}, {h.source === "mock" ? `forecast recorded ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "earlier"}` : `live forecast${h.fetchedAt ? `, fetched ${when(h.fetchedAt)}` : ""}`}</p>}
+              {h && <p className="text-muted-foreground mt-1">{hour(h.now)} warehouse time ({WAREHOUSE_ZONE}), {h.source === "mock" ? `forecast recorded ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "earlier"}` : `live forecast${h.fetchedAt ? `, fetched ${when(h.fetchedAt)}` : ""}`}</p>}
             </CardContent>
           </Card>
           <Card className="gap-2 py-4">

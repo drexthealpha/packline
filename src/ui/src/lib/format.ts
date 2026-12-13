@@ -34,14 +34,19 @@ export function day(iso: string | null | undefined, thisYear = dataYear): string
   return d.getFullYear() === thisYear ? s : `${s} ${d.getFullYear()}`
 }
 
-/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "Thu 10 Dec, 10:40" in this computer's time. */
+/** The warehouse's clock: US Eastern in December (UTC-5), the same hour Packline.Humidity.Now uses. */
+export const WAREHOUSE_ZONE = "EST"
+const WAREHOUSE_OFFSET_H = -5
+
+/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "Thu 10 Dec, 10:40" in warehouse time,
+ * whatever the viewer's computer clock is set to. */
 export function when(iso: string | null | undefined): string {
   if (!iso) return ""
   const t = iso.replace(" ", "T")
-  const d = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(t) || !t.includes("T") ? t : `${t}Z`)
-  if (Number.isNaN(d.getTime())) return iso
-  const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-  return `${day(local)}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+  const u = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(t) || !t.includes("T") ? t : `${t}Z`)
+  if (Number.isNaN(u.getTime())) return iso
+  const d = new Date(u.getTime() + WAREHOUSE_OFFSET_H * 3600e3)
+  return hour(d.toISOString().slice(0, 16))
 }
 
 /** "2026-12-10T20:00" -> "Thu 10 Dec, 20:00" */
