@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
-import { saveSettings, useApi, type Settings } from "@/lib/api"
+import { saveSettings, useApi, useBoard, type Settings } from "@/lib/api"
 
 /** The damp-air settings, stored in IRIS (^Packline): the warehouse's air temperature, the
  * humidity inside that counts as damp, and whether outdoor 85%+ spells raise a watch issue.
@@ -21,6 +21,7 @@ const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThresho
 
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
+  const board = useBoard()
   const [temp, setTemp] = React.useState("")
   const [threshold, setThreshold] = React.useState("")
   const [outdoor, setOutdoor] = React.useState("yes")
@@ -49,6 +50,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           : "The pages and the SCO damp-air issues use them now.",
       })
       onOpenChange(false)
+      board.reload() // the damp card and the other pages read the new settings at once
     } catch (err) {
       setFailed(inLabels((err as Error).message))
     } finally {
