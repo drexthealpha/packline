@@ -11,7 +11,7 @@ that data does not have: humidity measured inside the warehouse.
 | Made by | `src/python/packline/zones.py` (`generate`, seed 11); `PYTHONPATH=src/python python3 -m packline zones --out DIR` writes `DIR/zoneReadings.csv` |
 | Checksum | sha256 `8ab48d10200b702ac06cb4376955a3b507480d299a045c06577a388965131a72` (checked by `tests/test_zones.py`) |
 | Loaded by | `setup.sh` and `./setup.sh --ipm` (`Packline.Setup.Run` calls `Packline.Zones.Load`): the custom object `ZoneReading` is defined in SCO's data model, then the file is loaded into `SC_Data.ZoneReading` |
-| Used by | `GET /packline/zones` and the Weather page's "Measured inside, by zone" table |
+| Used by | `GET /packline/zones` and the Weather page's "Zone sensors" table |
 | Licence | Same as the repository (MIT) |
 
 ## Columns

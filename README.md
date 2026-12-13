@@ -32,7 +32,7 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: **Last day to ship**: Gingerbread lot 7c6c1fec ships until Sun 13 Dec, the last day `lots/next` offers it. Pick Gingerbread Cookies (PART004),
    then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
-6. **Weather**: click **Check the forecast now**: still one issue per spell. In a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+6. **Weather** (recorded forecast): `docker compose --profile offline stop weather-mock`, click **Check the forecast now**: a plain error toast, and **Hourly checks** counts one more error. `... start weather-mock` restores it. On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
