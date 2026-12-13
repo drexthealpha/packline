@@ -119,8 +119,21 @@ ClassMethod NextLot() As %Status
         write {"error":"asof must be a date like 2026-12-11"}.%ToJSON()
         quit $$$OK
     }
-    set res = ##class(Packline.Lots).Next(item, asof, +$get(%request.Data("minDays", 1), 21),
-                                         +$get(%request.Data("qty", 1), 0))
+    // qty and minDays: whole numbers above 0, or a 400 that says which one is wrong.
+    set err = ##class(Packline.Lots).WholeArg("minDays", $get(%request.Data("minDays", 1)), 21, .minDays)
+    if err = "" set err = ##class(Packline.Lots).WholeArg("qty", $get(%request.Data("qty", 1)), 0, .qty)
+    if err '= "" {
+        set %response.Status = ..#HTTP400BADREQUEST
+        write {"error":(err_", e.g. /lots/next?item=PART004&qty=150&minDays=21")}.%ToJSON()
+        quit $$$OK
+    }
+    if '##class(Packline.Lots).Known(item) {
+        set %response.Status = ..#HTTP404NOTFOUND
+        write {"error":("no item "_item_" in SC_Data.Product"), "item":(item)}.%ToJSON()
+        quit $$$OK
+    }
+    set res = ##class(Packline.Lots).Next(item, asof, minDays, qty)
+    // A known item with no lot that can still ship: 404 too, with the lots it skipped.
     if res.lot = "" set %response.Status = ..#HTTP404NOTFOUND
     write res.%ToJSON()
     quit $$$OK

@@ -10,6 +10,26 @@ Parameter ALERTDAYS = 30;
 
 Parameter LOCATION = "LOC-WARE-001";
 
+/// Reads one query parameter of the lot API that must be a whole number above 0 (qty,
+/// minDays). Empty takes the default. Returns "" when it is fine, else the message for a 400.
+ClassMethod WholeArg(name As %String, raw As %String, default As %Integer, Output value As %Integer) As %String
+{
+    set value = default
+    if raw = "" quit ""
+    if '$match(raw, "\d{1,9}") || (+raw <= 0) quit name_" must be a whole number above 0, not '"_$extract(raw, 1, 40)_"'"
+    set value = +raw
+    quit ""
+}
+
+/// True when the item is a product or part SCO knows (SC_Data.Product), or has stock rows.
+ClassMethod Known(item As %String) As %Boolean
+{
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Product WHERE uid = :item)
+    if (SQLCODE = 0) && n quit 1
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE productId = :item)
+    quit (SQLCODE = 0) && (n > 0)
+}
+
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
 /// a "plan" spreading qty over the shippable lots with any "shortfall".
 ClassMethod Next(item As %String, asof As %String, minDays As %Integer = 21, qty As %Numeric = 0) As %DynamicObject

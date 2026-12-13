@@ -32,6 +32,23 @@ Method TestPickPlanShortfall()
     do $$$AssertEquals(res.plan.%Get(0).lotId, res.lot.lotId, "first pick is the next lot")
 }
 
+/// The lot API's checks: qty and minDays whole numbers above 0 (else 400), the item known
+/// (else 404).
+Method TestLotApiArguments()
+{
+    for raw = "abc", "-5", "0", "1.5", "12 boxes", "1e3" {
+        do $$$AssertNotEquals(##class(Packline.Lots).WholeArg("qty", raw, 0, .v), "", "qty="_raw_" is refused")
+        do $$$AssertNotEquals(##class(Packline.Lots).WholeArg("minDays", raw, 21, .v), "", "minDays="_raw_" is refused")
+    }
+    do $$$AssertEquals(##class(Packline.Lots).WholeArg("qty", "150", 0, .v), "")
+    do $$$AssertEquals(v, 150, "qty=150 is read")
+    do $$$AssertEquals(##class(Packline.Lots).WholeArg("minDays", "", 21, .v), "")
+    do $$$AssertEquals(v, 21, "no minDays: 21")
+    do $$$AssertTrue(##class(Packline.Lots).Known("PART004"), "PART004 is known")
+    do $$$AssertTrue(##class(Packline.Lots).Known("PROD001"), "PROD001 is known")
+    do $$$AssertNotTrue(##class(Packline.Lots).Known("NOPE"), "NOPE is not")
+}
+
 ClassMethod PythonNext(item As %String) As %String [ Language = python ]
 {
     import iris, json
