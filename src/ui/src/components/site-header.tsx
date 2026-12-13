@@ -82,7 +82,7 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
     <header data-site-header className="bg-background/95 sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b px-1 backdrop-blur sm:px-4">
       {/* On a phone the menu (which holds the date control) is closed, so its button says the
           date in view instead of "Menu". */}
-      <Button variant="ghost" className={`${stack} max-sm:mr-auto`} onClick={toggleSidebar} title="Show or hide the pages" aria-label={inView ? `Menu, data as of ${day(inView)}` : undefined}>
+      <Button variant="ghost" className={`${stack} max-sm:mr-auto`} onClick={toggleSidebar} title="Show or hide the pages" aria-label={inView ? `Menu, showing ${day(inView)}` : undefined}>
         <Menu aria-hidden />
         <span className={inView ? "max-sm:hidden" : undefined}>Menu</span>
         {inView && (

@@ -34,19 +34,40 @@ export function day(iso: string | null | undefined, thisYear = dataYear): string
   return d.getFullYear() === thisYear ? s : `${s} ${d.getFullYear()}`
 }
 
+/** Today on the contest's calendar: the data's last day, Fri 11 Dec 2026, which the organiser
+ * said may be treated as today. */
+export const CONTEST_TODAY = "2026-12-11"
+
 /** The warehouse's clock: US Eastern in December (UTC-5), the same hour Packline.Humidity.Now uses. */
 export const WAREHOUSE_ZONE = "EST"
 const WAREHOUSE_OFFSET_H = -5
 
-/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "Thu 10 Dec, 10:40" in warehouse time,
- * whatever the viewer's computer clock is set to. */
+/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "2026-12-10T10:40" in warehouse time,
+ * whatever the viewer's computer clock is set to; null when it is not a time. */
+function local(iso: string | Date): string | null {
+  const t = typeof iso === "string" ? iso.replace(" ", "T") : ""
+  const u = typeof iso === "string" ? new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(t) || !t.includes("T") ? t : `${t}Z`) : iso
+  if (Number.isNaN(u.getTime())) return null
+  return new Date(u.getTime() + WAREHOUSE_OFFSET_H * 3600e3).toISOString().slice(0, 16)
+}
+
+/** SCO's UTC time stamp "2026-12-10 15:40:52.276" -> "Thu 10 Dec, 10:40" in warehouse time. */
 export function when(iso: string | null | undefined): string {
   if (!iso) return ""
-  const t = iso.replace(" ", "T")
-  const u = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(t) || !t.includes("T") ? t : `${t}Z`)
-  if (Number.isNaN(u.getTime())) return iso
-  const d = new Date(u.getTime() + WAREHOUSE_OFFSET_H * 3600e3)
-  return hour(d.toISOString().slice(0, 16))
+  const d = local(iso)
+  return d ? hour(d) : iso
+}
+
+/** When Sam logged something (a call, a Done tick, an issue closed), on the contest's calendar:
+ * the real clock time, on the day as many days before the contest's today as it was before
+ * the real today. Logged today -> "today at 14:02"; a day earlier -> "Thu 10 Dec, 14:02". */
+export function logged(iso: string | null | undefined): string {
+  if (!iso) return ""
+  const d = local(iso)
+  if (!d) return iso
+  const back = Math.round((Date.parse(local(new Date())!.slice(0, 10)) - Date.parse(d.slice(0, 10))) / 864e5)
+  if (back <= 0) return `today at ${d.slice(11, 16)}`
+  return `${day(new Date(Date.parse(CONTEST_TODAY) - back * 864e5).toISOString())}, ${d.slice(11, 16)}`
 }
 
 /** "2026-12-10T20:00" -> "Thu 10 Dec, 20:00" */

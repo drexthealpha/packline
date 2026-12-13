@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { count, day, money, num1, pct, shortId, units, when } from "@/lib/format"
+import { count, day, logged, money, num1, pct, shortId, units } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
@@ -93,7 +93,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           <p className="bg-muted/50 flex items-start gap-2 rounded-md px-3 py-2" data-last-call>
             <PhoneCall className="mt-1 size-5 shrink-0" aria-hidden />
             <span>
-              Already called: logged in SCO <span data-user-content>{when(supplier.lastCall.when)}{supplier.lastCall.note ? `: ${supplier.lastCall.note}` : ""}</span>
+              Already called: logged in SCO <span data-user-content>{logged(supplier.lastCall.when)}{supplier.lastCall.note ? `: ${supplier.lastCall.note}` : ""}</span>
             </span>
           </p>
         )}

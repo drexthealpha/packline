@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { count, money, num1, pct, when } from "@/lib/format"
+import { count, logged, money, num1, pct } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -83,7 +83,7 @@ export default function SuppliersPage() {
                   </Badge>
                 </TooltipTrigger>
                 <TooltipContent>
-                  Logged in SCO {when(row.original.lastCall.when)}
+                  Logged in SCO {logged(row.original.lastCall.when)}
                   {row.original.lastCall.note ? `: ${row.original.lastCall.note}` : ""}
                 </TooltipContent>
               </Tooltip>

@@ -21,8 +21,8 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable. The walk assumes a
-fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
+Pages open on the contest's today, Fri 11 Dec 2026; for Sam's Monday, pick Mon 14 Dec in the menu's date field
+(`?asof=`). Weather live, or recorded when api.weather.gov is unreachable. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.
@@ -74,7 +74,6 @@ How each number is worked out:
 
 **Settings** (menu): warehouse air temperature (default 15 °C), humidity inside that counts as damp (default 60%),
 outdoor watch issue (default on); saving updates the SCO issues at once. API: `POST /packline/settings`, JSON (400 on a bad value).
-The menu's date field sets `?asof=` for every page (default: the data date).
 
 ## How it works
 

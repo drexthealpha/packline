@@ -381,11 +381,12 @@ export default function MondayPage() {
         title="Monday morning"
         description={
           b ? (
-            // Which date each part is from, first at every width: the stock is the contest
-            // data's last day (or the day picked in the menu), the weather a forecast from this hour.
+            // Which date each part is from, first at every width: the stock is the contest's
+            // today, 11 Dec, as the organiser allowed (or the day picked in the menu), the
+            // weather a forecast from this hour.
             <>
               <span className="text-foreground font-medium" data-asof-line>
-                Data as of {day(b.asof)}, {chosen ? "the day picked in the menu" : "the contest data's last day"}.
+                {chosen ? `Showing ${day(b.asof)}, picked in the menu.` : `Today: ${day(b.asof)} (the contest's today).`}
               </span>
               <span className="max-sm:hidden">
                 {" "}Most urgent first.{chosen ? "" : " The menu picks another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from {now ? hour(now) : "the last check"}.

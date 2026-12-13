@@ -48,7 +48,7 @@ function AsOfControl({ asof }: { asof: string | undefined }) {
   return (
     <div className="grid gap-1 px-2 py-1">
       <label htmlFor="asof" className="flex items-center gap-2 text-sm">
-        <CalendarDays className="size-4" aria-hidden /> Data as of {day(asof)}
+        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Showing ${day(asof)}` : `Today: ${day(asof)}`}
       </label>
       <div className="flex gap-1">
         <Input
@@ -133,7 +133,7 @@ export function AppSidebar() {
               <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
                 <div role="note">
                   <CalendarDays aria-hidden />
-                  <span>Data as of {day(data?.asof)}</span>
+                  <span>Today: {day(data?.asof)}</span>
                 </div>
               </SidebarMenuButton>
             )}

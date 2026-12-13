@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useBoard, type Board, type Issue } from "@/lib/api"
-import { count, day, money0, when } from "@/lib/format"
+import { count, day, logged, money0 } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -147,7 +147,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
         cell: ({ row }) =>
           row.original.status === "closed" ? (
             <Badge variant="secondary" data-status className="whitespace-normal">
-              <Check aria-hidden /> Closed {when(row.original.closed)}
+              <Check aria-hidden /> Closed {logged(row.original.closed)}
             </Badge>
           ) : (
             <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
