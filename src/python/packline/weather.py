@@ -176,13 +176,12 @@ def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHO
     damp = [r for r in hours if r.get("inRH") is not None and r["inRH"] >= threshold]
     days = sorted({r["time"][:10] for r in hours})
     spells = outdoor_spells(rows, level, since=since)
-    head = (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')} "
-            f"of the forecast; {plain.count(len(damp), 'hour')} of them damp inside.")
+    head = (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')}, "
+            f"{len(damp)} of them damp inside.")
     if issue:
-        tail = (f" Each spell of {MIN_HOURS} hours or more is a low-severity watch issue "
-                f"({plain.count(len(spells), 'spell')}); damp air inside is the alert.")
+        tail = " Each spell is a low-severity watch issue."
     else:
-        tail = " They raise no issue (setting off): that cold air is dry once it warms up inside."
+        tail = " They raise no issue (setting off): cold air is dry once inside."
     return {"level": level, "hours": len(hours), "days": len(days), "dampInside": len(damp),
             "issue": bool(issue), "spells": spells, "text": head + tail}
 

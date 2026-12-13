@@ -61,7 +61,6 @@ export default function WeatherPage() {
   const rule = h?.rule ?? board.data?.humidity?.rule
   const damp = issues.data?.issues.filter((i) => i.kind === "damp") ?? []
   const openDamp = damp.filter((i) => i.status !== "closed")
-  const watch = issues.data?.issues.filter((i) => i.kind === "outdoor" && i.status !== "closed") ?? []
 
   const check = async () => {
     setChecking(true)
@@ -214,7 +213,6 @@ export default function WeatherPage() {
             </CardTitle>
             <CardDescription>
               One per spell, in SCO's issue list; it moves with its spell.
-              {watch.length > 0 && ` Also ${count(watch.length, "low-severity watch issue")} open for outdoor humidity at 85% or more (on the Issues page).`}
             </CardDescription>
           </CardHeader>
           <CardContent>
