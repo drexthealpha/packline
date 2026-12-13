@@ -231,7 +231,7 @@ ClassMethod Issues() As %Status
                        "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
                        "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI."}
             if lot.%Next() {
-                set row.description = "Cannot go to stores: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_" (SCO KPI StockExpiringRate)."
+                set row.description = "Too late for stores, mark down: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_" (SCO KPI StockExpiringRate)."
                 // The page groups the lot issues by expiry week, with a value and a mark-down order.
                 set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
             }

@@ -17,8 +17,10 @@ from .dates import to_date, to_datetime, to_number
 
 SHIP_WINDOW_DAYS = 21   # task 2: skip lots expiring "within the next 3 weeks"
 ALERT_DAYS = 30         # Sam's setting: a lot enters "pack first" 30 days before expiry
-# Days-to-expiry bands for the stock view (upper bounds, inclusive).
-BANDS = [(0, "expired"), (SHIP_WINDOW_DAYS, "cannot ship"), (ALERT_DAYS, "pack first"),
+# Days-to-expiry bands for the stock view (upper bounds, inclusive), named by what Sam does:
+# expired lots are pulled; lots within the ship window are too late for stores but still
+# sellable, so they are marked down.
+BANDS = [(0, "expired"), (SHIP_WINDOW_DAYS, "mark down"), (ALERT_DAYS, "pack first"),
          (90, "31-90 days"), (180, "91-180 days"), (365, "181-365 days"), (None, "over a year")]
 
 

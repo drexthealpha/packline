@@ -118,7 +118,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 113 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 114 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

@@ -58,7 +58,7 @@ export default function OrdersPage() {
             <Badge variant="outline">{getValue() as number}</Badge>
           ),
       },
-      { accessorKey: "value", meta: { label: "Value", className: "text-right" }, header: ({ column }) => <SortHeader column={column} title="Value" align="right" />, cell: ({ getValue }) => money(getValue() as number) },
+      { accessorKey: "unshipped", meta: { label: "Unshipped", className: "text-right" }, header: ({ column }) => <SortHeader column={column} title="Unshipped" align="right" />, cell: ({ getValue }) => money(getValue() as number) },
     ],
     [],
   )
@@ -77,7 +77,7 @@ export default function OrdersPage() {
               </CardTitle>
               <CardDescription>
                 {count(shown.length, "order")}
-                {customer === "all" ? "" : ` for ${customer}`}, worth {money(shown.reduce((t, o) => t + o.value, 0))}. Most overdue first.
+                {customer === "all" ? "" : ` for ${customer}`}, {money(shown.reduce((t, o) => t + o.unshipped, 0))} still unshipped. Most overdue first.
               </CardDescription>
             </CardHeader>
             <CardContent>

@@ -81,7 +81,7 @@ def test_expiring_card_is_one_line_with_a_value(data):
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     card = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]["text"]
-    assert card == "64,569 units ($344,561 at cost) expire within 21 days: mark them down."
+    assert card == "64,569 units ($344,561 at cost) expire within 21 days: too late for stores, mark down."
     assert len(card.split()) <= 15 and "lot " not in card
 
 

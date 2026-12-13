@@ -80,6 +80,22 @@ def test_late_sales_orders(data):
     assert late["count"] == len(expect) == 93
 
 
+def test_late_orders_say_what_is_still_unshipped(data):
+    """82 of the 93 late orders are part-shipped: the money still to ship is what is left on
+    their lines (units not shipped x unit price), not the orders' full value."""
+    late = board.late_sales_orders(data["salesOrders"], "2026-12-11", (), data["salesOrderLines"],
+                                   data["salesShipmentLines"])
+    sent = defaultdict(float)
+    for s in data["salesShipmentLines"]:
+        sent[s["salesOrderLineId"]] += float(s["quantityShipped"])
+    ids = {o["orderId"] for o in late["orders"]}
+    left = sum(float(l["Value"]) / float(l["Quantity"]) * max(0.0, float(l["Quantity"]) - sent[l["uid"]])
+               for l in data["salesOrderLines"] if l["salesOrderId"] in ids and float(l["Quantity"]) > 0)
+    assert late["unshipped"] == round(left, 2) == 4909.04
+    assert late["value"] == 8673.27
+    assert all(o["unshipped"] <= o["value"] + 0.01 for o in late["orders"])
+
+
 def test_revenue_by_product(data):
     rev = board.revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"])
     assert rev["total"] == round(sum(float(l["Value"]) for l in data["salesOrderLines"]), 2)

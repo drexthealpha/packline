@@ -23,7 +23,7 @@ def render(b):
     out += ["", f"Stock: {e['unitsOnHand']:.0f} units, {e['pctExpired']}% expired, "
                 f"{e['pctExpiring']}% expiring within {e['windowDays']} days"]
     out.append(f"Late store orders: {b['lateSalesOrders']['count']} "
-               f"(${b['lateSalesOrders']['value']:,.2f})")
+               f"(${b['lateSalesOrders']['unshipped']:,.2f} still unshipped)")
     out += ["", f"Parts short on the shelf for store orders shipping within {b['week']['days']} days:"]
     for r in b["week"]["short"]:
         out.append(f"  {r['name']:34} need {r['need']:.0f}, shippable {r['shippable']:.0f}, "

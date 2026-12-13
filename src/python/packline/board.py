@@ -147,10 +147,27 @@ def expiring_inventory(inventory, products, asof=SNAPSHOT, window=SHIP_WINDOW_DA
     }
 
 
-def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=()):
-    """Open or part-shipped store orders whose committed ship date has passed."""
+def unshipped_value(sales_lines, shipment_lines):
+    """Per sales order: the value still to ship, line by line (units not shipped yet x the
+    line's unit price), the same unit price revenue_by_product counts shipped revenue with."""
+    sent = defaultdict(float)
+    for s in shipment_lines:
+        sent[_g(s, "salesOrderLineId")] += to_number(_g(s, "quantityShipped"))
+    out = defaultdict(float)
+    for line in sales_lines:
+        qty = to_number(_g(line, "Quantity"))
+        if qty > 0:
+            left = qty - min(qty, sent[_g(line, "uid")])
+            out[_g(line, "salesOrderId")] += to_number(_g(line, "Value")) / qty * left
+    return out
+
+
+def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=(), sales_lines=None, shipment_lines=()):
+    """Open or part-shipped store orders whose committed ship date has passed. value is the
+    order's full value; unshipped (with the lines) what is still to ship of it."""
     asof = to_date(asof)
     stores = {_g(c, "uid"): _g(c, "Name") for c in customers}
+    left = unshipped_value(sales_lines, shipment_lines) if sales_lines is not None else None
     late = []
     for o in sales_orders:
         if _g(o, "orderStatus") not in OPEN_SALES_STATUSES:
@@ -163,8 +180,13 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=()):
                          "committedShipDate": committed.isoformat(),
                          "daysLate": (asof - committed).days,
                          "value": round(to_number(_g(o, "OrderValue")), 2)})
+            if left is not None:
+                late[-1]["unshipped"] = round(left[_g(o, "uid")], 2)
     late.sort(key=lambda r: (-r["daysLate"], -r["value"]))
-    return {"count": len(late), "value": round(sum(r["value"] for r in late), 2), "orders": late}
+    out = {"count": len(late), "value": round(sum(r["value"] for r in late), 2), "orders": late}
+    if left is not None:
+        out["unshipped"] = round(sum(r["unshipped"] for r in late), 2)
+    return out
 
 
 def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipment_lines=()):
@@ -440,7 +462,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
     expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
-    late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()))
+    late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()),
+                             data["salesOrderLines"], data["salesShipmentLines"])
     revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof,
                                  data["salesShipmentLines"])
     # A Poor or Very poor supplier's arrival is never counted on: a backup order covers it.
@@ -492,11 +515,11 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         # One line: the lots, in mark-down order, are one press away (Issues page).
         todo.append(("expiring", None,
                      f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} "
-                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')}: mark them down."))
+                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')}: too late for stores, mark down."))
     if late["count"]:
         verb = "is" if late["count"] == 1 else "are"
         todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "
-                                   f"ship date ({plain.money(late['value'])})."))
+                                   f"ship date, {plain.money(late['unshipped'])} still unshipped."))
     if humidity and humidity.get("spells"):
         sp = humidity["spells"][0]
         inside = (humidity.get("rule") or {}).get("insideC", 15)

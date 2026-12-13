@@ -32,7 +32,8 @@ function useCounts(): Record<string, number | undefined> {
     // Lines still open: drops as Sam ticks them off.
     "/": b.actionItems.filter((a) => !lineDone(a, ticks)).length,
     "/suppliers": b.actionItems.filter((a) => a.kind === "call" && !lineDone(a, ticks)).length,
-    "/lots": b.writeOff.length,
+    // The pull list waits until Monday's Pull line is ticked done.
+    "/lots": b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks)) ? undefined : b.writeOff.length,
     "/weather": b.humidity?.spells?.length,
     "/orders": b.lateSalesOrders.count,
   }

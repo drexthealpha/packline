@@ -188,7 +188,7 @@ export default function SuppliersPage() {
             />
           }
         >
-          {count(toCall.openPOsDueSoon, "open PO")} due within 7 days.
+          {toCall.openPOsDueSoon} of the {count(b?.suppliers.reduce((t, s) => t + s.openPOsDueSoon, 0) ?? 0, "open PO")} due within 7 days are with {toCall.name}.
         </NextStep>
       )}
       {error && <ErrorState error={error} onRetry={reload} />}

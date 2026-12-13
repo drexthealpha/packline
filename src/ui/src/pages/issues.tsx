@@ -57,7 +57,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)
     const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
     const open = list.filter((i) => i.status !== "closed")
-    const what = kind === "kpi" ? "cannot go to stores" : "to pack first"
+    const what = kind === "kpi" ? "too late for stores, still sellable" : "to pack first"
     out.push({
       ...list[0],
       uid: `group:${key}`,

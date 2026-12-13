@@ -43,7 +43,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { api, offline, useApi, useAsOf, useBoard, withAsOf, type Board, type NextLot } from "@/lib/api"
+import { api, lineDone, offline, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
 import { count, day, shortId, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
@@ -268,7 +268,7 @@ function PickPlan({ item }: { item: string }) {
 // ---------------------------------------------------------------- stock bands and write-off
 const BAND_COLOR: Record<string, string> = {
   expired: "var(--chart-3)",
-  "cannot ship": "var(--chart-3)",
+  "mark down": "var(--chart-3)",
   "pack first": "var(--chart-2)",
 }
 const bandConfig = { units: { label: "Units", color: "var(--chart-1)" } } satisfies ChartConfig
@@ -302,6 +302,9 @@ function BandsChart({ b }: { b: Board }) {
 }
 
 function WriteOff({ b }: { b: Board }) {
+  // Monday's "Pull expired stock" line ticked done: the pull list says so here too.
+  const ticks = useTicks()
+  const done = b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks))
   const copy = () => {
     const text = b.writeOff.map((l) => `${l.name}\tlot ${shortId(l.lotId)}\texpired ${day(l.expirationDate)}\t${units(l.quantity)}`).join("\n")
     navigator.clipboard?.writeText(text).then(
@@ -313,9 +316,21 @@ function WriteOff({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Trash2 className="text-destructive size-5" aria-hidden /> Pull today
+          <Trash2 className="text-destructive size-5" aria-hidden /> {done ? "Pulled today" : "Pull today"}
         </CardTitle>
-        <CardDescription>{count(b.expiring.unitsExpired, "expired unit")}.</CardDescription>
+        <CardDescription data-pull-done={done || undefined}>
+          {count(b.expiring.unitsExpired, "expired unit")}
+          {done ? (
+            <>
+              {": "}
+              <Badge variant="secondary" data-status>
+                <CircleCheckBig aria-hidden /> Done, closed in SCO
+              </Badge>
+            </>
+          ) : (
+            "."
+          )}
+        </CardDescription>
         {b.writeOff.length > 0 && (
           <CardAction>
             <Button variant="outline" size="sm" onClick={copy}>
