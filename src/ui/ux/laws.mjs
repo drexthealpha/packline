@@ -445,11 +445,17 @@ async function pageChecks(page, where, vp, theme) {
 //   S2 chart labels never run into each other
 //   S3 the tab title names the screen ("No such page" for an unknown address)
 //   S4 a form showing an error shows no result from an earlier, valid entry
+//   S5 every Monday card shows its "Next:" step, phones included
 const TITLES = { "": "Monday", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux
-    const out = { header: [], ticks: [], title: document.title, stale: [] }
+    const out = { header: [], ticks: [], title: document.title, stale: [], next: [] }
+    // (behind an open dialog or menu the page is hidden on purpose)
+    if (!document.querySelector("[role=dialog]")) for (const card of document.querySelectorAll("[data-action-card]")) {
+      const n = card.querySelector("[data-next-step]")
+      if (n && !U.visible(n)) out.next.push(`"${n.textContent.trim().slice(0, 40)}" is hidden`)
+    }
     const h = document.querySelector("[data-site-header]")
     if (h) {
       const kids = [...h.children].filter((el) => U.visible(el)).map((el) => ({ el, r: el.getBoundingClientRect() }))
@@ -483,6 +489,7 @@ async function screenChecks(page, where, state) {
   const want = `${state.name === "not-found" ? "No such page" : TITLES[state.hash.split("/")[1] ?? ""]} · Packline`
   check("S3", "The tab title names the screen", where, d.title === want ? [] : [`"${d.title}", want "${want}"`])
   check("S4", "A form with an error shows no earlier result", where, d.stale)
+  check("S5", "Every Monday card shows its next step", where, d.next)
 }
 
 // U5 R9, U3 R6, R8, R10, U4 R1, U2 rule list 14: the screen's main action.

@@ -113,7 +113,7 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, posted }: { 
   const ck = CARD_KPI[item.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
   return (
-    <Card className={cn("gap-3 py-4", done && "bg-muted/60")}>
+    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card>
       <CardHeader className="px-4">
         {/* On a phone the sentence runs under the icon, across the whole card. */}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:items-start">
@@ -137,20 +137,26 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, posted }: { 
             <CardTitle className="col-span-2 text-lg leading-relaxed font-medium sm:col-span-1 sm:col-start-2" data-user-content>
               {item.text}
             </CardTitle>
-            {item.nextStep && (
-              <p className={cn("text-muted-foreground col-span-2 sm:col-span-1 sm:col-start-2", item.kind !== "expiring" && "max-sm:hidden")} data-user-content>
-                Next: {item.nextStep}
-                {done && item.note ? ` SCO note: ${item.note}` : ""}
-              </p>
-            )}
-            {kpi && ck && (
-              <p className="col-span-2 sm:col-span-1 sm:col-start-2">
-                <KpiChip kpi={kpi} value={ck.value(kpi)} posted={posted} />
-              </p>
-            )}
           </div>
         </div>
       </CardHeader>
+      {/* The next step is shown at every width; on a phone it follows the buttons, so the
+          main action stays mid-screen. */}
+      {(item.nextStep || (kpi && ck)) && (
+        <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
+          {item.nextStep && (
+            <p className="text-muted-foreground" data-user-content data-next-step>
+              Next: {item.nextStep}
+              {done && item.note ? ` SCO note: ${item.note}` : ""}
+            </p>
+          )}
+          {kpi && ck && (
+            <p>
+              <KpiChip kpi={kpi} value={ck.value(kpi)} posted={posted} />
+            </p>
+          )}
+        </div>
+      )}
       <CardContent className="grid grid-cols-1 gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17">
         <Button asChild variant={primary ? "default" : "outline"} size="sm" data-primary={primary || undefined}>
           <Link to={k.link(item.ref)}>
