@@ -302,7 +302,7 @@ function ShortThisWeek({ b }: { b: Board }) {
             <TableBody>
               {b.week.short.map((r) => (
                 <TableRow key={r.productId}>
-                  <TableCell>
+                  <TableCell className="whitespace-normal">
                     <Link to={`/lots/${r.productId}`} className="inline-flex min-h-12 items-center font-medium underline underline-offset-4">
                       {r.name}
                     </Link>
@@ -313,7 +313,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                     {units(r.arriving)}
                     <span className="text-muted-foreground block text-xs">{units(r.inTransit)} on the way</span>
                   </TableCell>
-                  <TableCell className="text-right whitespace-normal">
+                  <TableCell className="min-w-36 text-right whitespace-normal">
                     {/* One truth with card 1: the part is short; the cell says whether what
                         arrives covers it in time, or only an overdue shipment or PO does. */}
                     {r.shortfall ? (
@@ -330,7 +330,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                       <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
                     )}
                   </TableCell>
-                  {/* Wraps, one cover per line, so the column that answers card 1 stays in the card at 1280. */}
+                  {/* Every text cell wraps (one cover per line), so the table stays in the card at 1280. */}
                   <TableCell className="whitespace-normal sm:min-w-64">
                     {r.cover.length ? (
                       r.cover.map((c) => (
