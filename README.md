@@ -3,8 +3,8 @@
 **TL;DR** Sam runs the CrunchCo warehouse. On Monday morning Packline gives him web pages, served by the
 InterSystems Supply Chain Orchestrator (SCO) container, that say what to do first: which part is short for this week's
 store orders and which overdue shipment or order to chase, which suppliers to call, which stock to pull, which lot
-to pack next, and when damp air is coming. Each line is an SCO issue with an owner and a next step; ticking it
-off closes it in SCO. Sam's three problems and the four contest tasks.
+to pack next, and when damp air is coming. Each line is an SCO issue with owner and next step; ticking it
+off closes it. Sam's three problems and the four contest tasks.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -21,7 +21,7 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ## A 5-minute walk for reviewers
 
-Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day's numbers, read-only. Weather live, or recorded when api.weather.gov is unreachable. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
+Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.
@@ -109,8 +109,8 @@ current or the weather check is failing, and why.
 ## What setup.sh does
 
 Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`), checks Docker and the ports,
-starts SCO, loads SC_Data and the zone readings, compiles Packline, builds the cubes, fetches the forecast (the recorded mock when the
-live one fails, or with `--offline`), raises the issues, adds the dashboard, hourly service and KPIs. Re-running is safe.
+starts SCO, loads SC_Data and the zone readings, compiles Packline, builds the cubes, fetches the forecast (recorded mock if the
+live one fails, or `--offline`), raises the issues, adds the dashboard, hourly service and KPIs. Re-running is safe.
 
 `./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10.11): `zpm "load /opt/packline"` reads
 `module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
@@ -120,7 +120,8 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ```bash
 ./setup.sh --data-only && python3 -m pytest -q tests      # 114 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
-./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
+./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
+./scripts/test-all.sh --quick                             # one-minute smoke: pytest, one API call per page
 ```
 
 ## Stop and start over
