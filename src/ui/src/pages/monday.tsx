@@ -382,13 +382,21 @@ export default function MondayPage() {
         icon={CalendarCheck}
         title="Monday morning"
         description={
-          b
-            ? // One line that says which date each part is from: the stock is the contest data's day
-              // (or the day picked in the menu), the weather is a forecast from this hour on.
-              `Most urgent first. Stock and orders: ${day(b.asof)}, ${chosen ? "the day picked in the menu" : "the contest data's last day; the menu picks another"}. Weather: ${b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from ${now ? hour(now) : "the last check"}.`
-            : "Most urgent first."
+          b ? (
+            // Which date each part is from, first at every width: the stock is the contest
+            // data's last day (or the day picked in the menu), the weather a forecast from this hour.
+            <>
+              <span className="text-foreground font-medium" data-asof-line>
+                Data as of {day(b.asof)}, {chosen ? "the day picked in the menu" : "the contest data's last day"}.
+              </span>
+              <span className="max-sm:hidden">
+                {" "}Most urgent first.{chosen ? "" : " The menu picks another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from {now ? hour(now) : "the last check"}.
+              </span>
+            </>
+          ) : (
+            "Most urgent first."
+          )
         }
-        phoneDescription={false}
       />
       {error && <ErrorState error={error} onRetry={reload} title="Could not load the board" />}
       {loading && !b && <Loading what="the board" tiles={6} cards={3} />}

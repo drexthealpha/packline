@@ -122,8 +122,8 @@ def test_reorder_on_real_data(data):
     assert (ro["backup"]["supplierId"], ro["backup"]["quantity"], ro["backup"]["date"]) == ("SUP-0005", 117, "2026-12-11")
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
     step = board.monday_board(data, "2026-12-11")["actionItems"][0]["nextStep"]
-    # Prairie Crunch is Very poor: its 117 are "due", never counted on; a backup order instead.
-    assert "117 are due Fri 11 Dec from Prairie Crunch Snacks, a Very poor supplier (59.6% on time)" in step
+    # Prairie Crunch is Very poor: its 117 "were due" on the data day, never counted on: a backup order.
+    assert "117 were due Fri 11 Dec from Prairie Crunch Snacks, a Very poor supplier (59.6% on time)" in step
     assert "order a backup of 104 from Ribbon & Box Packaging (100% on time for this part, about 5 days)" in step
     assert "arrive on time" not in step and "no extra order" not in step
 

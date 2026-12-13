@@ -219,10 +219,12 @@ def short_text(r, days):
 
 
 
-def short_next_step(r):
+def short_next_step(r, past=False):
     """The "Short this week" line's next step, with the fallback worked out from the data
     (packweek.reorder): chase what is overdue; if that fails, the quantity to order and
-    from whom, or the on-time arrival that covers the gap; and the best source for more."""
+    from whom, or the on-time arrival that covers the gap; and the best source for more.
+    past: the board is for the contest data's last day, which every reader sees after it,
+    so the arrival "was due" that day rather than "is due"."""
     ro = r.get("reorder")
     if not ro:
         return NEXT_STEP["short"]
@@ -234,14 +236,15 @@ def short_next_step(r):
         out += f"{'If the chase fails, order' if chase else 'Order'} {plain.num(ro['quantity'])}"
         return out + (f" now from {src}." if src else " now.")
     b = ro["backup"]
+    due = (("was" if b["quantity"] == 1 else "were") if past else ("is" if b["quantity"] == 1 else "are")) + " due" if b else ""
     if b and b.get("standing") in CALL_STANDINGS:
         # A Poor or Very poor supplier is not counted on: a backup order from the best source.
-        out += (f"If it fails, {plain.num(b['quantity'])} are due {plain.day(b['date'])} from "
+        out += (f"If it fails, {plain.num(b['quantity'])} {due} {plain.day(b['date'])} from "
                 f"{b['supplier']}, a {b['standing']} supplier ({plain.num(b['onTimePct'], 1)}% on time): "
                 f"order a backup of {plain.num(r['gap'])}")
         return out + (f" from {src}." if src and ro["supplierId"] != b["supplierId"] else " now.")
     if b:
-        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} are due "
+        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} {due} "
                 f"{plain.day(b['date'])}: no extra order needed.")
     if src:
         out += f" Best source for more: {src}."
@@ -273,7 +276,7 @@ def expiring_next_step(markdown):
         return NEXT_STEP["expiring"]
     first = markdown[0]
     rest = len(markdown) - 1
-    return (f"Mark down {plain.num(first['quantity'])} {first['name']} first (expires "
+    return (f"Mark down {plain.num(first['quantity'])} {first['name']} first (expiry "
             f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow in the "
             f"mark-down order on the Issues page, soonest expiry first.")
 
@@ -462,7 +465,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     for k, r, t in todo:
         uids = line_issues(k, r, asof, data["productInventory"], humidity)
         step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
-                else short_next_step(short_rows[r]) if k == "short" else NEXT_STEP[k])
+                else short_next_step(short_rows[r], to_date(asof) == to_date(SNAPSHOT)) if k == "short"
+                else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
                              "owner": OWNER[k], "nextStep": step})
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
