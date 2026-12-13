@@ -3,6 +3,7 @@
 #   ./setup.sh              everything (needs Docker)
 #   ./setup.sh --offline    the same, with the recorded weather mock instead of api.weather.gov
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
+#   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -12,6 +13,8 @@ DATA_DIR=data/dataset
 USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}
 BASE=http://localhost:52773
 MODE=${1:-}
+IPM=0
+if [ "$MODE" = "--ipm" ]; then IPM=1; MODE=; fi
 
 say()  { printf '\n== %s\n' "$*"; }
 fail() { printf '\nSTOP: %s\nFix:  %s\n' "$1" "$2"; exit 1; }
@@ -89,14 +92,30 @@ do ##class(Security.Users).UnExpireUserPasswords("*")
 halt
 OS
 
-say "Renaming the CSV headers to SC_Data column names"
-dc exec -T sco /usr/irissys/bin/irispython /usr/irissys/mgr/python/packline/remap.py \
-  /opt/packline/data/dataset /external/packline-data
+if [ "$IPM" = 0 ]; then      # with --ipm, Packline.Setup.Ipm does this step
+  say "Renaming the CSV headers to SC_Data column names"
+  dc exec -T sco /usr/irissys/bin/irispython /usr/irissys/mgr/python/packline/remap.py \
+    /opt/packline/data/dataset /external/packline-data
+fi
 
 say "Installing Packline and loading the data"
 WEATHER=""
 [ "$MODE" = "--offline" ] && WEATHER="http://weather-mock:8080"
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
+if [ "$IPM" = 1 ]; then
+  echo "IPM: installed in %SYS if missing, mapped to every namespace; then zpm load of module.xml"
+  isc %SYS <<'OS'
+if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { set r = ##class(%Net.HttpRequest).%New(), r.Server = "pm.community.intersystems.com", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/latest/installer"), $system.OBJ.LoadStream(r.HttpResponse.Data, "c") }
+zpm "enable -map -globally"
+halt
+OS
+  isc SC <<OS | tee "$LOG"
+set ^Packline("WeatherBase") = "$WEATHER"
+zpm "load /opt/packline -v"
+halt
+OS
+  grep -Eq 'Activate.{0,12}SUCCESS' "$LOG" || fail "IPM did not install Packline." "Read the lines above; or run ./setup.sh without --ipm."
+else
 isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherBase") = "$WEATHER"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
@@ -105,6 +124,7 @@ set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/"
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
 halt
 OS
+fi
 if grep -q "^WEATHER FAILED:" "$LOG"; then
   say "Weather: the fetch inside IRIS failed"
   grep "^WEATHER FAILED:" "$LOG" | sed 's/^WEATHER FAILED: /  /'
@@ -122,7 +142,8 @@ OS
 fi
 
 say "Business KPIs"
-for f in kpi/*.json; do
+[ "$IPM" = 1 ] && echo "  posted by the IPM install (Packline.Setup.Kpis), see above"
+for f in $([ "$IPM" = 1 ] || echo kpi/*.json); do
   name=$(basename "$f" .json)
   code=$(curl -s -o /dev/null -w '%{http_code}' -u "$USER_PW" -H 'Content-Type: application/json' \
     -X POST "$BASE/api/SC/scbi/v1/kpi/definitions" --data-binary @"$f")

@@ -1,6 +1,61 @@
-/// Installs Packline into the SCO namespace. Called by setup.sh.
+/// Installs Packline into the SCO namespace. Called by setup.sh, and by IPM (module.xml).
 Class Packline.Setup
 {
+
+/// The IPM install (module.xml, Activate phase): everything setup.sh does inside IRIS.
+/// root: the module folder (the repository; /opt/packline in docker compose), with the
+/// contest CSV files in data/dataset (./setup.sh --data-only downloads and checks them).
+ClassMethod Ipm(root As %String) As %Status
+{
+    set root = ##class(%File).NormalizeDirectory(root)
+    set csv = root_"data/dataset/"
+    if '##class(%File).Exists(csv_"salesOrders.csv") {
+        quit $$$ERROR($$$GeneralError, "no contest data in "_csv_": run ./setup.sh --data-only on the host first")
+    }
+    // Embedded Python imports the rules as the package packline from mgr/python (docker
+    // compose mounts it there; elsewhere it is copied from the module).
+    set py = ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"python/packline")
+    if '##class(%File).Exists(py_"__init__.py") {
+        do ##class(%File).CreateDirectoryChain(py)
+        if '##class(%File).CopyDir(root_"src/python/packline", py, 1) quit $$$ERROR($$$GeneralError, "could not copy the Python package to "_py)
+    }
+    set data = ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"packline-data")
+    write "Renaming the CSV headers to SC_Data column names", !
+    $$$QuitOnError(..Remap(csv, data))
+    $$$QuitOnError(..Run(data, root))
+    $$$QuitOnError(..Kpis(root_"kpi/"))
+    write "Issues SCO raises from its KPIs", !
+    quit ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask()
+}
+
+ClassMethod Remap(src As %String, dst As %String) As %Status [ Language = python ]
+{
+    import iris
+    from packline import remap
+    try:
+        done = remap.remap_dir(src, dst)
+    except Exception as exc:
+        return iris.system.Status.Error(5001, "remap: " + str(exc))
+    print(f"  {len(done)} files")
+    return 1
+}
+
+/// Posts each Business KPI in kpiDir (kpi/*.json) to SCO, or updates it when SCO has it.
+ClassMethod Kpis(kpiDir As %String) As %Status
+{
+    write "Business KPIs", !
+    set rs = ##class(%File).FileSetFunc(kpiDir, "*.json"), sc = $$$OK
+    while rs.%Next() {
+        set stream = ##class(%Stream.FileCharacter).%New()
+        set sc = stream.LinkToFile(rs.Name)
+        quit:$$$ISERR(sc)
+        set def = ##class(%DynamicObject).%FromJSON(stream)
+        set sc = ##class(Packline.SCO).PutKpi(def, .how)
+        write "  ", def.name, ": ", $select($$$ISOK(sc): how, 1: $system.Status.GetErrorText(sc)), !
+        if $$$ISERR(sc) quit
+    }
+    quit sc
+}
 
 /// dataDir: remapped CSV folder. appDir: the repository root as mounted in the container.
 ClassMethod Run(dataDir As %String, appDir As %String) As %Status

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="packline.ZPM">
+    <Module>
+      <Name>packline</Name>
+      <Version>1.0.0</Version>
+      <Description>Monday-morning pages for a warehouse on InterSystems Supply Chain Orchestrator: shortfalls, supplier calls, lots to pack and pull, damp-air issues, Business KPIs and an IRIS BI dashboard.</Description>
+      <Keywords>supply chain,SCO,KPI,IRIS BI,embedded python</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="Packline.PKG" Directory="cls"/>
+      <!-- Data, web application (/packline, serving src/web), cubes, issues, dashboard,
+           hourly service and the seven Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
+      <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">
+        <Arg>${root}</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>

@@ -27,10 +27,9 @@ Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.we
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
 2. On the **Pull expired stock** card, click **Done**. The header says "1 of 8 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
-3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot; they show as one row per
-   expiry week, with units and value at cost. **Mark-down order** lists the lots, soonest expiry first.
-4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog says what to ask; type a note, click
-   **Log the call**. The row shows "Called" and SCO keeps your note on the issue.
+3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week. **Mark-down order** lists the lots, soonest expiry first.
+4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
+   **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
    (it expires within 21 days).
 6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell
@@ -54,7 +53,7 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 
 | Task | Where | Try it |
 |---|---|---|
-| 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` (all seven, as SCO reports them) |
+| 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`, cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; filters: supplier, month, day; a desktop view) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
@@ -102,7 +101,7 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both pick the same lot.
-Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`). The hourly service and setup have no user to pass on, so they call the classes behind those routes in-process.
+Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`). The hourly service and setup, with no user, call the classes behind those routes in-process.
 
 ## Requirements
 
@@ -120,6 +119,9 @@ starts SCO; loads SC_Data; compiles Packline, builds the cubes, fetches the fore
 live one fails, or with `--offline`), raises the issues, imports the dashboard, adds the hourly service and posts
 the seven KPIs. Running it again is safe.
 
+`./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10, installed if missing): `zpm "load /opt/packline"` reads
+`module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `echo 'zpm "list"' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
+
 ## Tests
 
 ```bash
@@ -129,7 +131,6 @@ the seven KPIs. Running it again is safe.
 
 ## What was hard
 
-- Every URL under `/packline` returned one half page: the handler was named `Page`, the REST class's own entry point.
 - A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description and takes no second close, so a second call is its own issue.

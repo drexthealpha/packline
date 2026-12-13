@@ -97,6 +97,27 @@ ClassMethod KpiDefinition(name As %String) As %DynamicObject
     quit $select($isobject(def): def, 1: ##class(%DynamicObject).%FromJSON(def))
 }
 
+/// Creates a Business KPI definition in SCO (POST /kpi/definitions), or updates it when SCO
+/// already has one of that name (PUT /kpi/definitions/:name). how: "created" or "updated".
+ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
+{
+    set how = "created"
+    if ..Rest("POST", "scbi/v1/kpi/definitions", def, .code, .res) {
+        quit:code<300 $$$OK
+        set how = "updated"
+        if ..Rest("PUT", "scbi/v1/kpi/definitions/"_$zconvert(def.name, "O", "URL"), def, .code, .res) quit ..RestStatus(code, res)
+    }
+    do ..InProcess()
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    // As over REST: create, and when SCO refuses (it has one of that name), update.
+    set how = "created", res = ##class(SC.Core.API.KPI.KpiApiImpl).CreateKpiDefinition(def)
+    quit:+%response.Status<400 ..Status(res)
+    set %response = ##class(%CSP.Response).%New()
+    set how = "updated", res = ##class(SC.Core.API.KPI.KpiApiImpl).UpdateKpiDefinition(def.name, def)
+    quit ..Status(res)
+}
+
 /// The seven KPIs Packline posts, as SCO reports them:
 /// [{"name", "label", "value", "raw", "base", "watching", "warning"}].
 ClassMethod Kpis() As %DynamicArray
