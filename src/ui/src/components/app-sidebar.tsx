@@ -1,4 +1,4 @@
-import { CalendarDays, Warehouse } from "lucide-react"
+import { CalendarDays, Monitor, Warehouse } from "lucide-react"
 import { NavLink, useLocation } from "react-router"
 
 import {
@@ -16,7 +16,7 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { useBoard } from "@/lib/api"
+import { BI_DASHBOARD, offline, useBoard } from "@/lib/api"
 import { PAGES, pageFor } from "@/lib/nav"
 import { day } from "@/lib/format"
 
@@ -94,6 +94,18 @@ export function AppSidebar() {
               </SidebarMenuButton>
             )}
           </SidebarMenuItem>
+          {!offline && (
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild>
+                <a href={BI_DASHBOARD} target="_blank" rel="noopener">
+                  <Monitor aria-hidden />
+                  <span>
+                    IRIS BI dashboard<span className="md:hidden"> (desktop view)</span>
+                  </span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>

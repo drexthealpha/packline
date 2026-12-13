@@ -32,7 +32,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { closeIssue, offline, reopenIssue, useBoard, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, offline, reopenIssue, useBoard, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
 import { count, day, hour, hourAfter, money, money0, pct, span, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -152,9 +152,6 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
   )
 }
 
-/** The IRIS BI dashboard (src/dfi), with its filters: supplier, delivery month, day. */
-const BI_DASHBOARD = "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
-
 /** Watching and warning thresholds of kpi/StockExpiringRate.json and kpi/LateStoreOrders.json,
  * for the offline board, which has no SCO to read them from. */
 const KPI_OFFLINE = { StockExpiringRate: [10, 25], LateStoreOrders: [20, 50] } as const
@@ -222,16 +219,12 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
           <BarChart3 className="size-5" aria-hidden /> SCO KPIs
         </h2>
         {!offline && (
-          <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4">
-            <Monitor className="size-5" aria-hidden /> IRIS BI dashboard<span className="sm:hidden">&nbsp;(desktop view)</span>
+          // On a phone the link is in the menu, marked as a desktop view.
+          <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
+            <Monitor className="size-5" aria-hidden /> IRIS BI dashboard
           </a>
         )}
       </div>
-      {!offline && (
-        <p className="text-muted-foreground text-sm sm:hidden" data-user-content>
-          The IRIS BI dashboard is a desktop view, made for a wide screen. On a phone, these tiles are the same SCO KPIs.
-        </p>
-      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
         {kpis.map((k) => {
           const v = show[k.name]

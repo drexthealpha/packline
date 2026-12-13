@@ -191,7 +191,7 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
             </CardTitle>
             <CardDescription>
-              {count(all.filter((i) => i.status !== "closed").length, "open issue")}. Close one here to close it in SCO. "Raised by SCO's KPI": SCO's own KPI engine raises one per lot that can no longer go to stores and closes it when the lot is gone.
+              {count(all.filter((i) => i.status !== "closed").length, "open issue")}. Close one here to close it in SCO.
             </CardDescription>
           </CardHeader>
           <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={all} onChange={changed} />}</CardContent>

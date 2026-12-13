@@ -207,7 +207,7 @@ export default function WeatherPage() {
             <CardTitle className="flex items-center gap-2">
               <TriangleAlert className="size-5" aria-hidden /> Damp-air issues in SCO
             </CardTitle>
-            <CardDescription>One open issue per spell ahead. When a spell moves, its issue moves with it; when it passes or leaves the forecast, the issue is closed.</CardDescription>
+            <CardDescription>One per spell, in SCO's issue list; it moves with its spell.</CardDescription>
           </CardHeader>
           <CardContent>
             {issues.error && <ErrorState error={issues.error} onRetry={issues.reload} />}
