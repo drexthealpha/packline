@@ -67,6 +67,29 @@ Method TestReconcileClosesCleared()
     &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
 }
 
+/// Today's "mark them down" line stands for SCO's own mark-down issues (StockExpiringRate
+/// KPI), one per lot it counts, never for the pack-first issues; Done closes one, Undo opens it.
+Method TestMarkDownLineClosesKpiIssues()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
+    set it = b.actionItems.%GetIterator(), line = ""
+    while it.%GetNext(, .a) { if a.kind = "expiring" set line = a quit }
+    do $$$AssertTrue($isobject(line), "today has the expiring line")
+    quit:'$isobject(line)
+    do $$$AssertEquals(line.uids.%Size(), b.expiring.markdown.%Size(), "one SCO issue per lot in the mark-down order")
+    set u = line.uids.%GetIterator()
+    while u.%GetNext(, .uid) {
+        &sql(SELECT triggerType, triggerObjectId INTO :type, :kpi FROM SC_Data.Issue WHERE uid = :uid)
+        do $$$AssertTrue((SQLCODE = 0) && (type = "KPI") && (kpi = "StockExpiringRate"), uid_" is a StockExpiringRate issue")
+    }
+    set uid = line.uids.%Get(0)
+    set out = ##class(Packline.Test.API).Call("POST", "/issues/"_uid_"/done", "{""note"":""unit test""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "Done on a mark-down issue")
+    do $$$AssertEquals(out.status, "closed")
+    set out = ##class(Packline.Test.API).Call("POST", "/issues/"_uid_"/undo", "{}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "Undo on a mark-down issue")
+}
+
 /// Every call is kept: a second call to the same supplier is its own closed issue, even
 /// three in the same second (a double click); and a taken uid gets -2.
 Method TestCallsAreKept()

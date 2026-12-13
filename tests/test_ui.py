@@ -91,6 +91,8 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
         s.pop("onTimeSource"), s.pop("lastCall", None)
     for a in got["actionItems"]:
         a.pop("status"), a.pop("note")
+        if a["kind"] == "expiring":     # SCO's mark-down issue uids, filled in on the stack
+            a.update(uid=None, uids=[])
     assert got == fresh, "run: npm run fixtures (in src/ui)"
     assert [k["name"] for k in routes["board"]["kpis"]] == [
         "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "LateStoreOrders",

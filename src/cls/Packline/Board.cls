@@ -64,6 +64,16 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         board.apply_revenue(b["revenue"], {k: v["value"] for k, v in revenue.items()}, "SCO KPI RevenueByBasket")
     if sco:
         status = json.loads(iris.cls("Packline.Actions").Statuses()._ToJSON())
+        # The expiring line ("mark them down") stands for SCO's own mark-down issues: the ones
+        # its StockExpiringRate KPI raised for the lots the line counts.
+        lots = {l["lotId"] for l in b["expiring"]["markdown"]}
+        kpi = [r for r in iris.sql.exec("SELECT uid, impactedObjectId, status, resolutionNote FROM SC_Data.Issue"
+                                        " WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate'") if r[1] in lots]
+        status.update({r[0]: {"status": r[2], "note": r[3]} for r in kpi})
+        for a in b["actionItems"]:
+            if a["kind"] == "expiring":
+                a["uids"] = [r[0] for r in kpi]
+                a["uid"] = a["uids"][0] if a["uids"] else None
         # A line is done when every SCO issue it stands for is closed.
         for a in b["actionItems"]:
             sts = [status.get(u) or {} for u in a["uids"]]

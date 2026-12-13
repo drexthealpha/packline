@@ -300,16 +300,15 @@ def damp_uid(spell, location="LOC-WARE-001"):
     return spell.get("issue") or f"HUM-{location}-" + spell["start"].replace(":", "")
 
 
-def line_issues(kind, ref, asof, inventory, humidity):
+def line_issues(kind, ref, asof, humidity):
     """The SCO issues one "Do first" line stands for. A line about an event that already has
     its own issue points at it instead of filing it again: the damp line at its damp-spell
-    issue, the expiring line at the pack-first issues of the lots at their alert date."""
+    issue. The expiring line stands for the mark-down issues SCO's StockExpiringRate KPI
+    raises, one per lot; their uids are SCO's, filled in by Packline.Board on the stack."""
     if kind == "damp" and humidity and humidity.get("spells"):
         return [damp_uid(humidity["spells"][0])]
     if kind == "expiring":
-        alerts = ["EXP-" + l["lotId"] for l in lots.reached_alert(inventory, asof)]
-        if alerts:
-            return alerts
+        return []
     return [action_uid(kind, ref, asof)]
 
 
@@ -472,11 +471,11 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     actions = [t for _, _, t in todo]
     action_items = []
     for k, r, t in todo:
-        uids = line_issues(k, r, asof, data["productInventory"], humidity)
+        uids = line_issues(k, r, asof, humidity)
         step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
                 else NEXT_STEP[k])
-        action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
+        action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0] if uids else None, "uids": uids,
                              "owner": OWNER[k], "nextStep": step})
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "suppliers": suppliers, "standingRule": scorecard.RULE,

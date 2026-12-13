@@ -94,8 +94,8 @@ def main():
 
     issues = []
     for a in reversed(b["actionItems"]):
-        if not a["uid"].startswith("DO-"):
-            continue      # points at the damp-spell or pack-first issues below
+        if not (a["uid"] or "").startswith("DO-"):
+            continue      # points at the damp-spell or SCO's mark-down issues below
         body = board.action_issue(a)
         issues.append({"uid": a["uid"], "kind": "doFirst", "description": body["description"],
                        "severity": body["severity"], "objectType": body["impactedObjectType"],
@@ -132,6 +132,10 @@ def main():
                        "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI.",
                        "productId": lot["productId"], "quantity": lot["quantity"],
                        "expirationDate": lot["expirationDate"]})
+    for a in b["actionItems"]:      # Packline.Board fills in SCO's mark-down issues on the stack
+        if a["kind"] == "expiring":
+            a["uids"] = [f"KPI-{i + 1:04d}" for i in range(len(b["expiring"]["markdown"]))]
+            a["uid"] = a["uids"][0] if a["uids"] else None
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = {"issuesRaised": 0}
     out["zones"] = zones.summary(zones.generate(), t)      # Packline.Zones.Json on the stack
