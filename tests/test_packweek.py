@@ -127,8 +127,8 @@ def test_reorder_on_real_data(data):
     step = b["actionItems"][0]["nextStep"]
     assert "160 from Cocoa Ridge Chocolatiers due Sat 12 Dec cover it: no extra order needed" in step
     assert "backup" not in step and "Prairie" not in step
-    assert ("Also chase 210 from Harvest Hollow Nut Co. (due Tue 8 Dec), 440 from Cocoa Ridge Chocolatiers "
-            "(due Tue 8 Dec), 150 from Ribbon & Box Packaging (due Thu 10 Dec).") in step
+    assert ("Also chase 210 from Harvest Hollow Nut Co. (ETA Tue 8 Dec), 440 from Cocoa Ridge Chocolatiers "
+            "(ETA Tue 8 Dec), 150 from Ribbon & Box Packaging (ETA Thu 10 Dec).") in step
 
 
 def test_fallback_never_counts_on_a_poor_supplier(data):
@@ -192,7 +192,7 @@ def test_fallback_only_poor_arrivals_orders_all():
     assert ro["quantity"] == 100 and ro["covers"] == []
     assert step == ("Chase it for a firm date. If it fails, nothing you can count on arrives by Thu 17 Dec "
                     "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
-                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (due Wed 9 Dec).")
+                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (ETA Wed 9 Dec).")
 
 
 def test_best_source_falls_back_to_the_overall_record():

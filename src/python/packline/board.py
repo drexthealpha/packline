@@ -276,7 +276,8 @@ def short_next_step(r):
         out += f"If it fails, {_arrivals(covers)} cover it: no extra order needed."
     more = ro.get("chase") or []
     if more:
-        late = ", ".join(f"{plain.num(c['quantity'])} from {c['supplier']} (due {plain.day(c['date'])})"
+        late = ", ".join(f"{plain.num(c['quantity'])} from {c['supplier']} "
+                         f"({'ETA' if c['kind'] == 'shipment' else 'due'} {plain.day(c['date'])})"
                          for c in more[:3])
         out += f" Also chase {late}" + (f" and {len(more) - 3} more." if len(more) > 3 else ".")
     return out.strip()
