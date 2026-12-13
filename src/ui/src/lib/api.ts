@@ -162,6 +162,8 @@ export type Board = {
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's seven Business KPIs as SCO reports them (null off the stack). */
   kpis?: Kpi[] | null
+  /** The date SCO's KPIs were posted for (the data date); they do not follow ?asof=. */
+  kpisPostedFor?: string | null
   scoErrors?: string[]
 }
 

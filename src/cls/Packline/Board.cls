@@ -52,6 +52,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             errors.append("revenue KPI: " + str(exc))
     b = board.monday_board(data, asof, humidity, on_time=on_time)
     b["kpis"] = kpis
+    # SCO's KPIs are posted for the data date only; the screens label them when asof differs.
+    b["kpisPostedFor"] = board.SNAPSHOT if kpis is not None else None
     if sco and revenue:
         board.apply_revenue(b["revenue"], {k: v["value"] for k, v in revenue.items()}, "SCO KPI RevenueByBasket")
     if sco:

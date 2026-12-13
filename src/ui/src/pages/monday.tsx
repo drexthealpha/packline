@@ -90,11 +90,15 @@ const CARD_KPI: Partial<Record<ActionKind, { name: string; value: (k: ScoKpi) =>
   damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "damp hour") },
 }
 
-function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
+/** SCO's KPIs are posted for the data date. On another date they are labelled with it, so a
+ * card never sets Friday's KPI beside Monday's count without saying so. */
+const postedFor = (b: Board) => (b.kpisPostedFor && b.kpisPostedFor !== b.asof ? b.kpisPostedFor : null)
+
+function KpiChip({ kpi, value, posted }: { kpi: ScoKpi; value: string; posted?: string | null }) {
   const level = kpi.error ? undefined : thresholdLevel(kpi.value, kpi.watching, kpi.warning)
   return (
     <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5" data-kpi={kpi.name} data-value={kpi.value ?? ""} data-watching={kpi.watching ?? ""} data-warning={kpi.warning ?? ""} data-level={level ?? "none"}>
-      <BarChart3 className="size-5" aria-hidden /> SCO KPI {kpi.label ?? kpi.name}:{" "}
+      <BarChart3 className="size-5" aria-hidden /> SCO KPI {kpi.label ?? kpi.name}{posted ? `, posted for ${day(posted)}` : ""}:{" "}
       <Tone level={level} className="font-medium">
         {kpi.error ? "n/a" : value}
       </Tone>
@@ -102,7 +106,7 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
   )
 }
 
-function ActionCard({ item, n, done, busy, primary, onToggle, kpis }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[] }) {
+function ActionCard({ item, n, done, busy, primary, onToggle, kpis, posted }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; posted?: string | null }) {
   const k = KIND[item.kind]
   const ck = CARD_KPI[item.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
@@ -139,7 +143,7 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis }: { item: Ac
             )}
             {kpi && ck && (
               <p className="col-span-2 sm:col-span-1 sm:col-start-2">
-                <KpiChip kpi={kpi} value={ck.value(kpi)} />
+                <KpiChip kpi={kpi} value={ck.value(kpi)} posted={posted} />
               </p>
             )}
           </div>
@@ -187,7 +191,7 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
 /** Packline's Business KPIs, as SCO's KPI API reports them, coloured by SCO's own two
  * thresholds (watching: amber, warning: red). A KPI whose card is on the list above shows
  * its value on that card; only the others are tiles here, so each number is on the page once. */
-function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number }) {
+function ScoKpis({ kpis, onCards, revenueShipped, posted }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number; posted?: string | null }) {
   const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
     SupplierOnTimeRate: {
       icon: Truck,
@@ -215,6 +219,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
+          {posted && <p className="text-muted-foreground" data-kpi-posted={posted}>Posted to SCO for {day(posted)}; the date control does not change them.</p>}
           {onCards.size > 0 && <p className="text-muted-foreground">The others are on their cards above.</p>}
         </div>
         {!offline && (
@@ -389,14 +394,14 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={b.kpis ?? undefined} />
+                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={b.kpis ?? undefined} posted={postedFor(b)} />
                 ))}
               </div>
             )}
           </section>
           <ShortThisWeek b={b} />
           {b.kpis && b.kpis.length > 0 ? (
-            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
+            <ScoKpis kpis={b.kpis} posted={postedFor(b)} revenueShipped={b.revenue.shipped} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.
             <p className="text-muted-foreground">
