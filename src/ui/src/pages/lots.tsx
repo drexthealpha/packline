@@ -157,10 +157,16 @@ function PickPlan({ item }: { item: string }) {
     }
   }
 
+  // A plan for the last good number would read as the answer to the bad one: clear it.
+  const onInvalid = () => {
+    setPlan(null)
+    setFailed(null)
+  }
+
   return (
     <div className="grid grid-cols-1 gap-4">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] items-start gap-4" noValidate>
+        <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] items-start gap-4" noValidate>
           <FormField
             control={form.control}
             name="qty"

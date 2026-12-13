@@ -19,12 +19,13 @@ import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useBoard, type Board } from "@/lib/api"
 import { day, when } from "@/lib/format"
-import { pageFor } from "@/lib/nav"
+import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
-/** Every header control carries its word as well as its icon (UX law U7 R30). On a phone the
- * word sits under the icon, so four controls fit in 320 px at 48 px or more each. */
-const stack = "max-sm:h-14 max-sm:min-w-14 max-sm:flex-col max-sm:gap-0 max-sm:px-1.5 max-sm:text-base max-sm:leading-tight"
+/** Every header control carries its word as well as its icon (UX law U7 R30). Under 1024 px
+ * (a phone, a tablet, text at 200%) the word sits under the icon, so the controls fit on one
+ * line at 48 px or more each, 320 px wide included. */
+const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:px-1.5 max-lg:has-[>svg]:px-1.5 max-lg:text-base max-lg:leading-tight"
 
 /** Plainly, on every page: is the forecast behind the damp-air alerts live or a recording,
  * and from when. Live: api.weather.gov, with the time Packline fetched it. Recorded: the
@@ -42,7 +43,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   const text = live
     ? `Live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
     : `Recorded forecast${humidity.issuedAt ? ` from ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
-  // On a phone one word fits in the header row ("Live" or "Recorded"), the full line is the
+  // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
   // tooltip, and the Weather page says it in full; under 360 px, and on the Weather page itself, only that page does.
   return (
     <Badge
@@ -52,8 +53,8 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       title={live ? "From api.weather.gov, refreshed hourly" : "api.weather.gov was not reachable: a recorded National Weather Service forecast, replayed from the current hour"}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
-      <span className="sm:hidden">{live ? "Live" : "Recorded"}</span>
-      <span className="max-sm:hidden">{text}</span>
+      <span className="lg:hidden">{live ? "Live" : "Recorded"}</span>
+      <span className="max-lg:hidden">{text}</span>
     </Badge>
   )
 }
@@ -62,40 +63,44 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
   const { pathname } = useLocation()
   const page = pageFor(pathname)
   // Monday is "/": any other path under it is not a Monday leaf (the no-such-page screen).
-  const leaf = page.path === "/" ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
+  const leaf = page.path === "/" || !knownPath(pathname) ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
   const { loading, reload, data } = useBoard()
   const { toggleSidebar } = useSidebar()
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
   return (
-    <header className="bg-background/95 sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b px-2 backdrop-blur sm:px-4">
+    // One line at the test widths (check S1 in ux/laws.mjs): the crumbs give way first (the
+    // "Packline" crumb goes under 1536 px, and the crumbs wrap inside their own space; flex-1
+    // has no width of its own, so they never push a control down), and under 1024 px the
+    // forecast badge says one word. Only at odd sizes, such as text at 200%, a row wraps.
+    <header data-site-header className="bg-background/95 sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b px-2 backdrop-blur sm:px-4">
       <Button variant="ghost" className={stack} onClick={toggleSidebar} title="Show or hide the pages">
         <Menu aria-hidden />
         <span>Menu</span>
       </Button>
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
-      <Breadcrumb className="flex-1 max-sm:hidden">
-        <BreadcrumbList className="flex-nowrap gap-1">
-          <BreadcrumbItem>
+      <Breadcrumb className="min-w-0 flex-1 max-sm:hidden">
+        <BreadcrumbList className="gap-1">
+          <BreadcrumbItem className="max-2xl:hidden">
             <BreadcrumbLink asChild>
               <Link to="/">Packline</Link>
             </BreadcrumbLink>
           </BreadcrumbItem>
-          <BreadcrumbSeparator />
+          <BreadcrumbSeparator className="max-2xl:hidden" />
           {leaf ? (
             <>
-              <BreadcrumbItem>
+              <BreadcrumbItem className="shrink-0">
                 <BreadcrumbLink asChild>
                   <Link to={page.path}>{page.title}</Link>
                 </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem className="min-w-0">
-                <BreadcrumbPage className="truncate">{leaf}</BreadcrumbPage>
+                <BreadcrumbPage className="break-all">{leaf}</BreadcrumbPage>
               </BreadcrumbItem>
             </>
           ) : (
             <BreadcrumbItem>
-              <BreadcrumbPage>{page.title}</BreadcrumbPage>
+              <BreadcrumbPage>{titleFor(pathname)}</BreadcrumbPage>
             </BreadcrumbItem>
           )}
         </BreadcrumbList>
@@ -103,10 +108,10 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
       <div className="flex-1 sm:hidden" />
       {/* The Weather page's own header says it in full: on a phone, once is enough there. */}
       <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "max-sm:hidden" : undefined} />
-      <Button variant="outline" className={`gap-2 ${stack} max-sm:border-transparent max-sm:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
+      <Button variant="outline" className={`gap-2 ${stack} max-lg:border-transparent max-lg:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
         <Search aria-hidden />
-        <span className="sm:hidden">Find</span>
-        <span className="max-sm:hidden">Go to...</span>
+        <span className="lg:hidden">Find</span>
+        <span className="max-lg:hidden">Go to...</span>
         <KbdGroup className="hidden 2xl:inline-flex" aria-hidden>
           <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
           <Kbd>K</Kbd>

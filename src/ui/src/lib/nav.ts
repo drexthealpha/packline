@@ -14,3 +14,13 @@ export const PAGES: { path: string; title: string; icon: LucideIcon; question: s
 export function pageFor(pathname: string) {
   return PAGES.find((p) => p.path !== "/" && pathname.startsWith(p.path)) ?? PAGES[0]
 }
+
+/** A path one of the routes in App.tsx answers; anything else is the no-such-page screen. */
+export function knownPath(pathname: string) {
+  return /^\/(?:(?:suppliers|lots)(?:\/[^/]+)?|weather|orders|issues)?$/.test(pathname)
+}
+
+/** The tab title and the last crumb: the page's title, or "No such page". */
+export function titleFor(pathname: string) {
+  return knownPath(pathname) ? pageFor(pathname).title : "No such page"
+}

@@ -42,6 +42,18 @@ export const STATES = [
   { name: "lots", hash: `/lots/${ITEM}`, ready: (p) => p.getByText(/Skipped: \d/).waitFor() },
   { name: "pick-plan", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "500"), p.getByText(/^Short /).first().waitFor()) },
   { name: "pick-plan-invalid", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "12.5 boxes"), p.getByText(/Whole units only/).waitFor()) },
+  {
+    // A good plan first, then a bad number: the old plan must go.
+    name: "pick-plan-then-invalid",
+    hash: `/lots/${ITEM}`,
+    ready: async (p) => {
+      await pickPlan(p, "500")
+      await p.getByText(/^Short /).first().waitFor()
+      await p.getByLabel("Units to pick").fill("-5")
+      await p.getByRole("button", { name: "Plan the pick" }).click()
+      await p.getByText(/Whole units only/).waitFor()
+    },
+  },
   { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
   { name: "orders", hash: "/orders" },
   { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Mon/).first().waitFor() },

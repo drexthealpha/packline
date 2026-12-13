@@ -14,7 +14,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { BoardProvider } from "@/lib/api"
-import { PAGES, pageFor } from "@/lib/nav"
+import { PAGES, pageFor, titleFor } from "@/lib/nav"
 import MondayPage from "@/pages/monday"
 
 // Monday comes with the first load; the other screens (and the chart and form code only
@@ -112,7 +112,7 @@ function Shell() {
   const { pathname } = useLocation()
   usePageKeys()
   React.useEffect(() => {
-    document.title = `${pageFor(pathname).title} · Packline`
+    document.title = `${titleFor(pathname)} · Packline`
     toast.dismiss() // a message belongs to the page it came from
   }, [pathname])
   return (

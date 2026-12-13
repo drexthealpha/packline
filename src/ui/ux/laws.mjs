@@ -440,6 +440,48 @@ async function pageChecks(page, where, vp, theme) {
   return data
 }
 
+// Packline's own screen rules (from the review of 13 Dec 2026), on every screen and width:
+//   S1 the header is one line (no control drops to a second row)
+//   S2 chart labels never run into each other
+//   S3 the tab title names the screen ("No such page" for an unknown address)
+//   S4 a form showing an error shows no result from an earlier, valid entry
+const TITLES = { "": "Monday", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
+async function screenChecks(page, where, state) {
+  const d = await page.evaluate(() => {
+    const U = window.__ux
+    const out = { header: [], ticks: [], title: document.title, stale: [] }
+    const h = document.querySelector("[data-site-header]")
+    if (h) {
+      const kids = [...h.children].filter((el) => U.visible(el)).map((el) => ({ el, r: el.getBoundingClientRect() }))
+      const mid = (r) => r.top + r.height / 2
+      const first = kids.length ? mid(kids[0].r) : 0
+      for (const k of kids) if (Math.abs(mid(k.r) - first) > 8) out.header.push(`${U.label(k.el)} sits ${Math.round(mid(k.r) - first)}px below the first row`)
+    } else out.header.push("no [data-site-header]")
+    for (const svg of document.querySelectorAll(".recharts-wrapper svg")) {
+      const boxes = [...svg.querySelectorAll("[class*=recharts-cartesian-axis-tick] text")].filter((t) => U.visible(t)).map((t) => ({ t: t.textContent, r: t.getBoundingClientRect() }))
+      for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i].r, b = boxes[j].r
+          const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          if (ox > 1 && oy > 1) out.ticks.push(`"${boxes[i].t}" runs into "${boxes[j].t}" (${Math.round(oy)}px)`)
+        }
+    }
+    for (const msg of document.querySelectorAll("[data-slot=form-message]")) {
+      if (!U.visible(msg) || !msg.textContent.trim()) continue
+      const card = msg.closest("[role=tabpanel], [data-slot=card]") ?? document.body
+      for (const res of card.querySelectorAll("table[aria-label='Pick plan'], [role=alert]"))
+        if (U.visible(res) && !res.contains(msg)) out.stale.push(`"${msg.textContent.trim()}" shown with an old result: ${U.label(res)}`)
+    }
+    return out
+  })
+  check("S1", "The header is one line", where, d.header)
+  check("S2", "Chart labels never run into each other", where, d.ticks)
+  const want = `${state.name === "not-found" ? "No such page" : TITLES[state.hash.split("/")[1] ?? ""]} · Packline`
+  check("S3", "The tab title names the screen", where, d.title === want ? [] : [`"${d.title}", want "${want}"`])
+  check("S4", "A form with an error shows no earlier result", where, d.stale)
+}
+
 // U5 R9, U3 R6, R8, R10, U4 R1, U2 rule list 14: the screen's main action.
 function primaryChecks(data, where, vp, state) {
   if (!state.primary) return
@@ -734,6 +776,7 @@ try {
         if (theme === "light") {
           const data = await pageChecks(page, where, vp, theme)
           primaryChecks(data, where, vp, { primary: PRIMARY.has(state.name) })
+          await screenChecks(page, where, state)
           await tableFitCheck(page, where, state.name)
           if (!state.name.includes("dialog") && !state.name.includes("menu") && !state.name.includes("sheet")) await focusCheck(page, where)
           if (vp.width === 1280) await resizeCheck(page, where, "zoom")

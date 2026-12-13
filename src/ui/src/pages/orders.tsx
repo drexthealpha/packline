@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useBoard, type LateOrder } from "@/lib/api"
 import { count, day, money, money0, shortId } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { WrapTick } from "@/components/wrap-tick"
+import { WrapTick, wrappedChartHeight } from "@/components/wrap-tick"
 
 const revenueConfig = {
   revenue: { label: "Booked", color: "var(--chart-1)" },
@@ -134,7 +134,12 @@ export default function OrdersPage() {
               {b.revenue.products.length === 0 ? (
                 <EmptyState icon={Gift} title="No revenue booked yet" />
               ) : (
-                <ChartContainer config={revenueConfig} className="aspect-auto h-[30rem] w-full" data-user-content>
+                <ChartContainer
+                  config={revenueConfig}
+                  className="aspect-auto w-full"
+                  style={{ height: wrappedChartHeight(b.revenue.products.map((p) => p.name), mobile ? 12 : 24) }}
+                  data-user-content
+                >
                   <BarChart data={b.revenue.products} layout="vertical" margin={{ left: 0, right: 64 }} accessibilityLayer title="Revenue booked and shipped by basket, bar chart">
                     <CartesianGrid horizontal={false} />
                     <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 120 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />

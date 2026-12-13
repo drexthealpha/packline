@@ -17,7 +17,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { BI_DASHBOARD, lineDone, offline, useBoard, useTicks } from "@/lib/api"
-import { PAGES, pageFor } from "@/lib/nav"
+import { PAGES, knownPath, pageFor } from "@/lib/nav"
 import { day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
@@ -69,7 +69,7 @@ export function AppSidebar() {
             <SidebarMenu>
               {PAGES.map((p) => (
                 <SidebarMenuItem key={p.path}>
-                  <SidebarMenuButton asChild isActive={current.path === p.path} tooltip={`${p.title}: ${p.question}`}>
+                  <SidebarMenuButton asChild isActive={knownPath(pathname) && current.path === p.path} tooltip={`${p.title}: ${p.question}`}>
                     <NavLink to={p.path} onClick={() => setOpenMobile(false)} aria-label={counts[p.path] ? `${p.title}, ${counts[p.path]} waiting` : p.title}>
                       <p.icon aria-hidden />
                       <span>{p.title}</span>
