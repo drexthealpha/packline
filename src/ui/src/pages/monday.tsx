@@ -34,7 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, hour, money0, pct, units } from "@/lib/format"
+import { count, day, money0, pct, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -378,7 +378,6 @@ export default function MondayPage() {
       action: { label: "Undo", onClick: () => void set(item, false) },
     })
   }
-  const now = b?.humidity?.now
   const preview = !!useAsOf()
   const done = (a: ActionItem) => !preview && isDone(a)
   const firstOpen = b?.actionItems.findIndex((a) => !done(a)) ?? -1
@@ -396,7 +395,7 @@ export default function MondayPage() {
                 {preview ? `Preview of ${day(b.asof)}.` : `Today: ${day(b.asof)} (the contest's today).`}
               </span>
               <span className="max-sm:hidden">
-                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from {now ? hour(now) : "the last check"}.
+                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed for the coming hours" : "live forecast"}.
               </span>
             </>
           ) : (

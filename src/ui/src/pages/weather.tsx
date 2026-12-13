@@ -122,7 +122,12 @@ export default function WeatherPage() {
             </CardHeader>
             <CardContent className="px-4">
               <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
-              {h && <p className="text-muted-foreground mt-1">{hour(h.now)} warehouse time ({WAREHOUSE_ZONE}), {h.source === "mock" ? `forecast recorded ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "earlier"}` : `live forecast${h.fetchedAt ? `, fetched ${when(h.fetchedAt)}` : ""}`}</p>}
+              {/* One "now": live or recorded, and the clock the times are in. */}
+              {h && (
+                <p className="text-muted-foreground mt-1" data-forecast-line>
+                  {h.source === "mock" ? "Forecast: recorded (live site unreachable), replayed for the coming hours." : `Forecast: live${h.fetchedAt ? `, fetched at ${when(h.fetchedAt).slice(-5)}` : ""}.`} Times are warehouse time ({WAREHOUSE_ZONE}).
+                </p>
+              )}
             </CardContent>
           </Card>
           <Card className="gap-2 py-4">

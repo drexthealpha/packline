@@ -18,7 +18,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useAsOf, useBoard, type Board } from "@/lib/api"
-import { day, hour, when } from "@/lib/format"
+import { day, when } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
@@ -27,10 +27,10 @@ import { cn } from "@/lib/utils"
  * line at 48 px or more each, 320 px wide included. */
 const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:px-1.5 max-lg:has-[>svg]:px-1.5 max-lg:text-base max-lg:leading-tight"
 
-/** Plainly, on every page: is the weather forecast behind the damp-air alerts live or a
- * recording, and from when. Live: api.weather.gov, with the time Packline fetched it.
- * Recorded: the offline mock replays a recorded forecast from the current hour, the same
- * "replayed from" hour the Monday page shows. It never names the stock data's date. */
+/** Plainly, on every page but Weather (which says it in full): is the weather forecast
+ * behind the damp-air alerts live or a recording. Live: api.weather.gov, with the time
+ * Packline fetched it. Recorded: the offline mock replays a recorded forecast for the
+ * coming hours. It names no date. */
 /** "08:00" when fetched today on this computer, else "Sat 12 Dec, 08:00". */
 function fetched(iso: string) {
   const d = new Date(iso)
@@ -43,11 +43,11 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   const live = humidity.source !== "mock"
   const text = live
     ? `Weather: live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
-    : `Weather: recorded forecast${humidity.now ? `, replayed from ${hour(humidity.now)}` : ""}`
+    : "Weather: recorded forecast, replayed"
   // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
   const mid = live
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
-    : `Weather: recorded${humidity.now ? `, from ${day(humidity.now.slice(0, 10))}` : ""}`
+    : "Weather: recorded"
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
   // tooltip, and the Weather page says it in full; under 390 px (one header row), and on the Weather page itself, only that page does.
   return (
@@ -121,8 +121,8 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
           )}
         </BreadcrumbList>
       </Breadcrumb>
-      {/* The Weather page's own header says it in full: on a phone, once is enough there. */}
-      <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "max-sm:hidden" : undefined} />
+      {/* The Weather page says it in full: once is enough there. */}
+      <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "hidden" : undefined} />
       <Button variant="outline" className={`gap-2 ${stack} max-lg:border-transparent max-lg:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
         <Search aria-hidden />
         <span className="lg:hidden">Find</span>
