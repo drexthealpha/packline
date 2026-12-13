@@ -22,20 +22,19 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 ## A 5-minute walk for reviewers
 
 Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable. The walk assumes a
-fresh install (header "0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
+fresh install ("0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" below lists it, and the fallback: 117 arrive on time Fri 11 Dec.
-2. On the **Pull expired stock** card, click **Done**. The header says "1 of 7 done" and the **Monday** count in
-   the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
+2. On the **Pull expired stock** card, click **Done**: "1 of 7 done", and the menu's
+   **Monday** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
    (it expires within 21 days).
-6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell
-   (damp air inside; low-severity watch issues for outdoor 85%+). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
-7. **IRIS BI dashboard** (menu, desktop browser). It has its own IRIS login form: `superuser`, password `SYS`.
+6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell. On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+7. **IRIS BI dashboard** (menu, desktop browser). Its own IRIS login: `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
 The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
@@ -57,13 +56,13 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 | 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`; each fetch also goes through SCO's bulk upload (Data Integration) into the custom object `WeatherReading` (`Packline.WeatherUpload`); SCO issue analysis runs the SOP `Packline.DampAirSOP` on each damp-air issue; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
-| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; a desktop view; each filter sits on the widget it filters) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
+| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How each number is worked out:
 
 - **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`).
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
-- **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable. Only Poor and Very poor get a Monday call line.
+- **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Lots**: removal date = expiry - 21 days (can no longer ship); alert date = expiry - 30 (pack first).
 - **Next lot**: first shippable lot by expiry; a lot expiring on day 21 is skipped (`minDays=20` keeps it).
 - **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then what arrives within 7 days. Fallback: order what on-time arrivals leave short, from the part's most punctual supplier (median lead time).
@@ -71,7 +70,6 @@ How each number is worked out:
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
 - **Issues**: one per event, with owner and next step. Hourly, a Do-first issue whose problem has cleared is closed in SCO.
-- **Value at cost**: units x PO unit cost.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
 
@@ -93,7 +91,7 @@ SC_Data --> cubes --> SCO Business KPIs, IRIS BI dashboard Packline/Warehouse
 SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSON) --> the pages
 ```
 
-The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both agree.
+The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host.
 API errors are JSON: 400 for a bad argument or a body that is not a JSON object sent as application/json (nothing changes), 404 for an unknown supplier, issue, item or route, 405 for a wrong method.
 Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service and setup call the classes behind those routes in-process.
 
@@ -133,13 +131,21 @@ to the IRIS user, so no sudo). Then `./setup.sh` or `./setup.sh --ipm` installs 
 ## What was hard
 
 - A blank page: IRIS answers a missing login with a bare 401. The API now sends a Basic challenge.
-- BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description and takes no second close: a second call is its own issue.
 
 ## Bonus Table
 
 | Bonus Title | Proof | Added |
 |---|---|---|
-| Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
+| Build Your Own Dataset | | |
+| Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
-| IPM | `module.xml` | + |
+| Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
+| IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0` | + |
+| Online Demo | | |
+| Implement an InterSystems Community Idea | | |
+| Find a Bug in Supply Chain Orchestrator | | |
+| Complete the Survey | | |
+| First Article on Developer Community | | |
+| Second Article on Developer Community | | |
+| Video | | |
