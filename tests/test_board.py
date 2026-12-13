@@ -116,6 +116,27 @@ def test_action_items_match_the_sentences(data):
     assert calls and all(r.startswith("SUP-") for r in calls)
 
 
+def test_only_red_standings_get_a_monday_call(data):
+    """A call line is for a supplier in the red bands of the standing (Very poor, Poor);
+    Cocoa Ridge, Watch at 89.5% on time, stays on the Suppliers page."""
+    b = board.monday_board(data, "2026-12-11")
+    standing = {s["supplierId"]: s for s in b["suppliers"]}
+    calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
+    assert calls == ["SUP-0005", "SUP-0002"]
+    assert all(standing[r]["standing"] in ("Very poor", "Poor") for r in calls)
+    cocoa = next(s for s in b["suppliers"] if s["name"].startswith("Cocoa Ridge"))
+    assert cocoa["standing"] == "Watch" and cocoa["supplierId"] not in calls
+
+
+def test_expiring_line_has_a_next_step(data):
+    """The expiring line names the first lot of the mark-down order as its next step."""
+    b = board.monday_board(data, "2026-12-11")
+    line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
+    first = b["expiring"]["markdown"][0]
+    assert line["nextStep"].startswith(f"Mark down {first['quantity']:,.0f} {first['name']} first")
+    assert "53 lots" in line["nextStep"] and "Issues page" in line["nextStep"]
+
+
 def test_supplier_detail_agrees_with_the_scorecard(data):
     b = board.monday_board(data, "2026-12-11")
     for s in b["suppliers"]:

@@ -233,6 +233,21 @@ NEXT_STEP = {
 }
 
 
+CALL_STANDINGS = ("Very poor", "Poor")
+
+
+def expiring_next_step(markdown):
+    """The expiring line's next step: the first lot of the mark-down order, by name, then
+    where the rest are."""
+    if not markdown:
+        return NEXT_STEP["expiring"]
+    first = markdown[0]
+    rest = len(markdown) - 1
+    return (f"Mark down {plain.num(first['quantity'])} {first['name']} first (expires "
+            f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow in the "
+            f"mark-down order on the Issues page, soonest expiry first.")
+
+
 def action_uid(kind, ref, asof):
     """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
     return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
@@ -352,8 +367,11 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     todo = []
     for r in week["atRisk"][:3]:
         todo.append(("short", r["productId"], short_text(r, week["days"])))
+    # A call line only for a supplier in the red bands of the standing (Very poor, Poor) with
+    # POs due this week. Watch (amber) suppliers stay on the Suppliers page, not on Monday's
+    # list; an overdue shipment that blocks a part is chased on its "short" line.
     for s in suppliers:
-        if s["standing"] in ("Very poor", "Poor", "Watch") and s["openPOsDueSoon"]:
+        if s["standing"] in CALL_STANDINGS and s["openPOsDueSoon"]:
             todo.append(("call", s["supplierId"],
                 f"Call {s['name']} ({s['standing']}, score {plain.num(s['score'], 1)}): on time "
                 f"{s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}; "
@@ -384,8 +402,9 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, data["productInventory"], humidity)
+        step = expiring_next_step(expiring["markdown"]) if k == "expiring" else NEXT_STEP[k]
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
-                             "owner": OWNER[k], "nextStep": NEXT_STEP[k]})
+                             "owner": OWNER[k], "nextStep": step})
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "suppliers": suppliers, "standingRule": scorecard.RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,

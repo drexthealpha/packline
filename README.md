@@ -125,7 +125,7 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 90 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 92 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
