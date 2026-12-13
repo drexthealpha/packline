@@ -1,7 +1,7 @@
 """Can this week's baskets be packed?
 
-Open and part-shipped store orders that must ship within `days` (including overdue
-ones) are exploded through the bill of materials into parts. Each part's need is set
+Open and part-shipped store orders whose committed ship date falls within `days`
+(including overdue ones) are exploded through the bill of materials into parts. Each part's need is set
 against its shippable stock (lots.available). A gap is then set against the supply that
 arrives within the same days: supply shipments in transit (by ETA) and what is still to
 ship on Open and PartialShip PO lines (by requested date). The first of those that cover
@@ -26,14 +26,20 @@ def _get(row, key):
     return None
 
 
+def ship_by(order):
+    """The date an order must ship: its committed ship date (the promise, the same date the
+    late-store-orders count uses), else its requested ship date."""
+    return to_date(_get(order, "committedShipDate") or _get(order, "requestedShipDate"))
+
+
 def basket_demand(sales_orders, sales_lines, shipment_lines, asof, days=7):
-    """Units of each finished product still to ship on orders due by asof + days."""
+    """Units of each finished product still to ship on orders whose committed ship date
+    (see ship_by) is on or before asof + days, overdue ones included."""
     asof = to_date(asof)
     horizon = asof + timedelta(days=days)
     due = {_get(o, "uid") for o in sales_orders
            if _get(o, "orderStatus") in OPEN
-           and to_date(_get(o, "requestedShipDate") or _get(o, "committedShipDate")) is not None
-           and to_date(_get(o, "requestedShipDate") or _get(o, "committedShipDate")) <= horizon}
+           and ship_by(o) is not None and ship_by(o) <= horizon}
     shipped = defaultdict(float)
     for s in shipment_lines:
         shipped[_get(s, "salesOrderLineId")] += to_number(_get(s, "quantityShipped"))

@@ -9,6 +9,19 @@ def test_demand_counts_only_what_is_left_to_ship(data):
     assert demand and all(k.startswith("PROD") and v > 0 for k, v in demand.items())
 
 
+def test_demand_goes_by_committed_ship_date():
+    """The committed date is the promise (late store orders use it too); the requested date
+    only counts when there is no committed one."""
+    orders = [
+        {"uid": "A", "orderStatus": "Open", "requestedShipDate": "2026-12-12", "committedShipDate": "2026-12-26"},
+        {"uid": "B", "orderStatus": "Open", "requestedShipDate": "2026-12-26", "committedShipDate": "2026-12-15"},
+        {"uid": "C", "orderStatus": "PartialShip", "requestedShipDate": "2026-12-14", "committedShipDate": ""},
+        {"uid": "D", "orderStatus": "Closed", "requestedShipDate": "2026-12-12", "committedShipDate": "2026-12-12"}]
+    lines = [{"uid": o + "1", "salesOrderId": o, "ProductId": "P" + o, "Quantity": "2"} for o in "ABCD"]
+    demand = packweek.basket_demand(orders, lines, [], "2026-12-11", 7)
+    assert demand == {"PB": 2, "PC": 2}
+
+
 def test_explode_uses_primary_components(data):
     parts = packweek.explode({"PROD001": 1}, data["BOM"])
     expect = {r["itemId"]: float(r["quantity"]) for r in data["BOM"]
@@ -17,15 +30,15 @@ def test_explode_uses_primary_components(data):
 
 
 def test_week_check_on_real_data(data):
-    """Candy Canes, checked by hand against the CSVs: need 180, 70 shippable, so 110 off the
-    shelf. 2,448 are on 10 supply shipments still in transit (status Shipped), and 2,082 are
+    """Candy Canes, checked by hand against the CSVs: need 174 on orders with a committed
+    ship date by Fri 18 Dec, 70 shippable, so 104 off the shelf. 2,448 are on 10 supply shipments still in transit (status Shipped), and 2,082 are
     still to ship on PO lines due by Fri 18 Dec (870 on Open POs; 390 + 290 + 330 + 63 + 139
     left on PartialShip POs). The earliest cover is a shipment due Tue 8 Dec: chase that."""
     week = packweek.week_check(data, "2026-12-11", 7)
     short = {r["productId"]: r for r in week["short"]}
     assert set(short) == {"PART001"}
     r = short["PART001"]
-    assert (r["need"], r["shippable"], r["gap"]) == (180, 70, 110)
+    assert (r["need"], r["shippable"], r["gap"]) == (174, 70, 104)
     assert r["shippable"] == lots.available(data["productInventory"], "PART001", "2026-12-11")
     assert (r["inTransit"], r["arriving"], r["shortfall"]) == (2448, 4530, 0)
     c = r["cover"][0]

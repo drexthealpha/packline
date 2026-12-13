@@ -23,7 +23,7 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.weather.gov is unreachable.
 
-1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
+1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
 2. On the **Pull expired stock** card, click **Done**. The header says "1 of 8 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
@@ -68,7 +68,7 @@ How each number is worked out:
 - **Lots** carry a removal date (expiry minus 21 days: it can no longer ship) and an alert date (minus 30:
   pack it first). The next lot is the first shippable one by expiry; a pick plan fills a quantity in that order.
   A lot expiring on day 21 is skipped (PART004's 1 Jan lot); `minDays=20` changes that (unanswered by the organisers).
-- **Short this week** = store orders shipping within 7 days, through the bill of materials, against shippable
+- **Short this week** = store orders with a committed ship date within 7 days (as for late orders), through the bill of materials, against shippable
   stock, then against what arrives within 7 days: shipments in transit (by ETA) and what is left on Open and
   part-shipped PO lines. The first overdue cover is the one to chase.
 - **Late store order** = open or part-shipped, committed ship date passed.
@@ -123,7 +123,7 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 89 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 90 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
