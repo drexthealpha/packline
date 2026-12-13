@@ -65,6 +65,8 @@ export type Lot = {
   reason?: string
 }
 
+export type Arrival = { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string; standing?: string; onTimePct?: number }
+
 export type ShortPart = {
   productId: string
   name: string
@@ -82,7 +84,12 @@ export type ShortPart = {
    * arrival that covers the gap instead, and the best source for this part. */
   reorder?: {
     quantity: number
-    backup: { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string; standing?: string; onTimePct?: number } | null
+    backup: Arrival | null
+    /** On-time arrivals from suppliers not Poor or Very poor that cover the gap. */
+    covers?: Arrival[]
+    /** The other overdue arrivals of the part, to chase as well. */
+    chase?: (Arrival & { daysOverdue: number })[]
+    by?: string
     supplierId: string | null
     supplier?: string
     deliveries?: number

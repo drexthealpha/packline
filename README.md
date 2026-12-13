@@ -25,7 +25,7 @@ Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.g
 fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
-   FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: a backup order (Prairie Crunch is Very poor).
+   FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Monday** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
@@ -121,7 +121,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 106 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 108 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

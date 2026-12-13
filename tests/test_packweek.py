@@ -111,37 +111,88 @@ def test_need_matches_a_plain_count(data):
 
 
 def test_reorder_on_real_data(data):
-    """Candy Canes: if the overdue FedEx shipment does not come, the 117 on Prairie Crunch's
-    shipment due Fri 11 Dec would cover the 104, but Prairie Crunch is Very poor, so a backup
-    is ordered from the best source: Ribbon & Box Packaging, 33 of 33 candy-cane deliveries by the PO date,
-    5 days (median) from PO to delivery."""
+    """Candy Canes on 11 Dec: if the overdue FedEx shipment does not come, Prairie Crunch's
+    117 due that day is not counted on (Very poor), but Cocoa Ridge (Watch) has 160 due
+    Sat 12 Dec, before a backup from Ribbon & Box could arrive (16 Dec): no backup order.
+    The card and the board's quantity say the same; the other overdue shipments of the part
+    are named to chase."""
     from packline import board
-    r = {x["productId"]: x for x in packweek.week_check(data, "2026-12-11", 7)["atRisk"]}["PART001"]
+    b = board.monday_board(data, "2026-12-11")
+    r = {x["productId"]: x for x in b["week"]["atRisk"]}["PART001"]
     ro = r["reorder"]
     assert ro["quantity"] == 0
-    assert (ro["backup"]["supplierId"], ro["backup"]["quantity"], ro["backup"]["date"]) == ("SUP-0005", 117, "2026-12-11")
+    assert [(c["supplierId"], c["quantity"], c["date"]) for c in ro["covers"]] == [("SUP-0003", 160, "2026-12-12")]
+    assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0005", 117)
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
-    step = board.monday_board(data, "2026-12-11")["actionItems"][0]["nextStep"]
-    # Prairie Crunch is Very poor: its 117 "were due" on the data day, never counted on: a backup order.
-    assert "117 were due Fri 11 Dec from Prairie Crunch Snacks, a Very poor supplier (59.6% on time)" in step
-    assert "order a backup of 104 from Ribbon & Box Packaging (100% on time for this part, about 5 days)" in step
-    assert "arrive on time" not in step and "no extra order" not in step
+    step = b["actionItems"][0]["nextStep"]
+    assert "160 from Cocoa Ridge Chocolatiers due Sat 12 Dec cover it: no extra order needed" in step
+    assert "backup" not in step and "Prairie" not in step
+    assert ("Also chase 210 from Harvest Hollow Nut Co. (due Tue 8 Dec), 440 from Cocoa Ridge Chocolatiers "
+            "(due Tue 8 Dec), 150 from Ribbon & Box Packaging (due Thu 10 Dec).") in step
 
 
 def test_fallback_never_counts_on_a_poor_supplier(data):
-    """On 14 Dec the fallback for Candy Canes is Golden Oven (Poor): a backup order, not
-    "no extra order needed". A Reliable supplier's arrival is still enough."""
+    """On 14 Dec Golden Oven's 290 (Poor) comes first but is skipped; Cocoa Ridge's 250 due
+    Tue 15 Dec covers the 159."""
     from packline import board
     b = board.monday_board(data, "2026-12-14")
-    for a in b["actionItems"]:
-        assert "arrive on time" not in a["nextStep"]
     step = b["actionItems"][0]["nextStep"]
-    assert "from Golden Oven Bakery, a Poor supplier (63.7% on time): order a backup of 159" in step
-    r = {"reorder": {"quantity": 0, "supplierId": None,
-                     "backup": {"quantity": 50, "supplier": "X", "supplierId": "S1", "date": "2026-12-12",
-                                "standing": "Reliable", "onTimePct": 95.0}},
-         "cover": [{"overdue": True}], "gap": 40}
-    assert board.short_next_step(r).endswith("50 from X are due Sat 12 Dec: no extra order needed.")
+    assert "250 from Cocoa Ridge Chocolatiers due Tue 15 Dec cover it: no extra order needed" in step
+    assert "Golden Oven" not in step.split("Also chase")[0]
+
+
+_SOURCES = {("X", "A"): {"delivered": 10, "onTime": 9, "leadDays": 6},
+            ("X", "B"): {"delivered": 10, "onTime": 7, "leadDays": 3},
+            ("X", "C"): {"delivered": 2, "onTime": 2, "leadDays": 1}}
+_LATE = {"kind": "shipment", "shipmentId": "S1", "poId": "P1", "supplierId": "A", "date": "2026-12-08",
+         "quantity": 80, "overdue": True, "daysOverdue": 3}
+
+
+def _fallback(supply, gap=100, poor=("P",)):
+    from packline import board
+    row = {"productId": "X", "gap": gap, "cover": [_LATE]}
+    ro = packweek.reorder(row, [_LATE] + supply, _SOURCES, {"A": "Acme", "B": "Best", "P": "Poorly"},
+                          "2026-12-11", "2026-12-18", poor=set(poor))
+    for c in ro["covers"] + [ro["skipped"] or {}]:
+        c["standing"] = "Very poor" if c.get("supplierId") == "P" else "Reliable"
+    return ro, board.short_next_step(dict(row, reorder=ro))
+
+
+def test_fallback_covered_by_good_arrivals():
+    """A Very poor 120 first is skipped; good arrivals of 60 and 50 before a backup could
+    arrive (17 Dec) cover the 100: no backup."""
+    ro, step = _fallback([
+        {"kind": "po", "poId": "P2", "supplierId": "P", "date": "2026-12-12", "quantity": 120, "overdue": False},
+        {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-13", "quantity": 60, "overdue": False},
+        {"kind": "po", "poId": "P4", "supplierId": "B", "date": "2026-12-15", "quantity": 50, "overdue": False}])
+    assert ro["quantity"] == 0 and [c["poId"] for c in ro["covers"]] == ["P3", "P4"]
+    assert step == ("Chase it for a firm date. If it fails, 60 from Best due Sun 13 Dec and 50 from Best "
+                    "due Tue 15 Dec cover it: no extra order needed.")
+
+
+def test_fallback_partly_covered_orders_the_rest():
+    """Good 30 within the week; a good 50 after a backup could arrive (17 Dec) does not
+    count: a backup of 70, the same number as reorder.quantity."""
+    ro, step = _fallback([
+        {"kind": "po", "poId": "P2", "supplierId": "B", "date": "2026-12-14", "quantity": 30, "overdue": False},
+        {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-18", "quantity": 50, "overdue": False}])
+    assert ro["quantity"] == 70 and ro["by"] == "2026-12-17"
+    assert (ro["supplierId"], ro["supplier"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("A", "Acme", 90.0, 6, "2026-12-17")
+    assert step == ("Chase it for a firm date. If it fails, 30 from Best due Mon 14 Dec cover 30: order a backup "
+                    "of 70 now from Acme (90% on time for this part, about 6 days).")
+
+
+def test_fallback_only_poor_arrivals_orders_all():
+    """Only a Very poor supplier's arrival: a backup for the whole gap. Another overdue
+    shipment of the part is named to chase."""
+    other = {"kind": "shipment", "shipmentId": "S9", "poId": "P9", "supplierId": "B", "date": "2026-12-09",
+             "quantity": 40, "overdue": True, "daysOverdue": 2}
+    ro, step = _fallback([other,
+        {"kind": "po", "poId": "P2", "supplierId": "P", "date": "2026-12-12", "quantity": 500, "overdue": False}])
+    assert ro["quantity"] == 100 and ro["covers"] == []
+    assert step == ("Chase it for a firm date. If it fails, nothing you can count on arrives by Thu 17 Dec "
+                    "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
+                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (due Wed 9 Dec).")
 
 
 def test_part_sources_match_a_plain_count(dataset, data):
@@ -164,22 +215,3 @@ def test_part_sources_match_a_plain_count(dataset, data):
             lead.append((d(s["DeliveryDate"]) - d(p["PlacedDate"])).days)
         got = packweek.part_sources(data)[("PART001", sup)]
         assert (got["delivered"], got["onTime"], got["leadDays"]) == (len(seen), on, sorted(lead)[len(lead) // 2])
-
-
-def test_reorder_orders_what_on_time_supply_leaves():
-    """Gap 100: an overdue 80 does not count, an on-time 30 within the week does, a 50 after
-    the week does not: order 70, from the source with the best on-time share over 5 or more
-    deliveries (a perfect record over 2 deliveries is not enough)."""
-    supply = [{"kind": "shipment", "shipmentId": "S1", "poId": "P1", "supplierId": "A", "date": "2026-12-08", "quantity": 80, "overdue": True},
-              {"kind": "po", "poId": "P2", "supplierId": "B", "date": "2026-12-14", "quantity": 30, "overdue": False},
-              {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-25", "quantity": 50, "overdue": False}]
-    sources = {("X", "A"): {"delivered": 10, "onTime": 9, "leadDays": 6},
-               ("X", "B"): {"delivered": 10, "onTime": 7, "leadDays": 3},
-               ("X", "C"): {"delivered": 2, "onTime": 2, "leadDays": 1}}
-    row = {"productId": "X", "gap": 100}
-    ro = packweek.reorder(row, supply, sources, {"A": "Acme"}, "2026-12-11", "2026-12-18")
-    assert ro["quantity"] == 70 and ro["backup"]["poId"] == "P2"
-    assert (ro["supplierId"], ro["supplier"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("A", "Acme", 90.0, 6, "2026-12-17")
-    from packline import board
-    step = board.short_next_step(dict(row, cover=supply[:1], reorder=ro))
-    assert step == "Chase it for a firm date. If the chase fails, order 70 now from Acme (90% on time for this part, about 6 days)."

@@ -166,18 +166,20 @@ def part_sources(data):
     return out
 
 
-def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5):
+def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, poor=()):
     """What to do if the overdue shipment or PO a short part waits for does not come.
-      quantity  the gap that on-time supply (not overdue, arriving within the week) leaves
-                open: what to order now; 0 when on-time supply covers it
-      backup    the first on-time arrival within the week, if any
       supplier  the source for this part with the best on-time share over at least
                 `min_deliveries` deliveries of it (ties: the shorter lead time), its lead
                 time (median days PO placed to delivered) and the day an order placed
-                today would arrive"""
+                today would arrive
+      covers    the on-time arrivals (not overdue) from suppliers not in `poor` (Poor and
+                Very poor are not counted on) that come before a backup order could
+                (else by the end of the week), first ones first, until they cover the gap
+      quantity  the gap those leave open: the backup to order; 0 when they cover it
+      backup    the first of the covers, if any
+      skipped   the first on-time arrival from a poor supplier that was not counted on
+      chase     the other overdue arrivals of the part, to chase as well"""
     asof = to_date(asof)
-    on_time = [r for r in supply if r["date"] and r["date"] <= horizon and not r["overdue"]]
-    quantity = max(0.0, row["gap"] - sum(r["quantity"] for r in on_time))
     best = None
     for (part, sid), s in sources.items():
         if part != row["productId"] or s["delivered"] < min_deliveries or s["leadDays"] is None:
@@ -185,11 +187,26 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5):
         key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
         if best is None or key < best[0]:
             best = (key, sid, s)
-    out = {"quantity": quantity, "backup": None, "supplierId": None}
-    if on_time:
-        b = on_time[0]
-        out["backup"] = {k: b.get(k) for k in ("kind", "shipmentId", "poId", "date", "quantity", "supplierId")}
-        out["backup"]["supplier"] = sup_names.get(b["supplierId"], b["supplierId"])
+    by = horizon
+    if best:
+        by = min(horizon, (asof + timedelta(days=best[2]["leadDays"])).isoformat())
+    on_time = [r for r in supply if r["date"] and r["date"] <= by and not r["overdue"]]
+    keep = ("kind", "shipmentId", "poId", "date", "quantity", "supplierId")
+    pick = lambda r: dict({k: r.get(k) for k in keep}, supplier=sup_names.get(r["supplierId"], r["supplierId"]))
+    covers, left = [], row["gap"]
+    for r in on_time:
+        if left <= 0:
+            break
+        if r["supplierId"] not in poor:
+            covers.append(pick(r))
+            left -= r["quantity"]
+    skipped = next((pick(r) for r in on_time if r["supplierId"] in poor), None)
+    first = next((c for c in row.get("cover", []) if c["overdue"]), None)
+    chase = [pick(r) | {"daysOverdue": r["daysOverdue"]} for r in supply if r["overdue"]
+             and not (first and (r.get("shipmentId"), r["poId"]) == (first.get("shipmentId"), first["poId"]))]
+    out = {"quantity": max(0.0, left), "by": by, "covers": covers,
+           "backup": covers[0] if covers else None, "skipped": skipped, "chase": chase,
+           "supplierId": None}
     if best:
         _, sid, s = best
         out.update(supplierId=sid, supplier=sup_names.get(sid, sid), deliveries=s["delivered"],
@@ -198,10 +215,11 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5):
     return out
 
 
-def week_check(data, asof, days=7):
+def week_check(data, asof, days=7, poor=()):
     """Per part: need for the week, shippable stock, the gap between them, the supply that
     arrives by the end of the week (in transit, then PO lines still to ship), and what is
-    still short after it. A part needs Sam when its gap is not covered, or is covered only
+    still short after it (poor: the ids of Poor and Very poor suppliers, whose arrivals
+    a backup order does not count on). A part needs Sam when its gap is not covered, or is covered only
     by supply that is already overdue (then the overdue shipment or PO is the one to chase)."""
     asof_d = to_date(asof)
     horizon = (asof_d + timedelta(days=days)).isoformat()
@@ -234,7 +252,8 @@ def week_check(data, asof, days=7):
         if gap > 0 and row["atRisk"]:
             if sources is None:
                 sources = part_sources(data)
-            row["reorder"] = reorder(row, supply.get(part, []), sources, sup_names, asof_d, horizon)
+            row["reorder"] = reorder(row, supply.get(part, []), sources, sup_names, asof_d, horizon,
+                                     poor=poor)
         rows.append(row)
     rows.sort(key=lambda r: (-r["shortfall"], -r["gap"]))
     return {"days": days, "baskets": demand, "parts": rows,

@@ -219,12 +219,18 @@ def short_text(r, days):
 
 
 
-def short_next_step(r, past=False):
+def _arrivals(rows):
+    """'160 from Cocoa Ridge due Sat 12 Dec and 151 from Cocoa Ridge due Sun 13 Dec'."""
+    parts = [f"{plain.num(c['quantity'])} from {c['supplier']} due {plain.day(c['date'])}" for c in rows]
+    return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
+
+
+def short_next_step(r):
     """The "Short this week" line's next step, with the fallback worked out from the data
-    (packweek.reorder): chase what is overdue; if that fails, the quantity to order and
-    from whom, or the on-time arrival that covers the gap; and the best source for more.
-    past: the board is for the contest data's last day, which every reader sees after it,
-    so the arrival "was due" that day rather than "is due"."""
+    (packweek.reorder): chase what is overdue; if that fails, the on-time arrivals from
+    suppliers that are not Poor or Very poor that cover the gap, and a backup order for
+    what they leave short (the same number as reorder.quantity); the other overdue
+    arrivals of the part to chase as well; and the best source for more."""
     ro = r.get("reorder")
     if not ro:
         return NEXT_STEP["short"]
@@ -232,22 +238,24 @@ def short_next_step(r, past=False):
     src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time for this part, about "
            f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
     out = "Chase it for a firm date. " if chase else ""
+    covers = ro.get("covers") or []
     if ro["quantity"] > 0:
-        out += f"{'If the chase fails, order' if chase else 'Order'} {plain.num(ro['quantity'])}"
-        return out + (f" now from {src}." if src else " now.")
-    b = ro["backup"]
-    due = (("was" if b["quantity"] == 1 else "were") if past else ("is" if b["quantity"] == 1 else "are")) + " due" if b else ""
-    if b and b.get("standing") in CALL_STANDINGS:
-        # A Poor or Very poor supplier is not counted on: a backup order from the best source.
-        out += (f"If it fails, {plain.num(b['quantity'])} {due} {plain.day(b['date'])} from "
-                f"{b['supplier']}, a {b['standing']} supplier ({plain.num(b['onTimePct'], 1)}% on time): "
-                f"order a backup of {plain.num(r['gap'])}")
-        return out + (f" from {src}." if src and ro["supplierId"] != b["supplierId"] else " now.")
-    if b:
-        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} {due} "
-                f"{plain.day(b['date'])}: no extra order needed.")
-    if src:
-        out += f" Best source for more: {src}."
+        if chase and covers:
+            out += f"If it fails, {_arrivals(covers)} cover {plain.num(r['gap'] - ro['quantity'])}: "
+        elif chase:
+            sk = ro.get("skipped")
+            why = (f" ({plain.num(sk['quantity'])} from {sk['supplier']}, a {sk['standing']} supplier, "
+                   f"is not counted on)") if sk and sk.get("standing") else ""
+            out += f"If it fails, nothing you can count on arrives by {plain.day(ro['by'])}{why}: "
+        out += f"{'order a backup of' if chase else 'Order'} {plain.num(ro['quantity'])}"
+        out += f" now from {src}." if src else " now."
+    elif covers:
+        out += f"If it fails, {_arrivals(covers)} cover it: no extra order needed."
+    more = ro.get("chase") or []
+    if more:
+        late = ", ".join(f"{plain.num(c['quantity'])} from {c['supplier']} (due {plain.day(c['date'])})"
+                         for c in more[:3])
+        out += f" Also chase {late}" + (f" and {len(more) - 3} more." if len(more) > 3 else ".")
     return out.strip()
 
 
@@ -403,15 +411,16 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()))
     revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof,
                                  data["salesShipmentLines"])
-    week = packweek.week_check(data, asof)
-    # The supplier of each fallback arrival, with its standing, so a Poor or Very poor
-    # supplier's PO is never counted on to arrive on time.
+    # A Poor or Very poor supplier's arrival is never counted on: a backup order covers it.
     by_sup = {s["supplierId"]: s for s in suppliers}
+    week = packweek.week_check(data, asof, poor={s["supplierId"] for s in suppliers
+                                                 if s["standing"] in CALL_STANDINGS})
     for r in week["atRisk"]:
-        b = (r.get("reorder") or {}).get("backup")
-        if b and b.get("supplierId") in by_sup:
-            b["standing"] = by_sup[b["supplierId"]]["standing"]
-            b["onTimePct"] = by_sup[b["supplierId"]]["onTimePct"]
+        ro = r.get("reorder") or {}
+        for b in ro.get("covers", []) + [ro.get("skipped") or {}]:
+            if b.get("supplierId") in by_sup:
+                b.update(standing=by_sup[b["supplierId"]]["standing"],
+                         onTimePct=by_sup[b["supplierId"]]["onTimePct"])
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pick = []
@@ -465,7 +474,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     for k, r, t in todo:
         uids = line_issues(k, r, asof, data["productInventory"], humidity)
         step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
-                else short_next_step(short_rows[r], to_date(asof) == to_date(SNAPSHOT)) if k == "short"
+                else short_next_step(short_rows[r]) if k == "short"
                 else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0], "uids": uids,
                              "owner": OWNER[k], "nextStep": step})

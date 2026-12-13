@@ -247,23 +247,21 @@ function ScoKpis({ kpis, onCards, revenueShipped, posted }: { kpis: ScoKpi[]; on
   )
 }
 
-/** If the overdue cover does not come: what to order, or the on-time arrival that covers
- * the gap instead, and the best source for the part (worked out in packweek.reorder). */
+/** If the overdue cover does not come: the on-time arrivals (not from a Poor or Very poor
+ * supplier) that cover the gap, a backup order for what they leave short, and the best
+ * source for the part (all worked out in packweek.reorder, the same numbers as card 1). */
 function Fallback({ r }: { r: ShortPart }) {
   const o = r.reorder!
   const lead = r.cover.some((c) => c.overdue) ? "If that fails: " : ""
-  const b = o.backup
-  // A Poor or Very poor supplier is never counted on to arrive on time.
-  const poor = b && (b.standing === "Poor" || b.standing === "Very poor")
+  const covers = o.covers ?? []
+  const got = covers.map((c) => `${units(c.quantity)} from ${c.supplier} due ${day(c.date)}`).join(", ")
   return (
     <p className="text-muted-foreground py-1" data-reorder>
       {o.quantity > 0
-        ? `${lead || "Order now: "}${lead ? "order " : ""}${units(o.quantity)}${o.supplier ? ` from ${o.supplier}` : ""}.`
-        : b && poor
-          ? `${lead}${units(b.quantity)} due ${day(b.date)} from ${b.supplier}, ${b.standing} (${pct(b.onTimePct ?? 0)} on time): order a backup of ${units(r.gap)}.`
-          : b
-            ? `${lead}${units(b.quantity)} from ${b.supplier} due ${day(b.date)}.`
-            : ""}
+        ? `${lead || "Order now: "}${got ? `${got}, then ` : ""}${lead ? "order a backup of " : ""}${units(o.quantity)}${o.supplier ? ` from ${o.supplier}` : ""}.`
+        : got
+          ? `${lead}${got} cover${covers.length === 1 ? "s" : ""} it.`
+          : ""}
       {o.supplier && o.leadDays != null ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time, about ${count(o.leadDays, "day")} from order to delivery.` : ""}
     </p>
   )
