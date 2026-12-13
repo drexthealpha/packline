@@ -478,8 +478,11 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String) As %Status [ P
         do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the change: "_$system.Status.GetErrorText(sc))
         quit $$$OK
     }
-    set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
-    write {"uid":(uid), "status":($select($isobject(st):st.status, 1:want)), "note":($select($isobject(st):st.note, 1:""))}.%ToJSON()
+    // What SCO now keeps for the issue, any kind (the mark-down lot issues SCO's KPI raises too).
+    set status = want, note = ""
+    &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
+    if SQLCODE set status = want, note = ""
+    write {"uid":(uid), "status":(status), "note":(note)}.%ToJSON()
     quit $$$OK
 }
 

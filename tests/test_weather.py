@@ -14,7 +14,9 @@ def test_readings_parse(weather_payload):
 def test_inside_humidity_from_the_dew_point():
     assert weather.inside_rh(15) == 100          # dew point at the warehouse temperature
     assert weather.inside_rh(-1.7) == 32         # 0 C air at 89% outside is dry inside
-    assert 59 <= weather.inside_rh(weather.rule()["dewC"]) <= 60
+    # The rule's dew point is the lowest 0.1 °C reading that counts: 7.2 °C gives 60%, 7.1 59%.
+    assert weather.rule()["dewC"] == 7.2 and "dew point 7.2 °C or more" in weather.rule()["text"]
+    assert (weather.inside_rh(7.2), weather.inside_rh(7.1)) == (60, 59)
     assert weather.inside_rh(None) is None
 
 

@@ -159,9 +159,12 @@ def spells_ahead(rows, threshold=DEFAULT_THRESHOLD, now=None, min_hours=MIN_HOUR
 
 
 def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_HOURS):
-    """The alert rule in the words the screens show."""
-    dew = 243.12 * math.log(threshold / 100 * _vapour(inside_c) / 6.112) / (
-        17.62 - math.log(threshold / 100 * _vapour(inside_c) / 6.112))
+    """The alert rule in the words the screens show. An hour counts when its inside humidity,
+    rounded to a whole percent (inside_rh), reaches the threshold, from a dew point read to
+    0.1 °C: so the dew point named is the lowest such reading that counts (7.2 °C at 60%
+    and 15 °C: 59.6% inside, shown and counted as 60%)."""
+    v = (threshold - 0.5) / 100 * _vapour(inside_c) / 6.112
+    dew = math.ceil(round(10 * 243.12 * math.log(v) / (17.62 - math.log(v)), 6)) / 10
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
             "dewC": round(dew, 1),
             "text": (f"Cold air dries out as it warms. So each hour counts by its humidity once inside at "
