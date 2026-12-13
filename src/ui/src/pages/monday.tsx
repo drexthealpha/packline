@@ -246,13 +246,18 @@ function ScoKpis({ kpis, onCards, revenueShipped, posted }: { kpis: ScoKpi[]; on
 function Fallback({ r }: { r: ShortPart }) {
   const o = r.reorder!
   const lead = r.cover.some((c) => c.overdue) ? "If that fails: " : ""
+  const b = o.backup
+  // A Poor or Very poor supplier is never counted on to arrive on time.
+  const poor = b && (b.standing === "Poor" || b.standing === "Very poor")
   return (
     <p className="text-muted-foreground py-1" data-reorder>
       {o.quantity > 0
         ? `${lead || "Order now: "}${lead ? "order " : ""}${units(o.quantity)}${o.supplier ? ` from ${o.supplier}` : ""}.`
-        : o.backup
-          ? `${lead}${units(o.backup.quantity)} from ${o.backup.supplier} arrive on time ${day(o.backup.date)}.`
-          : ""}
+        : b && poor
+          ? `${lead}${units(b.quantity)} due ${day(b.date)} from ${b.supplier}, ${b.standing} (${pct(b.onTimePct ?? 0)} on time): order a backup of ${units(r.gap)}${o.supplier && o.supplierId !== b.supplierId ? ` from ${o.supplier}` : ""}.`
+          : b
+            ? `${lead}${units(b.quantity)} from ${b.supplier} due ${day(b.date)}.`
+            : ""}
       {o.supplier && o.leadDays != null ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time, about ${count(o.leadDays, "day")} from order to delivery.` : ""}
     </p>
   )

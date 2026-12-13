@@ -12,7 +12,7 @@ cd packline
 ./setup.sh          # checks, dataset, SCO, Packline, data load, issues, KPIs (about 1 minute once images are pulled)
 ```
 
-Then open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS`.
+Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS`.
 
 ![The Monday page, served by SCO](docs/monday.png)
 
@@ -25,7 +25,7 @@ Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.g
 fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
-   FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" below lists it, and the fallback: 117 arrive on time Fri 11 Dec.
+   FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: a backup order (Prairie Crunch is Very poor).
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Monday** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
@@ -33,8 +33,7 @@ fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: **Last day to ship**: lots that go to stores only until Mon 14 Dec. Pick Gingerbread Cookies (PART004),
    then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
-6. **Weather**: click **Check the forecast now**: still one issue per spell. The recording replays from the
-   current hour: in a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+6. **Weather**: click **Check the forecast now**: still one issue per spell. In a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
@@ -67,7 +66,7 @@ How each number is worked out:
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Lots**: removal date = expiry - 21 days (can no longer ship); alert date = expiry - 30 (pack first).
 - **Next lot**: first shippable lot by expiry; a lot expiring on day 21 is skipped (`minDays=20` keeps it).
-- **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals leave short, from the part's most punctual supplier.
+- **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
 - **Late store order**: open or part-shipped, committed ship date passed.
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
@@ -122,7 +121,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 105 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 106 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

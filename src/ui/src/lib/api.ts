@@ -82,7 +82,7 @@ export type ShortPart = {
    * arrival that covers the gap instead, and the best source for this part. */
   reorder?: {
     quantity: number
-    backup: { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string } | null
+    backup: { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string; standing?: string; onTimePct?: number } | null
     supplierId: string | null
     supplier?: string
     deliveries?: number

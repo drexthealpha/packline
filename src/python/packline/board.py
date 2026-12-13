@@ -234,8 +234,14 @@ def short_next_step(r):
         out += f"{'If the chase fails, order' if chase else 'Order'} {plain.num(ro['quantity'])}"
         return out + (f" now from {src}." if src else " now.")
     b = ro["backup"]
+    if b and b.get("standing") in CALL_STANDINGS:
+        # A Poor or Very poor supplier is not counted on: a backup order from the best source.
+        out += (f"If it fails, {plain.num(b['quantity'])} are due {plain.day(b['date'])} from "
+                f"{b['supplier']}, a {b['standing']} supplier ({plain.num(b['onTimePct'], 1)}% on time): "
+                f"order a backup of {plain.num(r['gap'])}")
+        return out + (f" from {src}." if src and ro["supplierId"] != b["supplierId"] else " now.")
     if b:
-        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} arrive on time "
+        out += (f"If it fails, {plain.num(b['quantity'])} from {b['supplier']} are due "
                 f"{plain.day(b['date'])}: no extra order needed.")
     if src:
         out += f" Best source for more: {src}."
@@ -395,6 +401,14 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof,
                                  data["salesShipmentLines"])
     week = packweek.week_check(data, asof)
+    # The supplier of each fallback arrival, with its standing, so a Poor or Very poor
+    # supplier's PO is never counted on to arrive on time.
+    by_sup = {s["supplierId"]: s for s in suppliers}
+    for r in week["atRisk"]:
+        b = (r.get("reorder") or {}).get("backup")
+        if b and b.get("supplierId") in by_sup:
+            b["standing"] = by_sup[b["supplierId"]]["standing"]
+            b["onTimePct"] = by_sup[b["supplierId"]]["onTimePct"]
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pick = []

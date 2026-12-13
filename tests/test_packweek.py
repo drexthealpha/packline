@@ -112,8 +112,8 @@ def test_need_matches_a_plain_count(data):
 
 def test_reorder_on_real_data(data):
     """Candy Canes: if the overdue FedEx shipment does not come, the 117 on Prairie Crunch's
-    shipment due Fri 11 Dec (on time) cover the 104, so nothing extra is ordered. The best
-    source for more: Ribbon & Box Packaging, 33 of 33 candy-cane deliveries by the PO date,
+    shipment due Fri 11 Dec would cover the 104, but Prairie Crunch is Very poor, so a backup
+    is ordered from the best source: Ribbon & Box Packaging, 33 of 33 candy-cane deliveries by the PO date,
     5 days (median) from PO to delivery."""
     from packline import board
     r = {x["productId"]: x for x in packweek.week_check(data, "2026-12-11", 7)["atRisk"]}["PART001"]
@@ -122,8 +122,26 @@ def test_reorder_on_real_data(data):
     assert (ro["backup"]["supplierId"], ro["backup"]["quantity"], ro["backup"]["date"]) == ("SUP-0005", 117, "2026-12-11")
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
     step = board.monday_board(data, "2026-12-11")["actionItems"][0]["nextStep"]
-    assert "117 from Prairie Crunch Snacks arrive on time Fri 11 Dec: no extra order needed" in step
-    assert "Ribbon & Box Packaging (100% on time for this part, about 5 days)" in step
+    # Prairie Crunch is Very poor: its 117 are "due", never counted on; a backup order instead.
+    assert "117 are due Fri 11 Dec from Prairie Crunch Snacks, a Very poor supplier (59.6% on time)" in step
+    assert "order a backup of 104 from Ribbon & Box Packaging (100% on time for this part, about 5 days)" in step
+    assert "arrive on time" not in step and "no extra order" not in step
+
+
+def test_fallback_never_counts_on_a_poor_supplier(data):
+    """On 14 Dec the fallback for Candy Canes is Golden Oven (Poor): a backup order, not
+    "no extra order needed". A Reliable supplier's arrival is still enough."""
+    from packline import board
+    b = board.monday_board(data, "2026-12-14")
+    for a in b["actionItems"]:
+        assert "arrive on time" not in a["nextStep"]
+    step = b["actionItems"][0]["nextStep"]
+    assert "from Golden Oven Bakery, a Poor supplier (63.7% on time): order a backup of 159" in step
+    r = {"reorder": {"quantity": 0, "supplierId": None,
+                     "backup": {"quantity": 50, "supplier": "X", "supplierId": "S1", "date": "2026-12-12",
+                                "standing": "Reliable", "onTimePct": 95.0}},
+         "cover": [{"overdue": True}], "gap": 40}
+    assert board.short_next_step(r).endswith("50 from X are due Sat 12 Dec: no extra order needed.")
 
 
 def test_part_sources_match_a_plain_count(dataset, data):
