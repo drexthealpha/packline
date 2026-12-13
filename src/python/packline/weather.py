@@ -29,9 +29,13 @@ WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
 WAREHOUSE_TEMP_C = 15
 DEFAULT_THRESHOLD = 60
 MIN_HOURS = 3
-# Outdoor humidity this high is shown and counted (KPI OutdoorHumidityHigh), but raises no
-# issue on its own: in winter that air is dry once inside (see the rule above).
+# Outdoor humidity this high is counted (KPI OutdoorHumidityHigh). Task 3 read literally
+# ("create an issue when humidity is high"): with the setting on (the default), each run of
+# MIN_HOURS or more such hours also raises one low-severity watch issue, kept one per spell
+# like the damp issues. The damp-inside rule above stays the alert: in winter that outdoor
+# air is dry once inside.
 OUTDOOR_HIGH = 85
+OUTDOOR_SEVERITY = 3
 API = "https://api.weather.gov"
 USER_AGENT = "packline-weather-client"
 
@@ -107,6 +111,45 @@ def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=MIN_HOURS, since=No
             for s in spells]
 
 
+def outdoor_spells(rows, level=OUTDOOR_HIGH, min_hours=MIN_HOURS, since=None):
+    """Runs of consecutive hours with outdoor humidity (rh) >= level, at least min_hours
+    long: one watch issue each. peak is the outdoor peak; insidePeak what that air is inside."""
+    spells, cur = [], []
+    for r in rows:
+        if since and r["time"] < since:
+            continue
+        if r.get("rh") is not None and r["rh"] >= level:
+            cur.append(r)
+            continue
+        if len(cur) >= min_hours:
+            spells.append(cur)
+        cur = []
+    if len(cur) >= min_hours:
+        spells.append(cur)
+    return [{"start": s[0]["time"], "end": s[-1]["time"], "hours": len(s),
+             "peak": max(r["rh"] for r in s),
+             "insidePeak": max((r["inRH"] for r in s if r.get("inRH") is not None), default=None)}
+            for s in spells]
+
+
+def outdoor_spells_ahead(rows, now=None, level=OUTDOOR_HIGH, min_hours=MIN_HOURS):
+    if not now:
+        return outdoor_spells(rows, level, min_hours)
+    return [s for s in outdoor_spells(rows, level, min_hours, since=now[:11] + "00:00") if s["end"] >= now]
+
+
+def outdoor_issue_text(spell, inside_c=WAREHOUSE_TEMP_C):
+    """The low-severity watch issue for one spell of high outdoor humidity (128 characters)."""
+    inside = f", {spell['insidePeak']}% inside" if spell.get("insidePeak") is not None else ""
+    return (f"Watch: outdoor humidity {spell['peak']}% {plain.span(spell['start'], plain.hour_after(spell['end']))}"
+            f"{inside} at {plain.num(inside_c)} °C. Damp-air issues are the alert.")
+
+
+def outdoor_issue_uid(spell, location=WAREHOUSE["id"]):
+    """HUMO-<location>-<start hour>: apart from the damp issues (HUM-), found by window too."""
+    return f"HUMO-{location}-" + spell["start"].replace(":", "")
+
+
 def spells_ahead(rows, threshold=DEFAULT_THRESHOLD, now=None, min_hours=MIN_HOURS):
     """The damp spells that have not ended by `now` (an hour, "2026-12-14T09:00"): the ones
     Sam can still act on, each with one open SCO issue."""
@@ -126,22 +169,28 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
                      f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
 
 
-def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD):
-    """Hours with outdoor humidity at `level` or more, and how many of them are damp inside
-    too. The screens say why the others raise no issue."""
+def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD, issue=True):
+    """Hours with outdoor humidity at `level` or more, how many of them are damp inside too,
+    and the spells that raise a watch issue (with the setting on)."""
     hours = [r for r in rows if (not since or r["time"] >= since) and r.get("rh") is not None and r["rh"] >= level]
     damp = [r for r in hours if r.get("inRH") is not None and r["inRH"] >= threshold]
     days = sorted({r["time"][:10] for r in hours})
+    spells = outdoor_spells(rows, level, since=since)
+    head = (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')} "
+            f"of the forecast; {plain.count(len(damp), 'hour')} of them damp inside.")
+    if issue:
+        tail = (f" Each spell of {MIN_HOURS} hours or more is a low-severity watch issue "
+                f"({plain.count(len(spells), 'spell')}); damp air inside is the alert.")
+    else:
+        tail = " They raise no issue (setting off): that cold air is dry once it warms up inside."
     return {"level": level, "hours": len(hours), "days": len(days), "dampInside": len(damp),
-            "text": (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')} "
-                     f"of the forecast; {plain.count(len(damp), 'hour')} of them damp inside. The rest raise no issue: "
-                     f"that cold air is dry once it warms up inside.")}
+            "issue": bool(issue), "spells": spells, "text": head + tail}
 
 
-def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C):
+def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=True):
     return {"source": "nws", "threshold": threshold, "rule": rule(threshold, inside_c),
             "readings": len(rows), "spells": damp_spells(rows, threshold, since=since),
-            "outdoor": outdoor_high(rows, since, threshold=threshold)}
+            "outdoor": outdoor_high(rows, since, threshold=threshold, issue=outdoor_issue)}
 
 
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
@@ -178,7 +227,7 @@ def overlaps(a_start, a_end, b_start, b_end):
     return a_start <= b_end and b_start <= a_end
 
 
-def plan_issues(spells, issues, now):
+def plan_issues(spells, issues, now, what="damp spell"):
     """What to do with SCO's damp-spell issues so that each spell ahead has one open issue.
 
     spells: the spells ahead (damp_spells, not ended by `now`).
@@ -204,7 +253,7 @@ def plan_issues(spells, issues, now):
                 plan["update"].append({"uid": keep["uid"], "spell": s, "reopen": False})
             for dup in open_hits[1:]:
                 used.add(dup["uid"])
-                plan["close"].append({"uid": dup["uid"], "note": AUTO_NOTE + "same damp spell as " + keep["uid"] + "."})
+                plan["close"].append({"uid": dup["uid"], "note": AUTO_NOTE + f"same {what} as " + keep["uid"] + "."})
             plan["issueOf"][s["start"]] = keep["uid"]
             continue
         if hits:
@@ -218,7 +267,7 @@ def plan_issues(spells, issues, now):
     for i in issues:
         if i["uid"] in used or i.get("status") == "closed":
             continue
-        gone = "the damp spell has passed." if i["end"] < now else "the damp spell is no longer in the forecast."
+        gone = f"the {what} has passed." if i["end"] < now else f"the {what} is no longer in the forecast."
         plan["close"].append({"uid": i["uid"], "note": AUTO_NOTE + gone})
     return plan
 

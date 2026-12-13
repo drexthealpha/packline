@@ -216,7 +216,7 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => "revenue booked, by basket on Orders" },
     WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast; one issue per spell" },
-    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "watch: hours 85% or more outdoors; the alert is damp air inside, the tile above" },
+    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "watch: hours 85% or more outdoors, a low-severity issue per spell; damp air inside is the alert" },
   }
   return (
     <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">

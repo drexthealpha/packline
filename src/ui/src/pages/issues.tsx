@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { BarChart3, CalendarCheck, Check, Droplets, Hourglass, Inbox, ListFilter, PhoneCall, ShieldCheck, TriangleAlert, Undo2 } from "lucide-react"
+import { BarChart3, CalendarCheck, Check, CloudFog, Droplets, Hourglass, Inbox, ListFilter, PhoneCall, ShieldCheck, TriangleAlert, Undo2 } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 
@@ -19,6 +19,7 @@ import { count, day, money0, when } from "@/lib/format"
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
   damp: { label: "Damp air", icon: Droplets },
+  outdoor: { label: "Outdoor humidity", icon: CloudFog },
   packFirst: { label: "Pack first", icon: Hourglass },
   call: { label: "Call", icon: PhoneCall },
   kpi: { label: "Raised by SCO's KPI", icon: BarChart3 },
@@ -184,7 +185,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
               {row.original.objectId}
             </Link>
           ) : (
-            <Link to={row.original.kind === "damp" ? "/weather" : "/"} className="inline-flex min-h-12 items-center underline underline-offset-4">
+            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" ? "/weather" : "/"} className="inline-flex min-h-12 items-center underline underline-offset-4">
               {row.original.objectId}
             </Link>
           ),

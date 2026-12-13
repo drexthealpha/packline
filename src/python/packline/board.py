@@ -190,23 +190,21 @@ def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT):
 def short_text(r, days):
     """The "Short this week" sentence: what is missing from the shelf, and the one thing to
     chase. An overdue shipment on its way is chased with its carrier and shipment id, an
-    overdue PO with its supplier; a gap nothing covers in time is ordered."""
-    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf for this week's store orders"
-    tail = (f" Need {plain.num(r['need'])}, can ship {plain.num(r['shippable'])}; "
-            f"{plain.num(r['arriving'])} arriving within {plain.count(days, 'day')}, "
-            f"{plain.num(r['inTransit'])} of it in transit.")
+    overdue PO with its supplier; a gap nothing covers in time is ordered. Need, stock and
+    what arrives are in the "Short this week" table."""
+    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf this week"
     late = [c for c in r["cover"] if c["overdue"]]
     if late:
         c = late[0]
         ago = plain.count(c["daysOverdue"], "day")
         if c["kind"] == "shipment":
-            return (f"{head}: chase {c['carrier']} shipment {c['shipmentId'][:8]} ({c['supplier']}, "
-                    f"{plain.num(c['quantity'])} units, ETA {plain.day(c['date'])}, {ago} overdue).{tail}")
-        return (f"{head}: chase {c['supplier']} on PO {c['poId'][:8]} ({plain.num(c['quantity'])} units, "
-                f"due {plain.day(c['date'])}, {ago} overdue).{tail}")
+            return (f"{head}: chase {c['carrier']} shipment {c['shipmentId'][:8]} from {c['supplier']} "
+                    f"(ETA {plain.day(c['date'])}, {ago} overdue).")
+        return f"{head}: chase {c['supplier']} on PO {c['poId'][:8]} (due {plain.day(c['date'])}, {ago} overdue)."
     if r["shortfall"]:
-        return f"{head}: {plain.num(r['shortfall'])} not covered in time, order now.{tail}"
-    return f"{head}.{tail}"
+        return (f"{head}: {plain.num(r['shortfall'])} not covered by what arrives within "
+                f"{plain.count(days, 'day')}, order now.")
+    return f"{head}; {plain.num(r['arriving'])} arrive within {plain.count(days, 'day')}."
 
 
 

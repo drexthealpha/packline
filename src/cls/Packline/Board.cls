@@ -18,7 +18,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         rows = json.loads(hum.Rows())
         t = int(hum.Threshold())
         now = hum.Now()
-        humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.InsideC()))
+        humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.InsideC()),
+                                   outdoor_issue=bool(hum.OutdoorIssue()))
         humidity["state"] = alerts.state_at(rows, now, t)
         humidity["now"] = now
         # The spells ahead, each with the SCO issue that stands for it (found by its window).

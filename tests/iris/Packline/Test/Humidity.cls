@@ -60,11 +60,45 @@ Method TestForecastAnHourLaterKeepsOneIssue()
     do $$$AssertTrue(note [ "no longer in the forecast", note)
 }
 
+/// Outdoor humidity at 85% or more (all eight test hours are at 95%): one low-severity watch
+/// issue per spell, kept one per spell as the forecast moves, closed when the setting is off.
+Method TestOutdoorWatchIssuePerSpell()
+{
+    set loc = ..#LOC, like = "HUMO-"_loc_"-", was = $get(^Packline("OutdoorIssue"))
+    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
+    try {
+        kill ^Packline("OutdoorIssue")      // the default: on
+        do ..Forecast("2030-01-07 10:00:00")
+        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
+        do $$$AssertEquals(r.outdoor.raised, 1, "one outdoor spell, one watch issue")
+        set uid = like_"2030-01-07T1000"
+        &sql(SELECT severity, triggerObjectId INTO :sev, :kpi FROM SC_Data.Issue WHERE uid = :uid)
+        do $$$AssertEquals(sev, 3, "low severity")
+        do $$$AssertEquals(kpi, "OutdoorHumidityHigh", "under the outdoor KPI")
+
+        do ..Forecast("2030-01-07 11:00:00")
+        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+        do $$$AssertEquals(r.outdoor.raised, 0, "an hour later: no second watch issue")
+        do $$$AssertEquals(r.outdoor.updated, 1, "the watch issue moves with its spell")
+
+        set ^Packline("OutdoorIssue") = 0
+        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+        do $$$AssertEquals(r.outdoor.closed, 1, "setting off: the watch issue is closed")
+        &sql(SELECT status, resolutionNote INTO :st, :note FROM SC_Data.Issue WHERE uid = :uid)
+        do $$$AssertEquals(st, "closed")
+        do $$$AssertTrue(note [ "switched off", note)
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "outdoor watch issue")
+    }
+    if was = "" { kill ^Packline("OutdoorIssue") } else { set ^Packline("OutdoorIssue") = was }
+}
+
 Method OnAfterAllTests() As %Status
 {
-    set loc = ..#LOC, like = "HUM-"_loc_"-"
+    set loc = ..#LOC, like = "HUM-"_loc_"-", likeo = "HUMO-"_loc_"-"
     &sql(DELETE FROM Packline.HumidityReading WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
+    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :likeo)
     &sql(DELETE FROM SC_Data.Location WHERE uid = :loc)
     quit $$$OK
 }

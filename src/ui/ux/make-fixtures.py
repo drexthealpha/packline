@@ -107,6 +107,12 @@ def main():
                        "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh",
                        "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
                        "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors, cover candy and cookies."})
+    for s in reversed(weather.outdoor_spells(rows, since=since)):
+        issues.append({"uid": weather.outdoor_issue_uid(s), "kind": "outdoor",
+                       "description": weather.outdoor_issue_text(s), "severity": weather.OUTDOOR_SEVERITY,
+                       "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "OutdoorHumidityHigh",
+                       "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
+                       "nextStep": "Watch only: check the dock area. Act when a damp-air issue is raised."})
     for lot in reversed(lots.reached_alert(inv, ASOF)):
         issues.append({"uid": "EXP-" + lot["lotId"], "kind": "packFirst", "description": lots.issue_text(lot),
                        "severity": 3, "objectType": "ProductInventory", "objectId": lot["lotId"],

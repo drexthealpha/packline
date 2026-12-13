@@ -105,7 +105,16 @@ export type LateOrder = {
 
 /** peak: humidity inside at the warehouse temperature; dewC: outdoor dew point. */
 export type Spell = { start: string; end: string; hours: number; peak: number; dewC?: number | null; outdoorPeak?: number | null; issue?: string | null }
-export type OutdoorHigh = { level: number; hours: number; days: number; dampInside: number; text: string }
+export type OutdoorHigh = {
+  level: number
+  hours: number
+  days: number
+  dampInside: number
+  text: string
+  /** Setting ^Packline("OutdoorIssue"): one low-severity watch issue per spell. */
+  issue?: boolean
+  spells?: { start: string; end: string; hours: number; peak: number; insidePeak: number | null; issue?: string | null }[]
+}
 export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string }
 export type Kpi = { name: string; label?: string; value?: number; raw?: number; base?: number; watching?: number; warning?: number; valueType?: string; error?: string }
 export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recovering" | "NoData"; [k: string]: unknown }
@@ -184,7 +193,7 @@ export type Humidity = {
 
 export type Issue = {
   uid: string
-  kind: "damp" | "packFirst" | "doFirst" | "call" | "kpi"
+  kind: "damp" | "outdoor" | "packFirst" | "doFirst" | "call" | "kpi"
   description: string
   severity: number
   objectType: string

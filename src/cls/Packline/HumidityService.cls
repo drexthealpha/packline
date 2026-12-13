@@ -12,6 +12,7 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 {
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     if $$$ISOK(sc), raised + changes.updated + changes.closed $$$LOGINFO("damp-spell issues raised: "_raised_", updated: "_changes.updated_", closed: "_changes.closed)
+    if $$$ISOK(sc), $isobject(changes.outdoor), changes.outdoor.raised + changes.outdoor.updated + changes.outdoor.closed $$$LOGINFO("outdoor-humidity watch issues raised: "_changes.outdoor.raised_", updated: "_changes.outdoor.updated_", closed: "_changes.outdoor.closed)
     if $get(^Packline("LotsCheckedOn")) '= +$horolog {
         set sc2 = ##class(Packline.Lots).RaiseAlertIssues(, .lots)
         if $$$ISOK(sc2) set ^Packline("LotsCheckedOn") = +$horolog

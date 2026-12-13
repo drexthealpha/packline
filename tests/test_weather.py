@@ -85,13 +85,56 @@ def test_mock_moves_the_forecast_to_now(weather_payload):
     assert [r["rh"] for r in weather.readings(moved)] == [r["rh"] for r in weather.readings(weather_payload)]
 
 
-def test_outdoor_high_hours_are_shown_not_filed(weather_payload):
-    """Outdoor 85%+ hours are counted and explained on the Weather page; only the ones damp
-    inside become an issue."""
+def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
+    """Outdoor 85%+ hours are counted and explained on the Weather page; with the setting on
+    each spell is a watch issue, with it off they raise none."""
     rows = weather.readings(weather_payload)
     o = weather.outdoor_high(rows)
     assert o["hours"] > 0 and o["days"] >= 6 and 0 < o["dampInside"] < o["hours"]
-    assert "raise no issue" in o["text"]
+    assert o["issue"] and "low-severity watch issue" in o["text"]
+    off = weather.outdoor_high(rows, issue=False)
+    assert not off["issue"] and "raise no issue" in off["text"]
+
+
+def test_outdoor_spells_are_runs_of_three_hours_or_more(weather_payload):
+    rows = weather.readings(weather_payload)
+    spells = weather.outdoor_spells(rows, since="2026-12-10T00:00")
+    assert len(spells) == 6 and all(s["hours"] >= 3 and s["peak"] >= 85 for s in spells)
+    assert sum(s["hours"] for s in spells) <= weather.outdoor_high(rows, "2026-12-10T00:00")["hours"]
+    short = [{"time": f"2026-12-10T0{h}:00", "rh": rh, "inRH": 30} for h, rh in enumerate([90, 91, 70, 86, 87, 88])]
+    assert [(s["start"], s["hours"]) for s in weather.outdoor_spells(short)] == [("2026-12-10T03:00", 3)]
+    for s in spells:
+        text = weather.outdoor_issue_text(s)
+        assert len(text) <= 128 and text.startswith("Watch: outdoor humidity")
+        assert weather.outdoor_issue_uid(s).startswith("HUMO-LOC-WARE-001-")
+
+
+def test_one_watch_issue_per_outdoor_spell_as_the_forecast_moves(weather_payload):
+    """The same overlap plan as the damp issues: an hour later, no new issue, the same ones
+    updated; with the setting off (no spells), every open watch issue is closed."""
+    rows = weather.readings(weather_payload)
+    issues = {}
+
+    def run(rs, now, on=True):
+        spells = weather.outdoor_spells_ahead(rs, now) if on else []
+        plan = weather.plan_issues(spells, list(issues.values()), now, "spell of high outdoor humidity")
+        for sp in plan["create"]:
+            uid = weather.outdoor_issue_uid(sp)
+            issues[uid] = {"uid": uid, "start": sp["start"], "end": sp["end"], "peak": sp["peak"], "status": "open", "note": ""}
+        for u in plan["update"]:
+            issues[u["uid"]].update(start=u["spell"]["start"], end=u["spell"]["end"], peak=u["spell"]["peak"])
+        for c in plan["close"]:
+            issues[c["uid"]].update(status="closed", note=c["note"])
+        return plan
+
+    first = run(rows, "2026-12-10T06:00")
+    assert len(first["create"]) == 6
+    again = run(_moved(rows, 1), "2026-12-10T07:00")
+    assert again["create"] == [] and len(again["update"]) == 6
+    assert len([i for i in issues.values() if i["status"] == "open"]) == 6
+    off = run(rows, "2026-12-10T07:00", on=False)
+    assert len(off["close"]) == 6 and all(i["status"] == "closed" for i in issues.values())
+    assert "outdoor humidity" in off["close"][0]["note"]
 
 
 # ---------------------------------------------------------------- one SCO issue per spell

@@ -84,7 +84,7 @@ def test_card_orders_when_nothing_covers_in_time():
     from packline import board
     r = {"name": "Bows", "need": 50, "shippable": 10, "gap": 40, "arriving": 15, "inTransit": 0,
          "shortfall": 25, "cover": [{"kind": "po", "overdue": False, "quantity": 15}]}
-    assert "25 not covered in time, order now" in board.short_text(r, 7)
+    assert "25 not covered by what arrives within 7 days, order now" in board.short_text(r, 7)
 
 
 def test_need_matches_a_plain_count(data):

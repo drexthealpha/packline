@@ -26,7 +26,7 @@ api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
-2. On card 4, **Pull expired stock**, click **Done**. The header says "1 of 8 done" and the **Monday** count in
+2. On the **Pull expired stock** card, click **Done**. The header says "1 of 8 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot; they show as one row per
    expiry week, with units and value at cost. **Mark-down order** lists the lots, soonest expiry first.
@@ -34,7 +34,8 @@ api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with
    **Log the call**. The row shows "Called" and SCO keeps your note on the issue.
 5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
    (it expires within 21 days).
-6. **Weather**: click **Check the forecast now** twice. Each answers in about a second; still one damp-spell issue.
+6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell
+   (damp air inside; low-severity watch issues for outdoor 85%+).
 7. **IRIS BI dashboard** (menu, desktop browser; same user and password): Supplier = Golden Oven Bakery shows 186
    on time, 106 late.
 
@@ -74,8 +75,8 @@ How each number is worked out:
 - **Late store order** = open or part-shipped, committed ship date passed.
 - **Damp air**: the National Weather Service hourly forecast. Cold outdoor air is dry once warmed: 0 °C at 90%
   is about 35% at the warehouse's 15 °C. So each hour is judged by its humidity inside (from the dew point): 60%
-  or more for three hours is a damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
-  Weather page says why they raise no issue: cold air at 85% is dry once inside.
+  or more for three hours is a damp spell and one SCO issue, the alert. Task 3 read literally: three or more
+  hours outdoors at 85% or more are a low-severity watch issue (KPI `OutdoorHumidityHigh`), one per spell.
 - **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), with owner and next
   step. A damp spell's issue follows its hours as the forecast moves. SCO's KPI engine raises the rest:
   `StockExpiringRate` has `issueKpi`, so SCO opens one issue per lot that can no longer go to stores.
@@ -87,6 +88,7 @@ Settings, in the running stack (then **Check the forecast now** on the Weather p
 docker compose exec sco iris session IRIS -U SC
 set ^Packline("WarehouseTempC")=12        # the warehouse's air temperature, default 15
 set ^Packline("HumidityThreshold")=55     # humidity inside that is damp, default 60
+set ^Packline("OutdoorIssue")=0           # no watch issue for outdoor 85%+, default 1
 halt
 ```
 
@@ -121,7 +123,7 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 86 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 88 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 

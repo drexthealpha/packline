@@ -38,13 +38,14 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
 ClassMethod Weather() As %Status
 {
     write "Fetching the forecast from ", $select($get(^Packline("WeatherBase"))="": "api.weather.gov", 1: ^Packline("WeatherBase")), !
-    set sc = ##class(Packline.Humidity).Check(.raised)
+    set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     &sql(SELECT COUNT(*) INTO :n FROM Packline.HumidityReading)
     if $$$ISOK(sc) && '+$get(n) set sc = $$$ERROR($$$GeneralError, "no readings stored")
     if $$$ISERR(sc) {
         write "WEATHER FAILED: ", $system.Status.GetErrorText(sc), !
     } else {
         write "  ", n, " hourly readings; ", raised, " damp-air issue(s) raised", !
+        if $isobject($get(changes)) && $isobject(changes.outdoor) write "  ", +changes.outdoor.raised, " outdoor-humidity watch issue(s) raised (low severity; ^Packline(""OutdoorIssue"")=0 turns them off)", !
     }
     quit sc
 }

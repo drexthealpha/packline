@@ -98,7 +98,7 @@ ClassMethod Statuses(prefix As %String = "") As %DynamicObject
     set out = {}
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, status, resolutionNote, COALESCE(closeTime, lastUpdatedTime) AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-'")
+        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'EXP-'")
     while rs.%Next() {
         continue:(prefix'="")&&($extract(rs.uid, 1, $length(prefix))'=prefix)
         set row = {"status":(rs.status), "note":(rs.resolutionNote), "closed":(rs.closeTime)}

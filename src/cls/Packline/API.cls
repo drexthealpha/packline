@@ -142,7 +142,9 @@ ClassMethod HumidityCheck() As %Status
 {
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     if $$$ISERR(sc) quit sc
-    write {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed)}.%ToJSON()
+    set out = {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed), "watchRaised":0}
+    if $isobject(changes.outdoor) set out.watchRaised = +changes.outdoor.raised
+    write out.%ToJSON()
     quit $$$OK
 }
 
@@ -152,7 +154,8 @@ ClassMethod Supplier(id As %String) As %Status
     quit $$$OK
 }
 
-/// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, EXP-... one
+/// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, HUMO-... one
+/// low-severity watch issue per spell of outdoor humidity at 85% or more, EXP-... one
 /// per lot to pack first, DO-... one per "Do first" line, CALL-... a call logged; and the
 /// issues SCO itself raises from the StockExpiringRate KPI (issueKpi: one per lot that can
 /// no longer go to stores, closed by SCO when the lot leaves the KPI). Each with its SCO
@@ -163,11 +166,11 @@ ClassMethod Issues() As %Status
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
         _" OR (triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate') ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "EXP":"packFirst", "CALL":"call", "DO":"doFirst", :"kpi")
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "EXP":"packFirst", "CALL":"call", "DO":"doFirst", :"kpi")
         if kind = "kpi" {
             // SCO's description is the KPI's; say which lot it is, as the other issues do.
             set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)

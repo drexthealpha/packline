@@ -6,12 +6,21 @@
 ///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
 ///   ^Packline("WarehouseTempC")     default 15 (the warehouse's air temperature, C)
 ///   ^Packline("WeatherBase")        another server answering the same paths (the offline mock)
+///   ^Packline("OutdoorIssue")       default 1: also one low-severity watch issue per spell of
+///                                   outdoor humidity at 85% or more (HUMO-...); 0 turns it off
 Class Packline.Humidity
 {
 
 Parameter LOCATION = "LOC-WARE-001";
 
 Parameter KPI = "WarehouseHumidityHigh";
+
+Parameter OUTDOORKPI = "OutdoorHumidityHigh";
+
+ClassMethod OutdoorIssue() As %Boolean
+{
+    quit ''$get(^Packline("OutdoorIssue"), 1)
+}
 
 ClassMethod Threshold() As %Integer
 {
@@ -137,19 +146,46 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
         ok(api.UpdateIssue(u["uid"], iris.cls("%DynamicObject")._FromJSON(json.dumps(body))))
     for c in plan["close"]:
         ok(api.CloseIssue(c["uid"], c["note"]))
-    return json.dumps({"raised": len(plan["create"]), "updated": len(plan["update"]), "closed": len(plan["close"])})
+    counts = {"raised": len(plan["create"]), "updated": len(plan["update"]), "closed": len(plan["close"])}
+
+    # The watch issues for high outdoor humidity: the same one-issue-per-spell plan. With the
+    # setting off, open ones are closed with a note saying so.
+    on = bool(me.OutdoorIssue())
+    okpi = me._GetParameter("OUTDOORKPI")
+    ospells = weather.outdoor_spells_ahead(rows, now) if on else []
+    oplan = weather.plan_issues(ospells, json.loads(me.Issues(loc, "HUMO-")), now, "spell of high outdoor humidity")
+    ostep = "Watch only: check the dock area. Act when a damp-air issue is raised."
+
+    def owindow(s):
+        return {"start": s["start"], "end": s["end"], "peak": s["peak"]}
+
+    for s in oplan["create"]:
+        ok(me.NewIssue(weather.outdoor_issue_uid(s, loc), weather.outdoor_issue_text(s, inside),
+                       weather.OUTDOOR_SEVERITY, "Location", loc, okpi, "Warehouse floor", ostep, json.dumps(owindow(s))))
+    for u in oplan["update"]:
+        s = u["spell"]
+        body = {"description": weather.outdoor_issue_text(s, inside)[:128],
+                "issueData": json.dumps(dict(owner="Warehouse floor", nextStep=ostep, raisedBy="Packline", **owindow(s)))}
+        if u["reopen"]:
+            body.update({"status": "open", "resolutionNote": "", "resolutionType": "", "resolutionUser": "", "closeTime": ""})
+        ok(api.UpdateIssue(u["uid"], iris.cls("%DynamicObject")._FromJSON(json.dumps(body))))
+    for c in oplan["close"]:
+        note = c["note"] if on else weather.AUTO_NOTE + "the outdoor-humidity issue is switched off."
+        ok(api.CloseIssue(c["uid"], note))
+    counts["outdoor"] = {"raised": len(oplan["create"]), "updated": len(oplan["update"]), "closed": len(oplan["close"])}
+    return json.dumps(counts)
 }
 
-/// The damp-spell issues of one location in SCO, as weather.plan_issues reads them:
-/// [{"uid", "start", "end", "peak", "status", "note"}].
-ClassMethod Issues(loc As %String = "") As %String [ Language = python ]
+/// The damp-spell issues (prefix HUM-) or the outdoor watch issues (HUMO-) of one location
+/// in SCO, as weather.plan_issues reads them: [{"uid", "start", "end", "peak", "status", "note"}].
+ClassMethod Issues(loc As %String = "", prefix As %String = "HUM-") As %String [ Language = python ]
 {
     import iris, json
     from packline import weather
     loc = loc or iris.cls("Packline.Humidity")._GetParameter("LOCATION")
     out = []
     for uid, st, note, raw in iris.sql.exec(
-            "SELECT uid, status, resolutionNote, issueData FROM SC_Data.Issue WHERE uid %STARTSWITH ?", "HUM-" + loc + "-"):
+            "SELECT uid, status, resolutionNote, issueData FROM SC_Data.Issue WHERE uid %STARTSWITH ?", (prefix or "HUM-") + loc + "-"):
         try:
             data = json.loads(raw or "{}")
         except ValueError:
@@ -200,9 +236,13 @@ ClassMethod Json() As %String [ Language = python ]
     issues = json.loads(me.Issues())
     for s in spells:
         s["issue"] = weather.issue_of(s, issues)
+    outdoor = weather.outdoor_high(rows, now[:11] + "00:00", threshold=t, issue=bool(me.OutdoorIssue()))
+    oissues = json.loads(me.Issues("", "HUMO-"))
+    for s in outdoor["spells"]:
+        s["issue"] = weather.issue_of(s, oissues)
     return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
                        "rule": weather.rule(t, inside), "source": source,
-                       "outdoor": weather.outdoor_high(rows, now[:11] + "00:00", threshold=t),
+                       "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": spells})
 }
