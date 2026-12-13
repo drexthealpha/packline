@@ -130,6 +130,7 @@ if [ "$IPM" = 1 ]; then
   isc %SYS <<'OS'
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { set r = ##class(%Net.HttpRequest).%New(), r.Server = "pm.community.intersystems.com", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/0.10.11/installer"), $system.OBJ.LoadStream(r.HttpResponse.Data, "c") }
 zpm "enable -map -globally"
+do ##class(%SYS.Journal.System).RollToNextFile()
 halt
 OS
   isc SC <<OS | tee "$LOG"
