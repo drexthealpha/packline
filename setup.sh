@@ -141,11 +141,13 @@ else
 isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherBase") = "$WEATHER"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
-if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
+if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) set t = \$system.Status.GetErrorText(sc), c = "" if \$locate(t, "class 'Packline[\w.]+", , , c) { set c = \$piece(c, "'", 2) } elseif \$locate(t, "Packline(\.\w+)+", , , c) {} write !, "COMPILE FAILED: ", \$piece(c, ".cls"), ! halt }
 set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/")
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
 halt
 OS
+  c=$(sed -n 's/^COMPILE FAILED: *//p' "$LOG" | head -1)
+  grep -q "^COMPILE FAILED:" "$LOG" && fail "${c:-a Packline class} did not compile." "Read the ERROR lines above, fix that class and run ./setup.sh again."
 fi
 if grep -q "^WEATHER FAILED:" "$LOG"; then
   say "Weather: the fetch inside IRIS failed"
