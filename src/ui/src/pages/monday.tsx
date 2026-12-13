@@ -110,7 +110,8 @@ function ActionCard({ item, n, done, busy, primary, onToggle }: { item: ActionIt
             <CardTitle className="col-span-2 text-lg leading-relaxed font-medium sm:col-span-1 sm:col-start-2" data-user-content>
               {item.text}
             </CardTitle>
-            {item.nextStep && (
+            {/* The expiring card is one line: its button opens the mark-down order. */}
+            {item.nextStep && item.kind !== "expiring" && (
               <p className="text-muted-foreground col-span-2 max-sm:hidden sm:col-span-1 sm:col-start-2" data-user-content>
                 Next: {item.nextStep}
                 {done && item.note ? ` SCO note: ${item.note}` : ""}

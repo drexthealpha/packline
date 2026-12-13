@@ -75,8 +75,10 @@ def test_markdown_order_values_and_ranks_the_expiring_lots(data):
     assert first["name"].startswith("Cranberry Granola Bars") and first["value"] == 2190 * 3.5
 
 
-def test_expiring_card_has_a_value_and_an_order(data):
+def test_expiring_card_is_one_line_with_a_value(data):
+    """The card is one short line; the lots in mark-down order are on the Issues page."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     card = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]["text"]
-    assert "($344,561 at cost)" in card and "Mark down first" in card and "lot 553bfb64" in card
+    assert card == "64,569 units ($344,561 at cost) expire within 21 days: mark them down."
+    assert len(card.split()) <= 15 and "lot " not in card

@@ -364,14 +364,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"{plain.count(len(writeoff), 'lot')} off the shelf "
                      f"({expiring['pctExpired']}% of stock on hand)."))
     if expiring["unitsExpiring"]:
-        first = "; ".join(f"{l['name']} lot {l['lotId'][:8]} ({plain.num(l['quantity'])} units, "
-                          f"{plain.money0(l['value']) if l['value'] is not None else 'no cost'}, "
-                          f"{plain.day(l['expirationDate'])})" for l in expiring["markdown"][:3])
+        # One line: the lots, in mark-down order, are one press away (Issues page).
         todo.append(("expiring", None,
                      f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} "
-                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')} "
-                     f"({expiring['pctExpiring']}%) and cannot go to stores. Mark down first, soonest expiry "
-                     f"then value: {first}."))
+                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')}: mark them down."))
     if late["count"]:
         verb = "is" if late["count"] == 1 else "are"
         todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "
