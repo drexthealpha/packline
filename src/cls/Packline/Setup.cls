@@ -76,9 +76,15 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set appDir = ##class(%File).NormalizeDirectory(appDir)
     set ^Packline("WebDir") = ##class(%File).NormalizeDirectory(appDir_"src/web")
     set:$get(^Packline("AsOf"))="" ^Packline("AsOf") = "2026-12-11"
+    // With --ipm, the compile ran inside IPM's transaction (some 20 MB of journal): a new file first.
+    do ..NewJournal()
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
-    // A new journal file now: IRIS compresses what the load wrote.
+    // SCO's own cubes take in the new rows now, as its minute task would at some point during
+    // the steps below (some 25 MB of journal); then a new journal file, so IRIS compresses it.
+    write "SCO's cubes take in the data", !
+    set sc = ##class(SC.Core.Tasks.SynchCube).%New().OnTask()
+    if $$$ISERR(sc) write "  ", $system.Status.GetErrorText(sc), !
     do ..NewJournal()
     $$$QuitOnError(..WebApps(ns))
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
@@ -115,17 +121,23 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
 }
 
 /// A new journal file, then, when the one before it is over 5 MB, a wait (at most 30 s,
-/// about 10 s in practice) until IRIS has compressed it. Each of SCO's custom objects (WeatherReading, ZoneReading)
-/// compiles classes, which IRIS journals even in an unjournaled database (inside
-/// transactions), some 20 to 30 MB each: a new file after each step, compressed (about 10
-/// to 1) before the next step writes, keeps the peak disk use of setup, and of --ipm, lower
-/// than one file growing past 40 MB.
+/// about 10 s in practice) until IRIS has compressed it. Each of SCO's custom objects
+/// (WeatherReading, ZoneReading) compiles classes, which IRIS journals even in an
+/// unjournaled database (inside transactions), some 20 to 30 MB each: a new file after each
+/// step, compressed (about 10 to 1) before the next step writes, keeps the peak disk use of
+/// setup, and of --ipm, lower than one file growing past 40 MB. The install's older journal
+/// files go too (Packline's steps run outside transactions; the last two files are kept).
 ClassMethod NewJournal()
 {
     set old = ##class(%SYS.Journal.System).GetCurrentFileName()
     do ##class(%SYS.Journal.System).RollToNextFile()
-    quit:##class(%File).GetFileSize(old)<5000000
-    for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 }
+    if ##class(%File).GetFileSize(old) > 5000000 {
+        for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 }
+    }
+    set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*")
+    while rs.%Next() {
+        if old ]] $piece(rs.Name, "z") do ##class(%SYS.Journal.File).PurgeOne(rs.Name, $horolog)
+    }
 }
 
 /// Fetches the forecast inside IRIS and raises damp-air issues. On failure it prints a
