@@ -456,6 +456,9 @@ async function screenChecks(page, where, state) {
       const mid = (r) => r.top + r.height / 2
       const first = kids.length ? mid(kids[0].r) : 0
       for (const k of kids) if (Math.abs(mid(k.r) - first) > 8) out.header.push(`${U.label(k.el)} sits ${Math.round(mid(k.r) - first)}px below the first row`)
+      // ... and nothing inside it wraps either (the crumbs onto a second line, say).
+      const tall = h.getBoundingClientRect().height
+      if (tall > 72) out.header.push(`the header is ${Math.round(tall)}px tall (one line is 64)`)
     } else out.header.push("no [data-site-header]")
     for (const svg of document.querySelectorAll(".recharts-wrapper svg")) {
       const boxes = [...svg.querySelectorAll("[class*=recharts-cartesian-axis-tick] text")].filter((t) => U.visible(t)).map((t) => ({ t: t.textContent, r: t.getBoundingClientRect() }))

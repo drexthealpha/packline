@@ -43,6 +43,10 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   const text = live
     ? `Live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
     : `Recorded forecast${humidity.issuedAt ? ` from ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
+  // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
+  const mid = live
+    ? `Live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
+    : `Recorded${humidity.issuedAt ? `, ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
   // tooltip, and the Weather page says it in full; under 360 px, and on the Weather page itself, only that page does.
   return (
@@ -54,7 +58,8 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       <span className="lg:hidden">{live ? "Live" : "Recorded"}</span>
-      <span className="max-lg:hidden">{text}</span>
+      <span className="max-lg:hidden 2xl:hidden">{mid}</span>
+      <span className="max-2xl:hidden">{text}</span>
     </Badge>
   )
 }
@@ -88,12 +93,13 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
           <BreadcrumbSeparator className="max-2xl:hidden" />
           {leaf ? (
             <>
-              <BreadcrumbItem className="shrink-0">
+              {/* Under 1024 px the leaf alone: the page heading below names the page. */}
+              <BreadcrumbItem className="shrink-0 max-lg:hidden">
                 <BreadcrumbLink asChild>
                   <Link to={page.path}>{page.title}</Link>
                 </BreadcrumbLink>
               </BreadcrumbItem>
-              <BreadcrumbSeparator />
+              <BreadcrumbSeparator className="max-lg:hidden" />
               <BreadcrumbItem className="min-w-0">
                 <BreadcrumbPage className="break-all">{leaf}</BreadcrumbPage>
               </BreadcrumbItem>
