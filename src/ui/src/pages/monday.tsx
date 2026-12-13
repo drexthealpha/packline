@@ -130,7 +130,8 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase, previ
             <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{n}.</span> {k.label}
               {item.owner && (
-                <span className="inline-flex items-center gap-1 max-sm:hidden">
+                // Who acts, at every width: the line a manager forwarding work needs.
+                <span className="inline-flex items-center gap-1" data-owner>
                   <UserRound className="size-5" aria-hidden /> {item.owner}
                 </span>
               )}
