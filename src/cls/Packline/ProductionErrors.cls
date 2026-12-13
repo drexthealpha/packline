@@ -1,8 +1,7 @@
 /// Error stats for the namespace's production (SCO's own hosts and Packline's hourly service):
 /// errors and warnings from the event log, grouped by component and kind, out of the
-/// messages sent in the same days. InterSystems Ideas DPI-I-772, "Add an error stats
-/// visualizer (graph, dashboard or KPI) to production interface"; the grouping is in
-/// src/python/packline/errstats.py. GET /packline/production/errors; the Weather page.
+/// messages sent in the same days; the grouping is in src/python/packline/errstats.py.
+/// GET /packline/production/errors; the Weather page.
 Class Packline.ProductionErrors
 {
 

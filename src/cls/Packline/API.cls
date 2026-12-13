@@ -7,7 +7,7 @@
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
 ///   GET  /zones                              zone sensor readings (Packline's own dataset), damp spells per zone
-///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind (Ideas DPI-I-772)
+///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note

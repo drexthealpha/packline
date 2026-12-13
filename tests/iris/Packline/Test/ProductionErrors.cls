@@ -1,4 +1,4 @@
-/// The production's error stats (Packline.ProductionErrors, InterSystems Ideas DPI-I-772),
+/// The production's error stats (Packline.ProductionErrors),
 /// through the REST API. Run with scripts/test-iris.sh.
 Class Packline.Test.ProductionErrors Extends %UnitTest.TestCase
 {

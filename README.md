@@ -95,17 +95,14 @@ The rules are one Python package, `src/python/packline`: Embedded Python inside 
 API errors are JSON: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item or route, 405 wrong method.
 Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
 
-## Own dataset and Community Idea
+## Own dataset
 
 **Zone sensors** (`docs/DATASET.md`): a week of hourly humidity readings from four warehouse zones,
 made by a seeded script. Setup loads them into SCO's data model (custom object `ZoneReading`).
 Weather page, **Zone sensors**: the candy aisle was damp Wed 9 Dec, 10:00-15:00, so Sam checks that day's candy.
 
-**[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error stats for a production:
-the Weather page's **Hourly checks** tile counts the production's errors and warnings by kind
-and component. When forecast fetches fail, Sam sees how often
-and why: are damp-air warnings current? Try it (offline install): `docker compose --profile offline stop weather-mock`,
-**Check the forecast now** twice, then `start` it again.
+The Weather page's **Hourly checks** tile counts the production's errors and warnings by kind and component:
+when forecast fetches fail, Sam sees how often and why.
 
 ## Requirements
 
@@ -148,7 +145,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0` | + |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py`; Weather page, Hourly checks | + |
+| Implement an InterSystems Community Idea | | |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
 | First Article on Developer Community | | |
