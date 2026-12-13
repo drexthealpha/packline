@@ -306,7 +306,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                   <TableCell className="text-right">{units(r.shippable)}</TableCell>
                   <TableCell className="text-right">
                     {units(r.arriving)}
-                    <span className="text-muted-foreground block text-xs">{units(r.inTransit)} in transit</span>
+                    <span className="text-muted-foreground block text-xs">this week; {units(r.inTransit)} on the way</span>
                   </TableCell>
                   <TableCell className="text-right whitespace-normal">
                     {/* One truth with card 1: the part is short; the cell says whether what
@@ -319,7 +319,7 @@ function ShortThisWeek({ b }: { b: Board }) {
                       // Why short although enough is arriving: the first cover was due before
                       // the stores need it, and has not come.
                       <Tone level="bad">
-                        {units(r.gap)} short today: needed now, but the first cover, due {day(r.cover.find((c) => c.overdue)!.date)}, is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue
+                        {units(r.gap)} short now. What arrives comes too late: the first, due {day(r.cover.find((c) => c.overdue)!.date)}, is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
                       </Tone>
                     ) : (
                       <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
