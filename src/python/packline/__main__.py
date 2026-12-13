@@ -1,13 +1,14 @@
 """python3 -m packline board  --data DIR | --iris URL  [--asof 2026-12-11] [--weather FILE.json]
 python3 -m packline lot ITEM --data DIR [--asof ...] [--min-days 21]
 python3 -m packline remap SRC DST
+python3 -m packline zones --out DIR    (Packline's own dataset, docs/DATASET.md)
 
 DIR holds remapped CSV files (python3 -m packline remap dataset data/sc)."""
 import argparse
 import json
 import sys
 
-from . import board, csvdata, lots, remap, scdata, weather
+from . import board, csvdata, lots, remap, scdata, weather, zones
 
 
 def render(b):
@@ -94,7 +95,15 @@ def main(argv=None):
     rm = sub.add_parser("remap")
     rm.add_argument("src")
     rm.add_argument("dst")
+    zn = sub.add_parser("zones", help="write the zone sensor readings (seeded) as CSV")
+    zn.add_argument("--out", required=True)
+    zn.add_argument("--seed", type=int, default=zones.SEED)
     a = ap.parse_args(argv)
+
+    if a.cmd == "zones":
+        rows = zones.generate(a.seed)
+        print("wrote", zones.write_csv(a.out, rows), f"({len(rows)} rows)")
+        return 0
 
     if a.cmd == "remap":
         for name, (table, n) in remap.remap_dir(a.src, a.dst).items():

@@ -83,6 +83,9 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     // Not needed by the alert rules: a refusal is shown and setup goes on.
     set sc = ##class(Packline.WeatherUpload).Define()
     if $$$ISERR(sc) write "  SCO did not take it: ", $system.Status.GetErrorText(sc), !
+    write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
+    set sc = ##class(Packline.Zones).Load(dataDir)
+    if $$$ISERR(sc) write "  not loaded: ", $system.Status.GetErrorText(sc), !
     for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))

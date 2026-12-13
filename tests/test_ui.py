@@ -96,6 +96,8 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
         "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh"]
     kpi_files = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "kpi")))
     assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])
-    assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004"} <= set(routes)
+    assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004", "zones"} <= set(routes)
+    from packline import zones
+    assert routes["zones"] == json.loads(json.dumps(zones.summary(zones.generate()))), "run: npm run fixtures (in src/ui)"
     for issue in routes["issues"]["issues"]:
         assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])

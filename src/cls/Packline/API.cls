@@ -6,6 +6,7 @@
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
+///   GET  /zones                              zone sensor readings (Packline's own dataset), damp spells per zone
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
@@ -35,6 +36,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/board" Method="GET" Call="Board"/>
 <Route Url="/humidity" Method="GET" Call="Humidity"/>
 <Route Url="/humidity/check" Method="POST" Call="HumidityCheck"/>
+<Route Url="/zones" Method="GET" Call="Zones"/>
 <Route Url="/suppliers/:id" Method="GET" Call="Supplier"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/issues/:uid/done" Method="POST" Call="IssueDone"/>
@@ -103,7 +105,7 @@ ClassMethod SendFile(path As %String, type As %String) As %Status
 ClassMethod Info() As %Status
 {
     write {"app":"packline","snapshot":(..#SNAPSHOT),
-           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check",
+           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
                      "POST /suppliers/SUP-0005/call","/kpis"]}.%ToJSON()
     quit $$$OK
@@ -153,6 +155,12 @@ ClassMethod Board() As %Status
 ClassMethod Humidity() As %Status
 {
     write ##class(Packline.Humidity).Json()
+    quit $$$OK
+}
+
+ClassMethod Zones() As %Status
+{
+    write ##class(Packline.Zones).Json()
     quit $$$OK
 }
 

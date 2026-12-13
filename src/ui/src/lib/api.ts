@@ -206,6 +206,20 @@ export type Humidity = {
   spells: Spell[]
 }
 
+export type ZoneSpell = { start: string; end: string; hours: number; peak: number; text: string }
+export type Zone = {
+  zoneId: string
+  name: string
+  stores: string
+  storage: boolean
+  readings: number
+  last: { time: string; rh: number; tempC: number }
+  hoursDamp: number
+  peak: number
+  spells: ZoneSpell[]
+}
+export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string }
+
 export type Issue = {
   uid: string
   kind: "damp" | "outdoor" | "packFirst" | "doFirst" | "call" | "kpi"

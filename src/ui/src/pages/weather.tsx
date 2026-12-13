@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert } from "lucide-react"
+import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse } from "lucide-react"
 import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
@@ -13,7 +13,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, offline, useApi, useBoard, type Humidity, type Issue } from "@/lib/api"
+import { api, offline, useApi, useBoard, type Humidity, type Issue, type Zones } from "@/lib/api"
 import { count, day, hour, hourAfter, span, when } from "@/lib/format"
 
 const config = {
@@ -54,6 +54,7 @@ export default function WeatherPage() {
   const board = useBoard()
   const hum = useApi<Humidity>(offline ? null : "humidity")
   const issues = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
+  const zones = useApi<Zones>(offline ? null : "zones")
   const [checking, setChecking] = React.useState(false)
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
@@ -89,7 +90,7 @@ export default function WeatherPage() {
       <PageHeader
         icon={CloudRain}
         title="Weather"
-        description={`Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
+        description={`Forecast and zone sensors. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
       />
       {!offline && (
         <NextStep
@@ -204,6 +205,64 @@ export default function WeatherPage() {
             </Table>
           )}
         </CardContent>
+        {!offline && (
+          <CardContent className="grid gap-3 border-t pt-6">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Warehouse className="size-5" aria-hidden /> Zone sensors
+            </h3>
+            {zones.data && (
+              <p className="text-muted-foreground" data-user-content>
+                {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
+                {zones.data.text}
+              </p>
+            )}
+            {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
+            {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
+            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Run ./setup.sh again.</EmptyState>}
+            {zones.data && zones.data.zones.length > 0 && (
+              <Table aria-label="Humidity measured by zone" data-user-content>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Zone</TableHead>
+                    <TableHead className="text-right">Last</TableHead>
+                    <TableHead className="text-right">Damp hours</TableHead>
+                    <TableHead>Damp spells</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {zones.data.zones.map((z) => (
+                    <TableRow key={z.zoneId}>
+                      <TableCell>
+                        {z.name}
+                        <span className="text-muted-foreground block text-sm">{z.stores}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {z.last.rh}%<span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>
+                      </TableCell>
+                      <TableCell className="text-right">{z.hoursDamp}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        {z.spells.length === 0 ? (
+                          <span className="text-muted-foreground">none</span>
+                        ) : z.storage ? (
+                          z.spells.map((s) => (
+                            <span key={s.start} className="block">
+                              <Badge variant={s.peak >= 80 ? "destructive" : "secondary"} data-status>
+                                <Droplets aria-hidden /> {s.peak}%
+                              </Badge>{" "}
+                              {s.text}
+                            </span>
+                          ))
+                        ) : (
+                          `${count(z.spells.length, "spell")}, doors open for receiving. ${z.spells[z.spells.length - 1].text}`
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        )}
       </Card>
       {!offline && (
         <Card>
@@ -212,7 +271,7 @@ export default function WeatherPage() {
               <TriangleAlert className="size-5" aria-hidden /> Damp-air issues in SCO
             </CardTitle>
             <CardDescription>
-              One per spell, in SCO's issue list; it moves with its spell.
+              One per spell; it moves with its spell.
             </CardDescription>
           </CardHeader>
           <CardContent>

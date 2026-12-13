@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, lots, plain, remap, weather  # noqa: E402
+from packline import alerts, board, csvdata, lots, plain, remap, weather, zones  # noqa: E402
 
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
@@ -134,6 +134,7 @@ def main():
                        "expirationDate": lot["expirationDate"]})
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = {"issuesRaised": 0}
+    out["zones"] = zones.summary(zones.generate(), t)      # Packline.Zones.Json on the stack
     out["kpis"] = {"kpis": b["kpis"]}
 
     os.makedirs(OUT, exist_ok=True)
