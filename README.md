@@ -21,8 +21,7 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ## A 5-minute walk for reviewers
 
-Pages open on the contest's today, Fri 11 Dec 2026; for Sam's Monday, pick Mon 14 Dec in the menu's date field
-(`?asof=`). Weather live, or recorded when api.weather.gov is unreachable. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
+Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day's numbers, read-only. Weather live, or recorded when api.weather.gov is unreachable. The walk assumes a fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.

@@ -276,9 +276,8 @@ ClassMethod SupplierCall(id As %String) As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     quit:'..KnownSupplier(id) $$$OK
-    quit:'..AsOf(.asof) $$$OK
-    // For the day on the page (?asof=), so the call closes that day's Monday call line.
-    set sc = ##class(Packline.Actions).LogCall(id, body.note, asof, .uid)
+    // Always for today: it closes today's Monday call line.
+    set sc = ##class(Packline.Actions).LogCall(id, body.note, .uid)
     quit ..Reply(sc, $get(uid), "closed")
 }
 

@@ -47,9 +47,9 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
   zone: { icon: Warehouse, label: "Damp in a zone", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the zone sensors" },
 }
 
-/** Lines ticked off this morning. Each line is an SCO issue: "Done" closes it in SCO and
- * "Not done" opens it again, so everyone sees the same ticks. The offline board file has
- * no SCO behind it; there ticks last for this visit. */
+/** Lines ticked off this morning (today only). A line stands for SCO issues: "Done" closes
+ * them in SCO and "Not done" opens them again, so everyone sees the same ticks. The offline
+ * board file has no SCO behind it; there ticks last for this visit. */
 function useDone(b: Board | undefined, reload: () => void) {
   const local = useTicks()
   const setLocal = (f: (m: Record<string, boolean>) => Record<string, boolean>) => {
@@ -92,10 +92,6 @@ const CARD_KPI: Partial<Record<ActionKind, { name: string; value: (k: ScoKpi) =>
   damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "damp hour") },
 }
 
-/** SCO's KPIs are posted for the data date. On another date they leave the cards (a card
- * never sets Friday's KPI beside Monday's count) and are all tiles, labelled with their date. */
-const postedFor = (b: Board) => (b.kpisPostedFor && b.kpisPostedFor !== b.asof ? b.kpisPostedFor : null)
-
 function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
   const level = kpi.error ? undefined : thresholdLevel(kpi.value, kpi.watching, kpi.warning)
   return (
@@ -109,14 +105,16 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
 }
 
 /** A short part's card opens the supplier sheet of the overdue shipment or PO to chase,
- * where that shipment is listed; without one, the item's lots. */
-function chaseLink(b: Board, item: ActionItem): { to: string; go: string } | undefined {
+ * where that shipment is listed; without one, the item's lots. In a preview the expiring
+ * card opens the lots: the mark-down order on the Issues page is today's SCO issues. */
+function chaseLink(b: Board, item: ActionItem, preview: boolean): { to: string; go: string } | undefined {
+  if (preview && item.kind === "expiring") return { to: "/lots", go: "See the lots" }
   if (item.kind !== "short") return undefined
   const c = b.week.atRisk.find((r) => r.productId === item.ref)?.cover.find((x) => x.overdue)
   return c ? { to: `/suppliers/${c.supplierId}`, go: c.kind === "shipment" ? "Open the shipment to chase" : "Open the PO to chase" } : undefined
 }
 
-function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; chase?: { to: string; go: string } }) {
+function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase, preview }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; chase?: { to: string; go: string }; preview: boolean }) {
   const k = KIND[item.kind]
   const ck = CARD_KPI[item.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
@@ -171,9 +169,11 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase }: { i
             {chase?.go ?? k.go} <ArrowRight />
           </Link>
         </Button>
-        <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the line's issue in SCO"}>
-          {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
-        </Button>
+        {!preview && (
+          <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the line's issue in SCO"}>
+            {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
+          </Button>
+        )}
       </CardContent>
     </Card>
   )
@@ -207,7 +207,7 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
 /** Packline's Business KPIs, as SCO's KPI API reports them, coloured by SCO's own two
  * thresholds (watching: amber, warning: red). A KPI whose card is on the list above shows
  * its value on that card; only the others are tiles here, so each number is on the page once. */
-function ScoKpis({ kpis, onCards, revenueShipped, posted }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number; posted?: string | null }) {
+function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number }) {
   const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
     SupplierOnTimeRate: {
       icon: Truck,
@@ -235,7 +235,6 @@ function ScoKpis({ kpis, onCards, revenueShipped, posted }: { kpis: ScoKpi[]; on
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
-          {posted && <p className="text-muted-foreground" data-kpi-posted={posted}>Posted to SCO for {day(posted)}; the date control does not change them.</p>}
           {onCards.size > 0 && <p className="text-muted-foreground">The others are on their cards above.</p>}
         </div>
         {!offline && (
@@ -379,9 +378,10 @@ export default function MondayPage() {
       action: { label: "Undo", onClick: () => void set(item, false) },
     })
   }
-  const firstOpen = b?.actionItems.findIndex((a) => !isDone(a)) ?? -1
   const now = b?.humidity?.now
-  const chosen = useAsOf()
+  const preview = !!useAsOf()
+  const done = (a: ActionItem) => !preview && isDone(a)
+  const firstOpen = b?.actionItems.findIndex((a) => !done(a)) ?? -1
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
@@ -389,15 +389,14 @@ export default function MondayPage() {
         title="Monday morning"
         description={
           b ? (
-            // Which date each part is from, first at every width: the stock is the contest's
-            // today, 11 Dec, as the organiser allowed (or the day picked in the menu), the
-            // weather a forecast from this hour.
+            // Which date it is, first at every width: the contest's today, 11 Dec, as the
+            // organiser allowed, or a preview of the day picked in the menu.
             <>
               <span className="text-foreground font-medium" data-asof-line>
-                {chosen ? `Showing ${day(b.asof)}, picked in the menu.` : `Today: ${day(b.asof)} (the contest's today).`}
+                {preview ? `Preview of ${day(b.asof)}.` : `Today: ${day(b.asof)} (the contest's today).`}
               </span>
               <span className="max-sm:hidden">
-                {" "}Most urgent first.{chosen ? "" : " The menu picks another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from {now ? hour(now) : "the last check"}.
+                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from {now ? hour(now) : "the last check"}.
               </span>
             </>
           ) : (
@@ -414,9 +413,11 @@ export default function MondayPage() {
               <h2 id="do-first" className="text-xl font-semibold">
                 Do first
               </h2>
-              <Badge variant="secondary" className="text-base" data-status>
-                <CircleCheckBig aria-hidden /> {b.actionItems.filter(isDone).length} of {b.actionItems.length} done
-              </Badge>
+              {!preview && (
+                <Badge variant="secondary" className="text-base" data-status>
+                  <CircleCheckBig aria-hidden /> {b.actionItems.filter(isDone).length} of {b.actionItems.length} done
+                </Badge>
+              )}
             </div>
             {b.actionItems.length === 0 ? (
               <EmptyState icon={CircleCheckBig} title="Nothing urgent">
@@ -425,14 +426,14 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={isDone(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={postedFor(b) ? undefined : (b.kpis ?? undefined)} chase={chaseLink(b, a)} />
+                  <ActionCard key={a.text} item={a} n={i + 1} done={done(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={b.kpis ?? undefined} chase={chaseLink(b, a, preview)} preview={preview} />
                 ))}
               </div>
             )}
           </section>
           <ShortThisWeek b={b} />
           {b.kpis && b.kpis.length > 0 ? (
-            <ScoKpis kpis={b.kpis} posted={postedFor(b)} revenueShipped={b.revenue.shipped} onCards={new Set(postedFor(b) ? [] : b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
+            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.
             <p className="text-muted-foreground">

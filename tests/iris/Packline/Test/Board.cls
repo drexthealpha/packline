@@ -11,14 +11,16 @@ Method TestBoardNumbers()
     do $$$AssertEquals(b.expiring.unitsExpired, 5091)
 }
 
-/// On another date the board still says which date SCO's KPIs were posted for, so the
-/// screens can label them instead of setting Friday's KPI beside Monday's count.
-Method TestKpisPostedForDataDate()
+/// Another date is a preview: that day's numbers, without SCO's KPIs (posted for today)
+/// and without the status of any SCO issue.
+Method TestPreviewHasNoKpisOrStatuses()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-14"))
     do $$$AssertEquals(b.asof, "2026-12-14")
     do $$$AssertEquals(b.lateSalesOrders.count, 141)
-    if b.kpis '= "" do $$$AssertEquals(b.kpisPostedFor, "2026-12-11")
+    do $$$AssertEquals(b.kpis, "")
+    set it = b.actionItems.%GetIterator()
+    while it.%GetNext(, .a) { do $$$AssertEquals(a.status, "", a.kind_": no SCO status in a preview") }
 }
 
 Method TestKpiLoads()

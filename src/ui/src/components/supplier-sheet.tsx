@@ -181,7 +181,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                 {d && <Detail s={supplier} d={d} />}
               </div>
             </ScrollArea>
-            <SheetFooter className="border-t sm:flex-row sm:justify-end">
+            {!asof && <SheetFooter className="border-t sm:flex-row sm:justify-end">
               <CallDialog
                 supplier={supplier}
                 detail={d}
@@ -191,7 +191,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                   </Button>
                 }
               />
-            </SheetFooter>
+            </SheetFooter>}
           </>
         )}
       </SheetContent>

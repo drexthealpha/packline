@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { setDataYear } from "@/lib/format"
+import { CONTEST_TODAY, setDataYear } from "@/lib/format"
 
 // ---------------------------------------------------------------- shapes of the JSON
 export type ActionKind = "short" | "call" | "pull" | "expiring" | "late" | "damp" | "zone"
@@ -48,7 +48,7 @@ export type Supplier = {
   onTimeSource?: string
   /** The last call logged in SCO (a closed call issue). */
   lastCall?: { when: string | null; note: string | null } | null
-  /** A call is logged for the day on the page: Monday's call line for it is closed too. */
+  /** A call is logged today: Monday's call line for it is closed too. */
   called?: boolean
 }
 export type Standing = "Very poor" | "Poor" | "Watch" | "Reliable"
@@ -169,10 +169,8 @@ export type Board = {
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
-  /** Packline's seven Business KPIs as SCO reports them (null off the stack). */
+  /** Packline's seven Business KPIs as SCO reports them (null off the stack, and in a preview). */
   kpis?: Kpi[] | null
-  /** The date SCO's KPIs were posted for (the data date); they do not follow ?asof=. */
-  kpisPostedFor?: string | null
   scoErrors?: string[]
 }
 
@@ -264,9 +262,8 @@ const post = (path: string, body?: unknown) =>
 export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURIComponent(uid)}/done`, { note })
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
-/** Logs a supplier call in SCO: closes the supplier's "Call" line of the day with the note. */
-export const logCall = (supplierId: string, note = "", asof: string | null = null) =>
-  post(withAsOf(`suppliers/${encodeURIComponent(supplierId)}/call`, asof), { note })
+/** Logs a supplier call in SCO, always for today: closes today's "Call" line with the note. */
+export const logCall = (supplierId: string, note = "") => post(`suppliers/${encodeURIComponent(supplierId)}/call`, { note })
 
 // ---------------------------------------------------------------- fetching
 declare global {
@@ -333,17 +330,15 @@ export function useApi<T>(path: string | null): Resource<T> {
   return { data: state.data, error: state.error, loading: state.loading, reload }
 }
 
-// ---------------------------------------------------------------- the date the numbers are worked out for
-// null: the data date (the API's default, ?asof= left out). Set by the date control in the menu,
-// and kept in the address (/packline/?asof=2026-12-14#/lots), so a reload or a shared link keeps it.
-function asOfInAddress(): string | null {
-  if (typeof window === "undefined" || offline) return null
-  const d = new URLSearchParams(window.location.search).get("asof")
-  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
-}
-let asOf: string | null = asOfInAddress()
+// ---------------------------------------------------------------- a preview of another day
+// null: today, Fri 11 Dec (the API's default, ?asof= left out): every action, SCO issue and KPI
+// is for today. Another date picked in the menu is a read-only preview of that day's numbers,
+// kept in the address (/packline/?asof=2026-12-14#/lots), so a reload or a shared link keeps it.
+const previewDate = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== CONTEST_TODAY ? d : null)
+let asOf: string | null = typeof window === "undefined" || offline ? null : previewDate(new URLSearchParams(window.location.search).get("asof"))
 const asOfListeners = new Set<() => void>()
-export function setAsOf(d: string | null) {
+export function setAsOf(day: string | null) {
+  const d = previewDate(day)
   asOf = d
   const u = new URL(window.location.href)
   if (d) u.searchParams.set("asof", d)
@@ -351,6 +346,7 @@ export function setAsOf(d: string | null) {
   window.history.replaceState(window.history.state, "", u)
   asOfListeners.forEach((f) => f())
 }
+/** The day previewed, or null for today. */
 export function useAsOf(): string | null {
   return React.useSyncExternalStore(
     (f) => {

@@ -13,7 +13,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, offline, useApi, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
+import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
 import { WAREHOUSE_ZONE, count, day, hour, hourAfter, span, when } from "@/lib/format"
 
 const config = {
@@ -57,6 +57,7 @@ export default function WeatherPage() {
   const zones = useApi<Zones>(offline ? null : "zones")
   const errs = useApi<ProductionErrors>(offline ? null : "production/errors")
   const [checking, setChecking] = React.useState(false)
+  const preview = useAsOf()
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
   const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 60
@@ -94,7 +95,7 @@ export default function WeatherPage() {
         title="Weather"
         description={`Forecast, sensors, checks. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
       />
-      {!offline && (
+      {!offline && !preview && (
         <NextStep
           icon={Droplets}
           action={

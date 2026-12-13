@@ -71,9 +71,9 @@ Method TestReconcileClosesCleared()
 /// three in the same second (a double click); and a taken uid gets -2.
 Method TestCallsAreKept()
 {
-    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "first", , .a))
-    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "second", , .b))
-    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "third", , .c))
+    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "first", .a))
+    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "second", .b))
+    do $$$AssertStatusOK(##class(Packline.Actions).LogCall("SUP-0001", "third", .c))
     do $$$AssertNotEquals(a, b)
     do $$$AssertNotEquals(b, c)
     do $$$AssertNotEquals(a, c)
@@ -82,23 +82,23 @@ Method TestCallsAreKept()
     &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b, :c))
 }
 
-/// A call logged from the page on 14 Dec counts for 14 Dec on both Monday (its call line is
-/// closed) and Suppliers ("called"); on 11 Dec the two pages agree too: one rule for whom to call.
-Method TestCallCountsForItsDay()
+/// A call always counts for today, even when the page previews another day (?asof= is
+/// ignored): today's Monday call line is closed and Suppliers says "called"; a preview of
+/// 14 Dec shows neither.
+Method TestCallCountsForToday()
 {
     set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call logged")
-    do $$$AssertEquals(out.uid, "DO-2026-12-14-call-SUP-0005", "it closes the 14 Dec call line")
-    for day = "2026-12-14", "2026-12-11" {
+    do $$$AssertEquals(out.uid, "DO-2026-12-11-call-SUP-0005", "it closes today's call line")
+    for day = "2026-12-11", "2026-12-14" {
         set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(day, 1))
         set it = b.suppliers.%GetIterator()
         while it.%GetNext(, .s) { quit:s.supplierId="SUP-0005" }
         set it = b.actionItems.%GetIterator(), line = ""
         while it.%GetNext(, .a) { if a.uid = ("DO-"_day_"-call-SUP-0005") set line = a quit }
-        if day = "2026-12-14" do $$$AssertEquals(+s.called, 1, day_": Suppliers counts the call")
-        // 11 Dec: whatever was logged that day, Monday and Suppliers say the same.
         do $$$AssertTrue($isobject(line), day_": Monday has a call line for Prairie Crunch")
-        if $isobject(line) do $$$AssertEquals(line.status = "closed", +s.called, day_": Monday's call line agrees")
+        do $$$AssertEquals(+s.called, day = "2026-12-11", day_": Suppliers counts the call today only")
+        if $isobject(line) do $$$AssertEquals(line.status = "closed", day = "2026-12-11", day_": Monday's call line agrees")
     }
     set uid = out.uid
     &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)

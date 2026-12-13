@@ -87,8 +87,9 @@ ClassMethod Undo(uid As %String) As %Status
 /// no open line (the line was closed already, or the supplier has none) is kept as a
 /// closed issue of its own, CALL-<date>-<supplier>-<time>, so every call is in SCO.
 /// Returns the uid used.
-ClassMethod LogCall(supplierId As %String, note As %String, asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output uid As %String) As %Status
+ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %String) As %Status
 {
+    set asof = $get(^Packline("AsOf"), "2026-12-11")   // a call always counts for today
     set note = $extract("Call logged by "_$username_$select(note = "": ".", 1: ": "_note), 1, 500)
     set uid = "DO-"_asof_"-call-"_supplierId
     if ##class(Packline.Humidity).IssueExists(uid) {
@@ -130,12 +131,10 @@ ClassMethod CallUid(asof As %String, supplierId As %String) As %String
     quit uid
 }
 
-/// The "Do first" line with this uid on today's board, or "".
+/// The "Do first" line with this uid on today's board, or "": only today's lines are raised.
 ClassMethod Item(uid As %String) As %DynamicObject
 {
-    set asof = $piece(uid, "-", 2, 4)
-    quit:asof'?4N1"-"2N1"-"2N ""
-    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json($get(^Packline("AsOf"), "2026-12-11"), 0))
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .item) { if item.uid = uid return item }
     quit ""

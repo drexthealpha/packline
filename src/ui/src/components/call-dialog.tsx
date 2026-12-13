@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
+import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
 import { count, day, logged, money, num1, pct, shortId, units } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
@@ -39,10 +39,10 @@ const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.n
 
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
   const { reload } = useBoard()
-  const asof = useAsOf()
+  const preview = useAsOf()
   const [open, setOpen] = React.useState(false)
   // Opened from the scorecard there is no detail yet: fetch the POs when the dialog opens.
-  const fetched = useApi<SupplierDetail>(open && !detail ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
+  const fetched = useApi<SupplierDetail>(open && !detail ? `suppliers/${encodeURIComponent(supplier.supplierId)}` : null)
   const d = detail ?? (fetched.data?.supplierId === supplier.supplierId ? fetched.data : undefined)
   const due = d?.openPOs.filter((p) => p.dueSoon)
   const points = talkingPoints(supplier, due, d)
@@ -57,7 +57,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
     sending.current = true
     setBusy(true)
     try {
-      const r = await logCall(supplier.supplierId, note.trim(), asof)
+      const r = await logCall(supplier.supplierId, note.trim())
       setOpen(false)
       setNote("")
       reload()
@@ -72,6 +72,8 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
       setBusy(false)
     }
   }
+  // A call is logged for today: a preview of another day has no Call button.
+  if (preview) return null
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -89,7 +91,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           <DialogDescription>{supplier.advice}</DialogDescription>
         </DialogHeader>
         {/* Called already: said first, so a second call is a choice, not a slip. */}
-        {supplier.lastCall && (
+        {supplier.called && supplier.lastCall && (
           <p className="bg-muted/50 flex items-start gap-2 rounded-md px-3 py-2" data-last-call>
             <PhoneCall className="mt-1 size-5 shrink-0" aria-hidden />
             <span>
@@ -149,7 +151,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             </DialogClose>
           ) : (
             <Button onClick={() => void log()} disabled={busy}>
-              {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.lastCall ? "Log another call" : "Log the call"}
+              {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
             </Button>
           )}
         </DialogFooter>

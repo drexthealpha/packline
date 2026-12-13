@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CalendarCheck, Compass } from "lucide-react"
+import { CalendarCheck, CalendarDays, Compass } from "lucide-react"
 import { HashRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router"
 import { toast } from "sonner"
 
@@ -13,7 +13,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { BoardProvider } from "@/lib/api"
+import { BoardProvider, setAsOf, useAsOf } from "@/lib/api"
+import { CONTEST_TODAY, day } from "@/lib/format"
 import { PAGES, pageFor, titleFor } from "@/lib/nav"
 import MondayPage from "@/pages/monday"
 
@@ -107,6 +108,23 @@ function NavProgress() {
   )
 }
 
+/** Another day picked in the menu: a read-only preview of its numbers, said first on every page. */
+function PreviewBanner() {
+  const d = useAsOf()
+  if (!d) return null
+  return (
+    <div role="status" data-preview={d} className="border-warning/40 bg-warning/15 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2">
+      <CalendarDays className="size-5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="font-medium">Preview of {day(d)}.</span> Actions and SCO issues are for today, {day(CONTEST_TODAY)}.
+      </span>
+      <Button variant="outline" onClick={() => setAsOf(null)}>
+        Back to today
+      </Button>
+    </div>
+  )
+}
+
 function Shell() {
   const [search, setSearch] = React.useState(false)
   const { pathname } = useLocation()
@@ -121,6 +139,7 @@ function Shell() {
       <SidebarInset className="min-w-0">
         <SiteHeader onSearch={() => setSearch(true)} />
         <div id="main" className="mx-auto w-full max-w-7xl min-w-0 p-4 md:p-6">
+          <PreviewBanner />
           <React.Suspense fallback={<Loading text="Opening the screen…" tiles={0} cards={2} />}>
           <Routes>
             <Route path="/" element={<MondayPage />} />

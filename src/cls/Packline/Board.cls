@@ -2,7 +2,9 @@
 /// `packline` Python package (src/python/packline), the same code the tests run against
 /// the contest CSV files; here it reads SC_Data instead. With sco=1 (the screens) it also
 /// reads back from SCO: the on-time counts of the SupplierOnTimeRate KPI, the values of
-/// Packline's seven Business KPIs, and the status of each line's SCO issue.
+/// Packline's seven Business KPIs, and the status of each line's SCO issue. SCO's KPIs,
+/// issues and calls are for today (the snapshot, Fri 11 Dec) only: another date is a
+/// preview of that day's numbers, computed from SC_Data without SCO.
 Class Packline.Board
 {
 
@@ -13,6 +15,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     from packline import alerts, board, scdata, weather
 
     data = scdata.load(iris)
+    sco = sco and board.to_date(asof).isoformat() == board.SNAPSHOT
     try:
         hum = iris.cls("Packline.Humidity")
         rows = json.loads(hum.Rows())
@@ -57,8 +60,6 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         errors.append("zone sensors: " + str(exc))
     b = board.monday_board(data, asof, humidity, on_time=on_time, zones=zone_summary)
     b["kpis"] = kpis
-    # SCO's KPIs are posted for the data date only; the screens label them when asof differs.
-    b["kpisPostedFor"] = board.SNAPSHOT if kpis is not None else None
     if sco and revenue:
         board.apply_revenue(b["revenue"], {k: v["value"] for k, v in revenue.items()}, "SCO KPI RevenueByBasket")
     if sco:
@@ -74,10 +75,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
                      and (k.endswith("-call-" + s["supplierId"]) or k.startswith("CALL-") and ("-" + s["supplierId"] + "-") in k)]
             calls.sort(key=lambda c: c.get("closed") or "")
             s["lastCall"] = {"when": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None
-            # One rule for "who to call" on Monday and Suppliers: a call counts for the day it
-            # was logged for (its uid carries that day), as the day's Monday call line does.
-            day = board.to_date(asof).isoformat()
-            s["called"] = any(c["uid"].startswith(("DO-" + day + "-", "CALL-" + day + "-")) for c in calls)
+            # One rule for "who to call" on Monday and Suppliers: called today.
+            s["called"] = any(c["uid"].startswith(("DO-" + board.SNAPSHOT + "-", "CALL-" + board.SNAPSHOT + "-")) for c in calls)
     if errors:
         b["scoErrors"] = errors
     return json.dumps(b)

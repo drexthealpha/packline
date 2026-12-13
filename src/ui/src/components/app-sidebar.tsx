@@ -18,11 +18,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { SettingsSheet } from "@/components/settings-sheet"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { BI_DASHBOARD, lineDone, offline, setAsOf, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { PAGES, knownPath, pageFor } from "@/lib/nav"
-import { day } from "@/lib/format"
+import { CONTEST_TODAY, day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
 function useCounts(): Record<string, number | undefined> {
@@ -39,34 +38,15 @@ function useCounts(): Record<string, number | undefined> {
   }
 }
 
-/** The date the numbers are worked out for (?asof=), the data date until Sam picks another. */
-function AsOfControl({ asof }: { asof: string | undefined }) {
+/** Today, or another day to preview (?asof=): its numbers only; actions stay with today. */
+function AsOfControl() {
   const chosen = useAsOf()
-  const dataDate = React.useRef<string | undefined>(undefined)
-  if (!chosen && asof) dataDate.current = asof
-  const value = chosen ?? dataDate.current ?? ""
   return (
     <div className="grid gap-1 px-2 py-1">
       <label htmlFor="asof" className="flex items-center gap-2 text-sm">
-        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Showing ${day(asof)}` : `Today: ${day(asof)}`}
+        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Preview: ${day(chosen)}` : `Today: ${day(CONTEST_TODAY)}`}
       </label>
-      <div className="flex gap-1">
-        <Input
-          id="asof"
-          type="date"
-          value={value}
-          onChange={(e) => {
-            const d = e.target.value
-            setAsOf(!d || d === dataDate.current ? null : d)
-          }}
-          className="h-12 min-w-0 flex-1"
-        />
-        {chosen && (
-          <Button variant="ghost" className="h-12" onClick={() => setAsOf(null)}>
-            Data date
-          </Button>
-        )}
-      </div>
+      <Input id="asof" type="date" value={chosen ?? CONTEST_TODAY} onChange={(e) => setAsOf(e.target.value || null)} className="h-12 w-full" />
     </div>
   )
 }
@@ -78,6 +58,7 @@ export function AppSidebar() {
   const counts = useCounts()
   const { setOpenMobile } = useSidebar()
   const [settings, setSettings] = React.useState(false)
+  const preview = useAsOf()
   // The settings sheet sits outside the menu: on a phone the menu closes (and unmounts) when
   // Settings is pressed.
   return (
@@ -128,7 +109,7 @@ export function AppSidebar() {
             {loading && !data ? (
               <SidebarMenuSkeleton showIcon />
             ) : !offline ? (
-              <AsOfControl asof={data?.asof} />
+              <AsOfControl />
             ) : (
               <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
                 <div role="note">
@@ -138,7 +119,7 @@ export function AppSidebar() {
               </SidebarMenuButton>
             )}
           </SidebarMenuItem>
-          {!offline && (
+          {!offline && !preview && (
             <SidebarMenuItem>
               <SidebarMenuButton onClick={() => (setOpenMobile(false), setSettings(true))}>
                 <Settings aria-hidden />

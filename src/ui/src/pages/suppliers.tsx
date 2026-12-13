@@ -17,7 +17,7 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useBoard, type Supplier } from "@/lib/api"
+import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { count, logged, money, num1, pct } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
@@ -62,8 +62,9 @@ export default function SuppliersPage() {
   const navigate = useNavigate()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
-  // The same rule as Monday's call lines: a call counts for the day it was logged for.
-  const toCall = b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.called)
+  // The same rule as Monday's call lines: called today. Calls are for today, not in a preview.
+  const preview = useAsOf()
+  const toCall = preview ? undefined : b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.called)
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -75,7 +76,7 @@ export default function SuppliersPage() {
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{row.original.name}</span>
-            {row.original.lastCall && (
+            {row.original.called && row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="secondary" data-status>

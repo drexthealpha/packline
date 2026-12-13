@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { closeIssue, offline, reopenIssue, useApi, useBoard, type Board, type Issue } from "@/lib/api"
-import { count, day, logged, money0 } from "@/lib/format"
+import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
+import { CONTEST_TODAY, count, day, logged, money0 } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -43,7 +43,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
   const groups = new Map<string, Issue[]>()
   for (const i of issues) {
     if ((i.kind === "kpi" || i.kind === "packFirst") && i.expirationDate) {
-      const n = Math.max(0, Math.floor((daysTo(i.expirationDate, b.asof) - 1) / 7))
+      const n = Math.max(0, Math.floor((daysTo(i.expirationDate, CONTEST_TODAY) - 1) / 7))
       const key = `${i.kind}:${7 * n + 1}-${7 * n + 7}`
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key)!.push(i)
@@ -120,7 +120,7 @@ function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) 
   )
 }
 
-function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void }) {
+function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: () => void; readOnly: boolean }) {
   const [kind, setKind] = React.useState("all")
   const columns = React.useMemo<ColumnDef<Row, unknown>[]>(
     () => [
@@ -232,10 +232,10 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
         id: "action",
         enableHiding: false,
         header: () => <span className="sr-only">Action</span>,
-        cell: ({ row }) => (offline ? null : <IssueAction issue={row.original} onChange={onChange} />),
+        cell: ({ row }) => (readOnly ? null : <IssueAction issue={row.original} onChange={onChange} />),
       },
     ],
-    [onChange],
+    [onChange, readOnly],
   )
   const n = (k: string) => issues.filter((i) => i.kind === k).length
   return (
@@ -275,6 +275,7 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
 export default function IssuesPage() {
   const res = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const board = useBoard()
+  const preview = useAsOf()
   const all = React.useMemo(() => res.data?.issues ?? [], [res.data])
   const rows = React.useMemo(() => groupLots(all, board.data), [all, board.data])
   const reload = res.reload
@@ -285,7 +286,7 @@ export default function IssuesPage() {
   }, [reload, reloadBoard])
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={TriangleAlert} title="Issues" description="What Packline raised in SCO, and who acts." />
+      <PageHeader icon={TriangleAlert} title="Issues" description={`What Packline raised in SCO, and who acts: today's issues, ${day(CONTEST_TODAY)}.`} />
       {offline && (
         <EmptyState icon={Inbox} title="Issues live in SCO">
           This offline file has no SCO behind it. Open Packline on the running stack to see them.
@@ -300,10 +301,10 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
             </CardTitle>
             <CardDescription>
-              {count(all.filter((i) => i.status !== "closed").length, "open issue")}, in {count(rows.length, "row")}: lot issues are grouped by expiry week. Close one here to close it in SCO.
+              {count(all.filter((i) => i.status !== "closed").length, "open issue")}, in {count(rows.length, "row")}: lot issues are grouped by expiry week.{preview ? "" : " Close one here to close it in SCO."}
             </CardDescription>
           </CardHeader>
-          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} />}</CardContent>
+          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} readOnly={offline || !!preview} />}</CardContent>
         </Card>
       )}
     </div>
