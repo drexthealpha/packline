@@ -274,12 +274,16 @@ function ShortThisWeek({ b }: { b: Board }) {
                     <span className="text-muted-foreground block text-xs">{units(r.inTransit)} in transit</span>
                   </TableCell>
                   <TableCell className="text-right whitespace-normal">
+                    {/* One truth with card 1: the part is short; the cell says whether what
+                        arrives covers it in time, or only an overdue shipment or PO does. */}
                     {r.shortfall ? (
                       <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> {units(r.shortfall)}
+                        <PackageX aria-hidden /> {units(r.shortfall)} short, nothing arrives in time
                       </Badge>
+                    ) : r.cover.some((c) => c.overdue) ? (
+                      <Tone level="bad">{units(r.gap)} short; only cover is overdue</Tone>
                     ) : (
-                      <span>{units(r.gap)} off the shelf, covered</span>
+                      <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
                     )}
                   </TableCell>
                   {/* Wraps, one cover per line, so the column that answers card 1 stays in the card at 1280. */}
