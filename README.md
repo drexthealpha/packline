@@ -21,8 +21,7 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when the container cannot reach
-api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with an owner and a next step.
+Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.weather.gov is unreachable. Each "Do first" card is an SCO issue with an owner and a next step.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
@@ -102,16 +101,16 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both pick the same lot.
-What Packline writes to or reads from SCO goes through SCO's own API classes (`src/cls/Packline/SCO.cls`).
+Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`). The hourly service and setup have no user to pass on, so they call the classes behind those routes in-process.
 
 ## Requirements
 
 - Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows, run it from a WSL2 shell (not tested).
 - An x86-64 (amd64) machine. On arm64 (Apple Silicon) Embedded Python in the SCO CE image is reported not to
   import `iris`: the pages and the weather ingest then fail; the lot API (plain SQL) still works.
-- Disk for the images: SCO 1.62 GB compressed (amd64), several GB unpacked; web gateway 0.11 GB.
+- Disk: SCO image 1.62 GB compressed (several GB unpacked); web gateway 0.11 GB.
 - Ports 52773 and 1972 free; internet for the first run. No sudo needed.
-- Tests: Python 3 and pytest (tested with 3.13 and 9.1).
+- Tests: Python 3, pytest (tested 3.13, 9.1).
 
 ## What setup.sh does
 
@@ -135,7 +134,7 @@ What broke on real runs against the SCO image, and the fix:
 - A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description and takes no second close, so a second call is its own issue.
-- The outdoor 85% rule raised six issues in six December days. The dew-point rule raises one, for the warm front.
+- An outdoor 85% alert fired on six December days; the dew-point rule alerts once, for the warm front.
 
 ## Bonus Table
 

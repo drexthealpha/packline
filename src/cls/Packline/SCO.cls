@@ -1,16 +1,79 @@
-/// Packline's calls into SCO's own API implementation classes, the code behind
-/// /api/SC/scdata/v1/issues and /api/SC/scbi/v1 (closeissue, kpi/values). Calling them
-/// in-process keeps SCO's checks and side effects (status, close time, resolution type)
-/// and needs no second login. They read %request and set %response, so each call gets
-/// its own pair and leaves the caller's untouched.
+/// Packline's calls into SCO, through SCO's documented REST APIs where it can:
+///   /api/SC/scdata/v1/issues (create, update), /api/SC/scbi/v1/closeissue/:uid,
+///   /api/SC/scbi/v1/kpi/definitions/:name and /kpi/values/:name.
+/// A REST call needs a signed-in user. While Packline.API serves a request from a browser,
+/// the user's own Authorization header is passed on to SCO's REST API (through the web
+/// gateway, ^Packline("SCOHost"), default "webgateway"), so SCO checks that user's rights.
+/// Background work (the hourly weather service, setup.sh) has no user to pass on and keeps
+/// no password, so it calls the classes behind those same routes in-process (*ApiImpl, with
+/// a %request/%response pair of its own); so does a request when the gateway cannot be
+/// reached. ^Packline("SCOVia") records which way the last call went.
 Class Packline.SCO
 {
+
+/// The Authorization header of the browser request being served, or "".
+ClassMethod Auth() As %String
+{
+    quit:'$isobject($get(%request)) ""
+    quit:'%request.%IsA("%CSP.Request") ""
+    quit $get(%request.CgiEnvs("HTTP_AUTHORIZATION"))
+}
+
+/// One call to SCO's REST API with the caller's credentials. Returns 0 when it could not be
+/// made (no user to pass on, gateway down, route or login refused): the caller then uses
+/// the in-process class. Otherwise 1, with code (HTTP status) and res (the parsed body).
+ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObject = "", Output code As %Integer, Output res) As %Boolean
+{
+    set code = 0, res = ""
+    set auth = ..Auth()
+    quit:auth="" 0
+    quit:$get(^Packline("SCORest"), 1)=0 0
+    try {
+        set req = ##class(%Net.HttpRequest).%New()
+        set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80)
+        set req.Timeout = 10, req.OpenTimeout = 2
+        do req.SetHeader("Authorization", auth)
+        do req.SetHeader("Accept", "application/json")
+        if $isobject(body) {
+            set req.ContentType = "application/json", req.ContentCharset = "utf-8"
+            do req.EntityBody.Write(body.%ToJSON())
+        }
+        set sc = req.Send(method, "/api/SC/"_path)
+        if $$$ISERR(sc) set code = 0 quit
+        set code = req.HttpResponse.StatusCode, text = ""
+        if $isobject(req.HttpResponse.Data) {
+            while 'req.HttpResponse.Data.AtEnd { set text = text _ req.HttpResponse.Data.Read(32000) }
+        } else {
+            set text = req.HttpResponse.Data
+        }
+        set text = $zconvert(text, "I", "UTF8")
+        // Keep only the JSON: this release can print its request object ahead of the answer.
+        set at = $find(text, "{") - 1, at2 = $find(text, "[") - 1
+        if (at2 > 0) && ((at <= 0) || (at2 < at)) set at = at2
+        if at > 0 { try { set res = ##class(%DynamicAbstractObject).%FromJSON($extract(text, at, *)) } catch { set res = text } }
+        else { set res = text }
+    } catch ex {
+        set code = 0
+    }
+    // Not reached, not signed in, or no such route on this SCO: the in-process way still works.
+    if (code = 0) || (code = 401) || (code = 404) || (code = 405) quit 0
+    set ^Packline("SCOVia") = "REST "_$zdatetime($horolog, 3)
+    quit 1
+}
+
+ClassMethod InProcess() [ Private ]
+{
+    set ^Packline("SCOVia") = "in-process "_$zdatetime($horolog, 3)
+}
+
 
 /// The value SCO's Business KPI API reports for one KPI (GET /kpi/values/:name).
 /// On this release that code also prints its request object; the print goes to the null
 /// device here, so it cannot end up in Packline's own answer.
 ClassMethod KpiValue(name As %String) As %DynamicAbstractObject
 {
+    if ..Rest("GET", "scbi/v1/kpi/values/"_$zconvert(name, "O", "URL"), , .code, .res) && $isobject(res) && (code < 300) quit res
+    do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set io = $io, null = ##class(%Device).GetNullDevice(), v = ""
@@ -26,6 +89,8 @@ ClassMethod KpiValue(name As %String) As %DynamicAbstractObject
 /// SCO's definition of one KPI (GET /kpi/definitions/:name), as an object.
 ClassMethod KpiDefinition(name As %String) As %DynamicObject
 {
+    if ..Rest("GET", "scbi/v1/kpi/definitions/"_$zconvert(name, "O", "URL"), , .code, .res) && $isobject(res) && (code < 300) quit res
+    do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set def = ##class(SC.Core.API.KPI.KpiApiImpl).GetKpiDefinition(name)
@@ -36,12 +101,10 @@ ClassMethod KpiDefinition(name As %String) As %DynamicObject
 /// [{"name", "label", "value", "raw", "base", "watching", "warning"}].
 ClassMethod Kpis() As %DynamicArray
 {
-    new %request, %response
     set out = []
     for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
         set row = {"name":(name)}
         try {
-            set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
             set def = ..KpiDefinition(name)
             set row.label = def.label, row.watching = def.watchingThreshold, row.warning = def.warningThreshold
             set row.valueType = def.deepseeKpiSpec.valueType
@@ -100,6 +163,8 @@ ClassMethod KpiBreakdown(kpi As %String, dimension As %String) As %DynamicObject
 /// impactedObjectId, triggerType, triggerObjectId, issueData (512, JSON: owner, nextStep).
 ClassMethod CreateIssue(body As %DynamicObject) As %Status
 {
+    if ..Rest("POST", "scdata/v1/issues", body, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.Data.IssueApiImpl).CreateIssue(body)
@@ -110,6 +175,8 @@ ClassMethod CreateIssue(body As %DynamicObject) As %Status
 /// the comment as resolution note.
 ClassMethod CloseIssue(uid As %String, note As %String) As %Status
 {
+    if ..Rest("POST", "scbi/v1/closeissue/"_$zconvert(uid, "O", "URL"), {"comment":(note)}, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.KPI.IssueApiImpl).CloseIssue(uid, {"comment":(note)}, .code)
@@ -120,6 +187,8 @@ ClassMethod CloseIssue(uid As %String, note As %String) As %Status
 /// PATCH /issues/:uid through SCO.
 ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
 {
+    if ..Rest("PATCH", "scdata/v1/issues/"_$zconvert(uid, "O", "URL"), body, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.Data.IssueApiImpl).UpdateIssue(uid, body)
@@ -130,6 +199,13 @@ ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
 ClassMethod ReopenIssue(uid As %String) As %Status
 {
     quit ..UpdateIssue(uid, {"status":"open", "resolutionNote":"", "resolutionType":"", "resolutionUser":"", "closeTime":""})
+}
+
+ClassMethod RestStatus(code As %Integer, res) As %Status [ Private ]
+{
+    if code >= 400 quit $$$ERROR($$$GeneralError, "SCO answered "_code_": "_$select($isobject(res): res.%ToJSON(), 1: $extract(res, 1, 300)))
+    if $isobject(res) && res.%IsA("%DynamicObject") && (res.Status = "Error") quit $$$ERROR($$$GeneralError, "SCO: "_res.Message)
+    quit $$$OK
 }
 
 ClassMethod Status(res) As %Status [ Private ]
