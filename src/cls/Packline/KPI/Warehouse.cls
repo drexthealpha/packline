@@ -13,6 +13,7 @@ XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 <property name="PartsShort" displayName="Parts short this week" format="#"/>
 <property name="WorstOnTime" displayName="Worst supplier on time %" format="#.#"/>
 <property name="Revenue" displayName="Revenue booked" format="$#,#"/>
+<property name="RevenueShipped" displayName="Revenue shipped" format="$#,#"/>
 </kpi>
 }
 
@@ -26,6 +27,7 @@ Method %OnLoadKPI() As %Status
     set ..%data(1, "PartsShort") = b.week.short.%Size()
     set ..%data(1, "WorstOnTime") = $select(b.suppliers.%Size():b.suppliers.%Get(0).onTimePct, 1:"")
     set ..%data(1, "Revenue") = b.revenue.total
+    set ..%data(1, "RevenueShipped") = b.revenue.shipped
     quit $$$OK
 }
 

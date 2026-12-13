@@ -8,14 +8,17 @@ import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBoard, type LateOrder } from "@/lib/api"
 import { count, day, money, money0, shortId } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { WrapTick } from "@/components/wrap-tick"
 
-const revenueConfig = { revenue: { label: "Revenue", color: "var(--chart-1)" } } satisfies ChartConfig
+const revenueConfig = {
+  revenue: { label: "Booked", color: "var(--chart-1)" },
+  shipped: { label: "Shipped", color: "var(--chart-5)" },
+} satisfies ChartConfig
 
 export default function OrdersPage() {
   const { data: b, error, loading, reload } = useBoard()
@@ -115,12 +118,17 @@ export default function OrdersPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <ChartBar className="size-5" aria-hidden /> Revenue booked by basket
+                <ChartBar className="size-5" aria-hidden /> Revenue by basket
               </CardTitle>
-              <CardDescription>Store orders placed up to {day(b.asof)}.</CardDescription>
-              <CardAction>
+              <CardDescription>
+                Store orders placed up to {day(b.asof)}. Booked: order value, open orders too. Shipped: units sent.
+              </CardDescription>
+              <CardAction className="grid justify-items-end gap-1">
                 <Badge variant="secondary" className="text-base">
-                  <DollarSign aria-hidden /> {money0(b.revenue.total)} in all
+                  <DollarSign aria-hidden /> {money0(b.revenue.total)} booked
+                </Badge>
+                <Badge variant="outline" className="text-base">
+                  <DollarSign aria-hidden /> {money0(b.revenue.shipped)} shipped
                 </Badge>
               </CardAction>
             </CardHeader>
@@ -129,13 +137,19 @@ export default function OrdersPage() {
                 <EmptyState icon={Gift} title="No revenue booked yet" />
               ) : (
                 <ChartContainer config={revenueConfig} className="aspect-auto h-[30rem] w-full" data-user-content>
-                  <BarChart data={b.revenue.products} layout="vertical" margin={{ left: 0, right: 64 }} accessibilityLayer title="Revenue booked by basket, bar chart">
+                  <BarChart data={b.revenue.products} layout="vertical" margin={{ left: 0, right: 64 }} accessibilityLayer title="Revenue booked and shipped by basket, bar chart">
                     <CartesianGrid horizontal={false} />
                     <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 120 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
                     <XAxis type="number" hide />
-                    <ChartTooltip content={<ChartTooltipContent formatter={(v, _n, p) => `${money(Number(v))} from ${count(p.payload.units, "basket")}`} />} />
+                    <ChartTooltip
+                      content={<ChartTooltipContent formatter={(v, n, p) => (n === "revenue" ? `Booked ${money(Number(v))} from ${count(p.payload.units, "basket")}` : `Shipped ${money(Number(v))}`)} />}
+                    />
+                    <ChartLegend content={<ChartLegendContent />} />
                     <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4}>
                       <LabelList dataKey="revenue" position="right" formatter={(v: unknown) => `$${Math.round(Number(v) / 1000)}k`} className="fill-foreground" />
+                    </Bar>
+                    <Bar dataKey="shipped" fill="var(--color-shipped)" radius={4}>
+                      <LabelList dataKey="shipped" position="right" formatter={(v: unknown) => `$${Math.round(Number(v) / 1000)}k`} className="fill-foreground" />
                     </Bar>
                   </BarChart>
                 </ChartContainer>

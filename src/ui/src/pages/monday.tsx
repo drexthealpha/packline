@@ -380,7 +380,7 @@ export default function MondayPage() {
           {b.kpis && b.kpis.length > 0 && <ScoKpis kpis={b.kpis} />}
           <ShortThisWeek b={b} />
           <p className="text-muted-foreground">
-            Revenue so far: {money0(b.revenue.total)}.{" "}
+            Revenue booked: {money0(b.revenue.total)}, of which shipped: {money0(b.revenue.shipped)}. The rest is on open orders.{" "}
             <Link to="/orders" className="inline-block py-1 underline underline-offset-4">
               By basket
             </Link>

@@ -33,7 +33,7 @@ def render(b):
         lot = p["lot"]
         where = f"lot {lot['lotId'][:8]} exp {lot['expirationDate']} qty {lot['quantity']:.0f}" if lot else "NO SHIPPABLE LOT"
         out.append(f"  {p['productId']} {p['name']:34} {where}")
-    out += ["", f"Revenue booked: ${b['revenue']['total']:,.2f}"]
+    out += ["", f"Revenue booked: ${b['revenue']['total']:,.2f} (shipped: ${b['revenue']['shipped']:,.2f})"]
     for r in b["revenue"]["products"]:
         out.append(f"  {r['name']:34} ${r['revenue']:>12,.2f}")
     return "\n".join(out)

@@ -87,6 +87,17 @@ def test_revenue_by_product(data):
     assert all(p["productId"].startswith("PROD") for p in rev["products"])
 
 
+def test_revenue_shipped_and_booked(data):
+    """Checked against the CSVs: $361,968.39 booked on all store orders, of which $41,361.88
+    is on Open orders with nothing shipped; shipped units x unit price give $315,647.55
+    (all of Closed and FullShip, $5,868.83 of the $10,827.79 on PartialShip)."""
+    rev = board.revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"],
+                                   shipment_lines=data["salesShipmentLines"])
+    assert (rev["total"], rev["shipped"]) == (361968.39, 315647.55)
+    assert all(p["shipped"] <= p["revenue"] for p in rev["products"])
+    assert abs(sum(p["shipped"] for p in rev["products"]) - rev["shipped"]) < 0.05
+
+
 def test_board_names_the_suppliers_to_call(data):
     b = board.monday_board(data, "2026-12-11")
     calls = [a for a in b["actions"] if a.startswith("Call ")]

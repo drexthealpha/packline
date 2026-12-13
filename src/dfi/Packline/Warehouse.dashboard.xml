@@ -8,13 +8,14 @@
     <dataProperty name="" label="Late store orders" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="LateStoreOrders"/>
     <dataProperty name="" label="Parts short" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="PartsShort"/>
     <dataProperty name="" label="Worst on time %" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="WorstOnTime"/>
-    <dataProperty name="" label="Revenue" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="Revenue"/>
+    <dataProperty name="" label="Revenue booked" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="Revenue"/>
+    <dataProperty name="" label="Revenue shipped" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="RevenueShipped"/>
   </widget>
   <widget name="Suppliers" type="pivot" subtype="pivot" title="Supplier deliveries vs PO requested date" dataSource="Packline/SupplierOnTime.pivot" homeRowL="2" homeColL="0" colSpanL="5" rowSpanL="4" showToolbar="true">
     <control name="SupplierFilter" action="applyFilter" target="Suppliers" targetProperty="[supplier].[H1].[name]" location="dashboard" type="auto" controlClass="" label="Supplier" title="Show one supplier's deliveries" value="" text="" readOnly="false" valueList="" displayList="" activeWhen=""></control>
     <control name="MonthFilter" action="applyFilter" target="Suppliers" targetProperty="[deliveredDate].[H1].[Month]" location="dashboard" type="auto" controlClass="" label="Delivered in" title="Show the deliveries of one month" value="" text="" readOnly="false" valueList="" displayList="" activeWhen=""></control>
   </widget>
-  <widget name="Revenue" type="pivot" subtype="pivot" title="Revenue by basket" dataSource="Packline/Revenue.kpi" homeRowL="2" homeColL="5" colSpanL="5" rowSpanL="4" showToolbar="true"/>
+  <widget name="Revenue" type="pivot" subtype="pivot" title="Revenue booked by basket" dataSource="Packline/Revenue.kpi" homeRowL="2" homeColL="5" colSpanL="5" rowSpanL="4" showToolbar="true"/>
   <widget name="Humidity" type="pivot" subtype="lineChart" title="Peak humidity inside at 15 C, by day (forecast)" dataSource="Packline/HumidityByDay.pivot" homeRowL="6" homeColL="0" colSpanL="5" rowSpanL="4" showToolbar="true">
     <override name="lineChart">{legendVisible:'false',markersVisible:true,xAxis:{_type:'axis'},yAxisList:[{_type:'axis',title:'Peak humidity inside %',minValue:0,maxValue:100,majorUnits:20}],_type:'lineChart'}</override>
   </widget>

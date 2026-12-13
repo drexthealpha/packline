@@ -21,7 +21,7 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.weather.gov is unreachable. Each "Do first" card is an SCO issue with an owner and a next step.
+Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.weather.gov is unreachable.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
@@ -38,7 +38,7 @@ Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.we
 7. **IRIS BI dashboard** (menu, desktop browser; same user and password): Supplier = Golden Oven Bakery shows 186
    on time, 106 late.
 
-The pages: `src/ui` (React), built into `src/web`. Rebuild with Node.js 22 (tested 22.23; Vite 7 needs 20.19+):
+The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
 `cd src/ui && npm install && npm run build && npm run check:ux`.
 
 No Docker? The board runs on the CSV files with plain Python 3:
@@ -72,6 +72,7 @@ How each number is worked out:
   stock, then against what arrives within 7 days: shipments in transit (by ETA) and what is left on Open and
   part-shipped PO lines. The first overdue cover is the one to chase.
 - **Late store order** = open or part-shipped, committed ship date passed.
+- **Revenue**: booked = order line value, open orders included; shipped = units shipped x unit price.
 - **Damp air**: the National Weather Service hourly forecast. Cold outdoor air is dry once warmed: 0 °C at 90%
   is about 35% at the warehouse's 15 °C. So each hour is judged by its humidity inside (from the dew point): 60%
   or more for three hours is a damp spell and one SCO issue, the alert. Task 3 read literally: three or more
@@ -122,13 +123,11 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 88 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 89 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
 ## What was hard
-
-What broke on real runs against the SCO image, and the fix:
 
 - Every URL under `/packline` returned one half page: the handler was named `Page`, the REST class's own entry point.
 - A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.

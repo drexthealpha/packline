@@ -167,23 +167,34 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=()):
     return {"count": len(late), "value": round(sum(r["value"] for r in late), 2), "orders": late}
 
 
-def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT):
-    """Booked revenue (sales order line value) per finished product, orders placed by asof."""
+def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipment_lines=()):
+    """Revenue per finished product, orders placed by asof, two ways:
+      revenue  booked: the sales order line value, open orders included
+      shipped  shipped so far: units on sales shipment lines x the line's unit price
+    """
     asof = to_date(asof)
     names = {_g(p, "uid"): _g(p, "Name") for p in products}
     placed = {_g(o, "uid"): to_date(_g(o, "orderPlacedDate")) for o in sales_orders}
+    sent = defaultdict(float)
+    for s in shipment_lines:
+        sent[_g(s, "salesOrderLineId")] += to_number(_g(s, "quantityShipped"))
     rev = defaultdict(float)
+    shipped = defaultdict(float)
     units = defaultdict(float)
     for line in sales_lines:
         d = placed.get(_g(line, "salesOrderId"))
         if d is None or d > asof:
             continue
-        rev[_g(line, "ProductId")] += to_number(_g(line, "Value"))
-        units[_g(line, "ProductId")] += to_number(_g(line, "Quantity"))
-    rows = [{"productId": k, "name": names.get(k, k), "revenue": round(v, 2), "units": units[k]}
-            for k, v in rev.items()]
+        value, qty = to_number(_g(line, "Value")), to_number(_g(line, "Quantity"))
+        rev[_g(line, "ProductId")] += value
+        units[_g(line, "ProductId")] += qty
+        if qty > 0:
+            shipped[_g(line, "ProductId")] += value / qty * min(qty, sent[_g(line, "uid")])
+    rows = [{"productId": k, "name": names.get(k, k), "revenue": round(v, 2),
+             "shipped": round(shipped[k], 2), "units": units[k]} for k, v in rev.items()]
     rows.sort(key=lambda r: -r["revenue"])
-    return {"total": round(sum(rev.values()), 2), "products": rows}
+    return {"total": round(sum(rev.values()), 2), "shipped": round(sum(shipped.values()), 2),
+            "products": rows}
 
 
 # ---------------------------------------------------------------- the board
@@ -271,7 +282,8 @@ def action_issue(item):
 
 
 def apply_revenue(revenue, by_name, source):
-    """Use SCO's RevenueByBasket KPI values (by basket name) for the screens."""
+    """Use SCO's RevenueByBasket KPI values (booked, by basket name) for the screens; the
+    shipped figures stay Packline's own."""
     for p in revenue["products"]:
         if p["name"] in by_name:
             p["revenue"] = round(by_name[p["name"]], 2)
@@ -324,7 +336,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
     late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()))
-    revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof)
+    revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof,
+                                 data["salesShipmentLines"])
     week = packweek.week_check(data, asof)
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}

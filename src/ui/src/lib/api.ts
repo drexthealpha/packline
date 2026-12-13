@@ -141,7 +141,8 @@ export type Board = {
   }
   writeOff: Lot[]
   lateSalesOrders: { count: number; value: number; orders: LateOrder[] }
-  revenue: { total: number; source?: string; products: { productId: string; name: string; revenue: number; units: number }[] }
+  /** total and revenue: booked (order line value, open orders too); shipped: units shipped x unit price. */
+  revenue: { total: number; shipped: number; source?: string; products: { productId: string; name: string; revenue: number; shipped: number; units: number }[] }
   standingRule?: string
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
