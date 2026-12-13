@@ -260,7 +260,7 @@ function Fallback({ r }: { r: ShortPart }) {
       {o.quantity > 0
         ? `${lead || "Order now: "}${lead ? "order " : ""}${units(o.quantity)}${o.supplier ? ` from ${o.supplier}` : ""}.`
         : b && poor
-          ? `${lead}${units(b.quantity)} due ${day(b.date)} from ${b.supplier}, ${b.standing} (${pct(b.onTimePct ?? 0)} on time): order a backup of ${units(r.gap)}${o.supplier && o.supplierId !== b.supplierId ? ` from ${o.supplier}` : ""}.`
+          ? `${lead}${units(b.quantity)} due ${day(b.date)} from ${b.supplier}, ${b.standing} (${pct(b.onTimePct ?? 0)} on time): order a backup of ${units(r.gap)}.`
           : b
             ? `${lead}${units(b.quantity)} from ${b.supplier} due ${day(b.date)}.`
             : ""}
