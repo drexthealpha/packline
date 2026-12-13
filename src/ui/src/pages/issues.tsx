@@ -80,16 +80,33 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
 function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false)
   const closed = issue.status === "closed"
+  // Undo opens again, through SCO's API, exactly the issues this click closed.
+  const undo = async (uids: string[]) => {
+    try {
+      for (const uid of uids) await reopenIssue(uid)
+      toast.success(`Opened again in SCO: ${count(uids.length, "issue")}`)
+    } catch (e) {
+      toast.error("SCO did not take the change", { description: (e as Error).message })
+    }
+    onChange()
+  }
   const go = async () => {
     setBusy(true)
+    const done: string[] = []
+    const undoAction = () => ({ label: "Undo", onClick: () => void undo([...done]) })
     try {
       // A grouped row changes every lot issue in it.
       const uids = issue.lots ? issue.lots.filter((i) => (i.status === "closed") === closed).map((i) => i.uid) : [issue.uid]
-      for (const uid of uids) await (closed ? reopenIssue(uid) : closeIssue(uid, "Closed on the Issues page."))
-      toast.success(closed ? "Opened again in SCO" : "Closed in SCO")
+      for (const uid of uids) {
+        await (closed ? reopenIssue(uid) : closeIssue(uid, "Closed on the Issues page."))
+        done.push(uid)
+      }
+      if (closed) toast.success("Opened again in SCO")
+      else toast.success(`Closed in SCO: ${count(done.length, "issue")}`, { action: undoAction(), duration: 10000 })
       onChange()
     } catch (e) {
-      toast.error("SCO did not take the change", { description: (e as Error).message })
+      toast.error("SCO did not take the change", { description: (e as Error).message, ...(!closed && done.length ? { action: undoAction() } : {}) })
+      if (done.length) onChange()
     } finally {
       setBusy(false)
     }

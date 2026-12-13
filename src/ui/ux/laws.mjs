@@ -919,7 +919,7 @@ export const NOT_APPLICABLE = [
   ["U3 R2 for the side menu", "The six-page menu is a fixed list Sam sees on every screen, not a list to hold in mind; lists inside the screens and dialogs are checked."],
   ["U3 R11, R12, U6 R1 to R3 (starters, multi-step flows)", "No free-text main input and no flow of several steps."],
   ["U4 R5, R9, R13, R14", "No sign-up, no payment, no reviews, ratings, seals or user counts."],
-  ["U5 R21 (confirm destructive actions)", "Packline deletes nothing; logging a call and ticking a line both offer Undo."],
+  ["U5 R21 (confirm destructive actions)", "Packline deletes nothing; logging a call, ticking a line and closing issues on the Issues page all offer Undo."],
   ["U7 R21 (script-off, Chrome 138 floor), R24 (offline shell), R25 (Save-Data), R26 to R28 (audio)", "One warehouse's staff on managed PCs and phones inside the LAN; stale stock counts must not be shown offline; no audio, video or web fonts are sent at all."],
   ["U7 R23, script part (100 KiB of script on first load)", "Conflicts with U5 R22: the kit the law requires, shadcn/ui, runs on React, and React with react-dom alone is about 60 KiB compressed; the first screen sends the shell and Monday only (other screens load when opened) and passes U1 R21's 300 KiB and U7 R23's 300 KiB total. Reported as a warning with the measured size."],
   ["U5 R22 weekly npm download check", "Needs the npm registry weekly; the kit in use (shadcn/ui) is checked from components.json."],
