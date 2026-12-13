@@ -342,7 +342,7 @@ export default function MondayPage() {
         title="Monday morning"
         description={
           b
-            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: ${b.humidity?.source === "mock" ? "recorded forecast" : "live forecast"}${now ? `, ${hour(now)}` : ""}.`
+            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: ${b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"}${now ? ` from ${hour(now)}` : ""}.`
             : "Most urgent first."
         }
         phoneDescription={false}

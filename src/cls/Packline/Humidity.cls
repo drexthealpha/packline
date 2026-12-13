@@ -58,7 +58,8 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     base = iris.gref("^Packline")["WeatherBase"] or None
     me = iris.cls("Packline.Humidity")
     inside = float(me.InsideC())
-    rows = weather.readings(weather.fetch(base=base), inside)
+    payload = weather.fetch(base=base)
+    rows = weather.readings(payload, inside)
     if not rows:
         raise RuntimeError("the weather source answered with no hourly readings")
     loc = me._GetParameter("LOCATION")
@@ -70,6 +71,12 @@ ClassMethod Ingest() As %Integer [ Language = python ]
         iris.sql.exec("INSERT OR UPDATE INTO Packline.HumidityReading (locationId, readingTime, rh, tempC, dewC, inRH, rainPct, source) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", loc, ts, r["rh"], r["tempC"], r["dewC"], r["inRH"],
                       r["rainPct"], "mock" if base else "nws")
+    # When it was fetched (UTC), and when the weather service issued it: the page header
+    # says "live, fetched ..." or "recorded on ..." (the mock replays a recorded forecast).
+    from datetime import datetime, timezone
+    g = iris.gref("^Packline")
+    g["WeatherFetched"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    g["WeatherIssued"] = (payload.get("properties") or {}).get("generatedAt") or ""
     # The same hours into SCO's data model, through SCO's Data Integration (bulk upload into
     # the custom object WeatherReading). A refusal there is kept, not raised: the alert
     # rules above have their readings either way.
@@ -258,8 +265,10 @@ ClassMethod Json() As %String [ Language = python ]
     oissues = json.loads(me.Issues("", "HUMO-"))
     for s in outdoor["spells"]:
         s["issue"] = weather.issue_of(s, oissues)
+    g = iris.gref("^Packline")
     return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
                        "rule": weather.rule(t, inside), "source": source,
+                       "fetchedAt": g["WeatherFetched"] or None, "issuedAt": g["WeatherIssued"] or None,
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": spells})

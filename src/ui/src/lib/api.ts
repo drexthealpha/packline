@@ -146,7 +146,7 @@ export type Board = {
   standingRule?: string
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
-  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; outdoor?: OutdoorHigh; error?: string } | null
+  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's three Business KPIs as SCO reports them (null off the stack). */
   kpis?: Kpi[] | null
@@ -187,6 +187,8 @@ export type Humidity = {
   rule?: DampRule
   outdoor?: OutdoorHigh
   source?: string | null
+  fetchedAt?: string | null
+  issuedAt?: string | null
   state: AlertState
   readings: { time: string; rh: number | null; tempC: number | null; dewC?: number | null; inRH?: number | null; rainPct: number | null }[]
   spells: Spell[]

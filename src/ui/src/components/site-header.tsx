@@ -1,4 +1,4 @@
-import { Menu, RefreshCw, Search } from "lucide-react"
+import { CloudOff, Menu, Radio, RefreshCw, Search } from "lucide-react"
 import { Link, useLocation } from "react-router"
 import { toast } from "sonner"
 
@@ -16,19 +16,54 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
-import { offline, useBoard } from "@/lib/api"
+import { Badge } from "@/components/ui/badge"
+import { offline, useBoard, type Board } from "@/lib/api"
+import { day, when } from "@/lib/format"
 import { pageFor } from "@/lib/nav"
+import { cn } from "@/lib/utils"
 
 /** Every header control carries its word as well as its icon (UX law U7 R30). On a phone the
  * word sits under the icon, so four controls fit in 320 px at 48 px or more each. */
 const stack = "max-sm:h-14 max-sm:min-w-14 max-sm:flex-col max-sm:gap-0 max-sm:px-1.5 max-sm:text-base max-sm:leading-tight"
+
+/** Plainly, on every page: is the forecast behind the damp-air alerts live or a recording,
+ * and from when. Live: api.weather.gov, with the time Packline fetched it. Recorded: the
+ * offline mock replays the forecast issued on that day, moved to the current hour. */
+/** "08:00" when fetched today on this computer, else "Sat 12 Dec, 08:00". */
+function fetched(iso: string) {
+  const d = new Date(iso)
+  const t = when(iso)
+  return !Number.isNaN(d.getTime()) && d.toDateString() === new Date().toDateString() ? `today ${t.slice(-5)}` : t
+}
+
+export function ForecastBadge({ humidity, className }: { humidity: Board["humidity"] | undefined; className?: string }) {
+  if (!humidity || humidity.error || !humidity.source) return null
+  const live = humidity.source !== "mock"
+  const text = live
+    ? `Live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
+    : `Recorded forecast${humidity.issuedAt ? ` from ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
+  // On a phone one word fits in the header row ("Live" or "Recorded"), the full line is the
+  // tooltip, and the Weather page says it in full; under 360 px, and on the Weather page itself, only that page does.
+  return (
+    <Badge
+      variant="outline"
+      data-forecast={live ? "live" : "recorded"}
+      className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[359px]:hidden", className)}
+      title={live ? "From api.weather.gov, refreshed hourly" : "api.weather.gov was not reachable: a recorded National Weather Service forecast, replayed from the current hour"}
+    >
+      {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
+      <span className="sm:hidden">{live ? "Live" : "Recorded"}</span>
+      <span className="max-sm:hidden">{text}</span>
+    </Badge>
+  )
+}
 
 export function SiteHeader({ onSearch }: { onSearch: () => void }) {
   const { pathname } = useLocation()
   const page = pageFor(pathname)
   // Monday is "/": any other path under it is not a Monday leaf (the no-such-page screen).
   const leaf = page.path === "/" ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
-  const { loading, reload } = useBoard()
+  const { loading, reload, data } = useBoard()
   const { toggleSidebar } = useSidebar()
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
   return (
@@ -38,7 +73,7 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
         <span>Menu</span>
       </Button>
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
-      <Breadcrumb className="min-w-0 flex-1 max-sm:hidden">
+      <Breadcrumb className="flex-1 max-sm:hidden">
         <BreadcrumbList className="flex-nowrap gap-1">
           <BreadcrumbItem>
             <BreadcrumbLink asChild>
@@ -66,11 +101,13 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
         </BreadcrumbList>
       </Breadcrumb>
       <div className="flex-1 sm:hidden" />
+      {/* The Weather page's own header says it in full: on a phone, once is enough there. */}
+      <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "max-sm:hidden" : undefined} />
       <Button variant="outline" className={`gap-2 ${stack} max-sm:border-transparent max-sm:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
         <Search aria-hidden />
         <span className="sm:hidden">Find</span>
         <span className="max-sm:hidden">Go to...</span>
-        <KbdGroup className="max-sm:hidden" aria-hidden>
+        <KbdGroup className="hidden 2xl:inline-flex" aria-hidden>
           <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
           <Kbd>K</Kbd>
         </KbdGroup>
