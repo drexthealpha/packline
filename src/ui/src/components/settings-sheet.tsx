@@ -41,8 +41,13 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
       const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
-      await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes" })
-      toast.success("Settings saved in IRIS", { description: "They apply at the next forecast check: hourly, or Check the forecast now on the Weather page." })
+      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes" })
+      // Saving re-runs the damp-air check on the stored forecast, so the SCO issues change too.
+      toast.success("Settings saved in IRIS", {
+        description: out.issues?.error
+          ? "The pages use them now; the SCO issues follow at the next forecast check."
+          : "The pages and the SCO damp-air issues use them now.",
+      })
       onOpenChange(false)
     } catch (err) {
       setFailed(inLabels((err as Error).message))

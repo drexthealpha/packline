@@ -300,8 +300,9 @@ ClassMethod SettingsNow() As %DynamicObject
     quit out
 }
 
-/// Sets the ones in the body; a bad value is a 400 and nothing is changed. They apply at the
-/// next forecast check (hourly, or Check the forecast now).
+/// Sets the ones in the body; a bad value is a 400 and nothing is changed. Then the damp-air
+/// check runs again on the stored forecast (Packline.Humidity.Recheck), so the SCO issues
+/// change at once, as the pages do; "issues" counts what changed, or says why it could not.
 ClassMethod SaveSettings() As %Status
 {
     set type = %request.ContentType
@@ -314,7 +315,10 @@ ClassMethod SaveSettings() As %Status
         quit:key=""
         set ^Packline(key) = v
     }
-    write ..SettingsNow().%ToJSON()
+    set out = ..SettingsNow()
+    set sc = ##class(Packline.Humidity).Recheck(.changes)
+    set out.issues = $select($$$ISOK(sc):changes, 1:{"error":($system.Status.GetErrorText(sc))})
+    write out.%ToJSON()
     quit $$$OK
 }
 
@@ -343,7 +347,7 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
         set n = n + 1, t = obj.%GetTypeOf(key)
         if key = "warehouseTempC" {
             return:(t'="number")||(v<0)||(v>30) "warehouseTempC must be a number from 0 to 30 (degrees C)"
-            set vals("WarehouseTempC") = +v
+            set vals("WarehouseTempC") = $normalize(+v, 1)   // shown with one decimal everywhere
         } elseif key = "humidityThreshold" {
             return:(t'="number")||(v'=(v\1))||(v<40)||(v>95) "humidityThreshold must be a whole number from 40 to 95 (%)"
             set vals("HumidityThreshold") = +v

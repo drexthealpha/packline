@@ -142,7 +142,7 @@ def outdoor_issue_text(spell, inside_c=WAREHOUSE_TEMP_C):
     """The low-severity watch issue for one spell of high outdoor humidity (128 characters)."""
     inside = f", {spell['insidePeak']}% inside" if spell.get("insidePeak") is not None else ""
     return (f"Watch: outdoor humidity {spell['peak']}% {plain.span(spell['start'], plain.hour_after(spell['end']))}"
-            f"{inside} at {plain.num(inside_c)} °C. Damp-air issues are the alert.")
+            f"{inside} at {plain.num(inside_c, 1)} °C. Damp-air issues are the alert.")
 
 
 def outdoor_issue_uid(spell, location=WAREHOUSE["id"]):
@@ -165,7 +165,7 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
             "dewC": round(dew, 1),
             "text": (f"Cold air dries out as it warms. So each hour counts by its humidity once inside at "
-                     f"{plain.num(inside_c)} °C. {threshold}% or more for {min_hours} hours is a damp spell "
+                     f"{plain.num(inside_c, 1)} °C. {threshold}% or more for {min_hours} hours is a damp spell "
                      f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
 
 
@@ -195,7 +195,7 @@ def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TE
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c)} °C. Keep dock doors shut, cover candy.")
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. Keep dock doors shut, cover candy.")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell
@@ -226,7 +226,7 @@ def overlaps(a_start, a_end, b_start, b_end):
     return a_start <= b_end and b_start <= a_end
 
 
-def plan_issues(spells, issues, now, what="damp spell"):
+def plan_issues(spells, issues, now, what="damp spell", text=None):
     """What to do with SCO's damp-spell issues so that each spell ahead has one open issue.
 
     spells: the spells ahead (damp_spells, not ended by `now`).
@@ -234,7 +234,9 @@ def plan_issues(spells, issues, now, what="damp spell"):
             "note"} (status "open" or "closed"; note the resolution note).
     Returns {"create": [spell], "update": [{"uid", "spell", "reopen"}], "close": [{"uid",
     "note"}], "issueOf": {spell start: uid}}:
-      - a spell that overlaps an open issue updates it (its window, peak and text);
+      - a spell that overlaps an open issue updates it (its window, peak and text), also
+        when only its text (text(spell), SCO's first 128 characters) differs, as after a
+        new warehouse temperature;
       - a second open issue on the same spell is closed as a duplicate;
       - a spell whose issue Sam closed raises nothing again; one whose issue Packline closed
         because the spell had left the forecast opens that issue again;
@@ -248,7 +250,8 @@ def plan_issues(spells, issues, now, what="damp spell"):
         if open_hits:
             keep = open_hits[0]
             used.add(keep["uid"])
-            if (keep["start"], keep["end"], keep.get("peak")) != (s["start"], s["end"], s["peak"]):
+            if ((keep["start"], keep["end"], keep.get("peak")) != (s["start"], s["end"], s["peak"])
+                    or (text and keep.get("text") is not None and keep["text"] != text(s)[:128])):
                 plan["update"].append({"uid": keep["uid"], "spell": s, "reopen": False})
             for dup in open_hits[1:]:
                 used.add(dup["uid"])
@@ -299,7 +302,7 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     warm = inside_rh(dew, WARM_C) if dew is not None else None
     dew_txt = f"Outdoor dew point up to {plain.num(dew, 1)} °C" if dew is not None else "Moist outdoor air"
     return {
-        "rootCause": (f"{dew_txt} {when}: once inside at {plain.num(inside_c)} °C that is up to {peak}% "
+        "rootCause": (f"{dew_txt} {when}: once inside at {plain.num(inside_c, 1)} °C that is up to {peak}% "
                       f"humidity, at or over the {threshold}% damp line for {plain.count(hours, 'hour')}."),
         "impact": ("Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
                    "damp; open dock doors bring the air straight in."),

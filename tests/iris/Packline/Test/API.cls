@@ -126,12 +126,21 @@ Method TestSettings()
         do $$$AssertEquals(^Packline("OutdoorIssue"), 0)
         do $$$AssertEquals(out.warehouseTempC, 12.5, "the answer shows them")
         do $$$AssertEquals(out.outdoorIssue, 0)
+        // Saving re-ran the damp-air check: each open damp issue already says 12.5 °C.
+        do $$$AssertTrue($isobject(out.issues) && (out.issues.error = ""), "the check ran again on save")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT description FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUM-LOC-WARE-001-' AND status <> 'closed'")
+        while rs.%Next() { do $$$AssertTrue(rs.description [ "at 12.5 °C", "issue updated at once: "_rs.description) }
+        // 15.55 is kept as 15.6, as every page shows it.
+        set out = ..Call("POST", "/settings", "{""warehouseTempC"":15.55}", .status, , "application/json")
+        do $$$AssertEquals(out.warehouseTempC, 15.6)
     } catch ex {
         do $$$AssertTrue(0, "error: "_ex.DisplayString())
     }
     for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" {
         if was(g) = "<none>" { kill ^Packline(g) } else { set ^Packline(g) = was(g) }
     }
+    // and the issues back to the settings as they were
+    do ##class(Packline.Humidity).Recheck()
 }
 
 /// Bad arguments are 400; a method the route does not take is 405 with an Allow header.

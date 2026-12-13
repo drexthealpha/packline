@@ -464,7 +464,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} (forecast): "
-                     f"{sp['peak']}% humidity inside at {plain.num(inside)} °C{dew}. Keep dock doors shut "
+                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut "
                      f"and cover the candy and cookies."))
     zl = zone_line(zones, asof)
     if zl:

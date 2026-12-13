@@ -363,7 +363,7 @@ export function withAsOf(path: string, d: string | null): string {
 }
 
 // ---------------------------------------------------------------- settings
-export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean }
+export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean; issues?: { error?: string } }
 export const saveSettings = (s: Partial<Settings>) =>
   api<Settings>("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
 

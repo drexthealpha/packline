@@ -73,7 +73,7 @@ How each number is worked out:
 - **Issues**: one per event, with owner and next step. Hourly, Do-first issues whose problem cleared are closed.
 
 **Settings** (menu): warehouse air temperature (default 15 °C), humidity inside that counts as damp (default 60%),
-outdoor watch issue (default on); applied at the next forecast check. API: `POST /packline/settings`, JSON (400 on a bad value).
+outdoor watch issue (default on); saving updates the SCO issues at once. API: `POST /packline/settings`, JSON (400 on a bad value).
 The menu's date field sets `?asof=` for every page (default: the data date).
 
 ## How it works
@@ -121,7 +121,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 108 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 109 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

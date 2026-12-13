@@ -50,6 +50,19 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) A
     quit sc
 }
 
+/// Raise, update and close the issues again from the stored forecast, without fetching it:
+/// a settings change (POST /settings) reaches the SCO issues at once.
+ClassMethod Recheck(Output changes As %DynamicObject) As %Status
+{
+    set sc = $$$OK, changes = {}
+    try {
+        set changes = ##class(%DynamicObject).%FromJSON(..RaiseIssues())
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 /// Fetches the forecast and upserts Packline.HumidityReading. Returns rows stored.
 ClassMethod Ingest() As %Integer [ Language = python ]
 {
@@ -134,7 +147,8 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     rows = json.loads(me.Rows(loc))
     now = now or me.Now()
     spells = weather.spells_ahead(rows, threshold, now)
-    plan = weather.plan_issues(spells, json.loads(me.Issues(loc)), now)
+    plan = weather.plan_issues(spells, json.loads(me.Issues(loc)), now,
+                               text=lambda s: weather.issue_text(s, threshold, inside))
 
     def ok(sc):
         if not status.IsOK(sc):
@@ -177,7 +191,8 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     on = bool(me.OutdoorIssue())
     okpi = me._GetParameter("OUTDOORKPI")
     ospells = weather.outdoor_spells_ahead(rows, now) if on else []
-    oplan = weather.plan_issues(ospells, json.loads(me.Issues(loc, "HUMO-")), now, "spell of high outdoor humidity")
+    oplan = weather.plan_issues(ospells, json.loads(me.Issues(loc, "HUMO-")), now, "spell of high outdoor humidity",
+                                text=lambda s: weather.outdoor_issue_text(s, inside))
     ostep = "Watch only: check the dock area. Act when a damp-air issue is raised."
 
     def owindow(s):
@@ -208,14 +223,14 @@ ClassMethod Issues(loc As %String = "", prefix As %String = "HUM-") As %String [
     from packline import weather
     loc = loc or iris.cls("Packline.Humidity")._GetParameter("LOCATION")
     out = []
-    for uid, st, note, raw in iris.sql.exec(
-            "SELECT uid, status, resolutionNote, issueData FROM SC_Data.Issue WHERE uid %STARTSWITH ?", (prefix or "HUM-") + loc + "-"):
+    for uid, st, note, raw, text in iris.sql.exec(
+            "SELECT uid, status, resolutionNote, issueData, description FROM SC_Data.Issue WHERE uid %STARTSWITH ?", (prefix or "HUM-") + loc + "-"):
         try:
             data = json.loads(raw or "{}")
         except ValueError:
             data = {}
         start, end = weather.issue_window(uid, data)
-        out.append({"uid": uid, "start": start, "end": end, "peak": data.get("peak"),
+        out.append({"uid": uid, "start": start, "end": end, "peak": data.get("peak"), "text": text,
                     "status": "closed" if st == "closed" else "open", "note": note or ""})
     return json.dumps(out)
 }

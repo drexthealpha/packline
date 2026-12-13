@@ -262,3 +262,18 @@ def test_damp_air_sop_explains_and_offers_three_options():
     assert sop["options"][0]["recommended"] == 1 and sum(o["recommended"] for o in sop["options"]) == 1
     warm = weather.inside_rh(12.0, weather.WARM_C)
     assert warm < 82 and f"{warm}%" in sop["options"][1]["description"]
+
+
+def test_a_new_warehouse_temperature_updates_the_issue_text(weather_payload):
+    """Same window and peak, new text (15.5 °C, one decimal as on every page): the open
+    issue is updated, so SCO says what the pages say once the settings are saved."""
+    rows = weather.readings(weather_payload)
+    now = "2026-12-10T06:00"
+    s = weather.spells_ahead(rows, 60, now)[0]
+    issue = {"uid": "HUM-1", "start": s["start"], "end": s["end"], "peak": s["peak"], "status": "open",
+             "note": "", "text": weather.issue_text(s, 60, 15)}
+    same = weather.plan_issues([s], [issue], now, text=lambda x: weather.issue_text(x, 60, 15))
+    assert same["update"] == []
+    plan = weather.plan_issues([s], [issue], now, text=lambda x: weather.issue_text(x, 60, 15.5))
+    assert [u["uid"] for u in plan["update"]] == ["HUM-1"]
+    assert "at 15.5 °C" in weather.issue_text(s, 60, 15.5) and "at 15 °C" in weather.issue_text(s, 60, 15)
