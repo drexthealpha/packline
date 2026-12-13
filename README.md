@@ -19,29 +19,26 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 > Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29) against SCO CE 2026.1-1.7.3: setup, every page
 > at 1280 and 390 px, the API, the issues, the KPIs and the IRIS BI dashboard.
 
-## What Sam sees
+## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; the live forecast, or a recorded one when the container cannot reach
-api.weather.gov (the pages say which). The "Do first" list:
+Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when the container cannot reach
+api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with an owner and a next step.
 
-1. Purchasing: 110 Candy Canes (12 ct) short on the shelf; chase FedEx shipment 5b2b1e26, 3 days overdue.
-2. Sam: call Prairie Crunch Snacks: on time 59.6% of 267 deliveries.
-3. Sam: call Golden Oven Bakery: on time 63.7% of 292 deliveries.
-4. Warehouse floor: pull 5,091 expired units in 8 lots.
-5. Sam: 64,569 units (52.6%) expire within 21 days and cannot go to stores.
-6. Dispatch: 93 store orders are past the committed ship date.
-7. Warehouse floor: damp air, only when the forecast has a damp spell (the recorded one does: 78% inside).
+1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
+   FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
+2. On card 4, **Pull expired stock**, click **Done**. The header says "1 of 7 done" and the **Monday** count in
+   the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
+3. **Issues** in the menu: that issue is now closed. Click **Close** on another one; the open count drops.
+4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog says what to ask; type a note, click
+   **Log the call**. The row shows "Called" and SCO keeps your note on the issue.
+5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
+   (it expires within 21 days).
+6. **Weather**: click **Check the forecast now** twice. Each answers in about a second; still one damp-spell issue.
+7. **IRIS BI dashboard** (menu, desktop browser; same user and password): Supplier = Golden Oven Bakery shows 186
+   on time, 106 late.
 
-## The pages
-
-One question per page; Ctrl+K jumps anywhere. **Monday**: the "Do first" cards
-(**Done** closes the line's SCO issues), today's numbers, the seven SCO KPIs. **Suppliers**: scorecard; **Call**
-says what to ask, **Log the call** closes the supplier's line in SCO. **Lots**: next lot, pick plan, lots to
-pull. **Weather**: humidity inside against the 60% line. **Orders**: late store orders, revenue by basket.
-**Issues**: Packline's SCO issues; **Close** closes one in SCO.
-
-Source in `src/ui` (React, shadcn/ui), built into `src/web`. After a change:
-`cd src/ui && npm install && npm run build && npm run check:ux`.
+Source of the pages: `src/ui` (React), built into `src/web`. To rebuild after a change, with Node.js 22 (tested
+22.23; Vite 7 needs 20.19 or newer): `cd src/ui && npm install && npm run build && npm run check:ux`.
 
 No Docker? The board runs on the CSV files with plain Python 3:
 
@@ -74,10 +71,9 @@ How each number is worked out:
   stock, then against what arrives within 7 days: shipments in transit (by ETA) and what is left on Open and
   part-shipped PO lines. The first overdue cover is the one to chase.
 - **Late store order** = open or part-shipped, committed ship date passed.
-- **Damp air**: the US National Weather Service hourly forecast for the warehouse. Outdoor humidity says little
-  in December: 0 °C air at 90% is about 35% once at the warehouse's 15 °C. So each hour is judged by the humidity
-  the outdoor air would have inside, from its dew point: 60% or more (dew point about 7 °C) for three hours is a
-  damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
+- **Damp air**: the National Weather Service hourly forecast. Cold outdoor air is dry once warmed: 0 °C at 90%
+  is about 35% at the warehouse's 15 °C. So each hour is judged by its humidity inside (from the dew point): 60%
+  or more for three hours is a damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
   Weather page says why they raise no issue: cold air at 85% is dry once inside.
 - **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), through SCO's issue
   API, with owner and next step. A damp spell's issue is matched by its hours: it moves with the forecast and
@@ -107,7 +103,7 @@ What Packline writes to or reads from SCO goes through SCO's own API classes (`s
 
 ## Requirements
 
-- Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows WSL2 (not tested yet).
+- Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows, run it from a WSL2 shell (not tested).
 - An x86-64 (amd64) machine. On arm64 (Apple Silicon) Embedded Python in the SCO CE image is reported not to
   import `iris`: the pages and the weather ingest then fail; the lot API (plain SQL) still works.
 - Disk for the images: SCO 1.62 GB compressed (amd64), several GB unpacked; web gateway 0.11 GB.
@@ -116,11 +112,10 @@ What Packline writes to or reads from SCO goes through SCO's own API classes (`s
 
 ## What setup.sh does
 
-Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`); checks Docker, Compose and the
-ports; hands `external/` to user 51773 inside a container; starts SCO; un-expires the default passwords; loads
-SC_Data; compiles Packline, builds the cubes, fetches the forecast (the recorded mock when the live one fails,
-or with `--offline`), raises the issues, imports the dashboard, adds the hourly service and posts the seven KPIs. Running it again is safe. The IRIS BI dashboard is
-an IRIS page with its own login form: the same user and password.
+Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`); checks Docker and the ports;
+starts SCO; loads SC_Data; compiles Packline, builds the cubes, fetches the forecast (the recorded mock when the
+live one fails, or with `--offline`), raises the issues, imports the dashboard, adds the hourly service and posts
+the seven KPIs. Running it again is safe.
 
 ## Tests
 
