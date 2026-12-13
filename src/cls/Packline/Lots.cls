@@ -104,8 +104,9 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         // Same words as packline.lots.issue_text: plain dates, thousands separators.
         set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_$fnumber(+rs.quantity, ",")_" units. Expires "
             _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.removalDate, 3))_"."
-        set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "LotsToPackFirst",
-            "Pickers", "Pick lot "_$extract(rs.uid, 1, 8)_" of "_rs.productId_" first for store orders until "_..Day($zdateh(lot.removalDate, 3))_".")
+        // No Business KPI stands behind this rule: raised as an API issue, as the Do first lines are.
+        set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "PacklinePackFirst",
+            "Pickers", "Pick lot "_$extract(rs.uid, 1, 8)_" of "_rs.productId_" first for store orders until "_..Day($zdateh(lot.removalDate, 3))_".", "", "API")
         if $$$ISERR(sc) quit
         set raised = raised + 1
     }

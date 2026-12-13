@@ -204,10 +204,11 @@ ClassMethod IssueExists(uid As %String) As %Boolean
 
 /// Raises an issue through SCO's issue API (Packline.SCO). SCO refuses an issue without
 /// impactedObjectType and impactedObjectId. triggerType KPI with the KPI's name puts the
-/// issue under that KPI in SCO's issue views. SCO keeps at most 128 characters of
+/// issue under that KPI in SCO's issue views; issues no KPI stands behind pass triggerType
+/// API and a Packline name as kpi. SCO keeps at most 128 characters of
 /// description, so it is cut here. issueData carries who acts and what they do next, and
 /// the fields of extra (JSON; a damp spell's window).
-ClassMethod NewIssue(uid As %String, description As %String, severity As %Integer, objectType As %String, objectId As %String, kpi As %String, owner As %String = "Sam", nextStep As %String = "", extra As %String = "") As %Status
+ClassMethod NewIssue(uid As %String, description As %String, severity As %Integer, objectType As %String, objectId As %String, kpi As %String, owner As %String = "Sam", nextStep As %String = "", extra As %String = "", triggerType As %String = "KPI") As %Status
 {
     set data = {"owner":(owner), "nextStep":($extract(nextStep, 1, 400)), "raisedBy":"Packline"}
     if extra '= "" {
@@ -217,7 +218,7 @@ ClassMethod NewIssue(uid As %String, description As %String, severity As %Intege
     quit ##class(Packline.SCO).CreateIssue({
         "uid":(uid), "description":($extract(description, 1, 128)), "severity":(severity),
         "impactedObjectType":(objectType), "impactedObjectId":(objectId),
-        "triggerType":"KPI", "triggerObjectId":(kpi), "issueData":(data.%ToJSON())})
+        "triggerType":(triggerType), "triggerObjectId":(kpi), "issueData":(data.%ToJSON())})
 }
 
 /// Readings, the alert state now, and the damp spells, for the screen.
