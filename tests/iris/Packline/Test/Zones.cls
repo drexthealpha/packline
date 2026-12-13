@@ -12,6 +12,20 @@ Method TestReadingsLoaded()
     do $$$AssertEquals(##class(Packline.Loader).Count("ZoneReading"), 672, "loading again adds nothing")
 }
 
+/// The candy aisle's damp spell is one "Do first" line on the board, and Raise files it as
+/// one SCO issue through SCO's issue API (Packline.SCO), as it does the other lines.
+Method TestZoneLineRaisesIssue()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set line = "", it = b.actionItems.%GetIterator()
+    while it.%GetNext(, .a) { if a.kind = "zone" set line = a }
+    do $$$AssertTrue($isobject(line), "a zone line on the board")
+    quit:'$isobject(line)
+    do $$$AssertEquals(line.uid, "DO-2026-12-11-zone-CANDY")
+    do $$$AssertStatusOK(##class(Packline.Actions).Raise("2026-12-11"))
+    do $$$AssertTrue(##class(Packline.Humidity).IssueExists(line.uid), "its SCO issue")
+}
+
 /// GET /zones: the candy aisle's damp spell on Wed 9 Dec, the dock's receiving hours.
 Method TestZonesRoute()
 {

@@ -81,7 +81,8 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     hum = weather.summary(rows, since="2026-12-10T00:00")
     hum["state"] = alerts.state_at(rows, "2026-12-10T07:00", weather.DEFAULT_THRESHOLD)
     hum["now"] = "2026-12-10T07:00"
-    fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
+    from packline import zones as zs
+    fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum, zones=zs.summary(zs.generate()))))
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
     got = json.loads(json.dumps(routes["board"]))
     got.pop("kpis")

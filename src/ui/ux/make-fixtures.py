@@ -70,7 +70,7 @@ def main():
     hum = weather.summary(rows, t, since=since)
     hum["state"] = alerts.state_at(rows, NOW, t)
     hum["now"] = NOW
-    b = board.monday_board(data, ASOF, hum)
+    b = board.monday_board(data, ASOF, hum, zones=zones.summary(zones.generate(), t))
     sco_view(b)
     out = {"board": b}
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,

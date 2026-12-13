@@ -50,7 +50,12 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         except Exception as exc:
             revenue = None
             errors.append("revenue KPI: " + str(exc))
-    b = board.monday_board(data, asof, humidity, on_time=on_time)
+    try:   # Packline's own dataset: a damp spell in a storage zone becomes a "Do first" line
+        zone_summary = json.loads(iris.cls("Packline.Zones").Json())
+    except Exception as exc:
+        zone_summary = None
+        errors.append("zone sensors: " + str(exc))
+    b = board.monday_board(data, asof, humidity, on_time=on_time, zones=zone_summary)
     b["kpis"] = kpis
     # SCO's KPIs are posted for the data date only; the screens label them when asof differs.
     b["kpisPostedFor"] = board.SNAPSHOT if kpis is not None else None

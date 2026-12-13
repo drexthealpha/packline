@@ -245,7 +245,7 @@ def short_next_step(r):
 # Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
 # so the owner and the next step travel with it into SCO.
 OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
-         "late": "Dispatch", "damp": "Warehouse floor"}
+         "late": "Dispatch", "damp": "Warehouse floor", "zone": "Warehouse floor"}
 NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if nothing covers the gap in time, order now.",
     "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
@@ -253,6 +253,7 @@ NEXT_STEP = {
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
     "damp": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall.",
+    "zone": "Open the cases put away in that zone during the spell; move damp ones to a dry zone and book what is spoiled.",
 }
 
 
@@ -295,9 +296,9 @@ def line_issues(kind, ref, asof, inventory, humidity):
     return [action_uid(kind, ref, asof)]
 
 
-SEVERITY = {"short": 1, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}
+SEVERITY = {"short": 1, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
 LABEL = {"short": "Short this week", "call": "Supplier", "pull": "Pull expired stock",
-         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather"}
+         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
 
 
 def fit(text, n=128):
@@ -313,7 +314,7 @@ def action_issue(item):
     obj = {"short": "Product", "call": "Supplier"}.get(item["kind"], "Location")
     return {"uid": item["uid"], "description": fit(f"{LABEL[item['kind']]}: {item['text']}"),
             "severity": SEVERITY[item["kind"]], "impactedObjectType": obj,
-            "impactedObjectId": item["ref"] or "LOC-WARE-001", "triggerType": "API",
+            "impactedObjectId": (item["ref"] if obj != "Location" else None) or "LOC-WARE-001", "triggerType": "API",
             "triggerObjectId": "PacklineDoFirst",
             "issueData": json.dumps({"owner": item["owner"], "nextStep": item["nextStep"],
                                      "raisedBy": "Packline"})}
@@ -348,10 +349,27 @@ def apply_on_time(suppliers, on_time, source):
     return suppliers
 
 
+def zone_line(zone_summary, asof, days=7):
+    """Packline's own dataset as an action: the storage zone with the latest damp spell
+    (zones.summary, the damp-air threshold) that ended within `days` before asof, as
+    (zoneId, text), or None. The dock is left out: it is damp whenever its doors are open."""
+    asof = to_date(asof)
+    latest = None
+    for z in (zone_summary or {}).get("zones", []):
+        for s in z["spells"] if z["storage"] else ():
+            if asof - timedelta(days=days) <= to_date(s["end"]) <= asof and (not latest or s["end"] > latest[1]["end"]):
+                latest = (z, s)
+    if not latest:
+        return None
+    z, s = latest
+    return z["zoneId"], f"{z['name']} damp {s['text']}"
+
+
 def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
-                 on_time_source="SCO KPI SupplierOnTimeRate"):
+                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None):
     """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
-    {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them."""
+    {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
+    zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line."""
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof)
     for s in suppliers:
@@ -422,6 +440,9 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} (forecast): "
                      f"{sp['peak']}% humidity inside at {plain.num(inside)} °C{dew}. Keep dock doors shut "
                      f"and cover the candy and cookies."))
+    zl = zone_line(zones, asof)
+    if zl:
+        todo.append(("zone", zl[0], zl[1]))
     actions = [t for _, _, t in todo]
     action_items = []
     for k, r, t in todo:

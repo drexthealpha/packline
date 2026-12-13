@@ -19,6 +19,7 @@ import {
   Truck,
   Undo2,
   UserRound,
+  Warehouse,
 } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
@@ -43,6 +44,7 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
   expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the mark-down order" },
   late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
+  zone: { icon: Warehouse, label: "Damp in a zone", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the zone sensors" },
 }
 
 /** Lines ticked off this morning. Each line is an SCO issue: "Done" closes it in SCO and

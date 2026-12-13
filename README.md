@@ -4,7 +4,7 @@
 InterSystems Supply Chain Orchestrator (SCO) container, that say what to do first: which part is short for this week's
 store orders and which overdue shipment or order to chase, which suppliers to call, which stock to pull, which lot
 to pack next, and when damp air is coming. Each line is an SCO issue with an owner and a next step; ticking it
-off closes it in SCO. Sam's three problems and the four contest tasks, on the CrunchCo data.
+off closes it in SCO. Sam's three problems and the four contest tasks.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -22,11 +22,11 @@ Then open **http://localhost:52773/packline/**, sign in as `superuser`, password
 ## A 5-minute walk for reviewers
 
 Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable. The walk assumes a
-fresh install ("0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
+fresh install ("0 of 8 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" below lists it, and the fallback: 117 arrive on time Fri 11 Dec.
-2. On the **Pull expired stock** card, click **Done**: "1 of 7 done", and the menu's
+2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Monday** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
@@ -95,7 +95,7 @@ Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`)
 
 **Zone sensors** (`docs/DATASET.md`): a week of hourly humidity readings from four warehouse zones,
 made by a seeded script. Setup loads them into SCO's data model (custom object `ZoneReading`).
-Weather page, **Zone sensors**: the candy aisle was damp Wed 9 Dec, 10:00-15:00, so Sam checks that day's candy.
+Weather page, **Zone sensors**: candy aisle damp Wed 9 Dec, 10:00-15:00; a Monday card and SCO issue say: check that day's candy.
 
 **[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error stats for a production: the Weather page's
 **Hourly checks** tile counts the production's errors by kind and component. Sam sees whether the damp-air warnings are
@@ -122,7 +122,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 103 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 105 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

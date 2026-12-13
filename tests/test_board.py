@@ -223,3 +223,20 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     assert len(texts) > len(spells)
     for t in texts:
         assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])(?<![A-Z][a-z]{2} )\d{4,}(?![\w])", t), t
+
+
+def test_zone_damp_spell_is_one_do_first_line_with_its_sco_issue(data):
+    """Packline's own dataset becomes an action: the candy aisle's damp spell on Wed 9 Dec is
+    one line (naming the zone and what to check) and one low-severity SCO issue; a week later
+    it is gone, and the dock (damp whenever its doors are open) never raises one."""
+    from packline import zones
+    zs = zones.summary(zones.generate())
+    b = board.monday_board(data, "2026-12-11", zones=zs)
+    lines = [a for a in b["actionItems"] if a["kind"] == "zone"]
+    assert len(lines) == 1 and lines[0]["ref"] == "CANDY" and lines[0] is b["actionItems"][-1]
+    assert lines[0]["text"].startswith("Candy aisle damp") and "Wed 9 Dec" in lines[0]["text"]
+    assert lines[0]["uids"] == ["DO-2026-12-11-zone-CANDY"] and lines[0]["owner"] == "Warehouse floor"
+    body = board.action_issue(lines[0])
+    assert body["severity"] == 3 and body["impactedObjectId"] == "LOC-WARE-001" and len(body["description"]) <= 128
+    assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-20", zones=zs)["actionItems"])
+    assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-11")["actionItems"])
