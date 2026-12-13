@@ -40,6 +40,22 @@ try {
     }
     console.log(`PASS  ${name}: ${h1} (${page.url().split("#")[1]})`)
   }
+  // Monday card 1's main button opens a supplier sheet that starts with the shipment to chase.
+  if (!failed) {
+    await page.goto(`${base}#/`)
+    await page.locator("[data-primary]").first().click()
+    await page.locator("[role=dialog]").waitFor({ timeout: 5000 }).catch(() => {})
+    const first = await page.evaluate(() => {
+      const d = document.querySelector("[role=dialog]")
+      return document.getElementById(d?.getAttribute("aria-describedby") ?? "")?.textContent ?? ""
+    })
+    const named = /Chase \S+ shipment [0-9a-f]{8}/.test(first) && !/No action/.test(first)
+    if (named) console.log(`PASS  card 1 opens the sheet with the shipment to chase first: ${first.trim().slice(0, 70)}`)
+    else {
+      failed++
+      console.log(`FAIL  card 1's sheet starts with: ${first.trim().slice(0, 70)}`)
+    }
+  }
   // A double click on "Log the call" logs one call, not two.
   if (!failed) {
     let calls = 0
