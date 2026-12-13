@@ -80,7 +80,9 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
     write "Adding the custom object WeatherReading to SCO's data model, for SCO's bulk upload", !
-    $$$QuitOnError(##class(Packline.WeatherUpload).Define())
+    // Not needed by the alert rules: a refusal is shown and setup goes on.
+    set sc = ##class(Packline.WeatherUpload).Define()
+    if $$$ISERR(sc) write "  SCO did not take it: ", $system.Status.GetErrorText(sc), !
     for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))

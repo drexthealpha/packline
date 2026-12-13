@@ -15,13 +15,14 @@ ClassMethod Define() As %Status
 {
     quit:##class(%Dictionary.CompiledClass).%ExistsId("SC.Data."_..#OBJECT) $$$OK
     set attr = []
-    for spec = $lb("locationId", "String", 1, "Warehouse location (SC_Data.Location uid)"),
-               $lb("readingTime", "DateTime", 1, "Forecast hour, warehouse local time"),
-               $lb("relativeHumidity", "Integer", 0, "Outdoor relative humidity, percent"),
-               $lb("temperatureC", "Numeric", 0, "Outdoor temperature, degrees C"),
-               $lb("dewPointC", "Numeric", 0, "Outdoor dew point, degrees C"),
-               $lb("rainPct", "Integer", 0, "Chance of rain, percent"),
-               $lb("source", "String", 0, "nws (live) or mock (recorded)") {
+    // SCO checks each description with a pattern: plain words only, no brackets.
+    for spec = $lb("locationId", "String", 1, "Warehouse location"),
+               $lb("readingTime", "DateTime", 1, "Forecast hour in warehouse local time"),
+               $lb("relativeHumidity", "Integer", 0, "Outdoor relative humidity percent"),
+               $lb("temperatureC", "Numeric", 0, "Outdoor temperature in degrees C"),
+               $lb("dewPointC", "Numeric", 0, "Outdoor dew point in degrees C"),
+               $lb("rainPct", "Integer", 0, "Chance of rain percent"),
+               $lb("source", "String", 0, "nws for live or mock for recorded") {
         set a = {"name":($list(spec)), "dataType":($list(spec, 2)), "required":($list(spec, 3)), "description":($list(spec, 4))}
         do:$list(spec, 2)="String" a.%Set("maxLength", 64)
         do attr.%Push(a)
