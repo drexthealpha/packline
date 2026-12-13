@@ -48,7 +48,9 @@ ClassMethod LoadFile(file As %String, table As %String, force As %Boolean = 0) A
         set cols = cols_$listbuild(real), vals = vals_$listbuild("f"_j)
     }
     // COLUMNS names every field of the file; VALUES picks the ones the table takes.
-    set sql = "LOAD DATA FROM FILE '"_file_"' COLUMNS ("_$listtostring(fileCols, ",")_")"
+    // %NOJOURN: the SC database is not journaled (setup.sh) and a failed load is re-run, so
+    // the load's transactions stay out of the journal too (keeps the peak disk use down).
+    set sql = "LOAD %NOJOURN DATA FROM FILE '"_file_"' COLUMNS ("_$listtostring(fileCols, ",")_")"
         _" INTO SC_Data."_table_" ("_$listtostring(cols, ",")_") VALUES ("_$listtostring(vals, ",")_")"
         _" USING {""from"":{""file"":{""header"":true}}}"
     set rs = ##class(%SQL.Statement).%ExecDirect(, sql)

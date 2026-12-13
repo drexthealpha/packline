@@ -76,6 +76,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set:$get(^Packline("AsOf"))="" ^Packline("AsOf") = "2026-12-11"
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
+    // A new journal file now: IRIS compresses what the load wrote while the cubes build.
+    do ##class(%SYS.Journal.System).RollToNextFile()
     $$$QuitOnError(..WebApps(ns))
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
