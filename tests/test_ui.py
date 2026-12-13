@@ -99,5 +99,7 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004", "zones"} <= set(routes)
     from packline import zones
     assert routes["zones"] == json.loads(json.dumps(zones.summary(zones.generate()))), "run: npm run fixtures (in src/ui)"
+    errs = routes["production/errors"]
+    assert errs["errors"] == sum(g["count"] for g in errs["groups"] if g["type"] == "error")
     for issue in routes["issues"]["issues"]:
         assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])

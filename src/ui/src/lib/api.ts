@@ -220,6 +220,9 @@ export type Zone = {
 }
 export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string }
 
+export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
+export type ProductionErrors = { days: number; messages: number; erroredMessages: number; errors: number; warnings: number; errorKinds: number; groups: ErrorGroup[]; text: string; production?: string }
+
 export type Issue = {
   uid: string
   kind: "damp" | "outdoor" | "packFirst" | "doFirst" | "call" | "kpi"

@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, lots, plain, remap, weather, zones  # noqa: E402
+from packline import alerts, board, csvdata, lots, plain, remap, weather, zones, errstats  # noqa: E402
 
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
@@ -135,6 +135,16 @@ def main():
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = {"issuesRaised": 0}
     out["zones"] = zones.summary(zones.generate(), t)      # Packline.Zones.Json on the stack
+    # Packline.ProductionErrors.Json on the stack: two failed forecast fetches (the weather
+    # source unreachable) and SCO's warning from the image, as the event log keeps them.
+    fetch = ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>: "
+             "<urlopen error [Errno -2] Name or service not known>")
+    out["production/errors"] = dict(errstats.stats([
+        {"component": "Packline.HumidityService", "type": "error", "text": fetch, "time": "2026-12-10 11:00:12"},
+        {"component": "Packline.HumidityService", "type": "error", "text": fetch, "time": "2026-12-10 12:00:12"},
+        {"component": "Ens.ScheduleService", "type": "warning", "time": "2026-12-09 13:41:51",
+         "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
+        production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
 
     os.makedirs(OUT, exist_ok=True)

@@ -1,0 +1,77 @@
+"""Error stats for an interoperability production: how many errors and warnings, of which
+kind, from which component, out of how many messages. InterSystems Ideas DPI-I-772
+(https://ideas.intersystems.com/ideas/DPI-I-772): instead of opening each logged error one by
+one, count them by kind.
+
+Two log entries are the same kind when their texts differ only in numbers, ids, quoted
+values and web addresses (error codes stay): "fetch failed: http://a:8080 timed out after 20 s" and
+"fetch failed: http://b:8080 timed out after 15 s" are one kind, counted twice.
+Packline.ProductionErrors reads the production's event log (Ens_Util.Log) and message
+headers (Ens.MessageHeader) and calls stats() here.
+"""
+import re
+
+from . import plain
+
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_HEX = re.compile(r"\b(?=[0-9a-f-]*\d)[0-9a-f]{6,}(?:-[0-9a-f]{2,})*\b", re.I)
+# Error codes ("ERROR #5001", "[Errno 111]") stay: a different code is a different kind.
+_NUM = re.compile(r"(?<![#\d])(?<!Errno )(?<!Errno -)\d+(?:[.,:]\d+)*")
+
+
+# IRIS wraps a Python exception in two prefixes; what follows them says what went wrong.
+_WRAP = re.compile(r"^(?:ERROR #\d+: )?(?:ObjectScript error: )?(?:<PYTHON EXCEPTION> \*?)?(?:<class '([\w.]+)'>: )?")
+
+
+def label(text):
+    """What a person reads: the error without IRIS's wrapping, and its code apart.
+    ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>:
+    <urlopen error ...>" -> ("URLError: <urlopen error ...>", "5002"))."""
+    t = text or ""
+    code = re.match(r"ERROR #(\d+)", t)
+    m = _WRAP.match(t)
+    rest = t[m.end():] if m else t
+    exc = m.group(1).rsplit(".", 1)[-1] + ": " if m and m.group(1) else ""
+    return (exc + rest).strip() or t, code.group(1) if code else None
+
+
+def kind(text):
+    """The text with what varies from one occurrence to the next taken out."""
+    t = _URL.sub("<url>", text or "")
+    t = _QUOTED.sub("'…'", t)
+    t = _HEX.sub("<id>", t)
+    t = _NUM.sub("#", t)
+    t = " ".join(t.split())
+    return t[:160] if t else "(no text)"
+
+
+def stats(entries, messages=0, errored=0, days=7):
+    """entries: [{"component", "type" ("error" or "warning"), "text", "time"}] from the event
+    log; messages and errored: message headers in the same days, and how many are marked as
+    errors. Returns the counts and one group per component and kind, most frequent first."""
+    groups = {}
+    for e in entries:
+        key = (e.get("component") or "(no component)", e["type"], kind(e.get("text")))
+        g = groups.setdefault(key, {"component": key[0], "type": key[1], "kind": key[2], "count": 0,
+                                    "first": e.get("time"), "last": e.get("time"), "example": e.get("text") or ""})
+        g["count"] += 1
+        if e.get("time"):
+            if not g["first"] or e["time"] < g["first"]:
+                g["first"] = e["time"]
+            if not g["last"] or e["time"] > g["last"]:
+                g["last"], g["example"] = e["time"], e.get("text") or ""
+    for g in groups.values():
+        g["label"], g["code"] = label(g["example"])      # the latest text of the kind, unwrapped
+    rows = sorted(groups.values(), key=lambda g: (g["type"] != "error", -g["count"], g["component"], g["kind"]))
+    errors = sum(g["count"] for g in rows if g["type"] == "error")
+    warnings = sum(g["count"] for g in rows if g["type"] == "warning")
+    kinds = len({(g["type"], g["kind"]) for g in rows if g["type"] == "error"})
+    if errors:
+        text = (f"{plain.count(errors, 'error')} of {plain.count(kinds, 'kind')} in {plain.count(days, 'day')}"
+                f", {plain.count(warnings, 'warning')}; {plain.num(errored)} of {plain.count(messages, 'message')} failed.")
+    else:
+        text = (f"No errors in {plain.count(days, 'day')}, {plain.count(warnings, 'warning')}; "
+                f"{plain.count(messages, 'message')}, {plain.num(errored)} failed.")
+    return {"days": days, "messages": messages, "erroredMessages": errored, "errors": errors,
+            "warnings": warnings, "errorKinds": kinds, "groups": rows, "text": text}

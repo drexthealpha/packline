@@ -7,6 +7,7 @@
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
 ///   GET  /zones                              zone sensor readings (Packline's own dataset), damp spells per zone
+///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind (Ideas DPI-I-772)
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
@@ -37,6 +38,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/humidity" Method="GET" Call="Humidity"/>
 <Route Url="/humidity/check" Method="POST" Call="HumidityCheck"/>
 <Route Url="/zones" Method="GET" Call="Zones"/>
+<Route Url="/production/errors" Method="GET" Call="ProductionErrors"/>
 <Route Url="/suppliers/:id" Method="GET" Call="Supplier"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/issues/:uid/done" Method="POST" Call="IssueDone"/>
@@ -105,7 +107,7 @@ ClassMethod SendFile(path As %String, type As %String) As %Status
 ClassMethod Info() As %Status
 {
     write {"app":"packline","snapshot":(..#SNAPSHOT),
-           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones",
+           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
                      "POST /suppliers/SUP-0005/call","/kpis"]}.%ToJSON()
     quit $$$OK
@@ -164,11 +166,21 @@ ClassMethod Zones() As %Status
     quit $$$OK
 }
 
+ClassMethod ProductionErrors() As %Status
+{
+    set err = ##class(Packline.Lots).WholeArg("days", $get(%request.Data("days", 1)), 7, .days)
+    if (err = "") && (days > 90) set err = "days must be 90 or fewer"
+    if err '= "" do ..Fail(..#HTTP400BADREQUEST, err_", e.g. /production/errors?days=7") quit $$$OK
+    write ##class(Packline.ProductionErrors).Json(days)
+    quit $$$OK
+}
+
 ClassMethod HumidityCheck() As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
-    if $$$ISERR(sc) quit sc
+    // Counted with the hourly service's own failures (GET /production/errors).
+    if $$$ISERR(sc) do ##class(Packline.ProductionErrors).LogFetchError($system.Status.GetErrorText(sc)) quit sc
     set out = {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed), "watchRaised":0}
     if $isobject(changes.outdoor) set out.watchRaised = +changes.outdoor.raised
     write out.%ToJSON()

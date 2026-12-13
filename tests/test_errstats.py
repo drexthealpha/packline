@@ -1,0 +1,35 @@
+"""Error stats for the production (InterSystems Ideas DPI-I-772): errors counted by kind."""
+from packline import errstats
+
+FETCH = ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>: "
+         "<urlopen error [Errno -2] Name or service not known>")
+
+
+def test_texts_that_differ_only_in_numbers_ids_and_addresses_are_one_kind():
+    a = errstats.kind("fetch http://weather-mock:8080/x timed out after 20 s, upload 9f8e7d6c-12ab")
+    b = errstats.kind("fetch https://api.weather.gov/y timed out after 15 s, upload 0a1b2c3d-99ff")
+    assert a == b == "fetch <url> timed out after # s, upload <id>"
+    # Error codes are kept: another code is another kind.
+    assert errstats.kind("ERROR #5001: x") != errstats.kind("ERROR #5002: x")
+    assert errstats.kind("[Errno -2] y") != errstats.kind("[Errno 111] y")
+
+
+def test_label_drops_the_iris_wrapping():
+    assert errstats.label(FETCH) == ("URLError: <urlopen error [Errno -2] Name or service not known>", "5002")
+    assert errstats.label("plain text") == ("plain text", None)
+
+
+def test_stats_group_by_component_and_kind_errors_first():
+    s = errstats.stats([
+        {"component": "Packline.HumidityService", "type": "error", "text": FETCH, "time": "2026-12-10 12:00:12"},
+        {"component": "Packline.HumidityService", "type": "error", "text": FETCH, "time": "2026-12-10 11:00:12"},
+        {"component": "Ens.ScheduleService", "type": "warning", "text": "1 open user transaction found", "time": "2026-12-09 13:41:51"},
+        {"component": "Bulk Upload Process Job", "type": "error", "text": "file 7 refused", "time": "2026-12-11 08:00:00"},
+    ], messages=120, errored=1)
+    assert [(g["component"], g["count"]) for g in s["groups"]] == [
+        ("Packline.HumidityService", 2), ("Bulk Upload Process Job", 1), ("Ens.ScheduleService", 1)]
+    g = s["groups"][0]
+    assert (g["first"], g["last"], g["code"]) == ("2026-12-10 11:00:12", "2026-12-10 12:00:12", "5002")
+    assert (s["errors"], s["warnings"], s["errorKinds"]) == (3, 1, 2)
+    assert s["text"] == "3 errors of 2 kinds in 7 days, 1 warning; 1 of 120 messages failed."
+    assert errstats.stats([], 9)["text"] == "No errors in 7 days, 0 warnings; 9 messages, 0 failed."

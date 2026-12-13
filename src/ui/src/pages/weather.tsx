@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse } from "lucide-react"
+import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse, Workflow } from "lucide-react"
 import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
@@ -13,7 +13,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, offline, useApi, useBoard, type Humidity, type Issue, type Zones } from "@/lib/api"
+import { api, offline, useApi, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
 import { count, day, hour, hourAfter, span, when } from "@/lib/format"
 
 const config = {
@@ -55,6 +55,7 @@ export default function WeatherPage() {
   const hum = useApi<Humidity>(offline ? null : "humidity")
   const issues = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const zones = useApi<Zones>(offline ? null : "zones")
+  const errs = useApi<ProductionErrors>(offline ? null : "production/errors")
   const [checking, setChecking] = React.useState(false)
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
@@ -80,6 +81,7 @@ export default function WeatherPage() {
       board.reload()
     } catch (e) {
       toast.error("Could not fetch the forecast", { description: (e as Error).message })
+      errs.reload()
     } finally {
       setChecking(false)
     }
@@ -90,7 +92,7 @@ export default function WeatherPage() {
       <PageHeader
         icon={CloudRain}
         title="Weather"
-        description={`Forecast and zone sensors. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
+        description={`Forecast, sensors, checks. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
       />
       {!offline && (
         <NextStep
@@ -142,6 +144,35 @@ export default function WeatherPage() {
             </CardHeader>
             <CardContent className="text-muted-foreground px-4">open, one per spell ahead</CardContent>
           </Card>
+          {!offline && (
+            <Card className="gap-2 py-4">
+              <CardHeader className="px-4">
+                <CardDescription>Hourly checks: errors, {errs.data?.days ?? 7} days</CardDescription>
+                <CardAction>
+                  <Workflow className="text-muted-foreground size-5" aria-hidden />
+                </CardAction>
+                <CardTitle className="text-2xl">{errs.data ? errs.data.errors : errs.error ? "n/a" : "…"}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-muted-foreground px-4">
+                {errs.data ? errs.data.text : errs.error ? "could not load" : "loading"}
+                {errs.data && errs.data.groups.length > 0 && (
+                  <ul aria-label="Errors and warnings by kind" className="mt-2 grid gap-2">
+                    {errs.data.groups.slice(0, 4).map((g) => (
+                      <li key={g.component + g.type + g.kind} className="break-words">
+                        <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
+                          {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
+                        </Badge>{" "}
+                        <span className="text-foreground">{g.label}</span>
+                        <span className="block text-sm">
+                          {g.component}, last {when(g.last)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
       {h && (
