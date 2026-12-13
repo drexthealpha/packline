@@ -27,8 +27,8 @@ STANDINGS = [
     (80, "Watch", "Chase open POs due this week."),
     (90, "Reliable", "No action."),
 ]
-RULE = ("Standing comes from the score (on time and in full, recent weeks first): under 60 Very poor, "
-        "60 to 80 Poor, 80 to 90 Watch, 90 or more Reliable.")
+RULE = ("Standing comes from the lower of the score (on time and in full, recent weeks first) and the on-time "
+        "figure: under 60 Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green).")
 
 
 def _get(row, key):
@@ -59,6 +59,16 @@ def standing(score, standings=STANDINGS):
         if score >= band[0]:
             current = band
     return {"standing": current[1], "advice": current[2]}
+
+
+def standing_of(score, on_time_pct, standings=STANDINGS):
+    """The standing Sam reads next to the on-time figure: from the lower of the two, so the
+    word and the figure's colour come from the same bands (a supplier at 89.5% on time is
+    Watch, amber, even with a score over 90)."""
+    basis = [v for v in (score, on_time_pct) if v is not None]
+    if not basis:
+        return {"standing": "No data", "advice": ""}
+    return standing(min(basis), standings)
 
 
 def _week(day, asof):

@@ -26,7 +26,7 @@ api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 110 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
-2. On card 4, **Pull expired stock**, click **Done**. The header says "1 of 7 done" and the **Monday** count in
+2. On card 4, **Pull expired stock**, click **Done**. The header says "1 of 8 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
 3. **Issues** in the menu: that issue is now closed. Click **Close** on another one; the open count drops.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog says what to ask; type a note, click
@@ -62,8 +62,8 @@ How each number is worked out:
 
 - **On time** = delivered by the PO's requested date. The pages show SCO's `SupplierOnTimeRate` KPI counts per
   supplier; a test checks they equal the Python scorecard's.
-- **Supplier score** = on time (shipments) and on time in full (quantity), 50/50, per week; week n back
-  weighs (12 - n) / 12. Standings: Very poor (under 60), Poor (60-80), Watch (80-90), Reliable (90 or more).
+- **Supplier score** = on time and on time in full, 50/50, per week; week n back weighs (12 - n) / 12. Standing, from the lower of score and on time: Very poor (under 60), Poor (60-80),
+  Watch (80-90), Reliable (90 or more), the same bands as the on-time colours.
 - **Lots** carry a removal date (expiry minus 21 days: it can no longer ship) and an alert date (minus 30:
   pack it first). The next lot is the first shippable one by expiry; a pick plan fills a quantity in that order.
   A lot expiring on day 21 is skipped (PART004's 1 Jan lot); `minDays=20` changes that (unanswered by the organisers).
@@ -98,7 +98,7 @@ SC_Data --> cubes --> SCO Business KPIs, IRIS BI dashboard Packline/Warehouse
 SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSON) --> the pages
 ```
 
-The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also plain SQL; a unit test checks both pick the same lot.
+The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both pick the same lot.
 What Packline writes to or reads from SCO goes through SCO's own API classes (`src/cls/Packline/SCO.cls`).
 
 ## Requirements
@@ -120,7 +120,7 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 83 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 84 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
@@ -131,7 +131,7 @@ What broke on real runs against the SCO image, and the fix:
 - Every URL under `/packline` returned one half page: the handler was named `Page`, the REST class's own entry point.
 - A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
-- SCO keeps 128 characters of issue description; a closed issue takes no second close, so a second call is its own issue.
+- SCO keeps 128 characters of issue description and takes no second close, so a second call is its own issue.
 - The outdoor 85% rule raised six issues in six December days. The dew-point rule raises one, for the warm front.
 - Behind a proxy the container could not reach the weather service: setup probes from inside it and falls back to the mock.
 

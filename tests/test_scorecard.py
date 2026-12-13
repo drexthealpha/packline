@@ -58,3 +58,20 @@ def test_no_supplier_to_call_reads_fine(data):
     for s in board.monday_board(data, "2026-12-11")["suppliers"]:
         if s["onTimePct"] is not None and s["onTimePct"] < 80:
             assert s["standing"] in ("Very poor", "Poor"), s
+
+
+def test_standing_and_on_time_colour_share_bands(data):
+    """The standing word and the on-time colour (red under 80, amber 80-90, green 90+) agree:
+    Cocoa Ridge, score 91.8 but 89.5% on time, reads Watch, not Reliable."""
+    from packline import board
+    band = lambda p: "red" if p < 80 else "amber" if p < 90 else "green"
+    word = {"Very poor": "red", "Poor": "red", "Watch": "amber", "Reliable": "green"}
+    for s in board.monday_board(data, "2026-12-11")["suppliers"]:
+        if s["onTimePct"] is None:
+            continue
+        if band(s["onTimePct"]) != "green":
+            assert word[s["standing"]] == band(s["onTimePct"]) or s["standing"] == "Very poor", s
+        else:
+            assert s["standing"] != "Reliable" or s["score"] >= 90, s
+    cocoa = [s for s in board.monday_board(data, "2026-12-11")["suppliers"] if s["name"].startswith("Cocoa")][0]
+    assert cocoa["standing"] == "Watch"

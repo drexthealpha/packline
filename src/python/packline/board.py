@@ -316,8 +316,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     by_id = {c["supplierId"]: c for c in cards}
     for s in suppliers:
         c = by_id.get(s["supplierId"], {})
-        s.update(score=c.get("score"), standing=c.get("standing"), advice=c.get("advice"),
-                 periods=c.get("periods", []))
+        s.update(score=c.get("score"), periods=c.get("periods", []),
+                 **scorecard.standing_of(c.get("score"), s["onTimePct"]))
     expiring = expiring_inventory(data["productInventory"], data["products"], asof)
     expiring["bands"] = lots.expiry_bands(data["productInventory"], asof)
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)

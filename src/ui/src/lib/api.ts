@@ -286,3 +286,26 @@ export function useBoard(): Resource<Board> {
 /** The IRIS BI dashboard (src/dfi), with its filters: supplier, delivery month, day. A Zen
  * page made for a wide screen: the menu marks it as a desktop view on phones. */
 export const BI_DASHBOARD = "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+
+// ---------------------------------------------------------------- lines ticked this visit
+// Shared by the Monday page and the menu, so the "Monday" count drops as lines are ticked
+// (before the board comes back from SCO, and on the offline board file, which has no SCO).
+let ticks: Record<string, boolean> = {}
+const tickListeners = new Set<() => void>()
+export function setTick(text: string | null, done?: boolean) {
+  ticks = text === null ? {} : { ...ticks, [text]: !!done }
+  tickListeners.forEach((f) => f())
+}
+export function useTicks(): Record<string, boolean> {
+  return React.useSyncExternalStore(
+    (f) => {
+      tickListeners.add(f)
+      return () => tickListeners.delete(f)
+    },
+    () => ticks,
+  )
+}
+/** A "Do first" line is done when ticked this visit, else when its SCO issues are closed. */
+export function lineDone(a: ActionItem, t: Record<string, boolean>): boolean {
+  return t[a.text] ?? a.status === "closed"
+}

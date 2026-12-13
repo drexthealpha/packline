@@ -47,7 +47,7 @@ def sco_view(b):
         {"name": "WarehouseHumidityHigh", "label": "Damp hours at the warehouse", "value": damp,
          "watching": 1, "warning": 6, "valueType": "raw"},
         {"name": "OutdoorHumidityHigh", "label": "Outdoor humidity 85% or more (hours)",
-         "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 24, "valueType": "raw"},
+         "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 169, "valueType": "raw"},
     ]
     b["revenue"]["source"] = "SCO KPI RevenueByBasket"
     for s in sup:

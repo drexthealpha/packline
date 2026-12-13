@@ -32,7 +32,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, offline, reopenIssue, useBoard, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi } from "@/lib/api"
 import { count, day, hour, hourAfter, money, money0, pct, span, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -49,10 +49,16 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
  * "Not done" opens it again, so everyone sees the same ticks. The offline board file has
  * no SCO behind it; there ticks last for this visit. */
 function useDone(b: Board | undefined, reload: () => void) {
-  const [local, setLocal] = React.useState<Record<string, boolean>>({})
+  const local = useTicks()
+  const setLocal = (f: (m: Record<string, boolean>) => Record<string, boolean>) => {
+    const next = f(local)
+    for (const [k, v] of Object.entries(next)) if (local[k] !== v) setTick(k, v)
+  }
   const [busy, setBusy] = React.useState<string | null>(null)
-  React.useEffect(() => setLocal({}), [b])
-  const isDone = (a: ActionItem) => local[a.text] ?? a.status === "closed"
+  React.useEffect(() => {
+    if (!offline) setTick(null)
+  }, [b])
+  const isDone = (a: ActionItem) => lineDone(a, local)
   const set = async (a: ActionItem, done: boolean) => {
     if (offline || !a.uid) {
       setLocal((m) => ({ ...m, [a.text]: done }))
@@ -210,7 +216,7 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => "revenue booked, by basket on Orders" },
     WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast; one issue per spell" },
-    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours 85% or more outdoors; dry once inside, so no issue" },
+    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "watch: hours 85% or more outdoors; the alert is damp air inside, the tile above" },
   }
   return (
     <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">

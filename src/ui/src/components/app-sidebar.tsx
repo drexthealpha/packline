@@ -16,16 +16,18 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { BI_DASHBOARD, offline, useBoard } from "@/lib/api"
+import { BI_DASHBOARD, lineDone, offline, useBoard, useTicks } from "@/lib/api"
 import { PAGES, pageFor } from "@/lib/nav"
 import { day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
 function useCounts(): Record<string, number | undefined> {
   const { data: b } = useBoard()
+  const ticks = useTicks()
   if (!b) return {}
   return {
-    "/": b.actionItems.length,
+    // Lines still open: drops as Sam ticks them off.
+    "/": b.actionItems.filter((a) => !lineDone(a, ticks)).length,
     "/suppliers": b.actionItems.filter((a) => a.kind === "call").length,
     "/lots": b.writeOff.length,
     "/weather": b.humidity?.spells?.length,

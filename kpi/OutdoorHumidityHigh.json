@@ -1,12 +1,12 @@
 {
   "name": "OutdoorHumidityHigh",
   "label": "Outdoor humidity 85% or more (hours)",
-  "description": "Forecast hours with outdoor relative humidity at or above 85 percent at the warehouse; shown, but an issue is raised only when that air is damp inside (WarehouseHumidityHigh)",
+  "description": "Forecast hours with outdoor relative humidity at or above 85 percent at the warehouse. A watch figure, never a warning (the warning threshold is above the 168 hours of a week of forecast): the alert is damp air inside (WarehouseHumidityHigh)",
   "type": "DeepSee",
   "baseObject": "Location",
   "status": "Active",
   "watchingThreshold": 1,
-  "warningThreshold": 24,
+  "warningThreshold": 169,
   "issueKpi": false,
   "deepseeKpiSpec": {
     "namespace": "SC",
