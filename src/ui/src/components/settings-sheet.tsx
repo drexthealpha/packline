@@ -39,8 +39,9 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     setBusy(true)
     setFailed(null)
     try {
-      // Sent as typed: the API says which value is wrong.
-      await saveSettings({ warehouseTempC: Number(temp.trim() || NaN), humidityThreshold: Number(threshold.trim() || NaN), outdoorIssue: outdoor === "yes" })
+      // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
+      const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
+      await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes" })
       toast.success("Settings saved in IRIS", { description: "They apply at the next forecast check: hourly, or Check the forecast now on the Weather page." })
       onOpenChange(false)
     } catch (err) {
