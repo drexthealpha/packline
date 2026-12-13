@@ -76,7 +76,7 @@ say "Durable folder for IRIS, owned by its user 51773 (no sudo: done inside the 
 mkdir -p external webgateway/durable
 dc run --rm --no-deps -u root --entrypoint chown sco 51773:51773 /external
 
-say "Starting SCO Community Edition (the first pull is about 1.7 GB)"
+say "Starting SCO Community Edition (the first pull: images of about 4.3 GB on disk)"
 dc up -d
 printf 'waiting for IRIS'
 for i in $(seq 1 120); do
