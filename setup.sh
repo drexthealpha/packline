@@ -11,6 +11,9 @@ cd "$(dirname "$0")"
 DATA_URL=https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset
 DATA_DIR=data/dataset
 USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}
+# --ipm: the IPM release tested with Packline, from the registry's versioned installer
+# (pm.community.intersystems.com/packages/zpm/0.10.11/installer, in the %SYS step below).
+IPM_VERSION=0.10.11
 BASE=http://localhost:52773
 MODE=${1:-}
 IPM=0
@@ -103,9 +106,9 @@ WEATHER=""
 [ "$MODE" = "--offline" ] && WEATHER="http://weather-mock:8080"
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
 if [ "$IPM" = 1 ]; then
-  echo "IPM: installed in %SYS if missing, mapped to every namespace; then zpm load of module.xml"
+  echo "IPM $IPM_VERSION: installed in %SYS if missing, mapped to every namespace; then zpm load of module.xml"
   isc %SYS <<'OS'
-if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { set r = ##class(%Net.HttpRequest).%New(), r.Server = "pm.community.intersystems.com", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/latest/installer"), $system.OBJ.LoadStream(r.HttpResponse.Data, "c") }
+if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { set r = ##class(%Net.HttpRequest).%New(), r.Server = "pm.community.intersystems.com", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/0.10.11/installer"), $system.OBJ.LoadStream(r.HttpResponse.Data, "c") }
 zpm "enable -map -globally"
 halt
 OS

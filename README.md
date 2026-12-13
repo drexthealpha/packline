@@ -113,7 +113,7 @@ starts SCO; loads SC_Data; compiles Packline, builds the cubes, fetches the fore
 live one fails, or with `--offline`), raises the issues, imports the dashboard, adds the hourly service and posts
 the seven KPIs. Running it again is safe.
 
-`./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10, installed if missing): `zpm "load /opt/packline"` reads
+`./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10.11, pinned, installed if missing): `zpm "load /opt/packline"` reads
 `module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
 
 ## Tests
