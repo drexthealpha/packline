@@ -76,7 +76,7 @@ How each number is worked out:
   in December: 0 °C air at 90% is about 35% once at the warehouse's 15 °C. So each hour is judged by the humidity
   the outdoor air would have inside, from its dew point: 60% or more (dew point about 7 °C) for three hours is a
   damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
-  Weather page says why they raise no issue: the recorded week has six such days but one damp spell.
+  Weather page says why they raise no issue: cold air at 85% is dry once inside.
 - **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), through SCO's issue
   API, with owner and next step. A damp spell's issue is matched by its hours: it moves with the forecast and
   closes when the spell passes or goes. SCO's own KPI engine raises the rest: `StockExpiringRate` has
