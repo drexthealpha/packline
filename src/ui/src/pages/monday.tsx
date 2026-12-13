@@ -278,12 +278,15 @@ function Fallback({ r }: { r: ShortPart }) {
 }
 
 function ShortThisWeek({ b }: { b: Board }) {
+  // The end of the week by name (a preview names its own days, never "today" or "now").
+  const by = day(new Date(Date.parse(b.asof) + b.week.days * 864e5).toISOString())
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf this week
+          <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf
         </CardTitle>
+        <CardDescription>For store orders due by {by}.</CardDescription>
       </CardHeader>
       <CardContent>
         {b.week.short.length === 0 ? (
@@ -291,7 +294,7 @@ function ShortThisWeek({ b }: { b: Board }) {
             Shippable stock covers all store orders due within {b.week.days} days.
           </EmptyState>
         ) : (
-          <Table aria-label="Parts short on the shelf this week">
+          <Table aria-label="Parts short on the shelf">
             <TableHeader>
               <TableRow>
                 <TableHead>Part</TableHead>
@@ -321,14 +324,14 @@ function ShortThisWeek({ b }: { b: Board }) {
                         covers the gap, or leaves a shortfall to order. */}
                     {r.shortfall ? (
                       <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> {units(r.shortfall)} short this week: order now
+                        <PackageX aria-hidden /> {units(r.shortfall)} short by {by}: order now
                       </Badge>
                     ) : r.cover.some((c) => c.overdue) ? (
                       <Tone level="warn">
-                        {units(r.gap)} short now; covered this week, but one arrival is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
+                        {units(r.gap)} short on the shelf; covered by {by}, but one arrival is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
                       </Tone>
                     ) : (
-                      <Tone level="warn">{units(r.gap)} short now; covered this week</Tone>
+                      <Tone level="warn">{units(r.gap)} short on the shelf; covered by {by}</Tone>
                     )}
                   </TableCell>
                   {/* Every text cell wraps (one cover per line), so the table stays in the card at 1280. */}

@@ -304,7 +304,9 @@ function BandsChart({ b }: { b: Board }) {
 function WriteOff({ b }: { b: Board }) {
   // Monday's "Pull expired stock" line ticked done: the pull list says so here too.
   const ticks = useTicks()
-  const done = b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks))
+  // A preview names its day; "today" is only the contest's today, where the ticks are.
+  const preview = !!useAsOf()
+  const done = !preview && b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks))
   const copy = () => {
     const text = b.writeOff.map((l) => `${l.name}\tlot ${shortId(l.lotId)}\texpired ${day(l.expirationDate)}\t${units(l.quantity)}`).join("\n")
     navigator.clipboard?.writeText(text).then(
@@ -316,7 +318,7 @@ function WriteOff({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Trash2 className="text-destructive size-5" aria-hidden /> {done ? "Pulled today" : "Pull today"}
+          <Trash2 className="text-destructive size-5" aria-hidden /> {preview ? `Pull on ${day(b.asof)}` : done ? "Pulled today" : "Pull today"}
         </CardTitle>
         <CardDescription data-pull-done={done || undefined}>
           {count(b.expiring.unitsExpired, "expired unit")}
@@ -376,6 +378,7 @@ function WriteOff({ b }: { b: Board }) {
 const SHIP_DAYS = 3
 function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
   const to = (iso: string) => Math.round((Date.parse(iso) - Date.parse(b.asof)) / 86400000)
+  const preview = !!useAsOf()
   const due = b.nextLots
     .filter((p) => p.lot?.lastShipDate && to(p.lot.lastShipDate) >= 0 && to(p.lot.lastShipDate) <= SHIP_DAYS)
     .sort((a, c) => (a.lot!.lastShipDate! < c.lot!.lastShipDate! ? -1 : 1))
@@ -391,7 +394,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
           {due.slice(0, 4).map((p) => (
             <li key={p.productId}>
               <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
-                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.lastShipDate!) === 0 ? "today" : day(p.lot!.lastShipDate)}
+                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}
               </Button>
             </li>
           ))}

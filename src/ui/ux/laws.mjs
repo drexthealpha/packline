@@ -518,7 +518,7 @@ function primaryChecks(data, where, vp, state) {
 // scroll inside the card; the controls in a table lie wholly inside its box and the window.
 // The two tables Sam acts on must show their key control.
 const MUST_SHOW = {
-  monday: { table: "Parts short this week", control: /shipment|PO /, what: "the cover link" },
+  monday: { table: "Parts short on the shelf", control: /shipment|PO /, what: "the cover link" },
   suppliers: { table: "Supplier scorecard", control: /^Call /, what: "the Call button" },
 }
 async function tableFitCheck(page, where, stateName) {

@@ -99,8 +99,8 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     first = b["actionItems"][0]
-    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf for this week's orders; what is due by "
-                             "Fri 18 Dec covers it. Chase FedEx shipment d9882c88 from Cocoa Ridge Chocolatiers "
+    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf for orders due by Fri 18 Dec; what is "
+                             "due by then covers it. Chase FedEx shipment d9882c88 from Cocoa Ridge Chocolatiers "
                              "(due Wed 9 Dec, 2 days overdue).")
     assert first["severity"] == 2 and board.action_issue(first)["severity"] == 2
     assert "5b2b1e26" not in first["text"] and "this week:" not in first["text"]
@@ -111,7 +111,7 @@ def test_card_orders_when_nothing_covers_in_time():
     from packline import board
     r = {"name": "Bows", "need": 50, "shippable": 10, "gap": 40, "arriving": 15, "inTransit": 0,
          "shortfall": 25, "cover": [{"kind": "po", "overdue": False, "quantity": 15}]}
-    assert "25 not covered by what is due by Fri 18 Dec: order now" in board.short_text(r, 7, date(2026, 12, 18))
+    assert "for orders due by Fri 18 Dec; 25 not covered by what is due by then: order now" in board.short_text(r, 7, date(2026, 12, 18))
 
 
 def test_need_matches_a_plain_count(data):
