@@ -33,7 +33,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
 import { count, day, hour, money0, pct, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -364,6 +364,7 @@ export default function MondayPage() {
   }
   const firstOpen = b?.actionItems.findIndex((a) => !isDone(a)) ?? -1
   const now = b?.humidity?.now
+  const chosen = useAsOf()
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
@@ -371,7 +372,9 @@ export default function MondayPage() {
         title="Monday morning"
         description={
           b
-            ? `Most urgent first. Stock and orders: ${day(b.asof)}, the contest data. Weather: ${b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"}${now ? ` from ${hour(now)}` : ""}.`
+            ? // One line that says which date each part is from: the stock is the contest data's day
+              // (or the day picked in the menu), the weather is a forecast from this hour on.
+              `Most urgent first. Stock and orders: ${day(b.asof)}, ${chosen ? "the day picked in the menu" : "the contest data's last day; the menu picks another"}. Weather: ${b.humidity?.source === "mock" ? "recorded forecast, replayed" : "live forecast"} from ${now ? hour(now) : "the last check"}.`
             : "Most urgent first."
         }
         phoneDescription={false}
