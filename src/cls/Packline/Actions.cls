@@ -27,6 +27,33 @@ ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Out
     quit sc
 }
 
+/// The hourly re-check: an open "Do first" issue of the day whose line is no longer on the
+/// board (the part is no longer short, the supplier no longer due a call, the expired lots
+/// are booked out, the late orders shipped) is closed in SCO, with a note that says so.
+/// Lines still on the board, and issues Sam closed, are left as they are. Returns how many
+/// were closed.
+ClassMethod Reconcile(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output closed As %Integer) As %Status
+{
+    set closed = 0, sc = $$$OK
+    try {
+        set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
+        set it = b.actionItems.%GetIterator()
+        while it.%GetNext(, .item) {
+            set u = item.uids.%GetIterator()
+            while u.%GetNext(, .uid) { set want(uid) = 1 }
+        }
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'", "DO-"_asof_"-")
+        while rs.%Next() {
+            continue:$data(want(rs.uid))
+            set one = ##class(Packline.SCO).CloseIssue(rs.uid, "Cleared: no longer on the Monday board when Packline checked at "_$zdatetime($horolog, 3, 2)_".")
+            if $$$ISERR(one) { set sc = $$$ADDSC(sc, one) } else { set closed = closed + 1 }
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 ClassMethod Body(item As %DynamicObject) As %DynamicObject [ Language = python ]
 {
     import iris, json

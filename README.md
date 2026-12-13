@@ -56,12 +56,12 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 |---|---|---|
 | 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
-| 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`; SCO Data Integration: each fetch also goes through SCO's bulk upload into the custom object `WeatherReading` (`Packline.WeatherUpload`); SOP: SCO issue analysis runs `Packline.DampAirSOP` on each damp-air issue (root cause, 3 options); cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
+| 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`; each fetch also goes through SCO's bulk upload (Data Integration) into the custom object `WeatherReading` (`Packline.WeatherUpload`); SCO issue analysis runs the SOP `Packline.DampAirSOP` on each damp-air issue; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; a desktop view; each filter sits on the widget it filters) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How each number is worked out:
 
-- **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`; a test checks it against the Python count).
+- **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`).
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable. Only Poor and Very poor get a Monday call line.
 - **Lots**: removal date = expiry - 21 days (can no longer ship); alert date = expiry - 30 (pack first).
@@ -70,7 +70,7 @@ How each number is worked out:
 - **Late store order**: open or part-shipped, committed ship date passed.
 - **Revenue**: booked = order line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
-- **Issues**: one per event, with owner and next step.
+- **Issues**: one per event, with owner and next step. Hourly, a Do-first issue whose problem has cleared is closed in SCO.
 - **Value at cost**: units x PO unit cost. Mark down soonest expiry first.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):

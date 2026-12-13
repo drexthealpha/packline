@@ -42,6 +42,31 @@ Method TestDoneRoundTrip()
     do $$$AssertStatusNotOK(##class(Packline.Actions).Done("DO-2026-12-11-nothing"))
 }
 
+/// The hourly re-check closes an open "Do first" issue whose line has left the board,
+/// with a note, and leaves the lines still on the board open.
+Method TestReconcileClosesCleared()
+{
+    set uid = "DO-2026-12-11-short-PART999"
+    set data = {"owner":"Purchasing", "nextStep":"test", "raisedBy":"Packline"}
+    set body = {"uid":(uid), "description":"Short this week: test line no longer on the board", "severity":1,
+        "impactedObjectType":"Product", "impactedObjectId":"PART001", "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
+    do $$$AssertStatusOK(##class(Packline.SCO).CreateIssue(body))
+    do $$$AssertStatusOK(##class(Packline.Actions).Raise("2026-12-11"))
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set keep = ""
+    for i = 0:1:b.actionItems.%Size() - 1 {
+        set u = b.actionItems.%Get(i).uid
+        if ($extract(u, 1, 3) = "DO-") && (##class(Packline.Actions).Statuses(u).%Get(u).status '= "closed") { set keep = u quit }
+    }
+    do $$$AssertStatusOK(##class(Packline.Actions).Reconcile("2026-12-11", .closed))
+    do $$$AssertTrue(closed >= 1, "closed "_closed)
+    set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
+    do $$$AssertEquals(st.status, "closed", "the cleared line's issue is closed")
+    do $$$AssertTrue(st.note [ "Cleared", "with a note: "_st.note)
+    if keep '= "" do $$$AssertNotEquals(##class(Packline.Actions).Statuses(keep).%Get(keep).status, "closed", keep_" is still on the board: left open")
+    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+}
+
 /// Every call is kept: a second call to the same supplier is its own closed issue, even
 /// three in the same second (a double click); and a taken uid gets -2.
 Method TestCallsAreKept()
