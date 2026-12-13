@@ -158,14 +158,13 @@ export default function WeatherPage() {
                 {errs.data && errs.data.groups.length > 0 && (
                   <ul aria-label="Errors and warnings by kind" className="mt-2 grid gap-2">
                     {errs.data.groups.slice(0, 4).map((g) => (
-                      <li key={g.component + g.type + g.kind} className="break-words">
+                      // A plain sentence; the raw text is in the API and the tooltip only.
+                      <li key={g.component + g.type + g.kind} className="break-words" title={`${g.component}: ${g.label}`}>
                         <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
                           {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
                         </Badge>{" "}
-                        <span className="text-foreground">{g.label}</span>
-                        <span className="block text-sm">
-                          {g.component}, last {when(g.last)}
-                        </span>
+                        <span className="text-foreground">{g.said}</span>
+                        <span className="block text-sm">last {when(g.last)}</span>
                       </li>
                     ))}
                   </ul>

@@ -31,5 +31,18 @@ def test_stats_group_by_component_and_kind_errors_first():
     g = s["groups"][0]
     assert (g["first"], g["last"], g["code"]) == ("2026-12-10 11:00:12", "2026-12-10 12:00:12", "5002")
     assert (s["errors"], s["warnings"], s["errorKinds"]) == (3, 1, 2)
-    assert s["text"] == "3 errors of 2 kinds in 7 days, 1 warning; 1 of 120 messages failed."
-    assert errstats.stats([], 9)["text"] == "No errors in 7 days, 0 warnings; 9 messages, 0 failed."
+    assert s["text"] == ("3 errors logged in 7 days (2 kinds), 1 warning."
+                         " Separately, 1 of 120 messages between SCO's parts failed.")
+    assert errstats.stats([], 9)["text"] == ("No errors logged in 7 days, 0 warnings."
+                                             " Separately, all 9 messages between SCO's parts went through.")
+    assert "0 of" not in errstats.stats([{"component": "x", "type": "error", "text": FETCH}], 15)["text"]
+
+
+def test_said_is_a_plain_sentence_without_the_raw_text():
+    assert errstats.said(FETCH) == "Weather site did not answer, so the last forecast was kept."
+    assert errstats.said("<urlopen error [Errno 111] Connection refused>").startswith("Weather site did not answer")
+    assert errstats.said("1 open user transaction found; committing before EnQueue(3)").startswith("SCO's scheduler")
+    other = errstats.said("ERROR #5001: <UNDEFINED>x+3^y", "Bulk Upload Process Job")
+    assert other == "Bulk Upload Process Job logged a problem. Details are in the API."
+    s = errstats.stats([{"component": "Packline.HumidityService", "type": "error", "text": FETCH}])
+    assert s["groups"][0]["said"].startswith("Weather site") and "URLError" in s["groups"][0]["label"]

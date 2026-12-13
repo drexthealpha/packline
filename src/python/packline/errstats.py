@@ -36,6 +36,23 @@ def label(text):
     return (exc + rest).strip() or t, code.group(1) if code else None
 
 
+# What Sam reads on the Weather page instead of the raw text (kept in "label" for the API).
+_SAID = [
+    (re.compile(r"urlopen|URLError|Connection refused|Name or service not known|timed out|HTTP Error 5", re.I),
+     "Weather site did not answer, so the last forecast was kept."),
+    (re.compile(r"open user transaction", re.I),
+     "SCO's scheduler found a half-finished save and finished it. Nothing to do."),
+]
+
+
+def said(text, component=None):
+    """A plain sentence for a logged error or warning; the raw text stays in the API."""
+    for pattern, sentence in _SAID:
+        if pattern.search(text or ""):
+            return sentence
+    return f"{component or 'A part of SCO'} logged a problem. Details are in the API."
+
+
 def kind(text):
     """The text with what varies from one occurrence to the next taken out."""
     t = _URL.sub("<url>", text or "")
@@ -63,15 +80,23 @@ def stats(entries, messages=0, errored=0, days=7):
                 g["last"], g["example"] = e["time"], e.get("text") or ""
     for g in groups.values():
         g["label"], g["code"] = label(g["example"])      # the latest text of the kind, unwrapped
+        g["said"] = said(g["example"], g["component"])
     rows = sorted(groups.values(), key=lambda g: (g["type"] != "error", -g["count"], g["component"], g["kind"]))
     errors = sum(g["count"] for g in rows if g["type"] == "error")
     warnings = sum(g["count"] for g in rows if g["type"] == "warning")
     kinds = len({(g["type"], g["kind"]) for g in rows if g["type"] == "error"})
+    # Logged errors and failed messages are counted apart: a fetch that fails logs an error
+    # but sends no message, so "2 errors" beside "no message failed" is not a contradiction.
     if errors:
-        text = (f"{plain.count(errors, 'error')} of {plain.count(kinds, 'kind')} in {plain.count(days, 'day')}"
-                f", {plain.count(warnings, 'warning')}; {plain.num(errored)} of {plain.count(messages, 'message')} failed.")
+        text = (f"{plain.count(errors, 'error')} logged in {plain.count(days, 'day')} "
+                f"({plain.count(kinds, 'kind')}), {plain.count(warnings, 'warning')}.")
     else:
-        text = (f"No errors in {plain.count(days, 'day')}, {plain.count(warnings, 'warning')}; "
-                f"{plain.count(messages, 'message')}, {plain.num(errored)} failed.")
+        text = f"No errors logged in {plain.count(days, 'day')}, {plain.count(warnings, 'warning')}."
+    if not messages:
+        text += " No messages passed between SCO's parts."
+    elif errored:
+        text += f" Separately, {plain.num(errored)} of {plain.count(messages, 'message')} between SCO's parts failed."
+    else:
+        text += f" Separately, all {plain.count(messages, 'message')} between SCO's parts went through."
     return {"days": days, "messages": messages, "erroredMessages": errored, "errors": errors,
             "warnings": warnings, "errorKinds": kinds, "groups": rows, "text": text}
