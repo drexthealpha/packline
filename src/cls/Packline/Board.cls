@@ -2,7 +2,7 @@
 /// `packline` Python package (src/python/packline), the same code the tests run against
 /// the contest CSV files; here it reads SC_Data instead. With sco=1 (the screens) it also
 /// reads back from SCO: the on-time counts of the SupplierOnTimeRate KPI, the values of
-/// Packline's three Business KPIs, and the status of each line's SCO issue.
+/// Packline's seven Business KPIs, and the status of each line's SCO issue.
 Class Packline.Board
 {
 

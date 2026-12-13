@@ -18,7 +18,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useBoard, type Board } from "@/lib/api"
-import { day, when } from "@/lib/format"
+import { day, hour, when } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
@@ -27,9 +27,10 @@ import { cn } from "@/lib/utils"
  * line at 48 px or more each, 320 px wide included. */
 const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:px-1.5 max-lg:has-[>svg]:px-1.5 max-lg:text-base max-lg:leading-tight"
 
-/** Plainly, on every page: is the forecast behind the damp-air alerts live or a recording,
- * and from when. Live: api.weather.gov, with the time Packline fetched it. Recorded: the
- * offline mock replays the forecast issued on that day, moved to the current hour. */
+/** Plainly, on every page: is the weather forecast behind the damp-air alerts live or a
+ * recording, and from when. Live: api.weather.gov, with the time Packline fetched it.
+ * Recorded: the offline mock replays a recorded forecast from the current hour, the same
+ * "replayed from" hour the Monday page shows. It never names the stock data's date. */
 /** "08:00" when fetched today on this computer, else "Sat 12 Dec, 08:00". */
 function fetched(iso: string) {
   const d = new Date(iso)
@@ -41,12 +42,12 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   if (!humidity || humidity.error || !humidity.source) return null
   const live = humidity.source !== "mock"
   const text = live
-    ? `Live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
-    : `Recorded forecast${humidity.issuedAt ? ` from ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
+    ? `Weather: live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
+    : `Weather: recorded forecast${humidity.now ? `, replayed from ${hour(humidity.now)}` : ""}`
   // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
   const mid = live
-    ? `Live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
-    : `Recorded${humidity.issuedAt ? `, ${day(humidity.issuedAt.slice(0, 10))}` : ""}`
+    ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
+    : `Weather: recorded${humidity.now ? `, from ${day(humidity.now.slice(0, 10))}` : ""}`
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
   // tooltip, and the Weather page says it in full; under 360 px, and on the Weather page itself, only that page does.
   return (
@@ -54,7 +55,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[359px]:hidden", className)}
-      title={live ? "From api.weather.gov, refreshed hourly" : "api.weather.gov was not reachable: a recorded National Weather Service forecast, replayed from the current hour"}
+      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : "Weather: api.weather.gov was not reachable, so a recorded National Weather Service forecast is replayed from the current hour. Stock and orders are the contest data."}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       <span className="lg:hidden">{live ? "Live" : "Recorded"}</span>

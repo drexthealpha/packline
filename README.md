@@ -33,7 +33,8 @@ fresh install ("0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
    (it expires within 21 days).
-6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell. On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+6. **Weather**: click **Check the forecast now**: still one issue per spell. The recorded forecast replays from the
+   current hour, so in a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 

@@ -13,7 +13,7 @@
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
-///   GET  /kpis                               Packline's three Business KPIs, as SCO reports them
+///   GET  /kpis                               Packline's seven Business KPIs, as SCO reports them
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
 /// weather source did not answer.

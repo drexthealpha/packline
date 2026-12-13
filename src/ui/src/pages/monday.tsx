@@ -298,7 +298,11 @@ function ShortThisWeek({ b }: { b: Board }) {
                         <PackageX aria-hidden /> {units(r.shortfall)} short, nothing arrives in time
                       </Badge>
                     ) : r.cover.some((c) => c.overdue) ? (
-                      <Tone level="bad">{units(r.gap)} short; first cover is overdue</Tone>
+                      // Why short although enough is arriving: the first cover was due before
+                      // the stores need it, and has not come.
+                      <Tone level="bad">
+                        {units(r.gap)} short today: needed now, but the first cover, due {day(r.cover.find((c) => c.overdue)!.date)}, is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue
+                      </Tone>
                     ) : (
                       <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
                     )}

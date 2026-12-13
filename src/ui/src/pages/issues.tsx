@@ -49,7 +49,9 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       groups.get(key)!.push(i)
     } else out.push(i)
   }
-  for (const [key, list] of groups) {
+  // Soonest expiry first (1-7 days, then 8-14, ...): the table keeps this order within a severity.
+  const start = (key: string) => Number(key.split(":")[1].split("-")[0])
+  for (const [key, list] of [...groups].sort(([a], [c]) => start(a) - start(c))) {
     const [kind, week] = key.split(":") as [Issue["kind"], string]
     list.sort((a, c) => (a.expirationDate! < c.expirationDate! ? -1 : a.expirationDate! > c.expirationDate! ? 1 : (value(c) ?? 0) - (value(a) ?? 0)))
     const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)

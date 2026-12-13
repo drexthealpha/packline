@@ -160,7 +160,7 @@ export type Board = {
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
-  /** Packline's three Business KPIs as SCO reports them (null off the stack). */
+  /** Packline's seven Business KPIs as SCO reports them (null off the stack). */
   kpis?: Kpi[] | null
   scoErrors?: string[]
 }
