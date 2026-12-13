@@ -38,7 +38,8 @@ fresh install ("0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
 The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
-`cd src/ui && npm ci && npm run build && npm run check:ux`.
+`cd src/ui && npm ci && npm run build`. The screen checks drive Chromium through Playwright; install it once with
+`npx playwright install chromium`, then `npm run check:ux`.
 
 No Docker? The board runs on the CSV files with plain Python 3:
 
