@@ -191,7 +191,7 @@ def test_action_texts_read_plainly(data, weather_payload):
     assert {a["kind"] for a in b["actionItems"]} >= {"short", "call", "pull", "expiring", "late", "damp"}
     for t in b["actions"]:
         assert not re.search(r"\d{4}-\d\d-\d\d|T\d\d:\d\d|\(s\)|>=|<=|\d\.0\b", t), t
-        assert not re.search(r"(?<![\d,.])\d{4,}(?![\d%])", t), t   # 5091 -> 5,091
+        assert not re.search(r"(?<![\w,.])\d{4,}(?![\w%])", t), t   # 5091 -> 5,091 (not ids)
     damp = next(a["text"] for a in b["actionItems"] if a["kind"] == "damp")
     assert re.search(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}[, ]+\d\d:\d\d", damp), damp
     assert "inside at 15 °C" in damp
@@ -272,7 +272,7 @@ def test_zone_damp_spell_is_one_do_first_line_with_its_sco_issue(data):
 
 
 def test_card_1_chase_list_is_in_every_supplier_sheet(data):
-    """One overdue rule (packweek.days_overdue: ETA passed, not delivered): every shipment
+    """One overdue rule (packweek.days_overdue: committed arrival passed, not delivered): every shipment
     Monday's card 1 says to chase is in that supplier's chase list and its overdue shipments
     (sheet and call dialog), and that supplier never reads "No action."."""
     import re
@@ -290,7 +290,7 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
             assert c["shipmentId"] in {o["shipmentId"] for o in d["overdueInTransit"]}
             named.discard(c["shipmentId"][:8])
     assert not named
-    assert len(row["reorder"]["chase"]) >= 3
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
-    assert by_id["SUP-0004"]["advice"].startswith("Chase FedEx shipment 5b2b1e26")
+    assert by_id["SUP-0003"]["advice"].startswith("Chase FedEx shipment d9882c88: 440 Candy Canes (12 ct), due Wed 9 Dec")
+    assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])

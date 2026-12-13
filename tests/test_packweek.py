@@ -31,19 +31,27 @@ def test_explode_uses_primary_components(data):
 
 def test_week_check_on_real_data(data):
     """Candy Canes, checked by hand against the CSVs: need 174 on orders with a committed
-    ship date by Fri 18 Dec, 70 shippable, so 104 off the shelf. 2,448 are on 10 supply shipments still in transit (status Shipped), and 2,082 are
-    still to ship on PO lines due by Fri 18 Dec (870 on Open POs; 390 + 290 + 330 + 63 + 139
-    left on PartialShip POs). The earliest cover is a shipment due Tue 8 Dec: chase that."""
+    ship date by Fri 18 Dec, 70 shippable, so 104 off the shelf. 2,298 are on 9 supply shipments
+    in transit (status Shipped) with a committed arrival by Fri 18 Dec (the 10th, 150 from
+    Ribbon & Box, is committed for 21 Dec), and 2,082 are still to ship on PO lines due by
+    Fri 18 Dec (870 on Open POs; 390 + 290 + 330 + 63 + 139 left on PartialShip POs): 4,380
+    arrive, no shortfall. The earliest cover is Cocoa Ridge's d9882c88, committed for Wed 9
+    Dec: 2 days overdue, chase that. FedEx 5b2b1e26 (estimated 8 Dec) is committed for 16 Dec:
+    past its estimate, not overdue."""
     week = packweek.week_check(data, "2026-12-11", 7)
     short = {r["productId"]: r for r in week["short"]}
     assert set(short) == {"PART001"}
     r = short["PART001"]
     assert (r["need"], r["shippable"], r["gap"]) == (174, 70, 104)
     assert r["shippable"] == lots.available(data["productInventory"], "PART001", "2026-12-11")
-    assert (r["inTransit"], r["arriving"], r["shortfall"]) == (2448, 4530, 0)
+    assert (r["inTransit"], r["arriving"], r["shortfall"]) == (2298, 4380, 0)
     c = r["cover"][0]
-    assert c["kind"] == "shipment" and c["overdue"] and c["date"] == "2026-12-08"
-    assert c["shipmentId"].startswith("5b2b1e26") and c["carrier"] == "FedEx" and c["daysOverdue"] == 3
+    assert c["kind"] == "shipment" and c["overdue"] and c["date"] == "2026-12-09"
+    assert c["shipmentId"].startswith("d9882c88") and c["carrier"] == "FedEx" and c["daysOverdue"] == 2
+    fedex = next(x for x in packweek.incoming_supply(
+        data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
+        data["supplyShipmentLines"], data["carriers"], "2026-12-11")["PART001"] if x.get("shipmentId", "").startswith("5b2b1e26"))
+    assert (fedex["date"], fedex["overdue"]) == ("2026-12-16", False)
     assert [x["productId"] for x in week["atRisk"]] == ["PART001"]
 
 
@@ -86,18 +94,24 @@ def test_delivered_shipment_is_not_incoming():
 
 
 def test_overdue_shipment_is_what_the_card_chases(data):
+    """Card 1 says what the shortfall maths says (shortfall 0: what is due this week covers
+    the 104) and chases the one arrival past its committed date, at the lower severity."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     first = b["actionItems"][0]
-    assert first["kind"] == "short" and "chase FedEx shipment 5b2b1e26" in first["text"]
-    assert "North Pole" not in first["text"]
+    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf for this week's orders; what is due by "
+                             "Fri 18 Dec covers it. Chase FedEx shipment d9882c88 from Cocoa Ridge Chocolatiers "
+                             "(due Wed 9 Dec, 2 days overdue).")
+    assert first["severity"] == 2 and board.action_issue(first)["severity"] == 2
+    assert "5b2b1e26" not in first["text"] and "this week:" not in first["text"]
 
 
 def test_card_orders_when_nothing_covers_in_time():
+    from datetime import date
     from packline import board
     r = {"name": "Bows", "need": 50, "shippable": 10, "gap": 40, "arriving": 15, "inTransit": 0,
          "shortfall": 25, "cover": [{"kind": "po", "overdue": False, "quantity": 15}]}
-    assert "25 not covered by what arrives within 7 days, order now" in board.short_text(r, 7)
+    assert "25 not covered by what is due by Fri 18 Dec: order now" in board.short_text(r, 7, date(2026, 12, 18))
 
 
 def test_need_matches_a_plain_count(data):
@@ -111,33 +125,33 @@ def test_need_matches_a_plain_count(data):
 
 
 def test_reorder_on_real_data(data):
-    """Candy Canes on 11 Dec: if the overdue FedEx shipment does not come, Prairie Crunch's
-    117 due that day is not counted on (Very poor), but Cocoa Ridge (Watch) has 160 due
-    Sat 12 Dec, before a backup from Ribbon & Box could arrive (16 Dec): no backup order.
-    The card and the board's quantity say the same; the other overdue shipments of the part
-    are named to chase."""
+    """Candy Canes on 11 Dec: if the overdue Cocoa Ridge shipment does not come, Golden Oven's
+    430 committed for that day is not counted on (Poor), but Harvest Hollow (Reliable) has
+    210 committed for that day too, before a backup from Ribbon & Box could arrive (16 Dec):
+    no backup order. No other arrival of the part is past its committed date."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     r = {x["productId"]: x for x in b["week"]["atRisk"]}["PART001"]
     ro = r["reorder"]
     assert ro["quantity"] == 0
-    assert [(c["supplierId"], c["quantity"], c["date"]) for c in ro["covers"]] == [("SUP-0003", 160, "2026-12-12")]
-    assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0005", 117)
+    assert [(c["supplierId"], c["quantity"], c["date"]) for c in ro["covers"]] == [("SUP-0004", 210, "2026-12-11")]
+    assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 430)
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
     step = b["actionItems"][0]["nextStep"]
-    assert "160 from Cocoa Ridge Chocolatiers due Sat 12 Dec cover it: no extra order needed" in step
-    assert "backup" not in step and "Prairie" not in step
-    assert ("Also chase 210 from Harvest Hollow Nut Co. (ETA Tue 8 Dec), 440 from Cocoa Ridge Chocolatiers "
-            "(ETA Tue 8 Dec), 150 from Ribbon & Box Packaging (ETA Thu 10 Dec).") in step
+    assert step == ("Chase it for a firm date. If it fails, 210 from Harvest Hollow Nut Co. due Fri 11 Dec "
+                    "cover it: no extra order needed.")
+    assert ro["chase"] == []
 
 
 def test_fallback_never_counts_on_a_poor_supplier(data):
-    """On 14 Dec Golden Oven's 290 (Poor) comes first but is skipped; Cocoa Ridge's 250 due
-    Tue 15 Dec covers the 159."""
+    """On 14 Dec Golden Oven's 290 (Poor), due that day, is skipped; Cocoa Ridge's 160
+    committed for the same day covers the 159."""
     from packline import board
     b = board.monday_board(data, "2026-12-14")
     step = b["actionItems"][0]["nextStep"]
-    assert "250 from Cocoa Ridge Chocolatiers due Tue 15 Dec cover it: no extra order needed" in step
+    assert "160 from Cocoa Ridge Chocolatiers due Mon 14 Dec cover it: no extra order needed" in step
+    ro = b["week"]["atRisk"][0]["reorder"]
+    assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 290)
     assert "Golden Oven" not in step.split("Also chase")[0]
 
 
@@ -192,7 +206,7 @@ def test_fallback_only_poor_arrivals_orders_all():
     assert ro["quantity"] == 100 and ro["covers"] == []
     assert step == ("Chase it for a firm date. If it fails, nothing you can count on arrives by Thu 17 Dec "
                     "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
-                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (ETA Wed 9 Dec).")
+                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (due Wed 9 Dec).")
 
 
 def test_best_source_falls_back_to_the_overall_record():

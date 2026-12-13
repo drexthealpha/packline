@@ -23,8 +23,8 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
 
-1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
-   FedEx shipment 5b2b1e26, 3 days overdue. "Short this week" lists it; fallback: Cocoa Ridge's 160 due 12 Dec, no backup order.
+1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by what is due
+   this week; chase FedEx shipment d9882c88, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Monday** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
@@ -36,7 +36,7 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
-The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
+Pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
 `cd src/ui && npm ci && npm run build`. Screen checks (Playwright): `npx playwright install chromium` once,
 then `npm run check:ux`.
 
@@ -64,7 +64,8 @@ How each number is worked out:
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot expiring within 21 days is skipped (`minDays=20` keeps day 21); pack first from expiry - 30.
-- **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
+- **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days.
+- **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
 - **Late store order**: open or part-shipped, committed ship date passed, units still to ship.
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
@@ -84,7 +85,7 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host.
-API errors are JSON `{"error": "..."}`: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item, route, 405 wrong method, 502 weather source down.
+API errors are JSON `{"error": "..."}`: 400 bad input (nothing changes), 404 unknown, 405 wrong method, 502 weather source down.
 Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
 
 ## Own dataset and Community Idea
@@ -108,9 +109,9 @@ current or the weather check is failing, and why.
 
 ## What setup.sh does
 
-Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`), checks Docker and the ports,
-starts SCO, loads SC_Data and the zone readings, compiles Packline, builds the cubes, fetches the forecast (recorded mock if the
-live one fails, or `--offline`), raises the issues, adds the dashboard, hourly service and KPIs. Re-running is safe.
+Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`), starts SCO, loads the data, compiles Packline,
+builds the cubes, fetches the forecast (recorded if the live one fails, or `--offline`), raises the issues, adds the dashboard,
+hourly service and KPIs. Re-running is safe.
 
 `./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10.11): `zpm "load /opt/packline"` reads
 `module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.

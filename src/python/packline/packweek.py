@@ -3,7 +3,7 @@
 Open and part-shipped store orders whose committed ship date falls within `days`
 (including overdue ones) are exploded through the bill of materials into parts. Each part's need is set
 against its shippable stock (lots.available). A gap is then set against the supply that
-arrives within the same days: supply shipments in transit (by ETA) and what is still to
+arrives within the same days: supply shipments in transit (by the committed arrival) and what is still to
 ship on Open and PartialShip PO lines (by requested date). The first of those that cover
 the gap are named, so Sam knows which shipment, carrier or supplier to chase.
 """
@@ -28,18 +28,21 @@ def _get(row, key):
 
 def days_overdue(eta, delivered, asof):
     """The one overdue rule for anything Sam waits on (Monday's card 1, the supplier sheets
-    and call dialogs, the scorecard): its ETA (a shipment's estimated arrival, an unshipped
-    PO line's requested date) is before asof and it was not delivered by asof. Returns the
-    days overdue, 0 when it is not overdue."""
+    and call dialogs, the scorecard): its due date (shipment_due for a shipment on its way,
+    the PO's requested date for a PO line not shipped yet) is before asof and it was not
+    delivered by asof. Returns the days overdue, 0 when it is not overdue."""
     eta, delivered, asof = to_date(eta), to_date(delivered), to_date(asof)
     if not (eta and asof) or (delivered and delivered <= asof) or eta >= asof:
         return 0
     return (asof - eta).days
 
 
-def shipment_eta(s):
-    """A supply shipment's ETA: its estimated arrival, else the arrival the carrier committed to."""
-    return to_date(_get(s, "estimatedTimeOfArrival") or _get(s, "committedTimeOfArrival"))
+def shipment_due(s):
+    """A supply shipment's due date: the arrival the carrier committed to, the date a call can
+    hold them to (else its estimated arrival). The estimate is not used: in the data it is
+    no better a guide (1,019 of 1,667 deliveries came by it, 994 by the committed date) and a
+    shipment past its estimate but not its commitment is not late yet."""
+    return to_date(_get(s, "committedTimeOfArrival") or _get(s, "estimatedTimeOfArrival"))
 
 
 def ship_by(order):
@@ -84,7 +87,7 @@ def explode(demand, bom):
 def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carriers=(), asof=None):
     """Supply not in the warehouse yet, per part, earliest arrival first. Two kinds:
       shipment  a supply shipment still on its way (status Shipped, not delivered): its
-                lines, by ETA (shipment_eta)
+                lines, by the committed arrival (shipment_due)
       po        what is left to ship on an Open or PartialShip PO line (ordered minus every
                 shipment line against it, delivered or not), by the PO requested date
     Overdue by days_overdue, the rule the supplier sheets use too.
@@ -105,7 +108,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
             continue
         line = line_of.get(lid)
         part = _get(line, "ProductId") if line else _get(sl, "ProductId")
-        eta = shipment_eta(s)
+        eta = shipment_due(s)
         carrier = _get(s, "CarrierID")
         out[part].append({
             "kind": "shipment", "shipmentId": _get(s, "uid"), "poId": _get(sl, "purchaseOrderId"),

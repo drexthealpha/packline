@@ -38,7 +38,7 @@ import { count, day, money0, pct, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
-  short: { icon: PackageX, label: "Short for this week", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
+  short: { icon: PackageX, label: "Short on the shelf", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
   pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
   expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the mark-down order" },
@@ -282,7 +282,7 @@ function ShortThisWeek({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <PackageX className="text-destructive size-5" aria-hidden /> Short this week
+          <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf this week
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -291,7 +291,7 @@ function ShortThisWeek({ b }: { b: Board }) {
             Shippable stock covers all store orders due within {b.week.days} days.
           </EmptyState>
         ) : (
-          <Table aria-label="Parts short this week">
+          <Table aria-label="Parts short on the shelf this week">
             <TableHeader>
               <TableRow>
                 <TableHead>Part</TableHead>
@@ -317,20 +317,18 @@ function ShortThisWeek({ b }: { b: Board }) {
                     <span className="text-muted-foreground block text-xs">{units(r.inTransit)} on the way</span>
                   </TableCell>
                   <TableCell className="min-w-36 text-right whitespace-normal">
-                    {/* One truth with card 1: the part is short; the cell says whether what
-                        arrives covers it in time, or only an overdue shipment or PO does. */}
+                    {/* One truth with card 1 (the shortfall maths): what is due this week
+                        covers the gap, or leaves a shortfall to order. */}
                     {r.shortfall ? (
                       <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> {units(r.shortfall)} short, nothing arrives in time
+                        <PackageX aria-hidden /> {units(r.shortfall)} short this week: order now
                       </Badge>
                     ) : r.cover.some((c) => c.overdue) ? (
-                      // Why short although enough is arriving: the shipment that covers it is
-                      // overdue, and has not come.
-                      <Tone level="bad">
-                        {units(r.gap)} short now; the shipment that covers it is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
+                      <Tone level="warn">
+                        {units(r.gap)} short now; covered this week, but one arrival is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
                       </Tone>
                     ) : (
-                      <Tone level="warn">{units(r.gap)} short; arrives in time</Tone>
+                      <Tone level="warn">{units(r.gap)} short now; covered this week</Tone>
                     )}
                   </TableCell>
                   {/* Every text cell wraps (one cover per line), so the table stays in the card at 1280. */}
@@ -342,9 +340,9 @@ function ShortThisWeek({ b }: { b: Board }) {
                             <Link to={`/suppliers/${c.supplierId}`} className="flex min-h-12 items-center gap-1.5 py-1 underline underline-offset-4">
                               <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
                               {c.kind === "shipment"
-                                ? `${c.carrier} shipment ${c.shipmentId?.slice(0, 8)}: ${units(c.quantity)}, ETA ${day(c.date)}`
+                                ? `${c.carrier} shipment ${c.shipmentId?.slice(0, 8)}: ${units(c.quantity)} due ${day(c.date)}`
                                 : `${c.supplier} PO ${c.poId.slice(0, 8)}: ${units(c.quantity)} due ${day(c.date)}`}
-                              {c.overdue ? ` (${c.daysOverdue} days overdue)` : ""}
+                              {c.overdue ? ` (${count(c.daysOverdue, "day")} overdue)` : ""}
                             </Link>
                           </TooltipTrigger>
                           <TooltipContent>
