@@ -15,6 +15,10 @@ import { saveSettings, useApi, type Settings } from "@/lib/api"
 /** The damp-air settings, stored in IRIS (^Packline): the warehouse's air temperature, the
  * humidity inside that counts as damp, and whether outdoor 85%+ spells raise a watch issue.
  * The API checks each value (400 on a bad one, and then nothing is changed). */
+/** The API names its fields; Sam reads the labels on this sheet. */
+const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity" }
+const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue)\b/g, (k) => LABELS[k])
+
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
   const [temp, setTemp] = React.useState("")
@@ -40,7 +44,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
       toast.success("Settings saved in IRIS", { description: "They apply at the next forecast check: hourly, or Check the forecast now on the Weather page." })
       onOpenChange(false)
     } catch (err) {
-      setFailed((err as Error).message)
+      setFailed(inLabels((err as Error).message))
     } finally {
       setBusy(false)
     }
