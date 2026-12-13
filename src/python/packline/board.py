@@ -296,8 +296,8 @@ def short_next_step(r):
 OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
          "late": "Dispatch", "damp": "Warehouse floor", "zone": "Warehouse floor"}
 NEXT_STEP = {
-    "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due this week does not cover the gap, order now.",
-    "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
+    "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due within 7 days does not cover the gap, order now.",
+    "call": "Call the supplier, confirm ship dates of the POs due within 7 days, log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",

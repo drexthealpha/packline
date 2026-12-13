@@ -24,7 +24,7 @@ HORIZON_WEEKS = 12
 STANDINGS = [
     (0, "Very poor", "Call now; move open POs to another supplier where you can."),
     (60, "Poor", "Call before the next PO; ask for firm ship dates."),
-    (80, "Watch", "Chase open POs due this week."),
+    (80, "Watch", "Chase open POs due within 7 days."),
     (90, "Reliable", "No action."),
 ]
 RULE = ("Standing comes from the lower of the score (on time and in full, recent weeks first) and the on-time "
