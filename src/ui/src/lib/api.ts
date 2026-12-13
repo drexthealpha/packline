@@ -324,11 +324,21 @@ export function useApi<T>(path: string | null): Resource<T> {
 }
 
 // ---------------------------------------------------------------- the date the numbers are worked out for
-// null: the data date (the API's default, ?asof= left out). Set by the date control in the menu.
-let asOf: string | null = null
+// null: the data date (the API's default, ?asof= left out). Set by the date control in the menu,
+// and kept in the address (/packline/?asof=2026-12-14#/lots), so a reload or a shared link keeps it.
+function asOfInAddress(): string | null {
+  if (typeof window === "undefined" || offline) return null
+  const d = new URLSearchParams(window.location.search).get("asof")
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
+}
+let asOf: string | null = asOfInAddress()
 const asOfListeners = new Set<() => void>()
 export function setAsOf(d: string | null) {
   asOf = d
+  const u = new URL(window.location.href)
+  if (d) u.searchParams.set("asof", d)
+  else u.searchParams.delete("asof")
+  window.history.replaceState(window.history.state, "", u)
   asOfListeners.forEach((f) => f())
 }
 export function useAsOf(): string | null {

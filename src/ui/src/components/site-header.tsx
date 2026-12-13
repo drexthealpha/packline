@@ -17,7 +17,7 @@ import { Separator } from "@/components/ui/separator"
 import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
-import { offline, useBoard, type Board } from "@/lib/api"
+import { offline, useAsOf, useBoard, type Board } from "@/lib/api"
 import { day, hour, when } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
@@ -71,6 +71,7 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
   // Monday is "/": any other path under it is not a Monday leaf (the no-such-page screen).
   const leaf = page.path === "/" || !knownPath(pathname) ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
   const { loading, reload, data } = useBoard()
+  const inView = useAsOf() ?? data?.asof
   const { toggleSidebar } = useSidebar()
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
   return (
@@ -78,10 +79,18 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
     // "Packline" crumb goes under 1536 px, and the crumbs wrap inside their own space; flex-1
     // has no width of its own, so they never push a control down), and under 1024 px the
     // forecast badge says one word. Only at odd sizes, such as text at 200%, a row wraps.
-    <header data-site-header className="bg-background/95 sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b px-2 backdrop-blur sm:px-4">
-      <Button variant="ghost" className={stack} onClick={toggleSidebar} title="Show or hide the pages">
+    <header data-site-header className="bg-background/95 sticky top-0 z-20 flex min-h-16 shrink-0 flex-wrap items-center gap-2 border-b px-1 backdrop-blur sm:px-4">
+      {/* On a phone the menu (which holds the date control) is closed, so its button says the
+          date in view instead of "Menu". */}
+      <Button variant="ghost" className={`${stack} max-sm:mr-auto`} onClick={toggleSidebar} title="Show or hide the pages" aria-label={inView ? `Menu, data as of ${day(inView)}` : undefined}>
         <Menu aria-hidden />
-        <span>Menu</span>
+        <span className={inView ? "max-sm:hidden" : undefined}>Menu</span>
+        {inView && (
+          // "14 Dec": the day is data (it changes with the date control); the month stays a label.
+          <span className="sm:hidden" data-asof-in-view={inView}>
+            <span data-user-content>{day(inView).split(" ")[1]}</span> {day(inView).split(" ")[2]}
+          </span>
+        )}
       </Button>
       <Separator orientation="vertical" className="data-[orientation=vertical]:h-6 max-sm:hidden" />
       <Breadcrumb className="min-w-0 flex-1 max-sm:hidden">
@@ -112,7 +121,6 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
           )}
         </BreadcrumbList>
       </Breadcrumb>
-      <div className="flex-1 sm:hidden" />
       {/* The Weather page's own header says it in full: on a phone, once is enough there. */}
       <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "max-sm:hidden" : undefined} />
       <Button variant="outline" className={`gap-2 ${stack} max-lg:border-transparent max-lg:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
