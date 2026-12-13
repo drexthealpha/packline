@@ -108,9 +108,10 @@ else
   echo "live: api.weather.gov"
 fi
 
-say "Un-expiring the image's default passwords"
+say "Un-expiring the image's default passwords; no journal for the SC database (keeps the disk use bounded)"
 isc %SYS <<'OS'
 do ##class(Security.Users).UnExpireUserPasswords("*")
+do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")), db.GlobalJournalState = 2 do db.%Save()
 halt
 OS
 
@@ -191,6 +192,9 @@ set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Dat
 write "  StockExpiringRate: ", +rs.n, " open issue(s), one per lot that can no longer go to stores", !
 halt
 OS
+
+# A new journal file: IRIS compresses the one the load filled (about 70 MB to 10 MB).
+echo 'do ##class(%SYS.Journal.System).RollToNextFile() halt' | isc %SYS >/dev/null
 
 say "Done"
 echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
