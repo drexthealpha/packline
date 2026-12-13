@@ -286,7 +286,7 @@ export default function IssuesPage() {
   }, [reload, reloadBoard])
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={TriangleAlert} title="Issues" description={`What Packline raised in SCO, and who acts: today's issues, ${day(CONTEST_TODAY)}.`} />
+      <PageHeader icon={TriangleAlert} title="Issues" description={`Today's SCO issues (${day(CONTEST_TODAY).slice(4)}), and who acts.`} />
       {offline && (
         <EmptyState icon={Inbox} title="Issues live in SCO">
           This offline file has no SCO behind it. Open Packline on the running stack to see them.
