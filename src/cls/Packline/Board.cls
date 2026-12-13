@@ -21,6 +21,11 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.InsideC()))
         humidity["state"] = alerts.state_at(rows, now, t)
         humidity["now"] = now
+        # The spells ahead, each with the SCO issue that stands for it (found by its window).
+        humidity["spells"] = weather.spells_ahead(rows, t, now)
+        issues = json.loads(hum.Issues())
+        for s in humidity["spells"]:
+            s["issue"] = weather.issue_of(s, issues)
         src = list(iris.sql.exec("SELECT TOP 1 source FROM Packline.HumidityReading ORDER BY readingTime DESC"))
         humidity["source"] = src[0][0] if src else None     # "nws" live, "mock" recorded
     except Exception as exc:  # no readings yet: the board still answers

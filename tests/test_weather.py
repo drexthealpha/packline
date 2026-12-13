@@ -92,3 +92,116 @@ def test_outdoor_high_hours_are_shown_not_filed(weather_payload):
     o = weather.outdoor_high(rows)
     assert o["hours"] > 0 and o["days"] >= 6 and 0 < o["dampInside"] < o["hours"]
     assert "raise no issue" in o["text"]
+
+
+# ---------------------------------------------------------------- one SCO issue per spell
+class FakeSco:
+    """The damp-spell issues as SCO holds them, changed only the way Packline.Humidity
+    changes them (create, update, close), from weather.plan_issues."""
+
+    def __init__(self):
+        self.issues = {}
+
+    def run(self, rows, now):
+        spells = weather.spells_ahead(rows, 60, now)
+        plan = weather.plan_issues(spells, list(self.issues.values()), now)
+        for s in plan["create"]:
+            uid = weather.issue_uid(s)
+            self.issues[uid] = {"uid": uid, "start": s["start"], "end": s["end"], "peak": s["peak"],
+                                "status": "open", "note": ""}
+        for u in plan["update"]:
+            s = u["spell"]
+            self.issues[u["uid"]].update(start=s["start"], end=s["end"], peak=s["peak"])
+            if u["reopen"]:
+                self.issues[u["uid"]].update(status="open", note="")
+        for c in plan["close"]:
+            self.issues[c["uid"]].update(status="closed", note=c["note"])
+        return spells, plan
+
+    def open(self):
+        return sorted(i["uid"] for i in self.issues.values() if i["status"] == "open")
+
+
+def _moved(rows, hours):
+    from datetime import datetime, timedelta
+    return [dict(r, time=(datetime.fromisoformat(r["time"]) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M"))
+            for r in rows]
+
+
+def test_a_forecast_an_hour_later_keeps_one_issue(weather_payload):
+    """The recorded forecast, then the same forecast an hour later (as the offline mock and
+    a live forecast move): one spell, one open issue, updated to the new hours."""
+    rows = weather.readings(weather_payload)
+    sco = FakeSco()
+    spells, plan = sco.run(rows, "2026-12-10T06:00")
+    assert len(spells) == 1 and len(plan["create"]) == 1
+    first = sco.open()
+    spells, plan = sco.run(_moved(rows, 1), "2026-12-10T07:00")
+    assert plan["create"] == [] and [u["uid"] for u in plan["update"]] == first
+    assert sco.open() == first
+    assert sco.issues[first[0]]["start"] == spells[0]["start"]
+    # and an hour earlier again, and the same check twice: still the one issue
+    sco.run(rows, "2026-12-10T07:00")
+    sco.run(rows, "2026-12-10T07:00")
+    assert sco.open() == first
+
+
+def test_a_spell_that_leaves_the_forecast_closes_its_issue(weather_payload):
+    rows = weather.readings(weather_payload)
+    sco = FakeSco()
+    sco.run(rows, "2026-12-10T06:00")
+    uid = sco.open()[0]
+    dry = [dict(r, inRH=30) for r in rows]
+    _, plan = sco.run(dry, "2026-12-10T07:00")
+    assert sco.open() == [] and plan["close"][0]["note"].startswith(weather.AUTO_NOTE)
+    assert "no longer in the forecast" in sco.issues[uid]["note"]
+    # the front comes back: the same issue opens again rather than a second one
+    sco.run(rows, "2026-12-10T08:00")
+    assert sco.open() == [uid]
+
+
+def test_a_passed_spell_closes_and_sams_done_holds(weather_payload):
+    rows = weather.readings(weather_payload)
+    sco = FakeSco()
+    spells, _ = sco.run(rows, "2026-12-10T06:00")
+    uid = sco.open()[0]
+    sco.issues[uid].update(status="closed", note="Done in Packline by Sam")
+    _, plan = sco.run(rows, "2026-12-10T07:00")
+    assert plan == {"create": [], "update": [], "close": [], "issueOf": {spells[0]["start"]: uid}}
+    sco.issues[uid].update(status="open", note="")
+    after = weather.plain.hour_after(spells[0]["end"])
+    sco.run(rows, after)
+    assert sco.issues[uid]["status"] == "closed" and "passed" in sco.issues[uid]["note"]
+
+
+def test_duplicates_from_before_are_closed():
+    """Two open issues on one spell (raised by the start hour, before this rule) become one."""
+    spell = {"start": "2026-12-16T23:00", "end": "2026-12-17T04:00", "peak": 71}
+    issues = [{"uid": "HUM-LOC-WARE-001-2026-12-16T2200", "status": "open", "note": ""},
+              {"uid": "HUM-LOC-WARE-001-2026-12-16T2300", "status": "open", "note": ""}]
+    for i in issues:
+        i["start"], i["end"] = weather.issue_window(i["uid"])
+    assert issues[0]["start"] == "2026-12-16T22:00" and issues[0]["end"] == "2026-12-16T22:00"
+    plan = weather.plan_issues([spell], issues, "2026-12-16T10:00")
+    # the 22:00 issue's window (one hour, from its uid) does not reach 23:00: it is closed,
+    # and the 23:00 one is kept and updated
+    assert [u["uid"] for u in plan["update"]] == [issues[1]["uid"]]
+    assert [c["uid"] for c in plan["close"]] == [issues[0]["uid"]] and plan["create"] == []
+    assert weather.issue_of(spell, issues) == issues[1]["uid"]
+
+
+def test_mock_later_answers_as_an_hour_from_now(weather_payload):
+    import importlib.util, os
+    spec = importlib.util.spec_from_file_location(
+        "weather_mock", os.path.join(os.path.dirname(__file__), "..", "mock", "weather_mock.py"))
+    mock = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mock)
+    server = mock.serve(port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        root = f"http://127.0.0.1:{server.server_address[1]}"
+        now = weather.readings(weather.fetch(base=root))
+        later = weather.readings(weather.fetch(base=root + "/later/1"))
+        assert later == _moved(now, 1)
+    finally:
+        server.shutdown()

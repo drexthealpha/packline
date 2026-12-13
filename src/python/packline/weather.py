@@ -107,6 +107,14 @@ def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=MIN_HOURS, since=No
             for s in spells]
 
 
+def spells_ahead(rows, threshold=DEFAULT_THRESHOLD, now=None, min_hours=MIN_HOURS):
+    """The damp spells that have not ended by `now` (an hour, "2026-12-14T09:00"): the ones
+    Sam can still act on, each with one open SCO issue."""
+    if not now:
+        return damp_spells(rows, threshold, min_hours)
+    return [s for s in damp_spells(rows, threshold, min_hours, since=now[:11] + "00:00") if s["end"] >= now]
+
+
 def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_HOURS):
     """The alert rule in the words the screens show."""
     dew = 243.12 * math.log(threshold / 100 * _vapour(inside_c) / 6.112) / (
@@ -140,3 +148,89 @@ def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
             f"{spell['peak']}% humidity inside at {plain.num(inside_c)} °C. Keep dock doors shut, cover candy.")
+
+
+# ---------------------------------------------------------------- one SCO issue per spell
+# A forecast moves: an hour later the same front can start an hour later or earlier. The
+# issue of a spell is therefore found by its time window, not by its start hour: a spell
+# that overlaps an issue's window is that issue's spell, and the issue is updated.
+AUTO_NOTE = "Closed by Packline: "
+
+
+def _hour(uid):
+    """"HUM-LOC-WARE-001-2026-12-16T2200" -> "2026-12-16T22:00" (issues raised before the
+    window was kept in issueData)."""
+    tail = uid.rsplit("-", 3)
+    stamp = "-".join(tail[-3:]) if len(tail) == 4 else ""
+    return stamp[:13] + ":" + stamp[13:15] if len(stamp) == 15 and stamp[10] == "T" else None
+
+
+def issue_window(uid, data=None):
+    """The (start, end) hours a damp-spell issue stands for: from its issueData, or from
+    the start hour in its uid."""
+    data = data or {}
+    start = data.get("start") or _hour(uid)
+    return start, data.get("end") or start
+
+
+def overlaps(a_start, a_end, b_start, b_end):
+    """Two spells overlap when they share an hour ("end" is the start of the last hour)."""
+    return a_start <= b_end and b_start <= a_end
+
+
+def plan_issues(spells, issues, now):
+    """What to do with SCO's damp-spell issues so that each spell ahead has one open issue.
+
+    spells: the spells ahead (damp_spells, not ended by `now`).
+    issues: the location's damp-spell issues in SCO, as {"uid", "start", "end", "status",
+            "note"} (status "open" or "closed"; note the resolution note).
+    Returns {"create": [spell], "update": [{"uid", "spell", "reopen"}], "close": [{"uid",
+    "note"}], "issueOf": {spell start: uid}}:
+      - a spell that overlaps an open issue updates it (its window, peak and text);
+      - a second open issue on the same spell is closed as a duplicate;
+      - a spell whose issue Sam closed raises nothing again; one whose issue Packline closed
+        because the spell had left the forecast opens that issue again;
+      - an open issue whose spell is gone is closed: passed, or no longer in the forecast."""
+    spells = sorted(spells, key=lambda s: s["start"])
+    issues = sorted([i for i in issues if i.get("start")], key=lambda i: (i["start"], i["uid"]))
+    used, plan = set(), {"create": [], "update": [], "close": [], "issueOf": {}}
+    for s in spells:
+        hits = [i for i in issues if i["uid"] not in used and overlaps(s["start"], s["end"], i["start"], i["end"])]
+        open_hits = [i for i in hits if i.get("status") != "closed"]
+        if open_hits:
+            keep = open_hits[0]
+            used.add(keep["uid"])
+            if (keep["start"], keep["end"], keep.get("peak")) != (s["start"], s["end"], s["peak"]):
+                plan["update"].append({"uid": keep["uid"], "spell": s, "reopen": False})
+            for dup in open_hits[1:]:
+                used.add(dup["uid"])
+                plan["close"].append({"uid": dup["uid"], "note": AUTO_NOTE + "same damp spell as " + keep["uid"] + "."})
+            plan["issueOf"][s["start"]] = keep["uid"]
+            continue
+        if hits:
+            done = hits[0]
+            used.update(i["uid"] for i in hits)
+            if (done.get("note") or "").startswith(AUTO_NOTE):
+                plan["update"].append({"uid": done["uid"], "spell": s, "reopen": True})
+            plan["issueOf"][s["start"]] = done["uid"]
+            continue
+        plan["create"].append(s)
+    for i in issues:
+        if i["uid"] in used or i.get("status") == "closed":
+            continue
+        gone = "the damp spell has passed." if i["end"] < now else "the damp spell is no longer in the forecast."
+        plan["close"].append({"uid": i["uid"], "note": AUTO_NOTE + gone})
+    return plan
+
+
+def issue_uid(spell, location=WAREHOUSE["id"]):
+    """The uid a new damp-spell issue gets (HUM-<location>-<start hour>)."""
+    return f"HUM-{location}-" + spell["start"].replace(":", "")
+
+
+def issue_of(spell, issues):
+    """The SCO issue that stands for one spell: an open one overlapping it, else a closed
+    one, else None (not raised yet)."""
+    hits = [i for i in issues if i.get("start") and overlaps(spell["start"], spell["end"], i["start"], i["end"])]
+    hits.sort(key=lambda i: (i.get("status") == "closed", i["start"], i["uid"]))
+    return hits[0]["uid"] if hits else None

@@ -10,8 +10,8 @@ Parameter ADAPTER = "Ens.InboundAdapter";
 
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
-    set sc = ##class(Packline.Humidity).Check(.raised)
-    if $$$ISOK(sc), raised $$$LOGINFO("humidity issues raised: "_raised)
+    set sc = ##class(Packline.Humidity).Check(.raised, .changes)
+    if $$$ISOK(sc), raised + changes.updated + changes.closed $$$LOGINFO("damp-spell issues raised: "_raised_", updated: "_changes.updated_", closed: "_changes.closed)
     if $get(^Packline("LotsCheckedOn")) '= +$horolog {
         set sc2 = ##class(Packline.Lots).RaiseAlertIssues(, .lots)
         if $$$ISOK(sc2) set ^Packline("LotsCheckedOn") = +$horolog

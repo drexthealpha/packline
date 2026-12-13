@@ -140,9 +140,9 @@ ClassMethod Humidity() As %Status
 
 ClassMethod HumidityCheck() As %Status
 {
-    set sc = ##class(Packline.Humidity).Check(.raised)
+    set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     if $$$ISERR(sc) quit sc
-    write {"issuesRaised":(+$get(raised))}.%ToJSON()
+    write {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed)}.%ToJSON()
     quit $$$OK
 }
 

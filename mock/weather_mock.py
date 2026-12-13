@@ -5,6 +5,9 @@ Serves the recorded responses in tests/fixtures/ on the same paths:
   /gridpoints/{office}/{x},{y}/forecast/hourly -> the recorded hourly forecast
 The forecast is moved in time so that its first hour is the current hour, which keeps
 the recorded damp spells in the future, where the humidity check looks for them.
+A path that starts with /later/{n} answers as the mock will n hours from now, to try an
+hour change (the forecast moves by an hour) without waiting:
+  ^Packline("WeatherBase") = "http://weather-mock:8080/later/1"
 Standard library only:  python3 mock/weather_mock.py [--port 8080] [--no-shift]
 """
 import argparse
@@ -24,11 +27,11 @@ def load(name):
         return json.load(f)
 
 
-def shifted(payload, now=None):
+def shifted(payload, now=None, later=0):
     """Move every period so the first one starts at the current hour (same UTC offset)."""
     periods = payload["properties"]["periods"]
     first = datetime.fromisoformat(periods[0]["startTime"])
-    now = (now or datetime.now(timezone.utc)).astimezone(first.tzinfo)
+    now = ((now or datetime.now(timezone.utc)) + timedelta(hours=later)).astimezone(first.tzinfo)
     delta = now.replace(minute=0, second=0, microsecond=0) - first
     out = json.loads(json.dumps(payload))
     for p in out["properties"]["periods"]:
@@ -42,13 +45,16 @@ def make_handler(shift):
         def do_GET(self):
             path = self.path.split("?")[0]
             host = self.headers.get("Host", "localhost")
+            later, parts = 0, path.split("/")
+            if len(parts) > 3 and parts[1] == "later" and parts[2].lstrip("-").isdigit():
+                later, path = int(parts[2]), "/" + "/".join(parts[3:])
             if path.startswith("/points/"):
                 body = load(POINTS)
                 body["properties"]["forecastHourly"] = f"http://{host}/gridpoints/CTP/109,38/forecast/hourly"
             elif path.startswith("/gridpoints/") and path.endswith("/forecast/hourly"):
                 body = load(HOURLY)
                 if shift:
-                    body = shifted(body)
+                    body = shifted(body, later=later)
             else:
                 self.send_error(404)
                 return

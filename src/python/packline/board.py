@@ -207,8 +207,9 @@ def action_uid(kind, ref, asof):
 
 
 def damp_uid(spell, location="LOC-WARE-001"):
-    """The issue Packline.Humidity raises for one damp spell (HUM-<location>-<start>)."""
-    return f"HUM-{location}-" + spell["start"].replace(":", "")
+    """The SCO issue of one damp spell: the one Packline.Humidity found by the spell's time
+    window ("issue"), else the uid a new issue for it gets (HUM-<location>-<start>)."""
+    return spell.get("issue") or f"HUM-{location}-" + spell["start"].replace(":", "")
 
 
 def line_issues(kind, ref, asof, inventory, humidity):

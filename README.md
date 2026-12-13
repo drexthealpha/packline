@@ -38,7 +38,7 @@ One question per page; Ctrl+K jumps anywhere. **Monday**: the "Do first" cards
 (**Done** closes the line's SCO issues), today's numbers, the seven SCO KPIs. **Suppliers**: scorecard; **Call**
 says what to ask, **Log the call** closes the supplier's line in SCO. **Lots**: next lot, pick plan, lots to
 pull. **Weather**: humidity inside against the 60% line. **Orders**: late store orders, revenue by basket.
-**Issues**: Packline's SCO issues with owner, next step and status; **Close** acts on SCO.
+**Issues**: Packline's SCO issues; **Close** closes one in SCO.
 
 Source in `src/ui` (React, shadcn/ui), built into `src/web`. After a change:
 `cd src/ui && npm install && npm run build && npm run check:ux`.
@@ -77,8 +77,9 @@ How each number is worked out:
   the outdoor air would have inside, from its dew point: 60% or more (dew point about 7 °C) for three hours is a
   damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
   Weather page says why they raise no issue: the recorded week has six such days but one damp spell.
-- **Issues**: one per event (damp spell, lot at its alert date, other "Do first" line, call), through SCO's
-  issue API, with an owner and a next step; a line about a damp spell or lots points at their issues.
+- **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), through SCO's issue
+  API, with owner and next step. A damp spell's issue is matched by its hours: it moves with the forecast and
+  closes when the spell passes or goes.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
 
@@ -122,7 +123,7 @@ an IRIS page with its own login form: the same user and password.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 74 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 79 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 

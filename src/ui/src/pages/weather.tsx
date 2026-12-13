@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert } from "lucide-react"
+import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert } from "lucide-react"
 import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
@@ -65,9 +65,10 @@ export default function WeatherPage() {
   const check = async () => {
     setChecking(true)
     try {
-      const r = await api<{ issuesRaised: number }>("humidity/check", { method: "POST" })
+      const r = await api<{ issuesRaised: number; issuesUpdated?: number; issuesClosed?: number }>("humidity/check", { method: "POST" })
+      const moved = [r.issuesUpdated ? `${count(r.issuesUpdated, "issue")} moved to the new hours` : "", r.issuesClosed ? `${count(r.issuesClosed, "issue")} closed: spell passed or gone` : ""].filter(Boolean)
       toast.success(r.issuesRaised ? `${count(r.issuesRaised, "new damp-air issue")} raised in SCO` : "Forecast fetched: no new damp spell", {
-        description: "Readings and issues are up to date.",
+        description: moved.length ? `${moved.join("; ")}. One issue per spell.` : "Readings and issues are up to date.",
       })
       hum.reload()
       issues.reload()
@@ -206,7 +207,7 @@ export default function WeatherPage() {
             <CardTitle className="flex items-center gap-2">
               <TriangleAlert className="size-5" aria-hidden /> Damp-air issues in SCO
             </CardTitle>
-            <CardDescription>One per spell, in SCO's issue list.</CardDescription>
+            <CardDescription>One open issue per spell ahead. When a spell moves, its issue moves with it; when it passes or leaves the forecast, the issue is closed.</CardDescription>
           </CardHeader>
           <CardContent>
             {issues.error && <ErrorState error={issues.error} onRetry={issues.reload} />}
@@ -217,16 +218,31 @@ export default function WeatherPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Severity</TableHead>
+                    <TableHead>Status in SCO</TableHead>
                     <TableHead>Issue</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {damp.map((i) => (
+                  {[...openDamp, ...damp.filter((i) => i.status === "closed")].map((i) => (
                     <TableRow key={i.uid}>
                       <TableCell>
                         <SeverityBadge severity={i.severity} />
                       </TableCell>
-                      <TableCell className="whitespace-normal">{i.description}</TableCell>
+                      <TableCell>
+                        {i.status === "closed" ? (
+                          <Badge variant="secondary" data-status>
+                            <Check aria-hidden /> Closed
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
+                            <TriangleAlert aria-hidden /> Open
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-normal">
+                        {i.description}
+                        {i.status === "closed" && i.note && <span className="text-muted-foreground block text-sm">{i.note}</span>}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
