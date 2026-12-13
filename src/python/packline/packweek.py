@@ -2,8 +2,10 @@
 
 Open and part-shipped store orders that must ship within `days` (including overdue
 ones) are exploded through the bill of materials into parts. Each part's need is set
-against its shippable stock (lots.available); a shortfall names the open purchase
-order that could cover it, so Sam knows which supplier to chase.
+against its shippable stock (lots.available). A gap is then set against the supply that
+arrives within the same days: supply shipments in transit (by ETA) and what is still to
+ship on Open and PartialShip PO lines (by requested date). The first of those that cover
+the gap are named, so Sam knows which shipment, carrier or supplier to chase.
 """
 from collections import defaultdict
 from datetime import timedelta
@@ -57,8 +59,62 @@ def explode(demand, bom):
     return dict(parts)
 
 
+def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carriers=(), asof=None):
+    """Supply not in the warehouse yet, per part, earliest arrival first. Two kinds:
+      shipment  a supply shipment still on its way (status Shipped, not delivered): its
+                lines, by ETA; overdue when the ETA is before asof
+      po        what is left to ship on an Open or PartialShip PO line (ordered minus every
+                shipment line against it, delivered or not), by the PO requested date;
+                overdue when that date is before asof
+    """
+    asof = to_date(asof) if asof else None
+    po = {_get(p, "uid"): p for p in purchase_orders}
+    line_of = {_get(l, "uid"): l for l in po_lines}
+    ship = {_get(s, "uid"): s for s in shipments}
+    carrier_names = {_get(c, "uid"): _get(c, "Name") for c in carriers}
+    shipped = defaultdict(float)
+    out = defaultdict(list)
+    for sl in shipment_lines:
+        lid = _get(sl, "purchaseOrderLineId")
+        qty = to_number(_get(sl, "quantityShipped"))
+        shipped[lid] += qty
+        s = ship.get(_get(sl, "supplyShipmentId"))
+        if s is None or str(_get(s, "Status") or "").strip() != "Shipped" or to_date(_get(s, "deliveredDateTime")):
+            continue
+        line = line_of.get(lid)
+        part = _get(line, "ProductId") if line else _get(sl, "ProductId")
+        eta = to_date(_get(s, "estimatedTimeOfArrival") or _get(s, "committedTimeOfArrival"))
+        carrier = _get(s, "CarrierID")
+        out[part].append({
+            "kind": "shipment", "shipmentId": _get(s, "uid"), "poId": _get(sl, "purchaseOrderId"),
+            "supplierId": _get(s, "SupplierId"), "carrierId": carrier,
+            "carrier": carrier_names.get(carrier, carrier),
+            "date": eta.isoformat() if eta else None, "quantity": qty})
+    for line in po_lines:
+        p = po.get(_get(line, "purchaseOrderId"))
+        if not p or _get(p, "orderStatus") not in ("Open", "PartialShip"):
+            continue
+        left = to_number(_get(line, "Quantity")) - shipped[_get(line, "uid")]
+        if left <= 0:
+            continue
+        due = to_date(_get(p, "requestedDeliveryDate"))
+        out[_get(line, "ProductId")].append({
+            "kind": "po", "poId": _get(p, "uid"), "poStatus": _get(p, "orderStatus"),
+            "supplierId": _get(p, "SupplierId"),
+            "date": due.isoformat() if due else None, "quantity": left})
+    for part, rows in out.items():
+        for r in rows:
+            d = to_date(r["date"])
+            r["daysOverdue"] = (asof - d).days if asof and d and d < asof else 0
+            r["overdue"] = r["daysOverdue"] > 0
+        # On the way first (it is nearer), then by date, then id, so the order is stable.
+        rows.sort(key=lambda r: (r["date"] or "9999", r["kind"] != "shipment",
+                                 r.get("shipmentId") or r["poId"]))
+    return out
+
+
 def open_supply(purchase_orders, po_lines, shipment_lines):
-    """Open PO lines not yet shipped, per part, earliest requested date first."""
+    """Lines of Open POs with nothing shipped yet (the old, narrower view; kept for callers)."""
     shipped = {_get(s, "purchaseOrderLineId") for s in shipment_lines}
     po = {_get(p, "uid"): p for p in purchase_orders}
     out = defaultdict(list)
@@ -76,27 +132,39 @@ def open_supply(purchase_orders, po_lines, shipment_lines):
 
 
 def week_check(data, asof, days=7):
+    """Per part: need for the week, shippable stock, the gap between them, the supply that
+    arrives by the end of the week (in transit, then PO lines still to ship), and what is
+    still short after it. A part needs Sam when its gap is not covered, or is covered only
+    by supply that is already overdue (then the overdue shipment or PO is the one to chase)."""
+    asof_d = to_date(asof)
+    horizon = (asof_d + timedelta(days=days)).isoformat()
     demand = basket_demand(data["salesOrders"], data["salesOrderLines"],
                            data["salesShipmentLines"], asof, days)
     parts = explode(demand, data["BOM"])
-    supply = open_supply(data["purchaseOrders"], data["purchaseOrderLines"],
-                         data["supplyShipmentLines"])
+    supply = incoming_supply(data["purchaseOrders"], data["purchaseOrderLines"],
+                             data["supplyShipments"], data["supplyShipmentLines"],
+                             data.get("carriers", ()), asof)
     names = {_get(p, "uid"): _get(p, "Name") for p in data["products"]}
     sup_names = {_get(s, "uid"): _get(s, "Name") for s in data["suppliers"]}
     rows = []
     for part, need in sorted(parts.items()):
         have = lots.available(data["productInventory"], part, asof)
-        short = max(0.0, need - have)
+        gap = max(0.0, need - have)
+        due = [r for r in supply.get(part, []) if r["date"] and r["date"] <= horizon]
+        arriving = sum(r["quantity"] for r in due)
+        in_transit = sum(r["quantity"] for r in due if r["kind"] == "shipment")
         row = {"productId": part, "name": names.get(part, part), "need": need,
-               "shippable": have, "shortfall": short, "cover": []}
-        if short:
-            left = short
-            for po in supply.get(part, []):
-                if left <= 0:
-                    break
-                row["cover"].append(dict(po, supplier=sup_names.get(po["supplierId"], po["supplierId"])))
-                left -= po["quantity"]
+               "shippable": have, "gap": gap, "arriving": arriving, "inTransit": in_transit,
+               "shortfall": max(0.0, gap - arriving), "cover": []}
+        left = gap
+        for r in due:
+            if left <= 0:
+                break
+            row["cover"].append(dict(r, supplier=sup_names.get(r["supplierId"], r["supplierId"])))
+            left -= r["quantity"]
+        row["atRisk"] = bool(row["shortfall"] or any(c["overdue"] for c in row["cover"]))
         rows.append(row)
-    rows.sort(key=lambda r: -r["shortfall"])
+    rows.sort(key=lambda r: (-r["shortfall"], -r["gap"]))
     return {"days": days, "baskets": demand, "parts": rows,
-            "short": [r for r in rows if r["shortfall"] > 0]}
+            "short": [r for r in rows if r["gap"] > 0],
+            "atRisk": [r for r in rows if r["gap"] > 0 and r["atRisk"]]}

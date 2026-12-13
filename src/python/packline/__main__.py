@@ -23,9 +23,10 @@ def render(b):
                 f"{e['pctExpiring']}% expiring within {e['windowDays']} days"]
     out.append(f"Late store orders: {b['lateSalesOrders']['count']} "
                f"(${b['lateSalesOrders']['value']:,.2f})")
-    out += ["", f"Parts short for store orders shipping within {b['week']['days']} days:"]
+    out += ["", f"Parts short on the shelf for store orders shipping within {b['week']['days']} days:"]
     for r in b["week"]["short"]:
-        out.append(f"  {r['name']:34} need {r['need']:.0f}, shippable {r['shippable']:.0f}, short {r['shortfall']:.0f}")
+        out.append(f"  {r['name']:34} need {r['need']:.0f}, shippable {r['shippable']:.0f}, "
+                   f"arriving {r['arriving']:.0f} ({r['inTransit']:.0f} in transit), short {r['shortfall']:.0f}")
     out += ["", "Stock by days to expiry: " + ", ".join(f"{x['band']} {x['units']:.0f}" for x in b["expiring"]["bands"])]
     out += ["", "Pack next (oldest lot that can still ship):"]
     for p in b["nextLots"]:

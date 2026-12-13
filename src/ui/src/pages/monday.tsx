@@ -166,7 +166,7 @@ function KpiRow({ b }: { b: Board }) {
         Today
       </h2>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
-        <Kpi icon={PackageX} label="Parts short this week" value={b.week.short.length} sub={`for store orders due within ${count(b.week.days, "day")}`} to="/lots" level={b.week.short.length ? "bad" : "ok"} />
+        <Kpi icon={PackageX} label="Parts at risk this week" value={b.week.atRisk.length} sub={`short on the shelf and not covered in time, or covered by an overdue shipment or PO`} to="/lots" level={b.week.atRisk.some((r) => r.shortfall > 0) ? "bad" : b.week.atRisk.length ? "warn" : "ok"} />
         <Kpi icon={Truck} label="Worst supplier on time" value={pct(worst?.onTimePct)} sub={worst?.name ?? "no deliveries"} to="/suppliers" level={onTimeLevel(worst?.onTimePct)} />
         {!b.kpis && <Kpi icon={Hourglass} label={`Expires within ${e.windowDays} days`} value={pct(e.pctExpiring)} sub={`${count(e.unitsExpiring, "unit")} cannot go to stores`} to="/lots" level={thresholdLevel(e.pctExpiring, KPI_OFFLINE.StockExpiringRate[0], KPI_OFFLINE.StockExpiringRate[1])} />}
         <Kpi icon={Trash2} label="Expired, to pull" value={units(e.unitsExpired)} sub={`units in ${count(b.writeOff.length, "lot")} (${pct(e.pctExpired)})`} to="/lots" level={e.unitsExpired ? "bad" : undefined} />
@@ -256,8 +256,9 @@ function ShortThisWeek({ b }: { b: Board }) {
                 <TableHead>Part</TableHead>
                 <TableHead className="text-right">Need</TableHead>
                 <TableHead className="text-right">Shippable</TableHead>
+                <TableHead className="text-right">Arriving</TableHead>
                 <TableHead className="text-right">Short</TableHead>
-                <TableHead>Open PO that covers it</TableHead>
+                <TableHead>What covers the gap</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -271,26 +272,39 @@ function ShortThisWeek({ b }: { b: Board }) {
                   <TableCell className="text-right">{units(r.need)}</TableCell>
                   <TableCell className="text-right">{units(r.shippable)}</TableCell>
                   <TableCell className="text-right">
-                    <Badge variant="destructive" data-status>
-                      <PackageX aria-hidden /> {units(r.shortfall)}
-                    </Badge>
+                    {units(r.arriving)}
+                    <span className="text-muted-foreground block text-xs">{units(r.inTransit)} in transit</span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {r.shortfall ? (
+                      <Badge variant="destructive" data-status>
+                        <PackageX aria-hidden /> {units(r.shortfall)}
+                      </Badge>
+                    ) : (
+                      <span>{units(r.gap)} off the shelf, covered</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {r.cover.length ? (
                       r.cover.map((c) => (
-                        <Tooltip key={c.poId}>
+                        <Tooltip key={(c.shipmentId ?? "") + c.poId + c.date}>
                           <TooltipTrigger asChild>
                             <Link to={`/suppliers/${c.supplierId}`} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4">
                               <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
-                              {c.supplier}: {units(c.quantity)} due {day(c.requestedDeliveryDate)}
+                              {c.kind === "shipment"
+                                ? `${c.carrier} shipment ${c.shipmentId?.slice(0, 8)}: ${units(c.quantity)}, ETA ${day(c.date)}`
+                                : `${c.supplier} PO ${c.poId.slice(0, 8)}: ${units(c.quantity)} due ${day(c.date)}`}
+                              {c.overdue ? ` (${c.daysOverdue} days overdue)` : ""}
                             </Link>
                           </TooltipTrigger>
-                          <TooltipContent>Chase PO {c.poId.slice(0, 8)}</TooltipContent>
+                          <TooltipContent>
+                            {c.kind === "shipment" ? `In transit from ${c.supplier}: chase the carrier` : "Still to ship: chase the supplier"}
+                          </TooltipContent>
                         </Tooltip>
                       ))
                     ) : (
                       <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> No open PO: order now
+                        <PackageX aria-hidden /> Nothing arrives in time: order now
                       </Badge>
                     )}
                   </TableCell>

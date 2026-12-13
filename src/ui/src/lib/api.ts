@@ -70,8 +70,26 @@ export type ShortPart = {
   name: string
   need: number
   shippable: number
+  /** Need minus shippable stock. */
+  gap: number
+  /** Arriving within the week: supply shipments in transit plus PO lines still to ship. */
+  arriving: number
+  inTransit: number
+  /** What the arriving supply does not cover in time. */
   shortfall: number
-  cover: { poId: string; supplierId: string; supplier: string; requestedDeliveryDate: string; quantity: number }[]
+  atRisk: boolean
+  cover: {
+    kind: "shipment" | "po"
+    shipmentId?: string
+    poId: string
+    supplierId: string
+    supplier: string
+    carrier?: string
+    date: string
+    quantity: number
+    overdue: boolean
+    daysOverdue: number
+  }[]
 }
 
 export type LateOrder = {
@@ -111,7 +129,7 @@ export type Board = {
   lateSalesOrders: { count: number; value: number; orders: LateOrder[] }
   revenue: { total: number; source?: string; products: { productId: string; name: string; revenue: number; units: number }[] }
   standingRule?: string
-  week: { days: number; parts: ShortPart[]; short: ShortPart[] }
+  week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>

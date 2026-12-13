@@ -2,7 +2,7 @@
 
 **TL;DR** Sam runs the CrunchCo warehouse. On Monday morning Packline gives him a few web pages, served by the
 InterSystems Supply Chain Orchestrator (SCO) container from SCO's data, that say what to do first: which part is short for this week's
-store orders and whose purchase order can cover it, which suppliers to call, which stock to pull, which lot
+store orders and which overdue shipment or order to chase, which suppliers to call, which stock to pull, which lot
 to pack next, and when damp air is coming. Each line is an SCO issue with an owner and a next step; ticking it
 off closes it in SCO. All three of Sam's problems and the four contest tasks, on the real CrunchCo data.
 
@@ -21,10 +21,10 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ## What Sam sees
 
-Stock, orders and suppliers are the contest data as of Fri 11 Dec 2026. The weather is the live forecast, or
-a recorded one when the container cannot reach api.weather.gov; the pages say which. The "Do first" list:
+Contest data as of Fri 11 Dec 2026; the live forecast, or a recorded one when the container cannot reach
+api.weather.gov (the pages say which). The "Do first" list:
 
-1. Purchasing: 110 Candy Canes (12 ct) short this week; chase North Pole Confections, PO due Tue 15 Dec.
+1. Purchasing: 110 Candy Canes (12 ct) short on the shelf; chase FedEx shipment 5b2b1e26, 3 days overdue.
 2. Sam: call Prairie Crunch Snacks: on time 59.6% of 267 deliveries.
 3. Sam: call Golden Oven Bakery: on time 63.7% of 292 deliveries.
 4. Warehouse floor: pull 5,091 expired units in 8 lots.
@@ -70,7 +70,9 @@ How each number is worked out:
 - **Lots** carry a removal date (expiry minus 21 days: it can no longer ship) and an alert date (minus 30:
   pack it first). The next lot is the first shippable one by expiry; a pick plan fills a quantity in that order.
   A lot expiring on day 21 is skipped (PART004's 1 Jan lot); `minDays=20` changes that (unanswered by the organisers).
-- **Short this week** = store orders shipping within 7 days, through the bill of materials, against shippable stock.
+- **Short this week** = store orders shipping within 7 days, through the bill of materials, against shippable
+  stock, then against what arrives within 7 days: shipments in transit (by ETA) and what is left on Open and
+  part-shipped PO lines. The first overdue cover is the one to chase.
 - **Late store order** = open or part-shipped, committed ship date passed.
 - **Damp air**: the US National Weather Service hourly forecast for the warehouse. Outdoor humidity says little
   in December: 0 °C air at 90% is about 35% once at the warehouse's 15 °C. So each hour is judged by the humidity
@@ -123,7 +125,7 @@ an IRIS page with its own login form: the same user and password.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 79 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 83 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
@@ -136,7 +138,6 @@ What broke on real runs against the SCO image, and the fix:
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description; a closed issue takes no second close, so a second call is its own issue.
 - The outdoor 85% rule raised six issues in six December days. The dew-point rule raises one, for the warm front.
-- Pressing Back between two items hung the tab: a table read a new filter list each render as a change (`src/ui/ux/nav.mjs`).
 - Behind a proxy the container could not reach the weather service: setup probes from inside it and falls back to the mock.
 
 ## Bonus Table

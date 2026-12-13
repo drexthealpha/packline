@@ -187,12 +187,35 @@ def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT):
 
 
 # ---------------------------------------------------------------- the board
+def short_text(r, days):
+    """The "Short this week" sentence: what is missing from the shelf, and the one thing to
+    chase. An overdue shipment on its way is chased with its carrier and shipment id, an
+    overdue PO with its supplier; a gap nothing covers in time is ordered."""
+    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf for this week's store orders"
+    tail = (f" Need {plain.num(r['need'])}, can ship {plain.num(r['shippable'])}; "
+            f"{plain.num(r['arriving'])} arriving within {plain.count(days, 'day')}, "
+            f"{plain.num(r['inTransit'])} of it in transit.")
+    late = [c for c in r["cover"] if c["overdue"]]
+    if late:
+        c = late[0]
+        ago = plain.count(c["daysOverdue"], "day")
+        if c["kind"] == "shipment":
+            return (f"{head}: chase {c['carrier']} shipment {c['shipmentId'][:8]} ({c['supplier']}, "
+                    f"{plain.num(c['quantity'])} units, ETA {plain.day(c['date'])}, {ago} overdue).{tail}")
+        return (f"{head}: chase {c['supplier']} on PO {c['poId'][:8]} ({plain.num(c['quantity'])} units, "
+                f"due {plain.day(c['date'])}, {ago} overdue).{tail}")
+    if r["shortfall"]:
+        return f"{head}: {plain.num(r['shortfall'])} not covered in time, order now.{tail}"
+    return f"{head}.{tail}"
+
+
+
 # Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
 # so the owner and the next step travel with it into SCO.
 OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
          "late": "Dispatch", "damp": "Warehouse floor"}
 NEXT_STEP = {
-    "short": "Chase the covering PO for a firm ship date; if none, order from the preferred supplier.",
+    "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if nothing covers the gap in time, order now.",
     "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
     "expiring": "Pack the lots at their alert date first (one SCO issue each); mark the rest down or use them locally.",
@@ -312,14 +335,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     # Each line is (kind, ref, text): kind and ref let the screen pick an icon and a link,
     # text is the sentence Sam reads.
     todo = []
-    for r in week["short"][:3]:
-        cover = r["cover"][0] if r["cover"] else None
-        tail = (f" Chase {cover['supplier']}: PO due {plain.day(cover['requestedDeliveryDate'])}." if cover
-                else " No open PO covers it: order now.")
-        todo.append(("short", r["productId"],
-                     f"{plain.num(r['shortfall'])} {r['name']} short for store orders shipping within "
-                     f"{plain.count(week['days'], 'day')} (need {plain.num(r['need'])}, "
-                     f"can ship {plain.num(r['shippable'])}).{tail}"))
+    for r in week["atRisk"][:3]:
+        todo.append(("short", r["productId"], short_text(r, week["days"])))
     for s in suppliers:
         if s["standing"] in ("Very poor", "Poor", "Watch") and s["openPOsDueSoon"]:
             todo.append(("call", s["supplierId"],

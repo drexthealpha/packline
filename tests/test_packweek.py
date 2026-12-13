@@ -17,13 +17,74 @@ def test_explode_uses_primary_components(data):
 
 
 def test_week_check_on_real_data(data):
+    """Candy Canes, checked by hand against the CSVs: need 180, 70 shippable, so 110 off the
+    shelf. 2,448 are on 10 supply shipments still in transit (status Shipped), and 2,082 are
+    still to ship on PO lines due by Fri 18 Dec (870 on Open POs; 390 + 290 + 330 + 63 + 139
+    left on PartialShip POs). The earliest cover is a shipment due Tue 8 Dec: chase that."""
     week = packweek.week_check(data, "2026-12-11", 7)
     short = {r["productId"]: r for r in week["short"]}
     assert set(short) == {"PART001"}
     r = short["PART001"]
-    assert (r["need"], r["shippable"], r["shortfall"]) == (180, 70, 110)
+    assert (r["need"], r["shippable"], r["gap"]) == (180, 70, 110)
     assert r["shippable"] == lots.available(data["productInventory"], "PART001", "2026-12-11")
-    assert r["cover"] and r["cover"][0]["supplier"] == "North Pole Confections"
+    assert (r["inTransit"], r["arriving"], r["shortfall"]) == (2448, 4530, 0)
+    c = r["cover"][0]
+    assert c["kind"] == "shipment" and c["overdue"] and c["date"] == "2026-12-08"
+    assert c["shipmentId"].startswith("5b2b1e26") and c["carrier"] == "FedEx" and c["daysOverdue"] == 3
+    assert [x["productId"] for x in week["atRisk"]] == ["PART001"]
+
+
+def _supply_data(ship_status="Shipped", eta="2026-12-09", po_status="PartialShip"):
+    return {
+        "purchaseOrders": [
+            {"uid": "PO1", "SupplierId": "S1", "orderStatus": po_status, "requestedDeliveryDate": "2026-12-14"},
+            {"uid": "PO2", "SupplierId": "S2", "orderStatus": "Open", "requestedDeliveryDate": "2026-12-16"},
+            {"uid": "PO3", "SupplierId": "S2", "orderStatus": "Closed", "requestedDeliveryDate": "2026-12-12"}],
+        "purchaseOrderLines": [
+            {"uid": "PO1-10", "purchaseOrderId": "PO1", "ProductId": "P", "Quantity": "100"},
+            {"uid": "PO1-20", "purchaseOrderId": "PO1", "ProductId": "P", "Quantity": "40"},
+            {"uid": "PO2-10", "purchaseOrderId": "PO2", "ProductId": "P", "Quantity": "25"},
+            {"uid": "PO3-10", "purchaseOrderId": "PO3", "ProductId": "P", "Quantity": "999"}],
+        "supplyShipments": [
+            {"uid": "SH1", "SupplierId": "S1", "Status": ship_status, "CarrierID": "C1",
+             "estimatedTimeOfArrival": eta, "deliveredDateTime": "" if ship_status == "Shipped" else eta}],
+        "supplyShipmentLines": [
+            {"supplyShipmentId": "SH1", "purchaseOrderId": "PO1", "purchaseOrderLineId": "PO1-10", "quantityShipped": "60"}],
+        "carriers": [{"uid": "C1", "Name": "UPS"}],
+    }
+
+
+def test_incoming_counts_transit_and_part_shipped_lines():
+    d = _supply_data()
+    rows = packweek.incoming_supply(d["purchaseOrders"], d["purchaseOrderLines"], d["supplyShipments"],
+                                    d["supplyShipmentLines"], d["carriers"], "2026-12-11")["P"]
+    got = [(r["kind"], r.get("shipmentId") or r["poId"], r["quantity"], r["overdue"]) for r in rows]
+    # in transit 60 (overdue), then 40 + 40 left on the part-shipped PO, then the Open PO; Closed PO ignored
+    assert got == [("shipment", "SH1", 60, True), ("po", "PO1", 40, False), ("po", "PO1", 40, False),
+                   ("po", "PO2", 25, False)]
+    assert rows[0]["carrier"] == "UPS" and rows[0]["daysOverdue"] == 2
+
+
+def test_delivered_shipment_is_not_incoming():
+    d = _supply_data(ship_status="Delivered")
+    rows = packweek.incoming_supply(d["purchaseOrders"], d["purchaseOrderLines"], d["supplyShipments"],
+                                    d["supplyShipmentLines"], d["carriers"], "2026-12-11")["P"]
+    assert all(r["kind"] == "po" for r in rows) and sum(r["quantity"] for r in rows) == 105
+
+
+def test_overdue_shipment_is_what_the_card_chases(data):
+    from packline import board
+    b = board.monday_board(data, "2026-12-11")
+    first = b["actionItems"][0]
+    assert first["kind"] == "short" and "chase FedEx shipment 5b2b1e26" in first["text"]
+    assert "North Pole" not in first["text"]
+
+
+def test_card_orders_when_nothing_covers_in_time():
+    from packline import board
+    r = {"name": "Bows", "need": 50, "shippable": 10, "gap": 40, "arriving": 15, "inTransit": 0,
+         "shortfall": 25, "cover": [{"kind": "po", "overdue": False, "quantity": 15}]}
+    assert "25 not covered in time, order now" in board.short_text(r, 7)
 
 
 def test_need_matches_a_plain_count(data):
