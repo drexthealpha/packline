@@ -124,6 +124,11 @@ export type Board = {
     windowDays: number
     items: { productId: string; name: string; expired: number; expiring: number }[]
     bands: { band: string; units: number }[]
+    /** Lots that can no longer go to stores, in mark-down order: soonest expiry, then value at cost. */
+    markdown?: (Lot & { name: string; unitCost: number | null; value: number | null; week: string; rank: number })[]
+    valueExpiring?: number
+    /** Unit cost per part from the PO lines (value / quantity). */
+    unitCosts?: Record<string, number>
   }
   writeOff: Lot[]
   lateSalesOrders: { count: number; value: number; orders: LateOrder[] }
@@ -190,6 +195,10 @@ export type Issue = {
   closed?: string
   owner?: string
   nextStep?: string
+  /** For lot issues (pack first, SCO's KPI): the lot's part, units and expiry. */
+  productId?: string
+  quantity?: number
+  expirationDate?: string
 }
 
 // ---------------------------------------------------------------- writing back to SCO

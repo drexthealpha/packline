@@ -152,3 +152,44 @@ def issue_text(lot):
     from . import plain
     return (f"Pack first: {lot['productId']} lot {lot['lotId'][:8]}, {plain.num(lot['quantity'])} units. "
             f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['removalDate'])}.")
+
+
+def unit_costs(po_lines):
+    """What a unit of each part costs CrunchCo: PO line value / quantity, over all its PO lines."""
+    value, qty = defaultdict(float), defaultdict(float)
+    for line in po_lines:
+        q = to_number(_get(line, "Quantity"))
+        v = _get(line, "Value")
+        if q > 0 and v not in (None, ""):
+            value[_get(line, "ProductId")] += to_number(v)
+            qty[_get(line, "ProductId")] += q
+    return {k: value[k] / qty[k] for k in qty if qty[k]}
+
+
+def week_of(expiration, asof):
+    """'1-7', '8-14', '15-21' ...: the week (days to expiry) a lot falls in, for grouping."""
+    days = (to_date(expiration) - to_date(asof)).days
+    n = max(0, (days - 1) // 7)
+    return f"{7 * n + 1}-{7 * n + 7}"
+
+
+def markdown_order(inventory, products, po_lines, asof, window=SHIP_WINDOW_DAYS):
+    """The lots that can no longer go to stores (expiring within `window` days, not yet
+    expired), in the order to mark them down: soonest expiry first (least time left to sell),
+    then the larger value at cost. Value = units x unit cost from the PO lines."""
+    names = {_get(p, "uid"): _get(p, "Name") for p in products}
+    cost = unit_costs(po_lines)
+    out = []
+    for r in inventory:
+        lot = lot_view(r, asof, window)
+        if lot["state"] != "remove":
+            continue
+        c = cost.get(lot["productId"])
+        out.append(dict(lot, name=names.get(lot["productId"], lot["productId"]),
+                        unitCost=round(c, 4) if c is not None else None,
+                        value=round(lot["quantity"] * c, 2) if c is not None else None,
+                        week=week_of(lot["expirationDate"], asof)))
+    out.sort(key=lambda l: (l["expirationDate"] or "", -(l["value"] or 0), l["lotId"] or ""))
+    for i, l in enumerate(out, 1):
+        l["rank"] = i
+    return out

@@ -40,7 +40,7 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
   short: { icon: PackageX, label: "Short for this week", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
   pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
-  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/lots", go: "See the lots" },
+  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the mark-down order" },
   late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
 }

@@ -111,7 +111,21 @@ def main():
         issues.append({"uid": "EXP-" + lot["lotId"], "kind": "packFirst", "description": lots.issue_text(lot),
                        "severity": 3, "objectType": "ProductInventory", "objectId": lot["lotId"],
                        "trigger": "LotsToPackFirst", "status": "open", "note": "", "closed": "",
-                       "owner": "Pickers", "nextStep": f"Pick lot {lot['lotId'][:8]} of {lot['productId']} first."})
+                       "owner": "Pickers", "nextStep": f"Pick lot {lot['lotId'][:8]} of {lot['productId']} first.",
+                       "productId": lot["productId"], "quantity": lot["quantity"],
+                       "expirationDate": lot["expirationDate"]})
+    # What SCO's KPI task raises for StockExpiringRate (issueKpi): one issue per lot that can
+    # no longer go to stores, worded as Packline.API.Issues words it.
+    for i, lot in enumerate(b["expiring"]["markdown"]):
+        issues.append({"uid": f"KPI-{i + 1:04d}", "kind": "kpi",
+                       "description": f"Cannot go to stores: {lot['productId']} lot {lot['lotId'][:8]}, "
+                                      f"{plain.num(lot['quantity'])} units, expires {plain.day(lot['expirationDate'])} "
+                                      f"(SCO KPI StockExpiringRate).",
+                       "severity": 2, "objectType": "ProductInventory", "objectId": lot["lotId"],
+                       "trigger": "StockExpiringRate", "status": "open", "note": "", "closed": "",
+                       "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI.",
+                       "productId": lot["productId"], "quantity": lot["quantity"],
+                       "expirationDate": lot["expirationDate"]})
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = {"issuesRaised": 0}
     out["kpis"] = {"kpis": b["kpis"]}

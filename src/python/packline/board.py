@@ -218,7 +218,7 @@ NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if nothing covers the gap in time, order now.",
     "call": "Call the supplier, confirm ship dates of the POs due this week, log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
-    "expiring": "Pack the lots at their alert date first (one SCO issue each); mark the rest down or use them locally.",
+    "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
     "damp": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall.",
 }
@@ -320,6 +320,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                  **scorecard.standing_of(c.get("score"), s["onTimePct"]))
     expiring = expiring_inventory(data["productInventory"], data["products"], asof)
     expiring["bands"] = lots.expiry_bands(data["productInventory"], asof)
+    expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
+                                               data["purchaseOrderLines"], asof)
+    expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
+    expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
     late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()))
     revenue = revenue_by_product(data["salesOrders"], data["salesOrderLines"], data["products"], asof)
@@ -349,11 +353,14 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"{plain.count(len(writeoff), 'lot')} off the shelf "
                      f"({expiring['pctExpired']}% of stock on hand)."))
     if expiring["unitsExpiring"]:
-        top = ", ".join(i["name"] for i in expiring["items"][:3] if i["expiring"])
+        first = "; ".join(f"{l['name']} lot {l['lotId'][:8]} ({plain.num(l['quantity'])} units, "
+                          f"{plain.money0(l['value']) if l['value'] is not None else 'no cost'}, "
+                          f"{plain.day(l['expirationDate'])})" for l in expiring["markdown"][:3])
         todo.append(("expiring", None,
-                     f"{plain.count(expiring['unitsExpiring'], 'unit')} expire within "
-                     f"{plain.count(expiring['windowDays'], 'day')} ({expiring['pctExpiring']}%) and cannot "
-                     f"go to stores. Mark them down or use them locally: {top}."))
+                     f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} "
+                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')} "
+                     f"({expiring['pctExpiring']}%) and cannot go to stores. Mark down first, soonest expiry "
+                     f"then value: {first}."))
     if late["count"]:
         verb = "is" if late["count"] == 1 else "are"
         todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "

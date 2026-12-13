@@ -24,8 +24,8 @@ QUERIES = {
         + ", orderValue FROM SC_Data.PurchaseOrder",
         ["uid", "SupplierId", "orderStatus", "requestedDeliveryDate", "OrderValue"]),
     "purchaseOrderLines": (
-        "SELECT uid, purchaseOrderId, productId, quantity FROM SC_Data.PurchaseOrderLine",
-        ["uid", "purchaseOrderId", "ProductId", "Quantity"]),
+        "SELECT uid, purchaseOrderId, productId, quantity, %EXACT(value) FROM SC_Data.PurchaseOrderLine",
+        ["uid", "purchaseOrderId", "ProductId", "Quantity", "Value"]),
     "productInventory": (
         "SELECT uid, productId, siteLocationId, quantity, " + TS.format("expirationDate")
         + " FROM SC_Data.ProductInventory",

@@ -61,3 +61,22 @@ def test_write_off_lists_expired_lots(data):
 def test_reached_alert_only_shippable_lots(data):
     out = lots.reached_alert(data["productInventory"], ASOF)
     assert out and all(22 <= l["daysLeft"] <= 30 for l in out)
+
+
+def test_markdown_order_values_and_ranks_the_expiring_lots(data):
+    """The 54 lots SCO's KPI raises an issue for (expiring within 21 days, not expired), with a
+    value at cost (units x PO line value / quantity) and soonest expiry first, then value."""
+    m = lots.markdown_order(data["productInventory"], data["products"], data["purchaseOrderLines"], "2026-12-11")
+    assert len(m) == 54 and sum(l["quantity"] for l in m) == 64569
+    assert round(sum(l["value"] for l in m)) == 344561
+    keys = [(l["expirationDate"], -l["value"]) for l in m]
+    assert keys == sorted(keys) and [l["rank"] for l in m] == list(range(1, 55))
+    first = m[0]
+    assert first["name"].startswith("Cranberry Granola Bars") and first["value"] == 2190 * 3.5
+
+
+def test_expiring_card_has_a_value_and_an_order(data):
+    from packline import board
+    b = board.monday_board(data, "2026-12-11")
+    card = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]["text"]
+    assert "($344,561 at cost)" in card and "Mark down first" in card and "lot 553bfb64" in card

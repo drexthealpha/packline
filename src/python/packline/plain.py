@@ -65,3 +65,8 @@ def count(n, noun, plural=None):
 
 def money(value):
     return f"${float(value):,.2f}"
+
+
+def money0(value):
+    """Whole dollars: money0(344561.0) -> "$344,561"."""
+    return f"${round(float(value)):,}"

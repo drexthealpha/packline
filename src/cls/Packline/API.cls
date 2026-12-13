@@ -172,11 +172,16 @@ ClassMethod Issues() As %Status
             // SCO's description is the KPI's; say which lot it is, as the other issues do.
             set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
             set desc = rs.description
-            if lot.%Next() set desc = "Cannot go to stores: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_" (SCO KPI StockExpiringRate)."
-            do out.%Push({"uid":(rs.uid), "kind":"kpi", "description":(desc), "severity":(+rs.severity),
-                          "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
-                          "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
-                          "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI."})
+            set row = {"uid":(rs.uid), "kind":"kpi", "description":(desc), "severity":(+rs.severity),
+                       "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
+                       "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
+                       "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI."}
+            if lot.%Next() {
+                set row.description = "Cannot go to stores: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_" (SCO KPI StockExpiringRate)."
+                // The page groups the lot issues by expiry week, with a value and a mark-down order.
+                set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
+            }
+            do out.%Push(row)
             continue
         }
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
@@ -187,6 +192,10 @@ ClassMethod Issues() As %Status
             set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
             set row.owner = data.owner, row.nextStep = data.nextStep
         } catch { }
+        if kind = "packFirst" {
+            set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
+            if lot.%Next() set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
+        }
         do out.%Push(row)
     }
     write {"count":(out.%Size()), "issues":(out)}.%ToJSON()

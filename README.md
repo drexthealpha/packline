@@ -16,8 +16,8 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ![The Monday page, served by the SCO container](docs/monday.png)
 
-> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29) against SCO CE 2026.1-1.7.3: setup, every page
-> at 1280 and 390 px, the API, the issues, the KPIs and the IRIS BI dashboard.
+> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup, all pages at 1280
+> and 390 px, the API, issues, KPIs and the BI dashboard.
 
 ## A 5-minute walk for reviewers
 
@@ -28,7 +28,8 @@ api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
 2. On card 4, **Pull expired stock**, click **Done**. The header says "1 of 8 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
-3. **Issues** in the menu: that issue is now closed. Click **Close** on another one; the open count drops.
+3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot; they show as one row per
+   expiry week, with units and value at cost. **Mark-down order** lists the lots, soonest expiry first.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog says what to ask; type a note, click
    **Log the call**. The row shows "Called" and SCO keeps your note on the issue.
 5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
@@ -37,8 +38,8 @@ api.weather.gov (the pages say which). Each "Do first" card is an SCO issue with
 7. **IRIS BI dashboard** (menu, desktop browser; same user and password): Supplier = Golden Oven Bakery shows 186
    on time, 106 late.
 
-Source of the pages: `src/ui` (React), built into `src/web`. To rebuild after a change, with Node.js 22 (tested
-22.23; Vite 7 needs 20.19 or newer): `cd src/ui && npm install && npm run build && npm run check:ux`.
+The pages: `src/ui` (React), built into `src/web`. Rebuild with Node.js 22 (tested 22.23; Vite 7 needs 20.19+):
+`cd src/ui && npm install && npm run build && npm run check:ux`.
 
 No Docker? The board runs on the CSV files with plain Python 3:
 
@@ -75,10 +76,10 @@ How each number is worked out:
   is about 35% at the warehouse's 15 °C. So each hour is judged by its humidity inside (from the dew point): 60%
   or more for three hours is a damp spell and one SCO issue. Outdoor hours at 85% or more are counted (KPI `OutdoorHumidityHigh`) and the
   Weather page says why they raise no issue: cold air at 85% is dry once inside.
-- **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), through SCO's issue
-  API, with owner and next step. A damp spell's issue is matched by its hours: it moves with the forecast and
-  closes when the spell passes or goes. SCO's own KPI engine raises the rest: `StockExpiringRate` has
-  `issueKpi`, so SCO opens one issue per lot that can no longer go to stores and closes it when the lot is gone.
+- **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), with owner and next
+  step. A damp spell's issue follows its hours as the forecast moves. SCO's KPI engine raises the rest:
+  `StockExpiringRate` has `issueKpi`, so SCO opens one issue per lot that can no longer go to stores.
+- **Value at cost** = units x the part's PO line value / quantity. Mark down soonest expiry first, then value.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
 
@@ -120,7 +121,7 @@ the seven KPIs. Running it again is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 84 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 86 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ```
 
@@ -133,7 +134,6 @@ What broke on real runs against the SCO image, and the fix:
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description and takes no second close, so a second call is its own issue.
 - The outdoor 85% rule raised six issues in six December days. The dew-point rule raises one, for the warm front.
-- Behind a proxy the container could not reach the weather service: setup probes from inside it and falls back to the mock.
 
 ## Bonus Table
 

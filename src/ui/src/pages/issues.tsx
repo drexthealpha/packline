@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { closeIssue, offline, reopenIssue, useApi, useBoard, type Issue } from "@/lib/api"
-import { count, when } from "@/lib/format"
+import { closeIssue, offline, reopenIssue, useApi, useBoard, type Board, type Issue } from "@/lib/api"
+import { count, day, money0, when } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -24,14 +24,67 @@ const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   kpi: { label: "Raised by SCO's KPI", icon: BarChart3 },
 }
 
+/** A row of the table: one issue, or the lot issues of one kind expiring in the same week. */
+type Row = Issue & { lots?: Issue[]; units?: number; value?: number | null; week?: string }
+
+const daysTo = (iso: string, asof: string) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(asof)) / 86400000)
+
+/** SCO's KPI raises one issue per lot that can no longer go to stores (and Packline one per
+ * lot to pack first): dozens of rows. They are shown as one row per kind and expiry week,
+ * with units, value at cost (units x the part's unit cost from the PO lines) and the lots in
+ * the order to act on them: soonest expiry first, then the larger value. */
+function groupLots(issues: Issue[], b: Board | undefined): Row[] {
+  if (!b) return issues
+  const cost = b.expiring.unitCosts ?? {}
+  const names = Object.fromEntries(b.nextLots.map((p) => [p.productId, p.name]))
+  const value = (i: Issue) => (i.productId && cost[i.productId] != null ? (i.quantity ?? 0) * cost[i.productId] : null)
+  const out: Row[] = []
+  const groups = new Map<string, Issue[]>()
+  for (const i of issues) {
+    if ((i.kind === "kpi" || i.kind === "packFirst") && i.expirationDate) {
+      const n = Math.max(0, Math.floor((daysTo(i.expirationDate, b.asof) - 1) / 7))
+      const key = `${i.kind}:${7 * n + 1}-${7 * n + 7}`
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(i)
+    } else out.push(i)
+  }
+  for (const [key, list] of groups) {
+    const [kind, week] = key.split(":") as [Issue["kind"], string]
+    list.sort((a, c) => (a.expirationDate! < c.expirationDate! ? -1 : a.expirationDate! > c.expirationDate! ? 1 : (value(c) ?? 0) - (value(a) ?? 0)))
+    const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)
+    const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
+    const open = list.filter((i) => i.status !== "closed")
+    const what = kind === "kpi" ? "cannot go to stores" : "to pack first"
+    out.push({
+      ...list[0],
+      uid: `group:${key}`,
+      kind,
+      severity: Math.min(...list.map((i) => i.severity)),
+      status: open.length ? "open" : "closed",
+      description: `${count(list.length, "lot")} ${what}, expiring in ${week} days: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
+      objectType: "Week",
+      objectId: `${week} days`,
+      nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each issue when its lot leaves the KPI." : "Pick these lots first, in the order below.",
+      note: "",
+      lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}, lot ${i.objectId.slice(0, 8)}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
+      units,
+      value: total,
+      week,
+    })
+  }
+  return out
+}
+
 /** Close or open one issue in SCO, from this page. */
-function IssueAction({ issue, onChange }: { issue: Issue; onChange: () => void }) {
+function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false)
   const closed = issue.status === "closed"
   const go = async () => {
     setBusy(true)
     try {
-      await (closed ? reopenIssue(issue.uid) : closeIssue(issue.uid, "Closed on the Issues page."))
+      // A grouped row changes every lot issue in it.
+      const uids = issue.lots ? issue.lots.filter((i) => (i.status === "closed") === closed).map((i) => i.uid) : [issue.uid]
+      for (const uid of uids) await (closed ? reopenIssue(uid) : closeIssue(uid, "Closed on the Issues page."))
       toast.success(closed ? "Opened again in SCO" : "Closed in SCO")
       onChange()
     } catch (e) {
@@ -42,14 +95,14 @@ function IssueAction({ issue, onChange }: { issue: Issue; onChange: () => void }
   }
   return (
     <Button size="sm" variant="outline" className="m-1" disabled={busy} onClick={(e) => (e.stopPropagation(), void go())} aria-label={`${closed ? "Open again" : "Close"}: ${issue.description}`}>
-      {busy ? <Spinner /> : closed ? <Undo2 aria-hidden /> : <Check aria-hidden />} <span>{closed ? "Open again" : "Close"}</span>
+      {busy ? <Spinner /> : closed ? <Undo2 aria-hidden /> : <Check aria-hidden />} <span>{closed ? "Open again" : issue.lots ? `Close ${issue.lots.filter((i) => i.status !== "closed").length}` : "Close"}</span>
     </Button>
   )
 }
 
-function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => void }) {
+function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void }) {
   const [kind, setKind] = React.useState("all")
-  const columns = React.useMemo<ColumnDef<Issue, unknown>[]>(
+  const columns = React.useMemo<ColumnDef<Row, unknown>[]>(
     () => [
       { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ getValue }) => <SeverityBadge severity={getValue() as number} /> },
       {
@@ -78,7 +131,7 @@ function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => voi
             </Badge>
           ) : (
             <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
-              <TriangleAlert aria-hidden /> Open
+              <TriangleAlert aria-hidden /> {row.original.lots ? `${row.original.lots.filter((i) => i.status !== "closed").length} of ${row.original.lots.length} open` : "Open"}
             </Badge>
           ),
       },
@@ -96,6 +149,20 @@ function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => voi
               </span>
             )}
             {row.original.note && <span className="text-muted-foreground">Note: {row.original.note}</span>}
+            {row.original.lots && (
+              <details className="group">
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
+                  {row.original.kind === "kpi" ? "Mark-down order" : "Pick order"}: {count(row.original.lots.length, "lot")}
+                </summary>
+                <ol className="grid list-decimal gap-1 pl-6">
+                  {row.original.lots.map((i) => (
+                    <li key={i.uid} className={i.status === "closed" ? "text-muted-foreground line-through" : undefined}>
+                      {i.description}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </div>
         ),
       },
@@ -104,7 +171,9 @@ function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => voi
         meta: { label: "About" },
         header: "About",
         cell: ({ row }) =>
-          row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
+          row.original.lots ? (
+            <span>{row.original.objectId}</span>
+          ) : row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
             <span className="font-mono">lot {row.original.objectId.slice(0, 8)}</span>
           ) : row.original.objectType === "Supplier" ? (
             <Link to={`/suppliers/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
@@ -167,7 +236,8 @@ function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => voi
 export default function IssuesPage() {
   const res = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const board = useBoard()
-  const all = res.data?.issues ?? []
+  const all = React.useMemo(() => res.data?.issues ?? [], [res.data])
+  const rows = React.useMemo(() => groupLots(all, board.data), [all, board.data])
   const reload = res.reload
   const reloadBoard = board.reload
   const changed = React.useCallback(() => {
@@ -191,10 +261,10 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
             </CardTitle>
             <CardDescription>
-              {count(all.filter((i) => i.status !== "closed").length, "open issue")}. Close one here to close it in SCO.
+              {count(all.filter((i) => i.status !== "closed").length, "open issue")}, in {count(rows.length, "row")}: lot issues are grouped by expiry week. Close one here to close it in SCO.
             </CardDescription>
           </CardHeader>
-          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={all} onChange={changed} />}</CardContent>
+          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} />}</CardContent>
         </Card>
       )}
     </div>
