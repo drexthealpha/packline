@@ -11,6 +11,7 @@ import {
   Droplets,
   Gift,
   Hourglass,
+  Monitor,
   PackageX,
   Phone,
   ShoppingCart,
@@ -151,6 +152,9 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
   )
 }
 
+/** The IRIS BI dashboard (src/dfi), with its filters: supplier, delivery month, day. */
+const BI_DASHBOARD = "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+
 /** Watching and warning thresholds of kpi/StockExpiringRate.json and kpi/LateStoreOrders.json,
  * for the offline board, which has no SCO to read them from. */
 const KPI_OFFLINE = { StockExpiringRate: [10, 25], LateStoreOrders: [20, 50] } as const
@@ -213,9 +217,21 @@ function ScoKpis({ kpis }: { kpis: ScoKpi[] }) {
   }
   return (
     <section aria-labelledby="in-sco" className="grid grid-cols-1 gap-3">
-      <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
-        <BarChart3 className="size-5" aria-hidden /> SCO KPIs
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
+          <BarChart3 className="size-5" aria-hidden /> SCO KPIs
+        </h2>
+        {!offline && (
+          <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4">
+            <Monitor className="size-5" aria-hidden /> IRIS BI dashboard<span className="sm:hidden">&nbsp;(desktop view)</span>
+          </a>
+        )}
+      </div>
+      {!offline && (
+        <p className="text-muted-foreground text-sm sm:hidden" data-user-content>
+          The IRIS BI dashboard is a desktop view, made for a wide screen. On a phone, these tiles are the same SCO KPIs.
+        </p>
+      )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
         {kpis.map((k) => {
           const v = show[k.name]

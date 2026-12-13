@@ -12,12 +12,12 @@ cd packline
 ./setup.sh          # checks, dataset, SCO, Packline, data load, issues, KPIs (about 1 minute once the images are pulled)
 ```
 
-Then open **http://localhost:52773/packline/** in a browser and sign in as `superuser`, password `SYS`.
+Then open **http://localhost:52773/packline/** and sign in as `superuser`, password `SYS`.
 
 ![The Monday page, served by the SCO container](docs/monday.png)
 
-> Tested 12 Dec 2026 from a fresh clone on Linux (Docker 29, Compose 5) against the SCO CE 2026.1-1.7.3 image:
-> setup, every page at 1280 and 390 px, the API, the issues, the KPIs and the IRIS BI dashboard.
+> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29) against SCO CE 2026.1-1.7.3: setup, every page
+> at 1280 and 390 px, the API, the issues, the KPIs and the IRIS BI dashboard.
 
 ## What Sam sees
 
@@ -59,7 +59,7 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 | 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` (all seven, as SCO reports them) |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`, cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
-| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
+| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; filters: supplier, month, day; a desktop view) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How each number is worked out:
 
@@ -79,7 +79,8 @@ How each number is worked out:
   Weather page says why they raise no issue: the recorded week has six such days but one damp spell.
 - **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), through SCO's issue
   API, with owner and next step. A damp spell's issue is matched by its hours: it moves with the forecast and
-  closes when the spell passes or goes.
+  closes when the spell passes or goes. SCO's own KPI engine raises the rest: `StockExpiringRate` has
+  `issueKpi`, so SCO opens one issue per lot that can no longer go to stores and closes it when the lot is gone.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
 
@@ -113,11 +114,10 @@ What Packline writes to or reads from SCO goes through SCO's own API classes (`s
 
 ## What setup.sh does
 
-Downloads the 17 contest CSV files at the task's commit (checked against `scripts/dataset.sha256`); checks
-Docker, Compose and the ports, with a fix for each; hands `external/` to user 51773 inside a container; starts
-SCO and the gateway; un-expires the default passwords; loads the CSV files into SC_Data; compiles Packline,
-builds the cubes, fetches the forecast (the recorded mock when the live one fails, or with `--offline`), raises
-the issues, imports the dashboard, adds the hourly service and posts or updates the seven KPIs. Running it again is safe. The IRIS BI dashboard is
+Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`); checks Docker, Compose and the
+ports; hands `external/` to user 51773 inside a container; starts SCO; un-expires the default passwords; loads
+SC_Data; compiles Packline, builds the cubes, fetches the forecast (the recorded mock when the live one fails,
+or with `--offline`), raises the issues, imports the dashboard, adds the hourly service and posts the seven KPIs. Running it again is safe. The IRIS BI dashboard is
 an IRIS page with its own login form: the same user and password.
 
 ## Tests
@@ -135,7 +135,6 @@ What broke on real runs against the SCO image, and the fix:
 - A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description; a closed issue takes no second close, so a second call is its own issue.
-- SCO's KPI value code prints its request object; Packline sends that print to the null device.
 - The outdoor 85% rule raised six issues in six December days. The dew-point rule raises one, for the warm front.
 - Pressing Back between two items hung the tab: a table read a new filter list each render as a change (`src/ui/ux/nav.mjs`).
 - Behind a proxy the container could not reach the weather service: setup probes from inside it and falls back to the mock.

@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { CalendarCheck, Check, Droplets, Hourglass, Inbox, ListFilter, PhoneCall, ShieldCheck, TriangleAlert, Undo2 } from "lucide-react"
+import { BarChart3, CalendarCheck, Check, Droplets, Hourglass, Inbox, ListFilter, PhoneCall, ShieldCheck, TriangleAlert, Undo2 } from "lucide-react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 
@@ -21,6 +21,7 @@ const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   damp: { label: "Damp air", icon: Droplets },
   packFirst: { label: "Pack first", icon: Hourglass },
   call: { label: "Call", icon: PhoneCall },
+  kpi: { label: "Raised by SCO's KPI", icon: BarChart3 },
 }
 
 /** Close or open one issue in SCO, from this page. */
@@ -103,7 +104,7 @@ function IssueTable({ issues, onChange }: { issues: Issue[]; onChange: () => voi
         meta: { label: "About" },
         header: "About",
         cell: ({ row }) =>
-          row.original.kind === "packFirst" ? (
+          row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
             <span className="font-mono">lot {row.original.objectId.slice(0, 8)}</span>
           ) : row.original.objectType === "Supplier" ? (
             <Link to={`/suppliers/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
@@ -190,7 +191,7 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
             </CardTitle>
             <CardDescription>
-              {count(all.filter((i) => i.status !== "closed").length, "open issue")}. Close one here to close it in SCO.
+              {count(all.filter((i) => i.status !== "closed").length, "open issue")}. Close one here to close it in SCO. "Raised by SCO's KPI": SCO's own KPI engine raises one per lot that can no longer go to stores and closes it when the lot is gone.
             </CardDescription>
           </CardHeader>
           <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={all} onChange={changed} />}</CardContent>

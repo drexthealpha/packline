@@ -7,7 +7,8 @@
   "status": "Active",
   "watchingThreshold": 10,
   "warningThreshold": 25,
-  "issueKpi": false,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
   "deepseeKpiSpec": {
     "namespace": "SC",
     "cube": "PacklineStock",

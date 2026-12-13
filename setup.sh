@@ -136,6 +136,16 @@ for f in kpi/*.json; do
 done
 echo "  values: curl -u $USER_PW $BASE/packline/kpis"
 
+# StockExpiringRate has issueKpi: SCO's own task (every minute) raises one issue per lot in
+# the KPI and closes it when the lot leaves. Run once now so the issues are there at once.
+say "Issues SCO raises from its KPIs"
+isc SC <<'OS' | grep -E "^ +[A-Za-z]" || true
+set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask()
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate' AND status <> 'closed'") do rs.%Next()
+write "  StockExpiringRate: ", +rs.n, " open issue(s), one per lot that can no longer go to stores", !
+halt
+OS
+
 say "Done"
 echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
 echo "Next lot API:    curl -u $USER_PW '$BASE/packline/lots/next?item=PART004'"

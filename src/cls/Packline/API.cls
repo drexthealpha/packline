@@ -153,18 +153,32 @@ ClassMethod Supplier(id As %String) As %Status
 }
 
 /// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, EXP-... one
-/// per lot to pack first, DO-... one per "Do first" line, CALL-... a call logged. Each with
-/// its SCO status, resolution note, owner and next step.
+/// per lot to pack first, DO-... one per "Do first" line, CALL-... a call logged; and the
+/// issues SCO itself raises from the StockExpiringRate KPI (issueKpi: one per lot that can
+/// no longer go to stores, closed by SCO when the lot leaves the KPI). Each with its SCO
+/// status, resolution note, owner and next step.
 ClassMethod Issues() As %Status
 {
     set out = []
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' ORDER BY ID DESC")
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
+        _" OR (triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate') ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "EXP":"packFirst", "CALL":"call", :"doFirst")
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "EXP":"packFirst", "CALL":"call", "DO":"doFirst", :"kpi")
+        if kind = "kpi" {
+            // SCO's description is the KPI's; say which lot it is, as the other issues do.
+            set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
+            set desc = rs.description
+            if lot.%Next() set desc = "Cannot go to stores: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_" (SCO KPI StockExpiringRate)."
+            do out.%Push({"uid":(rs.uid), "kind":"kpi", "description":(desc), "severity":(+rs.severity),
+                          "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
+                          "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
+                          "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue when the lot leaves the KPI."})
+            continue
+        }
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
                    "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),

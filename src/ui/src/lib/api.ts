@@ -161,7 +161,7 @@ export type Humidity = {
 
 export type Issue = {
   uid: string
-  kind: "damp" | "packFirst" | "doFirst" | "call"
+  kind: "damp" | "packFirst" | "doFirst" | "call" | "kpi"
   description: string
   severity: number
   objectType: string
