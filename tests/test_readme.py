@@ -39,7 +39,7 @@ def test_routes_in_readme_exist_in_the_api():
 
 def test_setup_modes_documented():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
-    for mode in ("--data-only", "--offline"):
+    for mode in ("--data-only", "--offline", "--reset"):
         assert mode in setup and mode in README
 
 

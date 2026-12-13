@@ -21,7 +21,8 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable.
+Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable. The walk assumes a
+fresh install (header "0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
@@ -38,7 +39,7 @@ Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.g
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
 The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
-`cd src/ui && npm install && npm run build && npm run check:ux`.
+`cd src/ui && npm ci && npm run build && npm run check:ux`.
 
 No Docker? The board runs on the CSV files with plain Python 3:
 
@@ -69,7 +70,7 @@ How each number is worked out:
 - **Late store order**: open or part-shipped, committed ship date passed.
 - **Revenue**: booked = order line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
-- **Issues**: one per event, with owner and next step. SCO's KPI engine raises one per lot that can no longer go to stores.
+- **Issues**: one per event, with owner and next step.
 - **Value at cost**: units x PO unit cost. Mark down soonest expiry first.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
@@ -94,15 +95,14 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both pick the same lot.
 API errors are JSON: 400 for a bad argument or a body that is not a JSON object sent as application/json (nothing changes), 404 for an unknown supplier, issue, item or route, 405 for a wrong method.
-Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`). The hourly service and setup, with no user, call the classes behind those routes in-process.
+Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service and setup call the classes behind those routes in-process.
 
 ## Requirements
 
 - Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows, run it from a WSL2 shell (not tested).
 - An x86-64 (amd64) machine. On arm64 (Apple Silicon) Embedded Python in the SCO CE image is reported not to
-  import `iris`: the pages and the weather ingest then fail; the lot API (plain SQL) still works.
-- Disk: about 6 GB free for the first run. Images: SCO 1.6 GB to download, 3.9 GB unpacked; web gateway 0.3 GB.
-  IRIS data in `external/`: about 0.45 GB.
+  import `iris`: only the lot API (plain SQL) then works.
+- Disk: about 6 GB free for the first run (images 3.9 GB unpacked, plus 0.3 GB; IRIS data in `external/` about 0.45 GB).
 - Ports 52773 and 1972 free; internet for the first run. No sudo needed.
 - Tests: Python 3, pytest (tested 3.13, 9.1).
 
@@ -121,14 +121,20 @@ the seven KPIs. Running it again is safe.
 ```bash
 ./setup.sh --data-only && python3 -m pytest -q tests      # 93 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
+./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```
+
+## Stop and start over
+
+`docker compose --profile offline down` stops Packline; `./setup.sh` starts it again with the data kept.
+`./setup.sh --reset` stops it and deletes the IRIS data in `external/` from inside a container (the folder belongs
+to the IRIS user, so no sudo). Then `./setup.sh` or `./setup.sh --ipm` installs afresh.
 
 ## What was hard
 
-- A blank page: IRIS answers a missing login with a bare 401, so the browser asks for nothing. The API now sends a Basic challenge.
+- A blank page: IRIS answers a missing login with a bare 401. The API now sends a Basic challenge.
 - BI pages said "Server unavailable": the gateway image routes `/csp` to its own LOCAL server; ours points it at SCO.
 - SCO keeps 128 characters of issue description and takes no second close, so a second call is its own issue.
-- An outdoor 85% alert fired on six December days; the dew-point rule alerts once, for the warm front.
 
 ## Bonus Table
 

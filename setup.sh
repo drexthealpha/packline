@@ -4,6 +4,7 @@
 #   ./setup.sh --offline    the same, with the recorded weather mock instead of api.weather.gov
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
 #   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
+#   ./setup.sh --reset      stop the containers and delete the IRIS data (external/), to start over
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -24,6 +25,24 @@ fail() { printf '\nSTOP: %s\nFix:  %s\n' "$1" "$2"; exit 1; }
 sha()  { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 command -v curl >/dev/null || fail "curl is missing." "Install curl (apt install curl / brew install curl)."
+
+if [ "$MODE" = "--reset" ]; then
+  command -v docker >/dev/null || fail "Docker is not installed." "Install Docker, or delete external/ and webgateway/durable/ by hand."
+  say "Stopping Packline's containers"
+  docker compose --profile offline down
+  # external/ belongs to the IRIS user (51773): it is emptied from inside a throwaway SCO
+  # container running as root, so no sudo is needed on the host. The dataset in data/ stays.
+  say "Deleting the IRIS data in external/ and the web gateway's in webgateway/durable/"
+  if [ -d external ] || [ -d webgateway/durable ]; then
+    mkdir -p external webgateway/durable
+    docker compose run --rm --no-deps -u root -v "$PWD/webgateway:/wg" --entrypoint sh sco \
+      -c 'rm -rf /external/* /external/.[!.]* /wg/durable/* /wg/durable/.[!.]*'
+    rmdir external webgateway/durable
+    docker compose --profile offline down >/dev/null 2>&1 || true   # the throwaway run's network
+  fi
+  echo "Done: run ./setup.sh (or ./setup.sh --ipm) for a fresh install."
+  exit 0
+fi
 
 say "Contest dataset"
 mkdir -p "$DATA_DIR"
