@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ClipboardCopy, FileText, PhoneCall, PhoneOutgoing } from "lucide-react"
+import { ClipboardCopy, FileText, PhoneCall, PhoneOutgoing, Truck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -36,6 +36,26 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetai
 
 const poLine = (p: OpenPO) => `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${money(p.value)}`
 const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")
+
+/** What this supplier owes for this week's short parts and is overdue (carrier, shipment
+ * id, part, ETA), from the same board as Monday's card 1: the thing to chase on the call. */
+export function ChaseList({ supplierId }: { supplierId: string }) {
+  const { data: b } = useBoard()
+  const chase = (b?.week.atRisk ?? []).flatMap((r) => r.cover.filter((c) => c.overdue && c.supplierId === supplierId).map((c) => ({ ...c, part: r.name })))
+  if (!chase.length) return null
+  return (
+    <ul className="text-warning mb-3 grid gap-1" aria-label="To chase for this week's short parts" data-user-content data-chase>
+      {chase.map((c) => (
+        <li key={(c.shipmentId ?? "") + c.poId} className="flex items-start gap-2">
+          <Truck className="mt-1 size-5 shrink-0" aria-hidden />
+          {c.kind === "shipment"
+            ? `Chase ${c.carrier} shipment ${shortId(c.shipmentId ?? "")}: ${units(c.quantity)} ${c.part}, ETA ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`
+            : `Chase PO ${shortId(c.poId)}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
   const { reload } = useBoard()
@@ -99,6 +119,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             </span>
           </p>
         )}
+        <ChaseList supplierId={supplier.supplierId} />
         <ol className="grid list-decimal gap-2 pl-5" data-user-content>
           {points.map((p) => (
             <li key={p}>{p}</li>
