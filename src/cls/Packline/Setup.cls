@@ -78,8 +78,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set:$get(^Packline("AsOf"))="" ^Packline("AsOf") = "2026-12-11"
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
-    // A new journal file now: IRIS compresses what the load wrote while the cubes build.
-    do ##class(%SYS.Journal.System).RollToNextFile()
+    // A new journal file now: IRIS compresses what the load wrote.
+    do ..NewJournal()
     $$$QuitOnError(..WebApps(ns))
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
@@ -87,13 +87,16 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     // Not needed by the alert rules: a refusal is shown and setup goes on.
     set sc = ##class(Packline.WeatherUpload).Define()
     if $$$ISERR(sc) write "  SCO did not take it: ", $system.Status.GetErrorText(sc), !
+    do ..NewJournal()
     write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
     set sc = ##class(Packline.Zones).Load(dataDir)
     if $$$ISERR(sc) write "  not loaded: ", $system.Status.GetErrorText(sc), !
+    do ..NewJournal()
     for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
     }
+    do ..NewJournal()
     do ..Weather()
     write "Building cube PacklineHumidity", !
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
@@ -109,6 +112,20 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError($system.OBJ.LoadDir(appDir_"src/dfi", "ck", , 1))
     write "Adding the hourly service to the running production", !
     quit ..AddService("Packline.HumidityService", 3600)
+}
+
+/// A new journal file, then, when the one before it is over 5 MB, a wait (at most 30 s,
+/// about 10 s in practice) until IRIS has compressed it. Each of SCO's custom objects (WeatherReading, ZoneReading)
+/// compiles classes, which IRIS journals even in an unjournaled database (inside
+/// transactions), some 20 to 30 MB each: a new file after each step, compressed (about 10
+/// to 1) before the next step writes, keeps the peak disk use of setup, and of --ipm, lower
+/// than one file growing past 40 MB.
+ClassMethod NewJournal()
+{
+    set old = ##class(%SYS.Journal.System).GetCurrentFileName()
+    do ##class(%SYS.Journal.System).RollToNextFile()
+    quit:##class(%File).GetFileSize(old)<5000000
+    for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 }
 }
 
 /// Fetches the forecast inside IRIS and raises damp-air issues. On failure it prints a

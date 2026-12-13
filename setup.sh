@@ -127,10 +127,13 @@ WEATHER=""
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
 if [ "$IPM" = 1 ]; then
   echo "IPM $IPM_VERSION: installed in %SYS if missing, mapped to every namespace; then zpm load of module.xml"
+  # Then a new journal file, and a wait until IRIS has compressed the install's (45 MB to 10),
+  # so it is not on disk in full while Packline loads (the peak disk use, see Setup.NewJournal).
   isc %SYS <<'OS'
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { set r = ##class(%Net.HttpRequest).%New(), r.Server = "pm.community.intersystems.com", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/0.10.11/installer"), $system.OBJ.LoadStream(r.HttpResponse.Data, "c") }
 zpm "enable -map -globally"
-do ##class(%SYS.Journal.System).RollToNextFile()
+set old = ##class(%SYS.Journal.System).GetCurrentFileName() do ##class(%SYS.Journal.System).RollToNextFile()
+if ##class(%File).GetFileSize(old) > 5000000 { for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 } }
 halt
 OS
   isc SC <<OS | tee "$LOG"
@@ -194,8 +197,15 @@ write "  StockExpiringRate: ", +rs.n, " open issue(s), one per lot that can no l
 halt
 OS
 
-# A new journal file: IRIS compresses the one the load filled (about 70 MB to 10 MB).
-echo 'do ##class(%SYS.Journal.System).RollToNextFile() halt' | isc %SYS >/dev/null
+# A new journal file, and a wait until IRIS has compressed the one the KPIs and issues filled
+# (some 16 MB to 1). Then the install's earlier journal files go: no transaction is open
+# now, and only the last two files are kept, so the disk use stays near the IRIS data alone.
+isc %SYS >/dev/null <<'OS'
+set old = ##class(%SYS.Journal.System).GetCurrentFileName() do ##class(%SYS.Journal.System).RollToNextFile()
+if ##class(%File).GetFileSize(old) > 5000000 { for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 } }
+set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*") while rs.%Next() { if old ]] $piece(rs.Name, "z") { do ##class(%SYS.Journal.File).PurgeOne(rs.Name, $horolog) } }
+halt
+OS
 
 say "Done"
 echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
