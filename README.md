@@ -14,7 +14,7 @@ cd packline
 
 Then open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS`.
 
-![The Monday page, served by the SCO container](docs/monday.png)
+![The Monday page, served by SCO](docs/monday.png)
 
 > Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup, `--reset`, `--ipm` (IPM 0.10.11),
 > pytest, ObjectScript tests, `npm run check:ux`, pages at 1280 and 390 px.
@@ -88,7 +88,7 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host.
-API errors are JSON `{"error": "..."}`: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item or route, 405 wrong method, 502 weather source down.
+API errors are JSON `{"error": "..."}`: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item, route, 405 wrong method, 502 weather source down.
 Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
 
 ## Own dataset and Community Idea
@@ -98,7 +98,7 @@ made by a seeded script. Setup loads them into SCO's data model (custom object `
 Weather page, **Zone sensors**: candy aisle damp Wed 9 Dec, 10:00-15:00; a Monday card and SCO issue say: check that day's candy.
 
 **[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error stats for a production: the Weather page's
-**Hourly checks** tile counts the production's errors by kind and component. Sam sees whether the damp-air warnings are
+**Hourly checks** tile counts the production's errors by kind. Sam sees whether the damp-air warnings are
 current or the weather check is failing, and why.
 
 ## Requirements
@@ -140,7 +140,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 | Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
-| IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0` | + |
+| IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0`; registry package comes with the release | + |
 | Online Demo | | |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py`; Weather page, Hourly checks | + |
 | Find a Bug in Supply Chain Orchestrator | | |
