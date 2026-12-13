@@ -79,6 +79,11 @@ Method TestUnknownIdsAre404()
 Method TestWeatherDownIs502()
 {
     set was = $get(^Packline("WeatherBase"))
+    // The failed fetch is logged in the production's event log (the Weather page's Hourly
+    // checks); the rows this test adds come after lastId and are deleted by ID below.
+    &sql(SELECT MAX(ID) INTO :lastId FROM Ens_Util.Log)
+    &sql(SELECT COUNT(*) INTO :before FROM Ens_Util.Log WHERE Type = 2)
+    set lastId = +$get(lastId), before = +$get(before)
     set ^Packline("WeatherBase") = "http://127.0.0.1:1"
     try {
         set out = ..Call("POST", "/humidity/check", "", .status)
@@ -89,7 +94,9 @@ Method TestWeatherDownIs502()
     do $$$AssertEquals(status, 502, "weather source down is 502")
     do $$$AssertTrue($isobject(out) && (out.error [ "weather source did not answer"), "with a plain sentence")
     do $$$AssertTrue($isobject(out) && (out.error '[ "<") && (out.error '[ "&lt;") && (out.%Get("errors") = ""), "no IRIS error text or format")
-    &sql(DELETE FROM Ens_Util.Log WHERE ConfigName = 'Packline.HumidityService' AND Text [ '127.0.0.1:1')
+    &sql(DELETE FROM Ens_Util.Log WHERE ID > :lastId AND ConfigName = 'Packline.HumidityService')
+    &sql(SELECT COUNT(*) INTO :after FROM Ens_Util.Log WHERE Type = 2)
+    do $$$AssertEquals(after, before, "the test leaves no error in the Hourly checks")
 }
 
 /// GET /settings shows the damp-air settings; POST /settings changes them, and a bad value
