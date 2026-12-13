@@ -1,6 +1,7 @@
 """Error stats for an interoperability production: how many errors and warnings, of which
-kind, from which component, out of how many messages: instead of opening each logged error
-one by one, count them by kind.
+kind, from which component, out of how many messages. InterSystems Ideas DPI-I-772
+(https://ideas.intersystems.com/ideas/DPI-I-772): instead of opening each logged error one by
+one, count them by kind.
 
 Two log entries are the same kind when their texts differ only in numbers, ids, quoted
 values and web addresses (error codes stay): "fetch failed: http://a:8080 timed out after 20 s" and

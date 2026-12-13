@@ -1,4 +1,4 @@
-"""Error stats for the production: errors counted by kind."""
+"""Error stats for the production (InterSystems Ideas DPI-I-772): errors counted by kind."""
 from packline import errstats
 
 FETCH = ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>: "

@@ -74,8 +74,7 @@ How each number is worked out:
 - **Issues**: one per event, with owner and next step. Hourly, Do-first issues whose problem cleared are closed.
 
 **Settings** (menu): warehouse air temperature (default 15 °C), humidity inside that counts as damp (default 60%),
-outdoor watch issue (default on); applied at the next forecast check. API:
-`curl -u superuser:SYS -H 'Content-Type: application/json' -d '{"humidityThreshold": 55}' localhost:52773/packline/settings` (400 on a bad value).
+outdoor watch issue (default on); applied at the next forecast check. API: `POST /packline/settings`, JSON (400 on a bad value).
 The menu's date field sets `?asof=` for every page (default: the data date).
 
 ## How it works
@@ -92,21 +91,22 @@ The rules are one Python package, `src/python/packline`: Embedded Python inside 
 API errors are JSON `{"error": "..."}`: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item or route, 405 wrong method, 502 weather source down.
 Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
 
-## Own dataset
+## Own dataset and Community Idea
 
 **Zone sensors** (`docs/DATASET.md`): a week of hourly humidity readings from four warehouse zones,
 made by a seeded script. Setup loads them into SCO's data model (custom object `ZoneReading`).
 Weather page, **Zone sensors**: the candy aisle was damp Wed 9 Dec, 10:00-15:00, so Sam checks that day's candy.
 
-The Weather page's **Hourly checks** tile counts the production's errors and warnings by kind and component:
-when forecast fetches fail, Sam sees how often and why.
+**[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error stats for a production: the Weather page's
+**Hourly checks** tile counts the production's errors by kind and component. Sam sees whether the damp-air warnings are
+current or the weather check is failing, and why.
 
 ## Requirements
 
 - Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows, a WSL2 shell (not tested).
 - An x86-64 (amd64) machine. On arm64 (Apple Silicon) Embedded Python in the SCO CE image is reported not to
   import `iris`: only the lot API (plain SQL) then works.
-- Disk: about 6 GB free (images 4.3 GB unpacked, IRIS data in `external/` about 0.45 GB).
+- Disk: about 6 GB free (images 4.3 GB, IRIS data 0.45 GB).
 - Ports 52773 and 1972 free; internet for the first run; no sudo.
 - Tests: Python 3, pytest (tested 3.13, 9.1).
 
@@ -116,7 +116,7 @@ Downloads the 17 contest CSV files (checked against `scripts/dataset.sha256`), c
 starts SCO, loads SC_Data and the zone readings, compiles Packline, builds the cubes, fetches the forecast (the recorded mock when the
 live one fails, or with `--offline`), raises the issues, adds the dashboard, hourly service and KPIs. Re-running is safe.
 
-`./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10.11, pinned, installed if missing): `zpm "load /opt/packline"` reads
+`./setup.sh --ipm` installs Packline with IPM instead (IPM 0.10.11): `zpm "load /opt/packline"` reads
 `module.xml` and runs `Packline.Setup.Ipm`, the same steps. Verify: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
 
 ## Tests
@@ -130,7 +130,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Stop and start over
 
 `docker compose --profile offline down` stops Packline; `./setup.sh` starts it again, data kept.
-`./setup.sh --reset` also deletes the IRIS data in `external/` (from inside a container: no sudo); then install afresh.
+`./setup.sh --reset` also deletes the IRIS data in `external/` (no sudo).
 
 ## Bonus Table
 
@@ -142,7 +142,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0` | + |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | | |
+| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py`; Weather page, Hourly checks | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
 | First Article on Developer Community | | |
