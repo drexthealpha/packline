@@ -74,6 +74,24 @@ Method TestUnknownIdsAre404()
     do $$$AssertTrue($isobject(out) && (out.error [ "/info"), "unknown route points at /info")
 }
 
+/// The weather source down: POST /humidity/check is a 502 with a plain sentence in
+/// {"error"}, not IRIS's error format, and the failed fetch is logged for the error stats.
+Method TestWeatherDownIs502()
+{
+    set was = $get(^Packline("WeatherBase"))
+    set ^Packline("WeatherBase") = "http://127.0.0.1:1"
+    try {
+        set out = ..Call("POST", "/humidity/check", "", .status)
+    } catch ex {
+        set out = "", status = 0
+    }
+    if was = "" { kill ^Packline("WeatherBase") } else { set ^Packline("WeatherBase") = was }
+    do $$$AssertEquals(status, 502, "weather source down is 502")
+    do $$$AssertTrue($isobject(out) && (out.error [ "weather source did not answer"), "with a plain sentence")
+    do $$$AssertTrue($isobject(out) && (out.error '[ "<") && (out.error '[ "&lt;") && (out.%Get("errors") = ""), "no IRIS error text or format")
+    &sql(DELETE FROM Ens_Util.Log WHERE ConfigName = 'Packline.HumidityService' AND Text [ '127.0.0.1:1')
+}
+
 /// Bad arguments are 400; a method the route does not take is 405 with an Allow header.
 Method TestBadArgumentsAndMethods()
 {

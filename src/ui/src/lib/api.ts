@@ -291,8 +291,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`${path}: the server answered ${res.status} with something that is not JSON`)
   }
   if (!res.ok && res.status !== 404) {
-    const msg = (body as { error?: string; summary?: string } | null)?.error ?? (body as { summary?: string } | null)?.summary
-    throw new Error(`${path}: HTTP ${res.status}${msg ? `, ${msg}` : ""}`)
+    // Packline's errors are {"error": "<plain sentence>"}: show that sentence as it is. Any
+    // other answer (IRIS's own error format) is not shown raw.
+    const msg = (body as { error?: unknown } | null)?.error
+    throw new Error(typeof msg === "string" && msg ? msg : `${path}: the server answered HTTP ${res.status}.`)
   }
   return body as T
 }

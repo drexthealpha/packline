@@ -93,7 +93,7 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host.
-API errors are JSON: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item or route, 405 wrong method.
+API errors are JSON `{"error": "..."}`: 400 bad argument or body (nothing changes), 404 unknown supplier, issue, item or route, 405 wrong method, 502 weather source down.
 Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
 
 ## Own dataset

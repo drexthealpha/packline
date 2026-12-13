@@ -15,7 +15,8 @@
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
 ///   GET  /kpis                               Packline's three Business KPIs, as SCO reports them
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
-/// unknown supplier, issue, item or route, 405 a method the route does not take.
+/// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
+/// weather source did not answer.
 Class Packline.API Extends %CSP.REST
 {
 
@@ -179,8 +180,13 @@ ClassMethod HumidityCheck() As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
-    // Counted with the hourly service's own failures (GET /production/errors).
-    if $$$ISERR(sc) do ##class(Packline.ProductionErrors).LogFetchError($system.Status.GetErrorText(sc)) quit sc
+    // Counted with the hourly service's own failures (GET /production/errors). The page gets
+    // a plain sentence; the raw error stays in the event log.
+    if $$$ISERR(sc) {
+        do ##class(Packline.ProductionErrors).LogFetchError($system.Status.GetErrorText(sc))
+        do ..Fail("502 Bad Gateway", "The weather source did not answer, so the last forecast is kept. Try again later.")
+        quit $$$OK
+    }
     set out = {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed), "watchRaised":0}
     if $isobject(changes.outdoor) set out.watchRaised = +changes.outdoor.raised
     write out.%ToJSON()
