@@ -49,12 +49,12 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
     : `Weather: recorded${humidity.now ? `, from ${day(humidity.now.slice(0, 10))}` : ""}`
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
-  // tooltip, and the Weather page says it in full; under 360 px, and on the Weather page itself, only that page does.
+  // tooltip, and the Weather page says it in full; under 390 px (one header row), and on the Weather page itself, only that page does.
   return (
     <Badge
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
-      className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[359px]:hidden", className)}
+      className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
       title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : "Weather: api.weather.gov was not reachable, so a recorded National Weather Service forecast is replayed from the current hour. Stock and orders are the contest data."}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
@@ -147,8 +147,7 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
           <span>Reload</span>
         </Button>
       )}
-      {/* Under 390 px the row has no room for it: the theme switch is in Find (Go to menu). */}
-      <ThemeToggle className={`${stack} max-[389px]:hidden`} />
+      <ThemeToggle className={stack} />
     </header>
   )
 }
