@@ -54,11 +54,11 @@ Method TestLotApiArguments()
 Method TestIssuesFiledUnderRealKpis()
 {
     do $$$AssertStatusOK(##class(Packline.Lots).RaiseAlertIssues(, .raised))
-    &sql(SELECT COUNT(*), MAX(triggerType), MAX(triggerObjectId) INTO :n, :type, :trigger FROM SC_Data.Issue WHERE uid %STARTSWITH 'EXP-')
+    &sql(SELECT COUNT(*), MAX(%EXACT(triggerType)), MAX(%EXACT(triggerObjectId)) INTO :n, :type, :trigger FROM SC_Data.Issue WHERE uid %STARTSWITH 'EXP-')
     do $$$AssertTrue(n > 0, n_" pack-first issues")
     do $$$AssertEquals(type, "API", "pack-first issues are API issues")
     do $$$AssertEquals(trigger, "PacklinePackFirst")
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT triggerObjectId AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI' AND (uid %STARTSWITH 'HUM' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-')")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI' AND (uid %STARTSWITH 'HUM' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-')")
     while rs.%Next() {
         do $$$AssertTrue(##class(%File).Exists("/opt/packline/kpi/"_rs.kpi_".json"), rs.kpi_" is a KPI in kpi/")
     }
