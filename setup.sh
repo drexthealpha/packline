@@ -34,7 +34,8 @@ say "Checks"
 command -v docker >/dev/null || fail "Docker is not installed." "Install Docker Desktop (macOS, Windows) or Docker Engine (Linux)."
 docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Start Docker Desktop, or: sudo systemctl start docker"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
-if ! docker compose ps --status running 2>/dev/null | grep -q sco; then
+# (grep -q would stop reading early; under pipefail that can fail the pipe while sco runs)
+if ! docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
   for port in 52773 1972; do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
       fail "port $port is already in use." "Stop what uses it (another IRIS?), then run again."
