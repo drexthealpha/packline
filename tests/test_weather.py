@@ -248,3 +248,17 @@ def test_mock_later_answers_as_an_hour_from_now(weather_payload):
         assert later == _moved(now, 1)
     finally:
         server.shutdown()
+
+
+def test_damp_air_sop_explains_and_offers_three_options():
+    """The SOP SCO runs for a damp-air issue (Packline.DampAirSOP): why, with the dew point
+    and the peak inside; three options, sealing the dock first; warming to 18 C lowers the
+    humidity inside."""
+    rows = [{"time": "2030-01-07T12:00", "dewC": 12.0, "inRH": 82},
+            {"time": "2030-01-07T13:00", "dewC": 11.0, "inRH": 78}]
+    sop = weather.damp_sop({"start": "2030-01-07T12:00", "end": "2030-01-07T13:00", "peak": 82}, rows)
+    assert "12 °C" in sop["rootCause"] and "82%" in sop["rootCause"] and "2 hours" in sop["rootCause"]
+    assert [o["n"] for o in sop["options"]] == ["1", "2", "3"]
+    assert sop["options"][0]["recommended"] == 1 and sum(o["recommended"] for o in sop["options"]) == 1
+    warm = weather.inside_rh(12.0, weather.WARM_C)
+    assert warm < 82 and f"{warm}%" in sop["options"][1]["description"]

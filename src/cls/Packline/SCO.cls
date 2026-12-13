@@ -193,8 +193,19 @@ ClassMethod CreateIssue(body As %DynamicObject) As %Status
 }
 
 /// POST /closeissue/:uid {"comment"} through SCO: status closed, resolution type manual,
-/// the comment as resolution note.
+/// the comment as resolution note. SCO refuses to close an issue while an analysis of it
+/// is waiting to run (the damp-air SOP, queued for SCO's next minute): that run is marked
+/// terminated, as SCO marks a run the user replaces, and the close is sent again.
 ClassMethod CloseIssue(uid As %String, note As %String) As %Status
+{
+    set sc = ..CloseOnce(uid, note)
+    if $$$ISERR(sc) && ($system.Status.GetErrorText(sc) [ "in progress") && ##class(Packline.Workflow).Stop(uid) {
+        set sc = ..CloseOnce(uid, note)
+    }
+    quit sc
+}
+
+ClassMethod CloseOnce(uid As %String, note As %String) As %Status [ Private ]
 {
     if ..Rest("POST", "scbi/v1/closeissue/"_$zconvert(uid, "O", "URL"), {"comment":(note)}, .code, .res) quit ..RestStatus(code, res)
     do ..InProcess()

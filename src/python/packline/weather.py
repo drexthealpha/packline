@@ -282,3 +282,35 @@ def issue_of(spell, issues):
     hits = [i for i in issues if i.get("start") and overlaps(spell["start"], spell["end"], i["start"], i["end"])]
     hits.sort(key=lambda i: (i.get("status") == "closed", i["start"], i["uid"]))
     return hits[0]["uid"] if hits else None
+
+
+WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this during the spell
+
+
+def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD):
+    """The damp-air issue's SOP (SCO issue analysis, Packline.DampAirSOP): why the air is
+    damp, what it puts at risk, what to do, and three options. spell: the issue's window
+    (start, end, peak); rows: the forecast hours inside it."""
+    start, end, peak = spell.get("start"), spell.get("end"), spell.get("peak")
+    dews = [r["dewC"] for r in rows if r.get("dewC") is not None]
+    dew = max(dews) if dews else None
+    hours = len([r for r in rows if (r.get("inRH") or 0) >= threshold]) or len(rows)
+    when = plain.span(start, plain.hour_after(end)) if start and end else "in the forecast"
+    warm = inside_rh(dew, WARM_C) if dew is not None else None
+    dew_txt = f"Outdoor dew point up to {plain.num(dew, 1)} °C" if dew is not None else "Moist outdoor air"
+    return {
+        "rootCause": (f"{dew_txt} {when}: once inside at {plain.num(inside_c)} °C that is up to {peak}% "
+                      f"humidity, at or over the {threshold}% damp line for {plain.count(hours, 'hour')}."),
+        "impact": ("Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
+                   "damp; open dock doors bring the air straight in."),
+        "recommendation": f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock.",
+        "options": [
+            {"n": "1", "name": "Seal the dock", "recommended": 1, "feasibility": 9, "hours": 1,
+             "description": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall."},
+            {"n": "2", "name": f"Warm the air to {WARM_C} °C", "recommended": 0, "feasibility": 6, "hours": 0,
+             "description": (f"Raise the heating to {WARM_C} °C for the spell: humidity inside falls to about "
+                             f"{warm}%." if warm is not None else f"Raise the heating to {WARM_C} °C for the spell.")},
+            {"n": "3", "name": "Escalate to facilities", "recommended": 0, "feasibility": 7, "hours": 4,
+             "description": "Ask the facilities lead for a dehumidifier at the dock if the spell peaks at 80% or more."},
+        ],
+    }

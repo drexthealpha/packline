@@ -77,6 +77,10 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
     $$$QuitOnError(..WebApps(ns))
+    write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
+    $$$QuitOnError(..AddService("Packline.DampAirSOP"))
+    write "Adding the custom object WeatherReading to SCO's data model, for SCO's bulk upload", !
+    $$$QuitOnError(##class(Packline.WeatherUpload).Define())
     for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
@@ -141,9 +145,10 @@ ClassMethod WebApps(ns As %String) As %Status
     quit $$$OK
 }
 
-/// Adds a business service to the active production through the Ens.Config object API
+/// Adds a business service or process to the active production through the Ens.Config object API
 /// and applies it with UpdateProduction; a second production would stop SCO's own one.
-ClassMethod AddService(className As %String, interval As %Integer) As %Status
+/// interval: a business service's CallInterval; "" for a business process.
+ClassMethod AddService(className As %String, interval As %Integer = "") As %Status
 {
     set prodName = ##class(Ens.Director).GetActiveProductionName()
     if prodName = "" quit $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
@@ -155,9 +160,11 @@ ClassMethod AddService(className As %String, interval As %Integer) As %Status
     if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) quit $$$OK
     set item = ##class(Ens.Config.Item).%New()
     set item.Name = className, item.ClassName = className, item.Enabled = 1, item.PoolSize = 1
-    set setting = ##class(Ens.Config.Setting).%New()
-    set setting.Name = "CallInterval", setting.Target = "Adapter", setting.Value = interval
-    do item.Settings.Insert(setting)
+    if interval '= "" {
+        set setting = ##class(Ens.Config.Setting).%New()
+        set setting.Name = "CallInterval", setting.Target = "Adapter", setting.Value = interval
+        do item.Settings.Insert(setting)
+    }
     do prod.Items.Insert(item)
     $$$QuitOnError(prod.%Save())
     quit ##class(Ens.Director).UpdateProduction()

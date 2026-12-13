@@ -53,7 +53,7 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) A
 /// Fetches the forecast and upserts Packline.HumidityReading. Returns rows stored.
 ClassMethod Ingest() As %Integer [ Language = python ]
 {
-    import iris
+    import iris, json
     from packline import weather
     base = iris.gref("^Packline")["WeatherBase"] or None
     me = iris.cls("Packline.Humidity")
@@ -70,6 +70,12 @@ ClassMethod Ingest() As %Integer [ Language = python ]
         iris.sql.exec("INSERT OR UPDATE INTO Packline.HumidityReading (locationId, readingTime, rh, tempC, dewC, inRH, rainPct, source) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", loc, ts, r["rh"], r["tempC"], r["dewC"], r["inRH"],
                       r["rainPct"], "mock" if base else "nws")
+    # The same hours into SCO's data model, through SCO's Data Integration (bulk upload into
+    # the custom object WeatherReading). A refusal there is kept, not raised: the alert
+    # rules above have their readings either way.
+    sc = iris.cls("Packline.WeatherUpload").Send(json.dumps(rows), loc, "mock" if base else "nws")
+    status = iris.cls("%SYSTEM.Status")
+    iris.gref("^Packline")["WeatherUploadError"] = "" if status.IsOK(sc) else status.GetErrorText(sc)
     return len(rows)
 }
 
@@ -133,9 +139,16 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     def window(s):
         return {"start": s["start"], "end": s["end"], "peak": s["peak"]}
 
+    wf = iris.cls("Packline.Workflow")
+    # The SOP runs for the warehouse's issues; the unit test's location (whose issues the
+    # test deletes again) gets none, so SCO's queue never meets an issue that is gone.
+    sop = loc == me._GetParameter("LOCATION")
     for s in plan["create"]:
-        ok(me.NewIssue(weather.issue_uid(s, loc), weather.issue_text(s, threshold, inside),
+        uid = weather.issue_uid(s, loc)
+        ok(me.NewIssue(uid, weather.issue_text(s, threshold, inside),
                        1 if s["peak"] >= 80 else 2, "Location", loc, kpi, "Warehouse floor", step(s), json.dumps(window(s))))
+        if sop:
+            ok(wf.Start(uid))      # the SOP: SCO's issue analysis runs Packline.DampAirSOP
     for u in plan["update"]:
         s = u["spell"]
         body = {"description": weather.issue_text(s, threshold, inside)[:128],
@@ -144,8 +157,12 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
         if u["reopen"]:
             body.update({"status": "open", "resolutionNote": "", "resolutionType": "", "resolutionUser": "", "closeTime": ""})
         ok(api.UpdateIssue(u["uid"], iris.cls("%DynamicObject")._FromJSON(json.dumps(body))))
+        if sop:
+            ok(wf.Start(u["uid"]))  # the spell moved or came back: the SOP runs again
     for c in plan["close"]:
         ok(api.CloseIssue(c["uid"], c["note"]))
+    for uid in plan["issueOf"].values() if sop else ():
+        ok(wf.StartIfNone(uid))    # an issue raised before the SOP existed gets it too
     counts = {"raised": len(plan["create"]), "updated": len(plan["update"]), "closed": len(plan["close"])}
 
     # The watch issues for high outdoor humidity: the same one-issue-per-spell plan. With the

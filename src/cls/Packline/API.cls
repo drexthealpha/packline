@@ -216,6 +216,8 @@ ClassMethod Issues() As %Status
             set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
             set row.owner = data.owner, row.nextStep = data.nextStep
         } catch { }
+        // The damp-air SOP: the analysis SCO keeps on the issue (Packline.DampAirSOP).
+        if kind = "damp" set row.workflow = ##class(Packline.Workflow).Latest(rs.uid)
         if kind = "packFirst" {
             set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
             if lot.%Next() set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp

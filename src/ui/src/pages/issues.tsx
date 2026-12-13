@@ -150,6 +150,25 @@ function IssueTable({ issues, onChange }: { issues: Row[]; onChange: () => void 
               </span>
             )}
             {row.original.note && <span className="text-muted-foreground">Note: {row.original.note}</span>}
+            {row.original.workflow && row.original.workflow.options.length > 0 && (
+              <details className="group" data-workflow={row.original.workflow.process}>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
+                  SOP in SCO: {count(row.original.workflow.options.length, "option")}
+                </summary>
+                <div className="text-muted-foreground grid gap-1">
+                  {row.original.workflow.rootCause && <span>Why: {row.original.workflow.rootCause}</span>}
+                  {row.original.workflow.impact && <span>Risk: {row.original.workflow.impact}</span>}
+                  <ol className="grid list-decimal gap-1 pl-6">
+                    {row.original.workflow.options.map((o) => (
+                      <li key={o.n}>
+                        <span className="text-foreground font-medium">{o.name}</span>
+                        {o.recommended ? " (recommended)" : ""}: {o.description}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </details>
+            )}
             {row.original.lots && (
               <details className="group">
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">

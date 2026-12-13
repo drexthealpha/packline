@@ -205,6 +205,8 @@ export type Issue = {
   closed?: string
   owner?: string
   nextStep?: string
+  /** For a damp-air issue: the SOP SCO ran for it (issue analysis, Packline.DampAirSOP). */
+  workflow?: { process: string; status: string; rootCause?: string; impact?: string; recommendation?: string; options: { n: string; name: string; description: string; recommended: boolean }[] } | null
   /** For lot issues (pack first, SCO's KPI): the lot's part, units and expiry. */
   productId?: string
   quantity?: number
