@@ -38,7 +38,7 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
 
 Pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
 `cd src/ui && npm ci && npm run build`. Screen checks (Playwright): `npx playwright install chromium` once,
-then `npm run check:ux`.
+then `npm run check:ux` (runs on recorded test data, not the live stack).
 
 No Docker? Plain Python 3 on the CSV files:
 
@@ -63,7 +63,7 @@ How each number is worked out:
 - **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`).
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
-- **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot expiring within 21 days is skipped (`minDays=20` keeps day 21); pack first from expiry - 30.
+- **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot is offered only while it has more than 21 days left (`minDays`, default 21); pack first from expiry - 30.
 - **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
 - **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date.
 - **Late store order**: open or part-shipped, committed ship date passed, units still to ship.
@@ -72,7 +72,7 @@ How each number is worked out:
 - **Issues**: one per event, with owner and next step. Hourly, Do-first issues whose problem cleared are closed.
 
 **Settings** (menu): warehouse air temperature (default 15 °C), humidity inside that counts as damp (default 60%),
-outdoor watch issue (default on); saving updates the SCO issues at once. API: `POST /packline/settings`, JSON (400 on a bad value).
+outdoor watch issue (default on); saving updates the SCO issues at once. API: `POST /packline/settings`.
 
 ## How it works
 
@@ -86,13 +86,13 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host.
 API errors are JSON `{"error": "..."}`: 400 bad input (nothing changes), 404 unknown, 405 wrong method, 502 weather source down.
-Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`); the hourly service calls the same classes in-process.
+Packline calls SCO's REST API as the signed-in user (`src/cls/Packline/SCO.cls`).
 
 ## Own dataset and Community Idea
 
 **Zone sensors** (`docs/DATASET.md`): a week of hourly humidity readings from four warehouse zones,
 made by a seeded script. Setup loads them into SCO's data model (custom object `ZoneReading`).
-Weather page, **Zone sensors**: candy aisle damp Wed 9 Dec, 10:00-15:00; a Monday card and SCO issue say: check that day's candy.
+Weather page, **Zone sensors**: candy aisle damp Wed 9 Dec, 10:00-15:00; a plan card and SCO issue say: check that day's candy.
 
 **[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error stats for a production: the Weather page's
 **Hourly checks** tile counts the production's errors by kind. Sam sees whether the damp-air warnings are
