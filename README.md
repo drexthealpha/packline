@@ -21,7 +21,7 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ## A 5-minute walk for reviewers
 
-Contest data as of Fri 11 Dec 2026; the weather is live, or recorded when api.weather.gov is unreachable.
+Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.gov is unreachable.
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
@@ -63,7 +63,7 @@ How each number is worked out:
 - **On time** = delivered by the PO's requested date. The pages show SCO's `SupplierOnTimeRate` KPI counts per
   supplier; a test checks they equal the Python scorecard's.
 - **Supplier score** = on time and on time in full, 50/50, per week; week n back weighs (12 - n) / 12. Standing, from the lower of score and on time: Very poor (under 60), Poor (60-80),
-  Watch (80-90), Reliable (90 or more), the same bands as the on-time colours.
+  Watch (80-90), Reliable (90 or more).
 - **Lots** carry a removal date (expiry minus 21 days: it can no longer ship) and an alert date (minus 30:
   pack it first). The next lot is the first shippable one by expiry; a pick plan fills a quantity in that order.
   A lot expiring on day 21 is skipped (PART004's 1 Jan lot); `minDays=20` changes that (unanswered by the organisers).
@@ -142,3 +142,4 @@ the seven KPIs. Running it again is safe.
 |---|---|---|
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
+| IPM | `module.xml` | + |
