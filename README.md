@@ -16,8 +16,8 @@ Then open **http://localhost:52773/packline/** and sign in as `superuser`, passw
 
 ![The Monday page, served by the SCO container](docs/monday.png)
 
-> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup (also `--ipm`), all pages at 1280
-> and 390 px, the API, issues, KPIs and the BI dashboard.
+> Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup and `--ipm` (IPM 0.10.11), pytest,
+> ObjectScript tests, all pages at 1280 and 390 px, API error codes, issues and SOP, KPIs, bulk upload, the BI dashboard.
 
 ## A 5-minute walk for reviewers
 
