@@ -1,6 +1,7 @@
 /// Task 2 in plain SQL, so it keeps working where Embedded Python cannot run.
 /// Same rules as src/python/packline/lots.py (the tests compare the two):
-///   removal date = expiry - minDays: from that day a lot cannot ship
+///   removal date = expiry - minDays: from that day a lot cannot ship (Next skips it)
+///   last day to ship = removal date - 1: the last day Next offers the lot
 ///   alert date   = expiry - 30 days: from that day a lot is packed first
 /// Shippable lots go out in expiry order, then by lot id.
 Class Packline.Lots
@@ -80,10 +81,12 @@ ClassMethod View(uid, location, quantity, exp, expAt, today As %Integer, minDays
         quit lot
     }
     set e = $zdateh(exp, 3)
-    set lot.removalDate = $zdate(e - minDays, 3), lot.alertDate = $zdate(e - ..#ALERTDAYS, 3)
+    // As packline.lots.ship_dates: the lot ships through lastShipDate, Next skips it after.
+    set last = e - minDays - 1
+    set lot.removalDate = $zdate(e - minDays, 3), lot.lastShipDate = $zdate(last, 3), lot.alertDate = $zdate(e - ..#ALERTDAYS, 3)
     set lot.daysLeft = e - today
     set lot.state = $select(+quantity <= 0: "empty", e <= today: "expired",
-                            e - minDays <= today: "remove", e - ..#ALERTDAYS <= today: "alert", 1: "good")
+                            last < today: "remove", e - ..#ALERTDAYS <= today: "alert", 1: "good")
     quit lot
 }
 
@@ -103,10 +106,10 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         continue:##class(Packline.Humidity).IssueExists(uid)
         // Same words as packline.lots.issue_text: plain dates, thousands separators.
         set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_$fnumber(+rs.quantity, ",")_" units. Expires "
-            _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.removalDate, 3))_"."
+            _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.lastShipDate, 3))_"."
         // No Business KPI stands behind this rule: raised as an API issue, as the Do first lines are.
         set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "PacklinePackFirst",
-            "Pickers", "Pick lot "_$extract(rs.uid, 1, 8)_" of "_rs.productId_" first for store orders until "_..Day($zdateh(lot.removalDate, 3))_".", "", "API")
+            "Pickers", "Pick lot "_$extract(rs.uid, 1, 8)_" of "_rs.productId_" first for store orders until "_..Day($zdateh(lot.lastShipDate, 3))_".", "", "API")
         if $$$ISERR(sc) quit
         set raised = raised + 1
     }

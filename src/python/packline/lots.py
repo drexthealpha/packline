@@ -1,10 +1,11 @@
 """Lots: dates, states, first-expiry-first-out order, pick plans, expiry buckets.
 
-Each lot carries four dates derived from its expiry:
-  expiry   the product may no longer be sold
-  removal  expiry - SHIP_WINDOW_DAYS; from this day the lot cannot ship to a store,
-           so it no longer counts as available stock
-  alert    expiry - ALERT_DAYS; from this day the lot should be packed first
+Each lot carries dates derived from its expiry, all from one definition (ship_dates):
+  expiry    the product may no longer be sold
+  removal   expiry - SHIP_WINDOW_DAYS; from this day the lot cannot ship to a store,
+            so it no longer counts as available stock (lots/next skips it)
+  lastShip  removal - 1 day: the last day the lot ships, the last day lots/next offers it
+  alert     expiry - ALERT_DAYS; from this day the lot should be packed first
 A lot is in exactly one state on a given day: expired, remove, alert or good.
 Shippable lots are used in order of removal date, then lot id, so the oldest good
 stock always goes out first and the order is stable.
@@ -31,18 +32,28 @@ def _get(row, key):
     return None
 
 
+def ship_dates(exp, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
+    """The one definition of a lot's ship dates (Packline.Lots.View writes the same in SQL):
+    (removal, last day to ship, alert). The lot ships on every day up to and including the
+    last day to ship; from the removal date on, lots/next skips it."""
+    removal = exp - timedelta(days=window)
+    return removal, removal - timedelta(days=1), exp - timedelta(days=alert)
+
+
 def lot_view(row, asof, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
     """One inventory row -> a lot with its dates and state on `asof`."""
     asof = to_date(asof)
     exp = to_date(_get(row, "expirationDate"))
+    removal, last_ship, alert_d = ship_dates(exp, window, alert) if exp else (None, None, None)
     qty = to_number(_get(row, "Quantity"))
     at = to_datetime(_get(row, "expirationDate"))
     lot = {"lotId": _get(row, "uid"), "productId": _get(row, "ProductId"),
            "expiresAt": at.isoformat(sep=" ") if at else None,
            "location": _get(row, "siteLocationId"), "quantity": qty,
            "expirationDate": exp.isoformat() if exp else None,
-           "removalDate": (exp - timedelta(days=window)).isoformat() if exp else None,
-           "alertDate": (exp - timedelta(days=alert)).isoformat() if exp else None,
+           "removalDate": removal.isoformat() if exp else None,
+           "lastShipDate": last_ship.isoformat() if exp else None,
+           "alertDate": alert_d.isoformat() if exp else None,
            "daysLeft": (exp - asof).days if exp else None}
     if qty <= 0:
         lot["state"] = "empty"
@@ -50,9 +61,9 @@ def lot_view(row, asof, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
         lot["state"] = "good"
     elif exp <= asof:
         lot["state"] = "expired"
-    elif exp - timedelta(days=window) <= asof:
+    elif last_ship < asof:
         lot["state"] = "remove"
-    elif exp - timedelta(days=alert) <= asof:
+    elif alert_d <= asof:
         lot["state"] = "alert"
     else:
         lot["state"] = "good"
@@ -151,7 +162,7 @@ def issue_text(lot):
     """The SCO issue for one lot to pack first (Packline.Lots.RaiseAlertIssues writes the same)."""
     from . import plain
     return (f"Pack first: {lot['productId']} lot {lot['lotId'][:8]}, {plain.num(lot['quantity'])} units. "
-            f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['removalDate'])}.")
+            f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['lastShipDate'])}.")
 
 
 def unit_costs(po_lines):

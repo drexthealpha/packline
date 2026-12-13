@@ -30,7 +30,7 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
-5. **Lots**: **Last day to ship**: lots that go to stores only until Mon 14 Dec. Pick Gingerbread Cookies (PART004),
+5. **Lots**: **Last day to ship**: Gingerbread lot 7c6c1fec ships until Sun 13 Dec, the last day `lots/next` offers it. Pick Gingerbread Cookies (PART004),
    then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
 6. **Weather**: click **Check the forecast now**: still one issue per spell. In a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
@@ -63,8 +63,7 @@ How each number is worked out:
 - **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`).
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
-- **Lots**: removal date = expiry - 21 days (can no longer ship); alert date = expiry - 30 (pack first).
-- **Next lot**: first shippable lot by expiry; a lot expiring on day 21 is skipped (`minDays=20` keeps it).
+- **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot expiring within 21 days is skipped (`minDays=20` keeps day 21); pack first from expiry - 30.
 - **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
 - **Late store order**: open or part-shipped, committed ship date passed.
 - **Revenue**: booked = line value; shipped = units shipped x price.
@@ -119,7 +118,7 @@ live one fails, or with `--offline`), raises the issues, adds the dashboard, hou
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 110 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 112 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus the screen checks once src/ui has npm ci
 ```

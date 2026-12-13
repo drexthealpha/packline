@@ -62,7 +62,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
             <Fact icon={Hash} label="Lot" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
             <Fact icon={CalendarX2} label="Expires" value={day(lot.expirationDate)} />
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
-            <Fact icon={Hourglass} label="Ships to stores until" value={day(lot.removalDate)} />
+            <Fact icon={Hourglass} label="Ships to stores until" value={day(lot.lastShipDate)} />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />
               <span className="text-muted-foreground flex items-center gap-1">
@@ -355,14 +355,15 @@ function WriteOff({ b }: { b: Board }) {
 }
 
 // ---------------------------------------------------------------- last day to ship
-/** The next lots whose last day to go to stores (removal date: expiry - 21 days) falls within
- * the next 3 days: on Friday, through Monday. Up to 4, soonest first. */
+/** The next lots whose last day to go to stores (lastShipDate: the last day lots/next offers
+ * the lot, packline.lots.ship_dates) falls within the next 3 days: on Friday, through Monday.
+ * Up to 4, soonest first. */
 const SHIP_DAYS = 3
 function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
   const to = (iso: string) => Math.round((Date.parse(iso) - Date.parse(b.asof)) / 86400000)
   const due = b.nextLots
-    .filter((p) => p.lot?.removalDate && to(p.lot.removalDate) >= 0 && to(p.lot.removalDate) <= SHIP_DAYS)
-    .sort((a, c) => (a.lot!.removalDate! < c.lot!.removalDate! ? -1 : 1))
+    .filter((p) => p.lot?.lastShipDate && to(p.lot.lastShipDate) >= 0 && to(p.lot.lastShipDate) <= SHIP_DAYS)
+    .sort((a, c) => (a.lot!.lastShipDate! < c.lot!.lastShipDate! ? -1 : 1))
   return (
     <section data-ships aria-labelledby="ships" className="grid gap-2">
       <h3 id="ships" className="flex items-center gap-2 font-medium">
@@ -375,7 +376,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
           {due.slice(0, 4).map((p) => (
             <li key={p.productId}>
               <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
-                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.removalDate!) === 0 ? "today" : day(p.lot!.removalDate)}
+                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.lastShipDate!) === 0 ? "today" : day(p.lot!.lastShipDate)}
               </Button>
             </li>
           ))}

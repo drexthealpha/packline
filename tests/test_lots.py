@@ -7,6 +7,7 @@ def test_dates_and_state_of_a_lot():
     lot = lots.lot_view({"uid": "a", "ProductId": "X", "Quantity": "5",
                          "expirationDate": "2027-01-05 10:00:00"}, ASOF)
     assert lot["removalDate"] == "2026-12-15" and lot["alertDate"] == "2026-12-06"
+    assert lot["lastShipDate"] == "2026-12-14"
     assert lot["state"] == "alert" and lot["daysLeft"] == 25
 
 
@@ -82,3 +83,34 @@ def test_expiring_card_is_one_line_with_a_value(data):
     card = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]["text"]
     assert card == "64,569 units ($344,561 at cost) expire within 21 days: mark them down."
     assert len(card.split()) <= 15 and "lot " not in card
+
+
+def test_last_day_to_ship_is_the_last_day_next_lot_offers_the_lot(data):
+    """One definition (lots.ship_dates): on a lot's last day to ship lots/next does not skip
+    it, and on the day after it does, for every lot with stock and an expiry."""
+    from datetime import timedelta
+    from packline.dates import to_date
+    inv = data["productInventory"]
+    n = 0
+    for row in inv:
+        lot = lots.lot_view(row, ASOF)
+        if lot["state"] == "empty" or not lot["expirationDate"]:
+            continue
+        last = to_date(lot["lastShipDate"])
+        assert lot["lastShipDate"] == (to_date(lot["removalDate"]) - timedelta(days=1)).isoformat()
+        on_last = lots.next_lot(inv, lot["productId"], last)
+        assert lot["lotId"] not in {s["lotId"] for s in on_last["skipped"]}, lot["lotId"]
+        assert on_last["lot"] is not None
+        after = lots.next_lot(inv, lot["productId"], last + timedelta(days=1))
+        assert lot["lotId"] in {s["lotId"] for s in after["skipped"]}, lot["lotId"]
+        n += 1
+    assert n > 100
+
+
+def test_gingerbread_lot_ships_until_sunday(data):
+    """The Lots page's 'ships until' date for lot 7c6c1fec is the last day lots/next offers it."""
+    inv = data["productInventory"]
+    lot = next(lots.lot_view(r, ASOF) for r in inv if str(lots._get(r, "uid")).startswith("7c6c1fec"))
+    assert lot["lastShipDate"] == "2026-12-13"
+    assert lots.next_lot(inv, "PART004", "2026-12-13")["lot"]["lotId"] == lot["lotId"]
+    assert lot["lotId"] in {s["lotId"] for s in lots.next_lot(inv, "PART004", "2026-12-14")["skipped"]}

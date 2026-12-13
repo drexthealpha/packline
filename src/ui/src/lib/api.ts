@@ -60,6 +60,8 @@ export type Lot = {
   quantity: number
   expirationDate: string | null
   removalDate?: string
+  /** The last day the lot ships: the last day lots/next offers it (removalDate - 1). */
+  lastShipDate?: string
   alertDate?: string
   daysLeft?: number
   state: "good" | "alert" | "remove" | "expired" | "empty"

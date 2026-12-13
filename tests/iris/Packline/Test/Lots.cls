@@ -25,6 +25,29 @@ Method TestDay21IsSkipped()
     do $$$AssertEquals(res.lot.expirationDate, "2027-01-01")
 }
 
+/// A lot's lastShipDate (what the Lots page prints as "ships until") is the last day Next
+/// offers it: not skipped on that day, skipped the day after. Every lot with stock.
+Method TestLastShipDateIsLastDayOffered()
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, productId, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
+    set n = 0
+    while rs.%Next() {
+        set last = ##class(Packline.Lots).View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", +$h, 21).lastShipDate
+        set on = ##class(Packline.Lots).Next(rs.productId, last, 21), after = ##class(Packline.Lots).Next(rs.productId, $zdate($zdateh(last, 3) + 1, 3), 21)
+        do $$$AssertNotTrue(..Skips(on, rs.uid), rs.uid_" is offered on "_last)
+        do $$$AssertTrue(..Skips(after, rs.uid), rs.uid_" is skipped the day after "_last)
+        set n = n + 1
+    }
+    do $$$AssertTrue(n > 100, n_" lots checked")
+}
+
+ClassMethod Skips(res As %DynamicObject, uid As %String) As %Boolean
+{
+    set it = res.skipped.%GetIterator(), found = 0
+    while it.%GetNext(, .s) { if s.lotId = uid set found = 1 quit }
+    quit found
+}
+
 Method TestPickPlanShortfall()
 {
     set res = ##class(Packline.Lots).Next("PART004", "2026-12-11", 21, 1000000)
