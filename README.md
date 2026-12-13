@@ -25,7 +25,7 @@ Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.g
 
 1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf; chase
    FedEx shipment 5b2b1e26, 3 days overdue. The "Short this week" table below lists that shipment.
-2. On the **Pull expired stock** card, click **Done**. The header says "1 of 8 done" and the **Monday** count in
+2. On the **Pull expired stock** card, click **Done**. The header says "1 of 7 done" and the **Monday** count in
    the menu drops by one. Reload: the tick stays (the issue is closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week. **Mark-down order** lists the lots, soonest expiry first.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
@@ -34,8 +34,8 @@ Contest data as of Fri 11 Dec 2026; weather live, or recorded when api.weather.g
    (it expires within 21 days).
 6. **Weather**: click **Check the forecast now** twice: nothing new the second time, still one issue per spell
    (damp air inside; low-severity watch issues for outdoor 85%+).
-7. **IRIS BI dashboard** (menu, desktop browser; same user and password): Supplier = Golden Oven Bakery shows 186
-   on time, 106 late.
+7. **IRIS BI dashboard** (menu, desktop browser). It has its own IRIS login form: `superuser`, password `SYS`.
+   On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
 The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
 `cd src/ui && npm install && npm run build && npm run check:ux`.
@@ -56,30 +56,21 @@ PYTHONPATH=src/python python3 -m packline lot PART004 --data data/sc --qty 150
 | 1 Supplier performance KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService` (hourly, in SCO's production), `Packline.Humidity`, cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
-| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; filters: supplier, month, day; a desktop view) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
+| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `LateStoreOrders`, `RevenueByBasket`; the pages and the IRIS BI dashboard `Packline/Warehouse` (`src/dfi`; a desktop view; each filter sits on the widget it filters) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How each number is worked out:
 
-- **On time** = delivered by the PO's requested date. The pages show SCO's `SupplierOnTimeRate` KPI counts per
-  supplier; a test checks they equal the Python scorecard's.
-- **Supplier score** = on time and on time in full, 50/50, per week; week n back weighs (12 - n) / 12. Standing, from the lower of score and on time: Very poor (under 60), Poor (60-80),
-  Watch (80-90), Reliable (90 or more).
-- **Lots** carry a removal date (expiry minus 21 days: it can no longer ship) and an alert date (minus 30:
-  pack it first). The next lot is the first shippable one by expiry; a pick plan fills a quantity in that order.
-  A lot expiring on day 21 is skipped (PART004's 1 Jan lot); `minDays=20` changes that (unanswered by the organisers).
-- **Short this week** = store orders with a committed ship date within 7 days (as for late orders), through the bill of materials, against shippable
-  stock, then against what arrives within 7 days: shipments in transit (by ETA) and what is left on Open and
-  part-shipped PO lines. The first overdue cover is the one to chase.
-- **Late store order** = open or part-shipped, committed ship date passed.
-- **Revenue**: booked = order line value, open orders included; shipped = units shipped x unit price.
-- **Damp air**: the National Weather Service hourly forecast. Cold outdoor air is dry once warmed: 0 °C at 90%
-  is about 35% at the warehouse's 15 °C. So each hour is judged by its humidity inside (from the dew point): 60%
-  or more for three hours is a damp spell and one SCO issue, the alert. Task 3 read literally: three or more
-  hours outdoors at 85% or more are a low-severity watch issue (KPI `OutdoorHumidityHigh`), one per spell.
-- **Issues**: one per event (damp spell, lot at its alert date, "Do first" line, call), with owner and next
-  step. A damp spell's issue follows its hours as the forecast moves. SCO's KPI engine raises the rest:
-  `StockExpiringRate` has `issueKpi`, so SCO opens one issue per lot that can no longer go to stores.
-- **Value at cost** = units x the part's PO line value / quantity. Mark down soonest expiry first, then value.
+- **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`; a test checks it against the Python count).
+- **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
+- **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable. Only Poor and Very poor get a Monday call line.
+- **Lots**: removal date = expiry - 21 days (can no longer ship); alert date = expiry - 30 (pack first).
+- **Next lot**: first shippable lot by expiry; a lot expiring on day 21 is skipped (`minDays=20` keeps it).
+- **Short this week**: store orders due within 7 days, through the bill of materials, against shippable stock, then what arrives within 7 days.
+- **Late store order**: open or part-shipped, committed ship date passed.
+- **Revenue**: booked = order line value; shipped = units shipped x price.
+- **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
+- **Issues**: one per event, with owner and next step. SCO's KPI engine raises one per lot that can no longer go to stores.
+- **Value at cost**: units x PO unit cost. Mark down soonest expiry first.
 
 Settings, in the running stack (then **Check the forecast now** on the Weather page):
 
@@ -101,6 +92,7 @@ SC_Data --scdata.py (Embedded Python)--> packline.board --> /packline/board (JSO
 ```
 
 The rules are one Python package, `src/python/packline`: Embedded Python inside IRIS, CSV files on the host. The lot API is also SQL; a test checks both pick the same lot.
+API errors are JSON: 400 for a bad argument or body (nothing changes), 404 for an unknown supplier, issue, item or route, 405 for a wrong method.
 Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Packline/SCO.cls`). The hourly service and setup, with no user, call the classes behind those routes in-process.
 
 ## Requirements
@@ -108,7 +100,8 @@ Packline calls SCO's REST API (`/api/SC/...`) as the signed-in user (`src/cls/Pa
 - Docker with Compose v2, git, bash, curl. Linux and macOS; on Windows, run it from a WSL2 shell (not tested).
 - An x86-64 (amd64) machine. On arm64 (Apple Silicon) Embedded Python in the SCO CE image is reported not to
   import `iris`: the pages and the weather ingest then fail; the lot API (plain SQL) still works.
-- Disk: SCO image 1.62 GB compressed (several GB unpacked); web gateway 0.11 GB.
+- Disk: about 6 GB free for the first run. Images: SCO 1.6 GB to download, 3.9 GB unpacked; web gateway 0.3 GB.
+  IRIS data in `external/`: about 0.45 GB.
 - Ports 52773 and 1972 free; internet for the first run. No sudo needed.
 - Tests: Python 3, pytest (tested 3.13, 9.1).
 
