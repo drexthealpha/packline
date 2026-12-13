@@ -10,6 +10,7 @@
     "check:build": "node scripts/check-build.mjs",
     "typecheck": "tsc -b",
     "check:ux": "node ux/laws.mjs && node ux/nav.mjs",
+    "check:ux:quick": "node ux/laws.mjs --quick && node ux/nav.mjs",
     "shots": "node ux/shots.mjs",
     "fixtures": "python3 ux/make-fixtures.py"
   },

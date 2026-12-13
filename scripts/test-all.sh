@@ -2,7 +2,8 @@
 # Every Packline test in one go, stopping at the first failure:
 #   1 pytest (the rules on the CSV files; no Docker)
 #   2 the ObjectScript tests in the running SCO container (./setup.sh first)
-#   3 the screen checks, npm run check:ux and check:build, when src/ui has its packages
+#   3 the screen checks (quick: one phone size and 1280; FULL=1 for every size) and
+#     check:build, when src/ui has its packages
 #     (cd src/ui && npm ci)
 # A part that cannot run here is reported as skipped, with what it needs.
 set -euo pipefail
@@ -23,7 +24,8 @@ fi
 
 echo "== 3 screen checks"
 if [ -d src/ui/node_modules ]; then
-  (cd src/ui && npm run --silent check:ux && npm run --silent check:build)
+  ux=check:ux:quick; [ "${FULL:-0}" = 1 ] && ux=check:ux
+  (cd src/ui && npm run --silent "$ux" && npm run --silent check:build)
 else
   echo "skipped: no src/ui/node_modules (cd src/ui && npm ci, about 250 MB)"
 fi

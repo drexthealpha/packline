@@ -216,7 +216,7 @@ function PickPlan({ item }: { item: string }) {
         </Alert>
       )}
       {plan?.plan && (
-        <div className="grid grid-cols-1 gap-3" role="status" data-user-content>
+        <div className="grid min-w-0 grid-cols-1 gap-3" role="status" data-user-content>
           {plan.shortfall ? (
             <Alert variant="destructive">
               <TriangleAlert />
@@ -230,7 +230,9 @@ function PickPlan({ item }: { item: string }) {
               <AlertDescription>Take them in this order.</AlertDescription>
             </Alert>
           )}
+          {/* Its own scroll box: text at 200% scrolls the table, never the page. */}
           {plan.plan.length > 0 && (
+            <div className="max-w-full min-w-0 overflow-x-auto">
             <Table aria-label="Pick plan" data-user-content>
               <TableHeader>
                 <TableRow>
@@ -253,6 +255,7 @@ function PickPlan({ item }: { item: string }) {
                 ))}
               </TableBody>
             </Table>
+            </div>
           )}
         </div>
       )}
@@ -439,7 +442,7 @@ export default function LotsPage() {
               </div>
               {item && !known && <EmptyState icon={PackageOpen} title={`No item ${item}`}>Pick one from the list.</EmptyState>}
               {item && known && (
-                <Tabs defaultValue="next" className="gap-4">
+                <Tabs defaultValue="next" className="min-w-0 gap-4">
                   <TabsList>
                     <TabsTrigger value="next">
                       <PackageCheck aria-hidden /> Next lot
@@ -448,11 +451,11 @@ export default function LotsPage() {
                       <ListOrdered aria-hidden /> Pick plan
                     </TabsTrigger>
                   </TabsList>
-                  <TabsContent value="next">
+                  <TabsContent value="next" className="min-w-0">
                     <NextLotCard item={item} b={b} />
                   </TabsContent>
                   {/* Mounted from the start, so the tab opens at once on a slow phone (UX law U1 R1). */}
-                  <TabsContent value="plan" forceMount className="data-[state=inactive]:hidden">
+                  <TabsContent value="plan" forceMount className="min-w-0 data-[state=inactive]:hidden">
                     <PickPlan item={item} />
                   </TabsContent>
                 </Tabs>
