@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { logCall, offline, reopenIssue, useApi, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
+import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
 import { count, day, money, num1, pct, shortId, units, when } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
@@ -39,9 +39,10 @@ const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.n
 
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
   const { reload } = useBoard()
+  const asof = useAsOf()
   const [open, setOpen] = React.useState(false)
   // Opened from the scorecard there is no detail yet: fetch the POs when the dialog opens.
-  const fetched = useApi<SupplierDetail>(open && !detail ? `suppliers/${encodeURIComponent(supplier.supplierId)}` : null)
+  const fetched = useApi<SupplierDetail>(open && !detail ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
   const d = detail ?? (fetched.data?.supplierId === supplier.supplierId ? fetched.data : undefined)
   const due = d?.openPOs.filter((p) => p.dueSoon)
   const points = talkingPoints(supplier, due, d)

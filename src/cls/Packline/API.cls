@@ -14,6 +14,8 @@
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
 ///   GET  /kpis                               Packline's seven Business KPIs, as SCO reports them
+///   GET  /settings                           the damp-air settings (warehouse air, threshold, outdoor watch issues)
+///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
 /// weather source did not answer.
@@ -46,6 +48,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/issues/:uid/undo" Method="POST" Call="IssueUndo"/>
 <Route Url="/suppliers/:id/call" Method="POST" Call="SupplierCall"/>
 <Route Url="/kpis" Method="GET" Call="Kpis"/>
+<Route Url="/settings" Method="GET" Call="Settings"/>
+<Route Url="/settings" Method="POST" Call="SaveSettings"/>
 </Routes>
 }
 
@@ -110,7 +114,7 @@ ClassMethod Info() As %Status
     write {"app":"packline","snapshot":(..#SNAPSHOT),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
-                     "POST /suppliers/SUP-0005/call","/kpis"]}.%ToJSON()
+                     "POST /suppliers/SUP-0005/call","/kpis","/settings","POST /settings"]}.%ToJSON()
     quit $$$OK
 }
 
@@ -280,6 +284,78 @@ ClassMethod Kpis() As %Status
 {
     write {"kpis":(##class(Packline.SCO).Kpis())}.%ToJSON()
     quit $$$OK
+}
+
+/// The settings the damp-air rule reads (Packline.Humidity), as the page shows them.
+ClassMethod Settings() As %Status
+{
+    write ..SettingsNow().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod SettingsNow() As %DynamicObject
+{
+    set out = {"warehouseTempC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold())}
+    do out.%Set("outdoorIssue", ##class(Packline.Humidity).OutdoorIssue(), "boolean")
+    quit out
+}
+
+/// Sets the ones in the body; a bad value is a 400 and nothing is changed. They apply at the
+/// next forecast check (hourly, or Check the forecast now).
+ClassMethod SaveSettings() As %Status
+{
+    set type = %request.ContentType
+    set:type="" type = $get(%request.CgiEnvs("CONTENT_TYPE"))
+    set err = ..CheckSettings(%request.Content, type, .vals)
+    if err '= "" do ..Fail(..#HTTP400BADREQUEST, err) quit $$$OK
+    set key = ""
+    for {
+        set key = $order(vals(key), 1, v)
+        quit:key=""
+        set ^Packline(key) = v
+    }
+    write ..SettingsNow().%ToJSON()
+    quit $$$OK
+}
+
+/// "" and the values to set (vals(global name) = value), or what is wrong. Testable without
+/// a request: content is the raw body, type the Content-Type.
+ClassMethod CheckSettings(content, type As %String, Output vals) As %String
+{
+    kill vals
+    set text = ""
+    if $isobject(content) {
+        do content.Rewind()
+        while 'content.AtEnd { set text = text_content.Read(32000) }
+    } else {
+        set text = $get(content)
+    }
+    set example = "; send JSON like {""warehouseTempC"": 15, ""humidityThreshold"": 60, ""outdoorIssue"": true}"
+    quit:$zconvert($zstrip($piece(type, ";"), "<>W"), "L")'="application/json" "the body must be JSON (Content-Type: application/json)"_example
+    try {
+        set obj = ##class(%DynamicAbstractObject).%FromJSON(text)
+    } catch {
+        return "the body is not valid JSON"_example
+    }
+    quit:'obj.%IsA("%DynamicObject") "the body must be a JSON object"_example
+    set it = obj.%GetIterator(), n = 0
+    while it.%GetNext(.key, .v) {
+        set n = n + 1, t = obj.%GetTypeOf(key)
+        if key = "warehouseTempC" {
+            return:(t'="number")||(v<0)||(v>30) "warehouseTempC must be a number from 0 to 30 (degrees C)"
+            set vals("WarehouseTempC") = +v
+        } elseif key = "humidityThreshold" {
+            return:(t'="number")||(v'=(v\1))||(v<40)||(v>95) "humidityThreshold must be a whole number from 40 to 95 (%)"
+            set vals("HumidityThreshold") = +v
+        } elseif key = "outdoorIssue" {
+            return:t'="boolean" "outdoorIssue must be true or false"
+            set vals("OutdoorIssue") = +v
+        } else {
+            return "unknown setting "_key_example
+        }
+    }
+    quit:'n "no setting given"_example
+    quit ""
 }
 
 /// Reads the request body: none, or a JSON object whose optional "note" is text (kept to

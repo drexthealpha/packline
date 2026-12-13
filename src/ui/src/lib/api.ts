@@ -321,11 +321,38 @@ export function useApi<T>(path: string | null): Resource<T> {
   return { data: state.data, error: state.error, loading: state.loading, reload }
 }
 
+// ---------------------------------------------------------------- the date the numbers are worked out for
+// null: the data date (the API's default, ?asof= left out). Set by the date control in the menu.
+let asOf: string | null = null
+const asOfListeners = new Set<() => void>()
+export function setAsOf(d: string | null) {
+  asOf = d
+  asOfListeners.forEach((f) => f())
+}
+export function useAsOf(): string | null {
+  return React.useSyncExternalStore(
+    (f) => {
+      asOfListeners.add(f)
+      return () => asOfListeners.delete(f)
+    },
+    () => asOf,
+  )
+}
+/** The path with ?asof= (or &asof=) when a date is chosen. */
+export function withAsOf(path: string, d: string | null): string {
+  return d ? `${path}${path.includes("?") ? "&" : "?"}asof=${d}` : path
+}
+
+// ---------------------------------------------------------------- settings
+export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean }
+export const saveSettings = (s: Partial<Settings>) =>
+  api<Settings>("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
+
 // ---------------------------------------------------------------- the board, shared by every page
 const BoardContext = React.createContext<Resource<Board> | null>(null)
 
 export function BoardProvider({ children }: { children: React.ReactNode }) {
-  const board = useApi<Board>("board")
+  const board = useApi<Board>(withAsOf("board", useAsOf()))
   // Dates are read in the data's year (the snapshot), not the clock's.
   if (board.data?.asof) setDataYear(board.data.asof)
   return React.createElement(BoardContext.Provider, { value: board }, children)

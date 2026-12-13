@@ -11,7 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useApi, type Supplier, type SupplierDetail } from "@/lib/api"
+import { useApi, useAsOf, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
 import { count, day, money, num1, pct, shortId, units } from "@/lib/format"
 
 const weekly = {
@@ -133,7 +133,8 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
 }
 
 export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | undefined; onClose: () => void }) {
-  const detail = useApi<SupplierDetail>(supplier ? `suppliers/${encodeURIComponent(supplier.supplierId)}` : null)
+  const asof = useAsOf()
+  const detail = useApi<SupplierDetail>(supplier ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
   const d = detail.data?.supplierId === supplier?.supplierId ? detail.data : undefined
   return (
     <Sheet open={!!supplier} onOpenChange={(o) => !o && onClose()}>

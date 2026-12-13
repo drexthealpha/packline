@@ -12,7 +12,7 @@ cd packline
 ./setup.sh          # checks, dataset, SCO, Packline, data load, issues, KPIs (about 1 minute once images are pulled)
 ```
 
-Then open **http://localhost:52773/packline/** and sign in as `superuser`, password `SYS`.
+Then open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS`.
 
 ![The Monday page, served by the SCO container](docs/monday.png)
 
@@ -31,18 +31,18 @@ fresh install ("0 of 7 done"); after earlier runs, `./setup.sh --reset` first.
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
-5. **Lots**: pick Gingerbread Cookies (PART004), then **Pick plan** with 150: three lots, the 1 Jan lot is skipped
-   (it expires within 21 days).
-6. **Weather**: click **Check the forecast now**: still one issue per spell. The recorded forecast replays from the
-   current hour, so in a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
+5. **Lots**: **Last day to ship**: lots that go to stores only until Mon 14 Dec. Pick Gingerbread Cookies (PART004),
+   then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
+6. **Weather**: click **Check the forecast now**: still one issue per spell. The recording replays from the
+   current hour: in a new hour the issue moves with the spell ("1 issue moved to the new hours"). On **Issues**, the damp-air issue shows its SOP in SCO: 3 options.
 7. **IRIS BI dashboard** (menu, desktop), its own login `superuser`, `SYS`.
    On the deliveries table, Supplier = Golden Oven Bakery shows 186 on time, 106 late.
 
 The pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
-`cd src/ui && npm ci && npm run build`. The screen checks drive Chromium through Playwright; install it once with
-`npx playwright install chromium`, then `npm run check:ux`.
+`cd src/ui && npm ci && npm run build`. Screen checks (Playwright): `npx playwright install chromium` once,
+then `npm run check:ux`.
 
-No Docker? The board runs on the CSV files with plain Python 3:
+No Docker? Plain Python 3 on the CSV files:
 
 ```bash
 ./setup.sh --data-only
@@ -73,15 +73,10 @@ How each number is worked out:
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
 - **Issues**: one per event, with owner and next step. Hourly, Do-first issues whose problem cleared are closed.
 
-Settings, in the running stack (then **Check the forecast now** on the Weather page):
-
-```bash
-docker compose exec sco iris session IRIS -U SC
-set ^Packline("WarehouseTempC")=12        # warehouse air °C, default 15
-set ^Packline("HumidityThreshold")=55     # humidity inside that is damp, default 60
-set ^Packline("OutdoorIssue")=0           # no watch issue for outdoor 85%+, default 1
-halt
-```
+**Settings** (menu): warehouse air temperature (default 15 °C), humidity inside that counts as damp (default 60%),
+outdoor watch issue (default on); applied at the next forecast check. API:
+`curl -u superuser:SYS -H 'Content-Type: application/json' -d '{"humidityThreshold": 55}' localhost:52773/packline/settings` (400 on a bad value).
+The menu's date field sets `?asof=` for every page (default: the data date).
 
 ## How it works
 

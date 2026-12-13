@@ -146,6 +146,7 @@ def main():
          "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
+    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": True}   # GET and POST /settings
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "api.json"), "w", encoding="utf-8") as f:

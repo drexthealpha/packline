@@ -2,6 +2,7 @@ import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { ColumnDef } from "@tanstack/react-table"
 import {
+  CalendarClock,
   CalendarX2,
   ChartColumn,
   CircleCheckBig,
@@ -42,12 +43,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { api, offline, useApi, useBoard, type Board, type NextLot } from "@/lib/api"
+import { api, offline, useApi, useAsOf, useBoard, withAsOf, type Board, type NextLot } from "@/lib/api"
 import { count, day, shortId, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
 function NextLotCard({ item, b }: { item: string; b: Board }) {
-  const res = useApi<NextLot>(offline ? null : `lots/next?item=${encodeURIComponent(item)}`)
+  const res = useApi<NextLot>(offline ? null : withAsOf(`lots/next?item=${encodeURIComponent(item)}`, useAsOf()))
   const fromBoard = b.nextLots.find((p) => p.productId === item)
   const data = res.data?.item === item ? res.data : undefined
   const lot = offline ? fromBoard?.lot ?? null : data?.lot
@@ -138,6 +139,7 @@ const planSchema = z.object({
 type PlanForm = z.infer<typeof planSchema>
 
 function PickPlan({ item }: { item: string }) {
+  const asof = useAsOf()
   const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "", minDays: "21" } })
   const [plan, setPlan] = React.useState<NextLot | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -148,7 +150,7 @@ function PickPlan({ item }: { item: string }) {
     setBusy(true)
     setFailed(null)
     try {
-      setPlan(await api<NextLot>(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${v.minDays}`))
+      setPlan(await api<NextLot>(withAsOf(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${v.minDays}`, asof)))
     } catch (e) {
       setPlan(null)
       setFailed((e as Error).message)
@@ -276,7 +278,7 @@ function BandsChart({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ChartColumn className="size-5" aria-hidden /> Stock by days to expiry
+          <ChartColumn className="size-5" aria-hidden /> Stock by expiry
         </CardTitle>
       </CardHeader>
       <CardContent data-user-content>
@@ -317,7 +319,7 @@ function WriteOff({ b }: { b: Board }) {
         {b.writeOff.length > 0 && (
           <CardAction>
             <Button variant="outline" size="sm" onClick={copy}>
-              <ClipboardCopy aria-hidden /> Copy list
+              <ClipboardCopy aria-hidden /> Copy
             </Button>
           </CardAction>
         )}
@@ -351,6 +353,40 @@ function WriteOff({ b }: { b: Board }) {
     </Card>
   )
 }
+
+// ---------------------------------------------------------------- last day to ship
+/** The next lots whose last day to go to stores (removal date: expiry - 21 days) falls within
+ * the next 3 days: on Friday, through Monday. Up to 4, soonest first. */
+const SHIP_DAYS = 3
+function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
+  const to = (iso: string) => Math.round((Date.parse(iso) - Date.parse(b.asof)) / 86400000)
+  const due = b.nextLots
+    .filter((p) => p.lot?.removalDate && to(p.lot.removalDate) >= 0 && to(p.lot.removalDate) <= SHIP_DAYS)
+    .sort((a, c) => (a.lot!.removalDate! < c.lot!.removalDate! ? -1 : 1))
+  return (
+    <section data-ships aria-labelledby="ships" className="grid gap-2">
+      <h3 id="ships" className="flex items-center gap-2 font-medium">
+        <CalendarClock className="size-5" aria-hidden /> Last day to ship
+      </h3>
+      {due.length === 0 ? (
+        <p className="text-muted-foreground" data-user-content>Every next lot ships after {day(addDays(b.asof, SHIP_DAYS))}.</p>
+      ) : (
+        <ul className="grid gap-2" data-user-content>
+          {due.slice(0, 4).map((p) => (
+            <li key={p.productId}>
+              <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
+                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.removalDate!) === 0 ? "today" : day(p.lot!.removalDate)}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {due.length > 4 && <p className="text-muted-foreground">And {count(due.length - 4, "more item")}: see Every item below.</p>}
+    </section>
+  )
+}
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10)
 
 type Row = Board["nextLots"][number]
 
@@ -460,6 +496,7 @@ export default function LotsPage() {
                   </TabsContent>
                 </Tabs>
               )}
+              <LastDayToShip b={b} onPick={pick} />
             </CardContent>
           </Card>
           <div className="grid min-w-0 grid-cols-1 gap-6 2xl:grid-cols-2">

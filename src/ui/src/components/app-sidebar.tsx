@@ -1,4 +1,5 @@
-import { CalendarDays, Monitor, Warehouse } from "lucide-react"
+import * as React from "react"
+import { CalendarDays, Monitor, Settings, Warehouse } from "lucide-react"
 import { NavLink, useLocation } from "react-router"
 
 import {
@@ -16,7 +17,10 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { BI_DASHBOARD, lineDone, offline, useBoard, useTicks } from "@/lib/api"
+import { SettingsSheet } from "@/components/settings-sheet"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { BI_DASHBOARD, lineDone, offline, setAsOf, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { PAGES, knownPath, pageFor } from "@/lib/nav"
 import { day } from "@/lib/format"
 
@@ -35,13 +39,49 @@ function useCounts(): Record<string, number | undefined> {
   }
 }
 
+/** The date the numbers are worked out for (?asof=), the data date until Sam picks another. */
+function AsOfControl({ asof }: { asof: string | undefined }) {
+  const chosen = useAsOf()
+  const dataDate = React.useRef<string | undefined>(undefined)
+  if (!chosen && asof) dataDate.current = asof
+  const value = chosen ?? dataDate.current ?? ""
+  return (
+    <div className="grid gap-1 px-2 py-1">
+      <label htmlFor="asof" className="flex items-center gap-2 text-sm">
+        <CalendarDays className="size-4" aria-hidden /> Data as of {day(asof)}
+      </label>
+      <div className="flex gap-1">
+        <Input
+          id="asof"
+          type="date"
+          value={value}
+          onChange={(e) => {
+            const d = e.target.value
+            setAsOf(!d || d === dataDate.current ? null : d)
+          }}
+          className="h-12 min-w-0 flex-1"
+        />
+        {chosen && (
+          <Button variant="ghost" className="h-12" onClick={() => setAsOf(null)}>
+            Data date
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function AppSidebar() {
   const { pathname } = useLocation()
   const current = pageFor(pathname)
   const { loading, data } = useBoard()
   const counts = useCounts()
   const { setOpenMobile } = useSidebar()
+  const [settings, setSettings] = React.useState(false)
+  // The settings sheet sits outside the menu: on a phone the menu closes (and unmounts) when
+  // Settings is pressed.
   return (
+    <>
     <Sidebar collapsible="offcanvas">
       <SidebarHeader>
         <SidebarMenu>
@@ -87,6 +127,8 @@ export function AppSidebar() {
           <SidebarMenuItem>
             {loading && !data ? (
               <SidebarMenuSkeleton showIcon />
+            ) : !offline ? (
+              <AsOfControl asof={data?.asof} />
             ) : (
               <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
                 <div role="note">
@@ -96,6 +138,14 @@ export function AppSidebar() {
               </SidebarMenuButton>
             )}
           </SidebarMenuItem>
+          {!offline && (
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => (setOpenMobile(false), setSettings(true))}>
+                <Settings aria-hidden />
+                <span>Settings</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {!offline && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
@@ -111,5 +161,7 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+    {!offline && <SettingsSheet open={settings} onOpenChange={setSettings} />}
+    </>
   )
 }

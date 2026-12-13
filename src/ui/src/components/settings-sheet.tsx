@@ -1,0 +1,105 @@
+import * as React from "react"
+import { Save, Settings as SettingsIcon, TriangleAlert } from "lucide-react"
+import { toast } from "sonner"
+
+import { ErrorState, TableSkeleton } from "@/components/states"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Spinner } from "@/components/ui/spinner"
+import { saveSettings, useApi, type Settings } from "@/lib/api"
+
+/** The damp-air settings, stored in IRIS (^Packline): the warehouse's air temperature, the
+ * humidity inside that counts as damp, and whether outdoor 85%+ spells raise a watch issue.
+ * The API checks each value (400 on a bad one, and then nothing is changed). */
+export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const res = useApi<Settings>(open ? "settings" : null)
+  const [temp, setTemp] = React.useState("")
+  const [threshold, setThreshold] = React.useState("")
+  const [outdoor, setOutdoor] = React.useState("yes")
+  const [busy, setBusy] = React.useState(false)
+  const [failed, setFailed] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!res.data) return
+    setTemp(String(res.data.warehouseTempC))
+    setThreshold(String(res.data.humidityThreshold))
+    setOutdoor(res.data.outdoorIssue ? "yes" : "no")
+    setFailed(null)
+  }, [res.data])
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setFailed(null)
+    try {
+      // Sent as typed: the API says which value is wrong.
+      await saveSettings({ warehouseTempC: Number(temp.trim() || NaN), humidityThreshold: Number(threshold.trim() || NaN), outdoorIssue: outdoor === "yes" })
+      toast.success("Settings saved in IRIS", { description: "They apply at the next forecast check: hourly, or Check the forecast now on the Weather page." })
+      onOpenChange(false)
+    } catch (err) {
+      setFailed((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full gap-0 sm:max-w-md">
+        <SheetHeader className="border-b">
+          <SheetTitle className="flex items-center gap-2 text-xl">
+            <SettingsIcon className="size-5" aria-hidden /> Settings
+          </SheetTitle>
+          <SheetDescription>When the air in the warehouse counts as damp.</SheetDescription>
+        </SheetHeader>
+        {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the settings" />}
+        {!res.data && !res.error && <TableSkeleton rows={3} what="the settings" />}
+        {res.data && (
+          <form onSubmit={(e) => void save(e)} className="grid gap-5 overflow-y-auto p-4" noValidate data-settings>
+            <div className="grid gap-2">
+              <Label htmlFor="set-temp">Warehouse air temperature (°C)</Label>
+              <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
+              <p id="set-temp-help" className="text-muted-foreground text-sm">
+                0 to 30. Outdoor air is judged as it would be at this temperature.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-threshold">Damp from (% humidity inside)</Label>
+              <Input id="set-threshold" inputMode="numeric" autoComplete="off" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-describedby="set-threshold-help" />
+              <p id="set-threshold-help" className="text-muted-foreground text-sm">
+                40 to 95, whole numbers. 3 hours at or above it raise a damp-air issue.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-outdoor">Watch issue for outdoor humidity of 85% or more</Label>
+              <Select value={outdoor} onValueChange={setOutdoor}>
+                <SelectTrigger id="set-outdoor" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">Yes, raise a low-severity issue</SelectItem>
+                  <SelectItem value="no">No</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {failed && (
+              <Alert variant="destructive" role="alert">
+                <TriangleAlert />
+                <AlertTitle>Not saved</AlertTitle>
+                <AlertDescription>{failed}</AlertDescription>
+              </Alert>
+            )}
+            <SheetFooter className="p-0">
+              <Button type="submit" disabled={busy}>
+                {busy ? <Spinner /> : <Save aria-hidden />} {busy ? "Saving…" : "Save"}
+              </Button>
+            </SheetFooter>
+          </form>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}

@@ -181,7 +181,8 @@
 
 /* The keyboard focus is always seen: a 2 px ring at 3:1 or more, on every control,
    whatever a component sets (U5 R5). */
-:focus-visible {
+:focus-visible,
+input[type="date"]:focus-within {
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px !important;
 }

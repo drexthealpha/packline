@@ -66,6 +66,17 @@ export const STATES = [
       await p.waitForTimeout(200)
     },
   },
+  {
+    name: "settings-sheet",
+    hash: "/",
+    ready: async (p) => {
+      const btn = p.getByRole("button", { name: "Settings", exact: true })
+      if (!(await btn.isVisible())) await p.getByRole("button", { name: /^Menu/ }).click()
+      await btn.click()
+      await p.getByLabel(/^Damp from/).waitFor()
+      await p.waitForTimeout(600) // the sheet slides in for 500 ms
+    },
+  },
   { name: "not-found", hash: "/no-such-page" },
 ]
 

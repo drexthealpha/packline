@@ -92,6 +92,41 @@ Method TestWeatherDownIs502()
     &sql(DELETE FROM Ens_Util.Log WHERE ConfigName = 'Packline.HumidityService' AND Text [ '127.0.0.1:1')
 }
 
+/// GET /settings shows the damp-air settings; POST /settings changes them, and a bad value
+/// is a 400 that changes nothing.
+Method TestSettings()
+{
+    for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" set was(g) = $get(^Packline(g), "<none>")
+    try {
+        set out = ..Call("GET", "/settings", "", .status)
+        do $$$AssertEquals(status, 200, "GET /settings")
+        do $$$AssertEquals(out.humidityThreshold, ##class(Packline.Humidity).Threshold())
+        for body = "{""humidityThreshold"":101}", "{""humidityThreshold"":55.5}", "{""humidityThreshold"":""60""}", "{""warehouseTempC"":-3}", "{""outdoorIssue"":1}", "{""colour"":""red""}", "{}", "[1]", "{not json" {
+            set out = ..Call("POST", "/settings", body, .status, , "application/json")
+            do $$$AssertEquals(status, 400, "settings "_body_" is 400")
+            do $$$AssertTrue($isobject(out) && (out.error '= ""), "with an error message")
+        }
+        set out = ..Call("POST", "/settings", "{""humidityThreshold"":60}", .status, , "text/plain")
+        do $$$AssertEquals(status, 400, "settings as text/plain is 400")
+        // A bad value next to a good one: nothing is set.
+        set before = $get(^Packline("HumidityThreshold"))
+        do ..Call("POST", "/settings", "{""humidityThreshold"":58,""warehouseTempC"":99}", .status, , "application/json")
+        do $$$AssertEquals($get(^Packline("HumidityThreshold")), before, "nothing set when one value is bad")
+        set out = ..Call("POST", "/settings", "{""humidityThreshold"":58,""warehouseTempC"":12.5,""outdoorIssue"":false}", .status, , "application/json")
+        do $$$AssertEquals(status, 200, "good settings")
+        do $$$AssertEquals(^Packline("HumidityThreshold"), 58)
+        do $$$AssertEquals(^Packline("WarehouseTempC"), 12.5)
+        do $$$AssertEquals(^Packline("OutdoorIssue"), 0)
+        do $$$AssertEquals(out.warehouseTempC, 12.5, "the answer shows them")
+        do $$$AssertEquals(out.outdoorIssue, 0)
+    } catch ex {
+        do $$$AssertTrue(0, "error: "_ex.DisplayString())
+    }
+    for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" {
+        if was(g) = "<none>" { kill ^Packline(g) } else { set ^Packline(g) = was(g) }
+    }
+}
+
 /// Bad arguments are 400; a method the route does not take is 405 with an Allow header.
 Method TestBadArgumentsAndMethods()
 {
