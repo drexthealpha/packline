@@ -33,7 +33,7 @@ const VIEWPORTS = QUICK ? [PHONES[0], DESKTOP] : [...PHONES, DESKTOP]
 
 // U3 R16: the sentence a person should be able to say after 5 seconds, per screen.
 const PURPOSE = {
-  "Monday morning": "What to do first this Monday",
+  "Plan for the day": "What to do first this morning",
   Suppliers: "Whom to call first",
   Lots: "Which lot to pack next and what to pull",
   Weather: "When damp air comes",
@@ -446,7 +446,7 @@ async function pageChecks(page, where, vp, theme) {
 //   S3 the tab title names the screen ("No such page" for an unknown address)
 //   S4 a form showing an error shows no result from an earlier, valid entry
 //   S5 every Monday card shows its "Next:" step, phones included
-const TITLES = { "": "Monday", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
+const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux

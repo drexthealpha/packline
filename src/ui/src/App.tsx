@@ -33,7 +33,7 @@ function NotFound() {
       <EmptyState icon={Compass} title="Pick a screen from the menu">
         <Button asChild variant="outline" className="mt-2" data-primary>
           <Link to="/">
-            <CalendarCheck aria-hidden /> Back to Monday
+            <CalendarCheck aria-hidden /> Back to the plan
           </Link>
         </Button>
       </EmptyState>

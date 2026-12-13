@@ -3,7 +3,7 @@ import { CalendarCheck, CloudRain, Package, ShoppingCart, TriangleAlert, Truck }
 
 /** Every page, in the order Sam works through them on Monday. */
 export const PAGES: { path: string; title: string; icon: LucideIcon; question: string }[] = [
-  { path: "/", title: "Monday", icon: CalendarCheck, question: "What do I do first?" },
+  { path: "/", title: "Plan", icon: CalendarCheck, question: "What do I do first?" },
   { path: "/suppliers", title: "Suppliers", icon: Truck, question: "Whom do I call?" },
   { path: "/lots", title: "Lots", icon: Package, question: "Which lot do I pack, what do I pull?" },
   { path: "/weather", title: "Weather", icon: CloudRain, question: "When does damp air come?" },

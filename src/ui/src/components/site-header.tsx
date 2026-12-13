@@ -31,11 +31,9 @@ const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:p
  * behind the damp-air alerts live or a recording. Live: api.weather.gov, with the time
  * Packline fetched it. Recorded: the offline mock replays a recorded forecast for the
  * coming hours. It names no date. */
-/** "08:00" when fetched today on this computer, else "Sat 12 Dec, 08:00". */
+/** "Sun 13 Dec, 08:00 real time": the real clock, not the contest's today. */
 function fetched(iso: string) {
-  const d = new Date(iso)
-  const t = when(iso)
-  return !Number.isNaN(d.getTime()) && d.toDateString() === new Date().toDateString() ? `today ${t.slice(-5)}` : t
+  return `${when(iso)} real time`
 }
 
 export function ForecastBadge({ humidity, className }: { humidity: Board["humidity"] | undefined; className?: string }) {

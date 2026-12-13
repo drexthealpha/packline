@@ -125,7 +125,7 @@ export default function WeatherPage() {
               {/* One "now": live or recorded, and the clock the times are in. */}
               {h && (
                 <p className="text-muted-foreground mt-1" data-forecast-line>
-                  {h.source === "mock" ? "Forecast: recorded (live site unreachable), replayed for the coming hours." : `Forecast: live${h.fetchedAt ? `, fetched at ${when(h.fetchedAt).slice(-5)}` : ""}.`} Times are warehouse time ({WAREHOUSE_ZONE}).
+                  {h.source === "mock" ? "Forecast: recorded (live site unreachable), replayed for the coming hours." : `Forecast: live${h.fetchedAt ? `, fetched ${when(h.fetchedAt)} real time` : ""}.`} Times are warehouse time ({WAREHOUSE_ZONE}).
                   {" "}The forecast is the real coming week; stock and orders are the contest's Fri 11 Dec.
                 </p>
               )}
@@ -171,7 +171,7 @@ export default function WeatherPage() {
                           {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
                         </Badge>{" "}
                         <span className="text-foreground">{g.said}</span>
-                        <span className="block text-sm">last {when(g.last)}</span>
+                        <span className="block text-sm">last {when(g.last)} real time</span>
                       </li>
                     ))}
                   </ul>

@@ -14,7 +14,7 @@ cd packline
 
 Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS`.
 
-![The Monday page, served by SCO](docs/monday.png)
+![The plan page, served by SCO](docs/monday.png)
 
 > Tested 13 Dec 2026 from a fresh clone on Linux (Docker 29), SCO CE 2026.1-1.7.3: setup, `--reset`, `--ipm` (IPM 0.10.11),
 > pytest, ObjectScript tests, `npm run check:ux`, pages at 1280, 390 and 360 px.
@@ -23,10 +23,10 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
 
-1. **Monday** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by what is due
+1. **Plan** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by what is due
    this week; chase FedEx shipment d9882c88, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
-   **Monday** count drops. Reload: the tick stays (closed in SCO).
+   **Plan** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO's KPI raises one issue per expiring lot, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.

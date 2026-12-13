@@ -70,7 +70,7 @@ function useDone(b: Board | undefined, reload: () => void) {
     try {
       // A line can stand for several SCO issues (the pack-first lots): all of them change.
       for (const uid of a.uids ?? [a.uid]) {
-        await (done ? closeIssue(uid, `Done on the Monday page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(uid))
+        await (done ? closeIssue(uid, `Done on the plan page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(uid))
       }
       setLocal((m) => ({ ...m, [a.text]: done }))
       reload()
@@ -386,7 +386,7 @@ export default function MondayPage() {
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
         icon={CalendarCheck}
-        title="Monday morning"
+        title="Plan for the day"
         description={
           b ? (
             // Which date it is, first at every width: the contest's today, 11 Dec, as the
@@ -396,7 +396,7 @@ export default function MondayPage() {
                 {preview ? `Preview of ${day(b.asof)}.` : `Today: ${day(b.asof)} (the contest's today).`}
               </span>
               <span className="max-sm:hidden">
-                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {b.humidity?.source === "mock" ? "recorded forecast, replayed for the coming hours" : "live forecast"}.
+                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather times are real dates ({b.humidity?.source === "mock" ? "recorded forecast" : "live forecast"}).
               </span>
             </>
           ) : (
