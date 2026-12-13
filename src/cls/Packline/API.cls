@@ -245,6 +245,9 @@ ClassMethod Issues() As %Status
         try {
             set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
             set row.owner = data.owner, row.nextStep = data.nextStep
+            // SCO's description holds whole sentences that fit its 128 characters; the full
+            // line, when longer, is kept in issueData.
+            if data.text '= "" set row.description = data.text
         } catch { }
         // The damp-air SOP: the analysis SCO keeps on the issue (Packline.DampAirSOP).
         if kind = "damp" set row.workflow = ##class(Packline.Workflow).Latest(rs.uid)

@@ -381,23 +381,53 @@ LABEL = {"short": "Short on the shelf", "call": "Supplier", "pull": "Pull expire
          "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
 
 
-def fit(text, n=128):
+SCO_DESCRIPTION = 128   # SC_Data.Issue.description, characters
+SCO_ISSUE_DATA = 512    # SC_Data.Issue.issueData
+
+
+def fit(text, n=SCO_DESCRIPTION):
     """Cut at a word so it fits SCO's description (128 characters), with an ellipsis."""
     if len(text) <= n:
         return text
     return text[:n - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
+def sco_description(label, text, n=SCO_DESCRIPTION):
+    """What fits SCO's description whole, so it reads as a sentence in SCO too: the label and
+    the text; else the text alone; else its first whole sentences; else its first clause
+    (up to a ";"); only then a cut with an ellipsis."""
+    import re
+    for whole in ((f"{label}: {text}",) if label else ()) + (text,):
+        if len(whole) <= n:
+            return whole
+    out = ""
+    for s in re.split(r"(?<=[.!?])(?<!Co\.)\s+(?=[A-Z])", text):   # not after "Nut Co."
+        if len((out + " " + s).strip()) > n:
+            break
+        out = (out + " " + s).strip()
+    if out:
+        return out
+    first = text.split("; ")[0].rstrip(".") + "."
+    return first if len(first) <= n else fit(text, n)
+
+
 def action_issue(item):
-    """The SCO issue body for one "Do first" line (POST /api/SC/scdata/v1/issues)."""
+    """The SCO issue body for one "Do first" line (POST /api/SC/scdata/v1/issues). The
+    description is whole sentences that fit SCO's field; the full line, when longer, is in
+    issueData ("text"), which Packline's Issues page shows."""
     import json
     obj = {"short": "Product", "call": "Supplier"}.get(item["kind"], "Location")
-    return {"uid": item["uid"], "description": fit(f"{LABEL[item['kind']]}: {item['text']}"),
+    desc = sco_description(LABEL[item["kind"]], item["text"])
+    data = {"owner": item["owner"], "nextStep": item["nextStep"], "raisedBy": "Packline"}
+    if desc != item["text"] and not desc.startswith(f"{LABEL[item['kind']]}: "):
+        data["text"] = item["text"]
+        # issueData holds 512 characters: the next step keeps its first whole sentences.
+        room = SCO_ISSUE_DATA - len(json.dumps(dict(data, nextStep="")))
+        data["nextStep"] = sco_description("", item["nextStep"], room)
+    return {"uid": item["uid"], "description": desc,
             "severity": item.get("severity") or SEVERITY[item["kind"]], "impactedObjectType": obj,
             "impactedObjectId": (item["ref"] if obj != "Location" else None) or "LOC-WARE-001", "triggerType": "API",
-            "triggerObjectId": "PacklineDoFirst",
-            "issueData": json.dumps({"owner": item["owner"], "nextStep": item["nextStep"],
-                                     "raisedBy": "Packline"})}
+            "triggerObjectId": "PacklineDoFirst", "issueData": json.dumps(data)}
 
 
 def apply_revenue(revenue, by_name, source):
@@ -516,7 +546,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             todo.append(("call", s["supplierId"],
                 f"Call {s['name']} ({s['standing']}, score {plain.num(s['score'], 1)}): on time "
                 f"{s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}; "
-                f"{plain.count(s['openPOsDueSoon'], 'open PO')} due within 7 days not shipped yet."))
+                f"{plain.count(s['openPOsDueSoon'], 'unshipped PO')} due within 7 days."))
     if writeoff:
         todo.append(("pull", None,
                      f"Pull {plain.count(expiring['unitsExpired'], 'expired unit')} in "

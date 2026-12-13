@@ -105,4 +105,6 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     errs = routes["production/errors"]
     assert errs["errors"] == sum(g["count"] for g in errs["groups"] if g["type"] == "error")
     for issue in routes["issues"]["issues"]:
-        assert len(issue["description"]) <= 128 and not re.search(r"\d{4}-\d\d-\d\d", issue["description"])
+        # SCO keeps 128 characters; a longer "Do first" line is shown whole from issueData.
+        assert issue["kind"] == "doFirst" or len(issue["description"]) <= 128
+        assert not re.search(r"\d{4}-\d\d-\d\d", issue["description"]) and "…" not in issue["description"]

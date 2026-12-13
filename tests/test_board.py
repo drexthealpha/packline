@@ -294,3 +294,25 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     assert by_id["SUP-0003"]["advice"].startswith("Chase FedEx shipment d9882c88: 440 Candy Canes (12 ct), due Wed 9 Dec")
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
+
+
+def test_sco_descriptions_read_whole(data):
+    """SCO's issue description holds 128 characters: every "Do first" line goes in as whole
+    sentences, never cut mid-sentence with an ellipsis; a longer line is kept in full in
+    issueData (512 characters), which Packline's Issues page shows."""
+    import json
+    for asof in ("2026-12-11", "2026-12-14", "2026-12-18"):
+        for a in board.monday_board(data, asof)["actionItems"]:
+            if not (a["uid"] or "").startswith("DO-"):
+                continue
+            body = board.action_issue(a)
+            d = body["description"]
+            assert len(d) <= 128 and not d.endswith("…") and d.endswith("."), d
+            assert len(body["issueData"]) <= 512
+            step = json.loads(body["issueData"])["nextStep"]
+            assert a["nextStep"].startswith(step) and step.endswith("."), step
+            if d not in (a["text"], f"{board.LABEL[a['kind']]}: {a['text']}"):
+                assert a["text"].startswith(d[:-1]) and json.loads(body["issueData"])["text"] == a["text"]
+    card = board.monday_board(data, "2026-12-11")["actionItems"][0]
+    assert board.action_issue(card)["description"] == (
+        "104 Candy Canes (12 ct) short on the shelf for orders due by Fri 18 Dec; what is due by then covers it.")

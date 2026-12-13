@@ -97,7 +97,8 @@ def main():
         if not (a["uid"] or "").startswith("DO-"):
             continue      # points at the damp-spell or SCO's mark-down issues below
         body = board.action_issue(a)
-        issues.append({"uid": a["uid"], "kind": "doFirst", "description": body["description"],
+        issues.append({"uid": a["uid"], "kind": "doFirst",
+                       "description": json.loads(body["issueData"]).get("text", body["description"]),
                        "severity": body["severity"], "objectType": body["impactedObjectType"],
                        "objectId": body["impactedObjectId"], "trigger": "PacklineDoFirst", "status": "open",
                        "note": "", "closed": "", "owner": a["owner"], "nextStep": a["nextStep"]})

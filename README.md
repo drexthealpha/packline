@@ -64,8 +64,8 @@ How each number is worked out:
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot expiring within 21 days is skipped (`minDays=20` keeps day 21); pack first from expiry - 30.
-- **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days.
-- **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
+- **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
+- **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date.
 - **Late store order**: open or part-shipped, committed ship date passed, units still to ship.
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
@@ -119,7 +119,7 @@ hourly service and KPIs. Re-running is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 115 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 116 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # one-minute smoke: pytest, one API call per page
