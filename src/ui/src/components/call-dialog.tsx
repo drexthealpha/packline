@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ClipboardCopy, PhoneCall, PhoneOutgoing } from "lucide-react"
+import { ClipboardCopy, FileText, PhoneCall, PhoneOutgoing } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -16,34 +16,35 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { logCall, offline, reopenIssue, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
+import { logCall, offline, reopenIssue, useApi, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
 import { count, day, money, num1, pct, shortId, units, when } from "@/lib/format"
 
+type OpenPO = SupplierDetail["openPOs"][number]
+
 /** What Sam says on the phone, at most four points (UX law U3 R2: about four things held in
- * mind): the record, then the POs due this week, the rest folded into the last point. */
-function talkingPoints(s: Supplier, d?: SupplierDetail): string[] {
-  const due = d?.openPOs.filter((p) => p.dueSoon) ?? []
-  const po = (p: SupplierDetail["openPOs"][number]) =>
-    `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${money(p.value)}: ${p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")}.`
+ * mind): the record, the POs due this week (listed in full below the points), and what is
+ * on the way but already late. */
+function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetail): string[] {
   const lines = [
     `On time ${pct(s.onTimePct)} of ${count(s.delivered, "delivery", "deliveries")} against the PO date; ${count(s.lateDeliveries, "late delivery", "late deliveries")}, ${num1(s.avgDaysLate)} days late on average.`,
   ]
-  const rest: string[] = []
-  if (due.length) {
-    due.slice(0, 2).forEach((p) => lines.push(`${po(p)} Confirm the ship date.`))
-    if (due.length > 2) rest.push(`Also confirm ${due.slice(2).map((p) => `PO ${shortId(p.poId)} (${day(p.requestedDeliveryDate)})`).join(", ")}.`)
-  } else if (s.openPOsDueSoon) {
-    lines.push(`${count(s.openPOsDueSoon, "open PO")} due within 7 days, not shipped yet: confirm the ship dates.`)
-  }
-  if (d?.overdueInTransit.length) rest.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date.`)
-  if (rest.length) lines.push(rest.join(" "))
+  const n = due?.length ?? s.openPOsDueSoon
+  if (n) lines.push(`Confirm the ship date of ${n === 1 ? "the PO" : `each of the ${n} open POs`} due within 7 days, not shipped yet.`)
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and already past the PO date.`)
   return lines
 }
 
+const poLine = (p: OpenPO) => `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${money(p.value)}`
+const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")
+
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
-  const points = talkingPoints(supplier, detail)
   const { reload } = useBoard()
   const [open, setOpen] = React.useState(false)
+  // Opened from the scorecard there is no detail yet: fetch the POs when the dialog opens.
+  const fetched = useApi<SupplierDetail>(open && !detail ? `suppliers/${encodeURIComponent(supplier.supplierId)}` : null)
+  const d = detail ?? (fetched.data?.supplierId === supplier.supplierId ? fetched.data : undefined)
+  const due = d?.openPOs.filter((p) => p.dueSoon)
+  const points = talkingPoints(supplier, due, d)
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const id = `call-note-${supplier.supplierId}`
@@ -74,7 +75,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-28">
             <PhoneCall className="size-5" aria-hidden /> Call {supplier.name}
@@ -86,6 +87,29 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             <li key={p}>{p}</li>
           ))}
         </ol>
+        {supplier.openPOsDueSoon > 0 && (
+          <section aria-labelledby={`${id}-pos`} className="grid gap-2">
+            <h3 id={`${id}-pos`} className="flex items-center gap-2 font-semibold">
+              <FileText className="size-5" aria-hidden /> POs due within 7 days
+            </h3>
+            {due ? (
+              <ul className="grid gap-2" data-user-content>
+                {due.map((p) => (
+                  <li key={p.poId} className="bg-muted/50 rounded-md px-3 py-2">
+                    <span className="block font-medium">{poLine(p)}</span>
+                    <span className="text-muted-foreground block">{poItems(p)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : fetched.error ? (
+              <p className="text-muted-foreground">Could not load the POs: open Details.</p>
+            ) : (
+              <p className="text-muted-foreground flex items-center gap-2" role="status">
+                <Spinner /> Fetching the POs from SCO…
+              </p>
+            )}
+          </section>
+        )}
         {supplier.lastCall && (
           <p className="text-muted-foreground" data-user-content>
             Last call in SCO: {when(supplier.lastCall.when)}. {supplier.lastCall.note}
@@ -101,7 +125,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           <Button
             variant="outline"
             onClick={() => {
-              navigator.clipboard?.writeText(`${supplier.name}\n` + points.map((p, i) => `${i + 1}. ${p}`).join("\n")).then(
+              navigator.clipboard?.writeText(`${supplier.name}\n` + points.map((p, i) => `${i + 1}. ${p}`).join("\n") + (due ?? []).map((p) => `\n- ${poLine(p)}: ${poItems(p)}`).join("")).then(
                 () => toast.success("Talking points copied"),
                 () => toast.error("Could not copy: select the text instead"),
               )
