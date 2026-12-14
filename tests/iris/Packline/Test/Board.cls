@@ -89,11 +89,14 @@ Method TestMarkDownSummaryMatchesSQL()
         set w = w + 1
     }
     do $$$AssertEquals(w, 3, "three expiry weeks")
-    // The card's first line, from the same SQL: the rule, the share of units, the units that
-    // expire within 7 days (1 to 7 days left).
+    // The card's first line, from the same SQL: the rule and the share of units; under Details,
+    // the units that expire within 7 days (1 to 7 days left).
     set it = b.cards.%GetIterator(), card = ""
     while it.%GetNext(, .c) { if c.kind = "expiring" set card = c }
-    do $$$AssertEquals(card.headline, win_"-day rule: "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores; "_$fnumber(wk(0), ",", 0)_" units expire within 7 days.")
+    do $$$AssertEquals(card.headline, win_"-day rule: "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores.")
+    set found = 0, it = card.details.%GetIterator()
+    while it.%GetNext(, .d) { if d [ ("Start with the "_$fnumber(wk(0), ",", 0)_" units") set found = 1 }
+    do $$$AssertTrue(found, "the 7-day units are under Details")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }
 }
