@@ -235,6 +235,46 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=(), sales_lines=Non
     return out
 
 
+def hold_ups(late, data, week):
+    """What holds up each late store order: its baskets with units still to ship, and the parts
+    of them (bill of materials, primary components) that are short on the shelf this week
+    (packweek's week["short"]: need over stock with more than 21 days left). An order with no
+    short part has every part on the shelf: it waits on picking and shipping, not on stock."""
+    names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
+    short = {r["productId"]: r for r in week["short"]}
+    sent = defaultdict(float)
+    for x in data["salesShipmentLines"]:
+        sent[_g(x, "salesOrderLineId")] += to_number(_g(x, "quantityShipped"))
+    parts = defaultdict(set)
+    for row in data["BOM"]:
+        if str(_g(row, "isAlternate") or "0").strip() not in ("1", "YES", "Yes", "true"):
+            parts[_g(row, "productId")].add(_g(row, "itemId"))
+    baskets = defaultdict(list)
+    for line in data["salesOrderLines"]:
+        left = to_number(_g(line, "Quantity")) - sent[_g(line, "uid")]
+        if left > 0:
+            baskets[_g(line, "salesOrderId")].append((_g(line, "ProductId"), left))
+    for o in late["orders"]:
+        rows = baskets.get(o["orderId"], [])
+        o["baskets"] = [{"productId": p, "name": names.get(p, p), "units": u} for p, u in rows]
+        held = sorted({i for p, _ in rows for i in parts[p] if i in short})
+        o["short"] = [{"productId": i, "name": short[i]["name"]} for i in held]
+    late["heldByStock"] = sum(1 for o in late["orders"] if o["short"])
+    return late
+
+
+def late_step(late):
+    """The late-orders card's next step, from hold_ups: ship the orders whose parts are all on
+    the shelf, oldest first; the others wait on the parts short on the shelf."""
+    held = [o for o in late["orders"] if o.get("short")]
+    if not held:
+        return NEXT_STEP["late"]
+    parts = sorted({p["name"] for o in held for p in o["short"]})
+    free = late["count"] - len(held)
+    out = (f"Ship the {plain.num(free)} with every part on the shelf first, oldest first; " if free else "")
+    return out + (f"{plain.num(len(held))} wait on {', '.join(parts)}, short on the shelf. Tell the stores the new date.")
+
+
 def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipment_lines=()):
     """Revenue per finished product, orders placed by asof, two ways:
       revenue  booked: the sales order line value, open orders included
@@ -674,6 +714,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             if b.get("supplierId") in by_sup:
                 b.update(standing=by_sup[b["supplierId"]]["standing"],
                          onTimePct=by_sup[b["supplierId"]]["onTimePct"])
+    hold_ups(late, data, week)
     chase = chase_by_supplier(week)
     for s in suppliers:
         s["chase"] = chase.get(s["supplierId"], [])

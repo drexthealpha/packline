@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { ChartBar, CircleCheckBig, Clock, DollarSign, Gift, ShoppingCart, Store } from "lucide-react"
+import { ChartBar, CircleCheckBig, Clock, DollarSign, Gift, PackageX, ShoppingCart, Store } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts"
 
 import { DataTable, SortHeader } from "@/components/data-table"
@@ -11,7 +11,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBoard, type LateOrder } from "@/lib/api"
-import { count, day, money, money0, shortId } from "@/lib/format"
+import { count, day, money, money0, shortId, units } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { WrapTick, wrappedChartHeight } from "@/components/wrap-tick"
 
@@ -40,6 +40,25 @@ export default function OrdersPage() {
         cell: ({ getValue }) => (
           <span className="flex items-center gap-1.5">
             <Store className="text-muted-foreground size-4" aria-hidden /> {getValue() as string}
+          </span>
+        ),
+      },
+      {
+        // What holds it up (board.hold_ups): its basket, and the part of it short on the shelf.
+        id: "held",
+        accessorFn: (o) => (o.short ?? []).map((p) => p.name).join(", "),
+        meta: { label: "Held up by", className: "whitespace-normal" },
+        header: ({ column }) => <SortHeader column={column} title="Held up by" />,
+        cell: ({ row }) => (
+          <span className="grid gap-0.5">
+            <span>{(row.original.baskets ?? []).map((k) => (k.units === 1 ? k.name : `${units(k.units)} × ${k.name}`)).join(", ")}</span>
+            {row.original.short?.length ? (
+              <span className="text-destructive flex items-start gap-1 text-sm">
+                <PackageX className="mt-0.5 size-4 shrink-0" aria-hidden /> Short: {row.original.short.map((p) => p.name).join(", ")}
+              </span>
+            ) : (
+              <span className="text-muted-foreground text-sm">Every part on the shelf</span>
+            )}
           </span>
         ),
       },
@@ -79,6 +98,11 @@ export default function OrdersPage() {
               <CardDescription>
                 <span data-user-content>{shown.length}</span> late {shown.length === 1 ? "order" : "orders"}
                 {customer === "all" ? "" : <> for <span data-user-content>{customer}</span></>}, <span data-user-content>{money(shown.reduce((t, o) => t + o.unshipped, 0))}</span> unshipped.
+                {b.lateSalesOrders.heldByStock != null && customer === "all" ? (
+                  <span data-held>
+                    {" "}<span data-user-content>{b.lateSalesOrders.heldByStock}</span> wait on a part short on the shelf<span className="max-sm:hidden">; the rest have every part</span>.
+                  </span>
+                ) : null}
                 <span className="max-sm:hidden"> Most overdue first.</span>
                 {b.lateSalesOrders.shippedInFull ? (
                   <span data-shipped-in-full>
@@ -99,6 +123,8 @@ export default function OrdersPage() {
                   searchPlaceholder="Find an order or store"
                   primarySearch
                   initialSorting={[{ id: "daysLate", desc: true }]}
+                  // Status is in the order's row data; hidden so "Held up by" fits at 1280 px (Columns brings it back).
+                  initialHidden={["status"]}
                   pageSize={10}
                   columnFilters={customer === "all" ? [] : [{ id: "store", value: customer }]}
                   emptyText="No late order for that store."
