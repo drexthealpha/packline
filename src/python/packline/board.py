@@ -32,6 +32,8 @@ def short_text(r, days, by):
     head = f"{plain.num(r['gap'])} {r['name']} short on the shelf"
     if r["shortfall"]:
         out = f"{head}; {plain.num(r['shortfall'])} not covered by what is due by {plain.day(by)}: order now."
+    elif cover.when(r.get("coverPlan") or {}):
+        out = f"{head}: {cover.when(r['coverPlan'])}."
     else:
         out = f"{head}, covered by {plain.day(by)}."
     late = [c for c in r["cover"] if c["overdue"]]

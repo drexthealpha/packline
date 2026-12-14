@@ -403,12 +403,12 @@ function ShortThisWeek({ b }: { b: Board }) {
                       <Badge variant="destructive" data-status>
                         <PackageX aria-hidden /> {units(r.shortfall)} short by {by}: order now
                       </Badge>
-                    ) : r.cover.some((c) => c.overdue) ? (
-                      <Tone level="warn">
-                        {units(r.gap)} short on the shelf; covered by {by}, but one arrival is {count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.
-                      </Tone>
                     ) : (
-                      <Tone level="warn">{units(r.gap)} short on the shelf; covered by {by}</Tone>
+                      // The same phrase as the cards (cover.when): one rule, one date.
+                      <Tone level="warn">
+                        {units(r.gap)} short on the shelf; {r.coverText ?? `covered by ${by}`}
+                        {r.cover.some((c) => c.overdue) ? `. One arrival is ${count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.` : ""}
+                      </Tone>
                     )}
                   </TableCell>
                   {/* Every text cell wraps (one cover per line), so the table stays in the card at 1280. */}

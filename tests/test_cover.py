@@ -30,7 +30,7 @@ def test_order_what_cannot_be_counted_on():
     p = cover.plan(_row(80), supply, F, sources, {"C": "Cee"}, "2026-12-11", "2026-12-15")
     assert (p["inBy"], p["countOn"], p["order"]) == (None, 0, 80)
     assert (p["supplier"]["supplierId"], p["supplier"]["arrives"], p["supplier"]["chanceByEnd"]) == ("C", "2026-12-15", 100)
-    assert cover.text(p) == "only 0 are 90% sure by Tue 15 Dec: order 80 from Cee (0% late, about 4 days)"
+    assert cover.text(p) == "only 0 are 90% likely by Tue 15 Dec: order 80 from Cee (0% late, about 4 days)"
 
 
 def test_an_overdue_arrival_counts_from_its_forecast_date():
@@ -57,7 +57,7 @@ def test_candy_canes_on_real_data(data):
     assert (p["gap"], p["substitutes"], p["inBy"], p["chance"], p["order"]) == (104, [], "2026-12-11", 91, 0)
     assert p["supplier"]["name"] == "North Pole Confections"
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) 91% sure in by Fri 11 Dec."
+    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) due today, Fri 11 Dec, 91% likely to arrive."
 
 
 def test_a_date_from_a_call_replaces_the_po_date():
@@ -67,3 +67,23 @@ def test_a_date_from_a_call_replaces_the_po_date():
                "overdue": False, "promised": "2026-12-16"}]
     p = cover.plan(_row(40), supply, F, {}, {}, "2026-12-11", "2026-12-18")
     assert (p["arrivals"][0]["date"], p["inBy"]) == ("2026-12-16", "2026-12-16")
+
+
+def test_cards_and_table_give_one_date(data):
+    """One rule, one date: the late-orders card, the "Covered this week" line and the "Short
+    on the shelf" table all say when the Candy Canes are likely in with the same phrase
+    (cover.when), and the table no longer counts from the end of the week."""
+    import os
+    b = board.monday_board(data, "2026-12-11")
+    r = {x["productId"]: x for x in b["week"]["short"]}["PART001"]
+    when = r["when"]
+    assert when == "due today, Fri 11 Dec, 91% likely to arrive"
+    late = next(c for c in b["cards"] if c["kind"] == "late")
+    assert when in late["details"][0]
+    assert when in b["covered"][0] and when in r["coverText"]
+    # The table cell shows the row's coverText (the same clause as the info line).
+    ui = open(os.path.join(os.path.dirname(__file__), "..", "src", "ui", "src", "pages", "monday.tsx"),
+              encoding="utf-8").read()
+    assert "{r.coverText ??" in ui and "covered by {by}, but" not in ui
+    every = " ".join([late["details"][0], b["covered"][0], r["coverText"]])
+    assert "Fri 18 Dec" not in every and "sure" not in every

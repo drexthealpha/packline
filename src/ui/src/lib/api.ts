@@ -116,6 +116,10 @@ export type ShortPart = {
   /** What the arriving supply does not cover in time. */
   shortfall: number
   atRisk: boolean
+  /** When the gap is likely covered (cover.when), the same phrase as on the cards. */
+  when?: string | null
+  /** The recommendation (cover.text): the date it is likely in, or what to order. */
+  coverText?: string
   /** If the overdue cover does not come (packweek.reorder): what to order, the on-time
    * arrival that covers the gap instead, and the best source for this part. */
   reorder?: {

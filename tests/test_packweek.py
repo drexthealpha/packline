@@ -100,7 +100,7 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     b = board.monday_board(data, "2026-12-11")
     r = b["week"]["atRisk"][0]
     text = board.short_text(r, 7, board.to_date("2026-12-18"))
-    assert text == ("104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. "
+    assert text == ("104 Candy Canes (12 ct) short on the shelf: due today, Fri 11 Dec, 91% likely to arrive. "
                     "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
     assert board.short_next_step(r).startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
     assert "5b2b1e26" not in text and "this week:" not in text

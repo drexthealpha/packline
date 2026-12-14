@@ -144,7 +144,7 @@ def test_action_items_match_the_sentences(data):
     # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
     # arrivals cover is an info line, not a line to act on.
     assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
-    assert b["covered"] == ["104 Candy Canes (12 ct) short on the shelf: 91% sure to be in by Fri 11 Dec, so no extra order. "
+    assert b["covered"] == ["104 Candy Canes (12 ct) short on the shelf: due today, Fri 11 Dec, 91% likely to arrive, so no extra order. "
                             "One arrival, PO 2f68421d (FedEx d9882c88), is 2 days overdue: on the Cocoa Ridge Chocolatiers call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
@@ -452,7 +452,7 @@ def test_late_orders_say_what_holds_them_up(data):
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
-                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) 91% sure in by Fri 11 Dec.")
+                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) due today, Fri 11 Dec, 91% likely to arrive.")
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):

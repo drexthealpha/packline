@@ -292,22 +292,26 @@ def week_check(data, asof, days=7, poor=(), window=lots.SHIP_WINDOW_DAYS):
             row["cover"].append(dict(r, supplier=sup_names.get(r["supplierId"], r["supplierId"])))
             left -= r["quantity"]
         row["atRisk"] = bool(row["shortfall"] or any(c["overdue"] for c in row["cover"]))
-        if gap > 0 and row["atRisk"]:
+        if gap > 0:
             if sources is None:
                 sources = part_sources(data)
                 forecasts = {sid: forecast.supplier_forecast(r) for sid, r in forecast.records(data, asof_d).items()}
                 alts = {_get(b, "itemId") for b in data["BOM"]
                         if str(_get(b, "isAlternate") or "0").strip() in ("1", "YES", "Yes", "true")}
                 stock = {a: lots.available(data["productInventory"], a, asof, window) for a in alts}
-            row["reorder"] = reorder(row, supply.get(part, []), sources, sup_names, asof_d, horizon,
-                                     poor=poor)
+            if row["atRisk"]:
+                row["reorder"] = reorder(row, supply.get(part, []), sources, sup_names, asof_d, horizon,
+                                         poor=poor)
             # The recommendation: a substitute, the day it is likely in, or an order (cover.py).
             row["coverPlan"] = cover.plan(row, supply.get(part, []), forecasts, sources, sup_names,
                                           asof_d, asof_d + timedelta(days=days), data["BOM"], stock)
+            # The one phrase for when it is likely in: the cards, the info line and the table all show it.
+            row["when"] = cover.when(row["coverPlan"])
+            row["coverText"] = cover.text(row["coverPlan"])
             # One supplier to order from everywhere: the one most likely to deliver by the end
             # of the week (cover.plan), with its record for this part.
             sup = row["coverPlan"].get("supplier")
-            if sup:
+            if sup and row.get("reorder"):
                 s = sources[(part, sup["supplierId"])]
                 row["reorder"].update(supplierId=sup["supplierId"], supplier=sup["name"], deliveries=s["delivered"],
                                       onTimeFor="part", onTimePct=round(100.0 * s["onTime"] / s["delivered"], 1),

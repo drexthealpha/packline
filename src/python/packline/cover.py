@@ -104,7 +104,7 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
     sources: packweek.part_sources; by: the last day of the week (date)."""
     asof, by = to_date(asof), to_date(by)
     gap = row["gap"]
-    out = {"gap": gap, "sure": SURE, "by": by.isoformat(), "substitutes": substitutes(row["productId"], bom, stock or {})}
+    out = {"gap": gap, "sure": SURE, "today": asof.isoformat(), "by": by.isoformat(), "substitutes": substitutes(row["productId"], bom, stock or {})}
     # One shipment, or what a PO still has to ship, arrives as one: its lines are one try.
     one = {}
     for r in supply:
@@ -160,17 +160,31 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
     return out
 
 
+def when(p):
+    """The one phrase for when a short part is likely in, used on every card, line and table:
+    "due today, Fri 11 Dec, 91% likely to arrive" when the first day it is SURE % likely is the
+    plan's own day, else "91% likely in by Mon 14 Dec". None when it is not that likely by the
+    end of the week (then text() says what to order)."""
+    from . import plain
+    if not p.get("inBy"):
+        return None
+    if p["inBy"] == p.get("today"):
+        return f"due today, {plain.day(p['inBy'])}, {p['chance']}% likely to arrive"
+    return f"{p['chance']}% likely in by {plain.day(p['inBy'])}"
+
+
 def text(p):
-    """The recommendation as one plain clause: "91% sure to be in by Fri 11 Dec, so no extra
-    order" or "only 40 are 90% sure by Fri 18 Dec: order 64 from ...". A substitute comes first."""
+    """The recommendation as one plain clause: "due today, Fri 11 Dec, 91% likely to arrive, so
+    no extra order" or "only 40 are 90% likely by Fri 18 Dec: order 64 from ...". A substitute
+    comes first."""
     from . import plain
     out = ""
     if p["substitutes"]:
         s = p["substitutes"][0]
         out = f"use {plain.num(min(s['units'], p['gap']))} of {s['productId']} (BOM alternate); "
     if p["inBy"]:
-        return out + f"{p['chance']}% sure to be in by {plain.day(p['inBy'])}, so no extra order"
-    out += f"only {plain.num(p['countOn'])} are {p['sure']}% sure by {plain.day(p['by'])}: order {plain.num(p['order'])}"
+        return out + f"{when(p)}, so no extra order"
+    out += f"only {plain.num(p['countOn'])} are {p['sure']}% likely by {plain.day(p['by'])}: order {plain.num(p['order'])}"
     sup = p.get("supplier")
     if sup:
         out += f" from {sup['name']} ({sup['chanceLate']}% late, about {plain.count(sup['leadDays'], 'day')})"

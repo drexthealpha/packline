@@ -83,7 +83,7 @@ How the numbers are worked out:
 - **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
 - **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets take lots with over 14 days left first; the rest is marked down.
 - **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
-- **Short part** (`cover.py`): a BOM alternate if any (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% sure covered (Candy Canes: 91% on Fri 11 Dec, no order); else an order from the supplier likeliest to deliver by Friday.
+- **Short part** (`cover.py`): a BOM alternate (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% likely covered (Candy Canes: due today, Fri 11 Dec, 91% likely to arrive); else an order from the supplier likeliest to deliver by Friday.
 - **Damp air**: three hours at 60% humidity or more, judged as the air would be inside at 15 °C: one SCO issue.
 
 ## Design decisions
@@ -123,7 +123,7 @@ weather fails (or with `--offline`), and is safe to run again.
 Python 3 and pytest (tested 3.13, 9.1); screen checks need Node.js 20.19 or later.
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 133 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 134 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page

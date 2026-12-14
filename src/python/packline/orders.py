@@ -1,7 +1,7 @@
 """Store orders: late ones, what holds them up, and revenue by basket (task 4)."""
 from collections import defaultdict
 
-from . import plain
+from . import cover, plain
 from .dates import to_date, to_number
 from .common import NEXT_STEP, OPEN_SALES_STATUSES, SNAPSHOT, _g
 
@@ -97,7 +97,7 @@ def late_step(late, short_rows=None):
             if r.get("coverPlan", {}).get("inBy") and r["name"] in parts]
     if days:
         return out + " Tell those stores: " + "; ".join(
-            f"{n} {p['chance']}% sure in by {plain.day(p['inBy'])}" for n, p in days) + "."
+            f"{n} {cover.when(p)}" for n, p in days) + "."
     return out + " Tell the stores the new date."
 
 
