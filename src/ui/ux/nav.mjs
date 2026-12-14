@@ -212,6 +212,8 @@ try {
   if (!failed) {
     const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     await p.goto(`${base}#/`)
+    // The SCO KPIs are folded under the plan: one tap opens them.
+    await p.locator("[data-phone-fold] summary", { hasText: "SCO KPIs" }).click()
     await p.locator("[data-kpi=SupplierOTIF]").waitFor({ timeout: 8000 })
     const tile = (await p.locator("[data-kpi=SupplierOTIF] [data-slot=card-title]").textContent())?.trim()
     await p.goto(`${base}#/suppliers`)

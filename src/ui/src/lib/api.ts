@@ -330,7 +330,7 @@ export type ProductionErrors = { days: number; messages: number; erroredMessages
 
 export type Issue = {
   uid: string
-  kind: "damp" | "outdoor" | "packFirst" | "doFirst" | "call" | "kpi"
+  kind: "damp" | "outdoor" | "packFirst" | "doFirst" | "call" | "kpi" | "upload"
   description: string
   severity: number
   objectType: string

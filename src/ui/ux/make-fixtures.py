@@ -9,7 +9,6 @@ the contest's week (mock/weather_mock.py), the warehouse hour at Fri 11 Dec, 07:
     python3 src/ui/ux/make-fixtures.py        (needs ./setup.sh --data-only once)
 """
 import json
-import math
 import os
 import sys
 
@@ -37,10 +36,10 @@ def sco_view(b):
     damp = (len(b["humidity"]["spells"]) + len(b["humidity"].get("measured") or ())) if b.get("humidity") else 0
     pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
     b["kpis"] = [
-        # SCO rounds a percentage KPI's value up (1,989 of 2,455 lines: 82); the pages show raw / base.
+        # A raw KPI: SCO's value is the share to one decimal (1,989 of 2,455 lines: "81.0").
         {"name": "SupplierOTIF", "label": "Supplier OTIF (PO lines on time in full)",
-         "value": math.ceil(100 * otif / due), "raw": otif, "base": due,
-         "watching": 90, "warning": 80, "valueType": "percentage"},
+         "value": f"{100 * otif / due:.1f}", "raw": otif, "base": due,
+         "watching": 90, "warning": 80, "valueType": "raw"},
         {"name": "LatePOLines", "label": "PO lines missed (late or not in)", "value": missed,
          "watching": 250, "warning": 500, "valueType": "raw"},
         {"name": "StockExpiringRate", "label": "Stock too late for stores",
@@ -59,7 +58,10 @@ def sco_view(b):
          "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 169, "valueType": "raw"},
     ]
     for k in b["kpis"]:      # Packline.SCO.Kpis: the exact share beside SCO's rounded value
-        if k.get("base"):
+        if k["name"] == "SupplierOTIF":
+            k["exact"] = float(k["value"])
+            k["valueIs"] = "SCO's value: the share of PO lines on time in full, one decimal"
+        elif k.get("base"):
             k["exact"] = round(100 * k["raw"] / k["base"], 1)
             k["valueIs"] = "SCO's rounded value; exact is raw / base to one decimal"
     b["revenue"]["source"] = "SCO KPI RevenueByBasket"

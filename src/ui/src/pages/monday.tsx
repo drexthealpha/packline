@@ -250,11 +250,12 @@ function useWide() {
 }
 
 /** On a phone a section below the plan is folded behind one line, so the first screens are
- * what Sam acts on; from 640 px up it is shown as is. Drawn only while open. */
-function PhoneFold({ title, children }: { title: string; children: React.ReactNode }) {
+ * what Sam acts on; from 640 px up it is shown as is, unless always (folded at every width:
+ * the SCO KPIs, whose figures the cards already carry). Drawn only while open. */
+function PhoneFold({ title, children, always = false }: { title: string; children: React.ReactNode; always?: boolean }) {
   const wide = useWide()
   const [open, setOpen] = React.useState(false)
-  if (wide) return <>{children}</>
+  if (wide && !always) return <>{children}</>
   return (
     <details className="group rounded-xl border px-4" data-phone-fold open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 font-medium">
@@ -295,11 +296,12 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
  * its value on that card; only the others are tiles here, so each number is on the page once. */
 function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number }) {
   const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
-    // SCO rounds a percentage KPI up: the value shown is raw / base, to one decimal.
+    // SCO rounds a percentage KPI up, so its share is raw / base, to one decimal. SupplierOTIF
+    // is a raw KPI whose value is that share already (81.0): shown as SCO gives it.
     SupplierOTIF: {
       icon: Truck,
       to: "/suppliers",
-      value: (k) => share(k),
+      value: (k) => (k.value != null ? pct(Number(k.value)) : share(k)),
       sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} PO lines on time in full` : "all suppliers"),
     },
     LatePOLines: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "PO lines due, not on time in full: late or not in" },
@@ -485,7 +487,13 @@ function ShortThisWeek({ b }: { b: Board }) {
                             </Badge>
                           )}
                       {late.length === 0 && r.cover.length > 0 && <span className="text-muted-foreground">None</span>}
-                      {r.reorder && <Fallback r={r} />}
+                      {/* The backup plan and best source, one tap away, so the row reads at a glance. */}
+                      {r.reorder && (
+                        <details className="mt-2" data-reorder-details>
+                          <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
+                          <Fallback r={r} />
+                        </details>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
@@ -580,7 +588,7 @@ export default function MondayPage() {
             <ShortThisWeek b={b} />
           </PhoneFold>
           {b.kpis && b.kpis.length > 0 ? (
-            <PhoneFold title="SCO KPIs">
+            <PhoneFold title="SCO KPIs" always>
               <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
             </PhoneFold>
           ) : (

@@ -258,6 +258,21 @@ def rule_line(humidity):
     return out
 
 
+def rule_face(humidity):
+    """The damp-air card's face: one short sentence a warehouse manager reads at a glance.
+    The rule and its counts (rule_line) are under Details."""
+    o = (humidity or {}).get("outdoor") or {}
+    if o.get("hours") and o.get("dryInside"):
+        return "Only this spell is damp inside; the other humid hours are cold air that dries out."
+    return "Only this spell is damp inside."
+
+
+def setting_line(inside_c=WAREHOUSE_TEMP_C):
+    """The warehouse temperature the rule assumes, and that it is a setting (Details)."""
+    return (f"Inside temperature assumed: {plain.num(inside_c, 1)} °C. Change it under Settings "
+            f"(default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
+
+
 def basis_line(inside_c=WAREHOUSE_TEMP_C):
     """Which hours the damp-air rule reads from where, in one plain line (card and README)."""
     return (f"Hours ahead come from the forecast, outdoor air warmed to {plain.num(inside_c, 1)} °C; past and "

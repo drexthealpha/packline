@@ -179,13 +179,17 @@ def plan_cards(items, ctx):
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
-            # The rule on the face, so the hours of high outdoor humidity outside the spell
-            # read as the rule working, not as a missed alert.
-            from .weather import rule_line
-            card["rule"] = rule_line(ctx["humidity"])
+            # One plain sentence on the face, so the hours of high outdoor humidity outside the
+            # spell read as the rule working, not as a missed alert; the rule, its counts and
+            # the inside temperature setting are the first lines under Details.
+            from .weather import rule_face, rule_line, setting_line
+            card["rule"] = rule_face(ctx["humidity"])
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
-            card["details"] = [d for d in (ctx["humidity"].get("basis"),) if d] + [
+            inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
+            card["details"] = [d for d in (rule_line(ctx["humidity"]),
+                                           setting_line(inside) if inside is not None else None,
+                                           ctx["humidity"].get("basis")) if d] + [
                 f"Up to {sp['peak']}% humidity inside.",
                 f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]] + measured_lines(ctx["humidity"])
         cards.append(card)

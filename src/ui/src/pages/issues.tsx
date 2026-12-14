@@ -23,6 +23,7 @@ const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   packFirst: { label: "Pack first", icon: Hourglass },
   call: { label: "Call", icon: PhoneCall },
   kpi: { label: "Too late for stores", icon: BarChart3 },
+  upload: { label: "Weather upload", icon: TriangleAlert },
 }
 
 /** A row of the table: one issue, or the lot issues of one kind expiring in the same week. */
@@ -228,7 +229,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
               {row.original.objectId}
             </Link>
           ) : (
-            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" ? "/weather" : "/"} className="inline-flex min-h-12 items-center break-all underline underline-offset-4">
+            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-flex min-h-12 items-center break-all underline underline-offset-4">
               {row.original.objectId}
             </Link>
           ),
