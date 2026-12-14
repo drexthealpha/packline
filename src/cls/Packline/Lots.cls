@@ -24,6 +24,14 @@ ClassMethod Window() As %Integer
     quit $select(+$get(^Packline("Day21Ships")): 20, 1: 21)
 }
 
+/// The setting ^Packline("BasketNearDated") = 1 (Settings, POST /settings basketNearDated) lets
+/// this week's baskets take lots with more than 14 days left before the mark-down; by default
+/// a basket takes only lots the stores would take (packline.markdown.basket_min_days).
+ClassMethod BasketNearDated() As %Boolean
+{
+    quit ''$get(^Packline("BasketNearDated"))
+}
+
 /// After the ship rule changes: SCO's stock cube and the issues its stock KPIs raise follow
 /// at once (SCO's own KPI task closes the issues of lots that left a KPI and raises the new
 /// ones; their words, which name the rule, are written again), and so do the day's "Do

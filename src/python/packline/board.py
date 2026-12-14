@@ -231,11 +231,14 @@ def zone_line(zone_summary, asof, days=7):
 
 
 def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
-                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None, window=SHIP_WINDOW_DAYS):
+                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None, window=SHIP_WINDOW_DAYS,
+                 basket_near_dated=False):
     """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
     {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
     zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line.
-    window: the ship rule (lots.window_for, the day21Ships setting); every count follows it."""
+    window: the ship rule (lots.window_for, the day21Ships setting); every count follows it.
+    basket_near_dated: the basketNearDated setting: this week's baskets may take lots with
+    more than 14 days left before the mark-down (markdown.py); off, they follow the stores' rule."""
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof,
                                    po_lines=data["purchaseOrderLines"])
@@ -257,7 +260,13 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                                                data["purchaseOrderLines"], asof, window)
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
     # Before the mark-down: what this week's baskets can still use (markdown.basket_use).
-    expiring["baskets"] = markdown.basket_use(data, expiring["markdown"], asof)
+    expiring["baskets"] = markdown.basket_use(data, expiring["markdown"], asof,
+                                              min_days=markdown.basket_min_days(window, basket_near_dated))
+    if not basket_near_dated:
+        # What the setting would change, said beside it: the units this week's baskets could take.
+        opt = markdown.basket_use(data, expiring["markdown"], asof)
+        expiring["basketOption"] = {"units": opt["units"], "value": opt["value"], "basketCount": opt["basketCount"],
+                                    "minDays": opt["minDays"]}
     for l in expiring["markdown"]:
         l["toBaskets"] = expiring["baskets"]["lots"].get(l["lotId"], 0.0)
         l["markDown"] = l["quantity"] - l["toBaskets"]
@@ -384,6 +393,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             "week": week, "nextLots": pick, "humidity": humidity,
             # The ship rule every lot count above uses (task 2's 21-day boundary, a setting).
             "shipRule": {"windowDays": window, "day21Ships": window != SHIP_WINDOW_DAYS,
+                         "basketNearDated": bool(basket_near_dated),
                          "text": lots.rule_text(window)},
             # Where the stock is: the site of each inventory row, by name (no bins in the data).
             "sites": {_g(l, "uid"): _g(l, "Name") for l in data.get("locations", ())

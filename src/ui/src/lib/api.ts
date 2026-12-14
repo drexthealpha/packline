@@ -224,7 +224,7 @@ export type Board = {
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   /** Task 2's 21-day boundary as set (Settings, day21Ships): windowDays is the most days left
    * a lot can have and still be too late for stores. Every lot count uses it. */
-  shipRule: { windowDays: number; day21Ships: boolean; text: string }
+  shipRule: { windowDays: number; day21Ships: boolean; basketNearDated?: boolean; text: string }
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; realDay?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's eight Business KPIs as SCO reports them (null off the stack, and in a preview). */
@@ -492,7 +492,7 @@ export function withAsOf(path: string, d: string | null): string {
 }
 
 // ---------------------------------------------------------------- settings
-export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean; day21Ships: boolean; issues?: { error?: string }; lots?: { error?: string } }
+export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean; day21Ships: boolean; basketNearDated: boolean; issues?: { error?: string }; lots?: { error?: string } }
 export const saveSettings = (s: Partial<Settings>) =>
   api<Settings>("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
 

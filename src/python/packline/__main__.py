@@ -1,4 +1,4 @@
-"""python3 -m packline board  --data DIR | --iris URL  [--asof 2026-12-11] [--weather FILE.json] [--day21-ships]
+"""python3 -m packline board  --data DIR | --iris URL  [--asof 2026-12-11] [--weather FILE.json] [--day21-ships] [--baskets-near-dated]
 python3 -m packline lot ITEM --data DIR [--asof ...] [--min-days 21]
 python3 -m packline remap SRC DST
 python3 -m packline zones --out DIR    (Packline's own dataset, docs/DATASET.md)
@@ -88,6 +88,8 @@ def main(argv=None):
     b.add_argument("--html", metavar="FILE", help="write the Monday screen as one offline HTML file")
     b.add_argument("--day21-ships", action="store_true",
                    help="let a lot with exactly 21 days left still ship (default: it is skipped)")
+    b.add_argument("--baskets-near-dated", action="store_true",
+                   help="let this week's baskets take lots with over 14 days left (default: the stores' rule)")
     lot = sub.add_parser("lot")
     lot.add_argument("item")
     lot.add_argument("--data", required=True)
@@ -123,7 +125,8 @@ def main(argv=None):
     if a.weather:
         with open(a.weather) as f:
             hum = weather.summary(weather.readings(json.load(f)), a.threshold)
-    res = board.monday_board(data, a.asof, hum, window=lots.window_for(a.day21_ships))
+    res = board.monday_board(data, a.asof, hum, window=lots.window_for(a.day21_ships),
+                             basket_near_dated=a.baskets_near_dated)
     if a.html:
         # The supplier sheets work offline too: one detail per supplier, embedded.
         res["supplierDetails"] = {s["supplierId"]: board.supplier_detail(data, s["supplierId"], a.asof)

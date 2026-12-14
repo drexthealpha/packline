@@ -17,8 +17,8 @@ import { refreshAll, saveSettings, useApi, type Settings } from "@/lib/api"
  * rule (task 2's 21-day boundary, which the organisers have not settled).
  * The API checks each value (400 on a bad one, and then nothing is changed). */
 /** The API names its fields; Sam reads the labels on this sheet. */
-const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left" }
-const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue|day21Ships)\b/g, (k) => LABELS[k])
+const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take" }
+const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue|day21Ships|basketNearDated)\b/g, (k) => LABELS[k])
 
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
@@ -26,6 +26,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
   const [threshold, setThreshold] = React.useState("")
   const [outdoor, setOutdoor] = React.useState("no")
   const [day21, setDay21] = React.useState("skip")
+  const [basket, setBasket] = React.useState("stores")
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState<string | null>(null)
   React.useEffect(() => {
@@ -34,6 +35,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     setThreshold(String(res.data.humidityThreshold))
     setOutdoor(res.data.outdoorIssue ? "yes" : "no")
     setDay21(res.data.day21Ships ? "ships" : "skip")
+    setBasket(res.data.basketNearDated ? "near" : "stores")
     setFailed(null)
   }, [res.data])
 
@@ -44,7 +46,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
       const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
-      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships" })
+      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships", basketNearDated: basket === "near" })
       // Saving re-runs the damp-air check on the stored forecast, and a new ship rule rebuilds
       // the stock numbers, so the SCO issues change too.
       toast.success("Settings saved in IRIS", {
@@ -115,6 +117,21 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               </Select>
               <p id="set-day21-help" className="text-muted-foreground text-sm">
                 The task skips lots expiring within 3 weeks; the organisers have not said if day 21 counts. Every lot count follows this.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-basket">Baskets may take</Label>
+              <Select value={basket} onValueChange={setBasket}>
+                <SelectTrigger id="set-basket" className="w-full" aria-describedby="set-basket-help">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="stores">Only lots stores take (default)</SelectItem>
+                  <SelectItem value="near">Lots with over 14 days left</SelectItem>
+                </SelectContent>
+              </Select>
+              <p id="set-basket-help" className="text-muted-foreground text-sm">
+                Baskets go to stores too. The data has no shorter rule for them, so this is off unless you choose it.
               </p>
             </div>
             {failed && (

@@ -209,6 +209,9 @@ def test_expiring_line_has_a_next_step(data):
     of the mark-down (markdown_summary)."""
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
+    assert line["nextStep"].startswith("Start with the 21,721 units that expire by Fri 18 Dec ($100,981).")
+    b = board.monday_board(data, "2026-12-11", basket_near_dated=True)
+    line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     assert line["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
     assert " Start with the 21,721 units that expire by Fri 18 Dec ($100,981)." in line["nextStep"]
     assert "Issues page" not in line["nextStep"]
@@ -222,6 +225,8 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     import os
     b = board.monday_board(data, "2026-12-11")
     m = b["expiring"]["summary"]
+    assert (m["units"], m["value"], m["pctUnits"], m["pctValue"]) == (64569, 344561.0, 52.6, 49.8)
+    assert [(w["to"], w["units"]) for w in m["weeks"]] == [("2026-12-18", 21721), ("2026-12-25", 25723), ("2027-01-01", 17125)]
     kpi = json.load(open(os.path.join(os.path.dirname(__file__), "..", "kpi", "StockExpiringRate.json")))
     assert m["warnPct"] == kpi["warningThreshold"] and m["severe"]
     assert sum(w["units"] for w in m["weeks"]) == m["units"] == b["expiring"]["baskets"]["markdownUnits"]

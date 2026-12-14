@@ -77,18 +77,27 @@ def test_markdown_order_values_and_ranks_the_expiring_lots(data):
 
 
 def test_expiring_card_is_one_line_with_a_value(data):
-    """The card is one short line: what is marked down once this week's baskets have taken what
-    they can. Why: the one rule (stores take a lot only with more than 21 days left, as lots/next
-    and the pick plan), and the baskets packed this week, which ship within 7 days and need a
-    week on the shelf, so lots with more than 14 days left can still go in."""
+    """The card is one short line with the mark-down's share of stock. Stores take a lot only
+    with more than 21 days left (as lots/next and the pick plan) and baskets go to stores too,
+    so by default they follow the same rule and take none of it: the card's units are the KPI's
+    64,569. The setting basketNearDated lets this week's baskets (packed and shipped within 7
+    days) take lots with more than 14 days left first: 4,983 units, and the card says so."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     line = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]
     card = line["text"]
-    assert card == ("Mark down 48% of stock: 59,586 units, $318,734 at cost (46% of its value). "
-                    "Pack 4,983 into baskets first.")
+    assert card == "Mark down 53% of stock: 64,569 units, $344,561 at cost (50% of its value)."
     assert len(card) <= 128 and "lot " not in card
-    assert "Stores take only lots with more than 21 days left. Baskets ship within 7 days" in line["nextStep"]
+    assert "Baskets go to stores too, so they follow the same rule." in line["nextStep"]
+    assert "this week's 1,044 baskets use 4,983 of these units ($25,827)" in line["nextStep"]
+    assert b["shipRule"]["basketNearDated"] is False and b["expiring"]["baskets"]["units"] == 0
+    near = board.monday_board(data, "2026-12-11", basket_near_dated=True)
+    nline = [a for a in near["actionItems"] if a["kind"] == "expiring"][0]
+    assert nline["text"] == ("Mark down 48% of stock: 59,586 units, $318,734 at cost (46% of its value). "
+                             "Pack 4,983 into baskets first.")
+    assert nline["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
+    assert "Setting on: baskets ship within 7 days, so lots with over 14 days left go in" in nline["nextStep"]
+    b = near
     e = b["expiring"]
     assert e["unitsExpiring"] == 64569 and e["valueExpiring"] == 344561.0
     assert e["baskets"]["units"] + e["baskets"]["markdownUnits"] == e["unitsExpiring"]
@@ -158,7 +167,8 @@ def test_ship_rule_setting_moves_every_count(data):
     inv = data["productInventory"]
     assert lots.next_lot(inv, "PART004", ASOF, lots.window_for(True))["lot"]["expirationDate"] == "2027-01-01"
     strict, loose = board.monday_board(data, ASOF), board.monday_board(data, ASOF, window=20)
-    assert strict["shipRule"] == {"windowDays": 21, "day21Ships": False, "text": lots.rule_text(21)}
+    assert strict["shipRule"] == {"windowDays": 21, "day21Ships": False, "basketNearDated": False,
+                                  "text": lots.rule_text(21)}
     assert loose["shipRule"]["day21Ships"] is True
     day21 = sum(float(r["Quantity"]) for r in inv if float(r["Quantity"]) > 0
                 and (lots.lot_view(r, ASOF)["daysLeft"] or 0) == 21)

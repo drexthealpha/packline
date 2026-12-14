@@ -35,7 +35,7 @@ near-dated stock. Each **Done** closes its SCO issue.
 
 ## A 5-minute walk for reviewers
 
-Numbers as after a fresh `./setup.sh`.
+Numbers after a fresh `./setup.sh`.
 
 1. **Plan**: card 1 reads "82 store orders are late: $4,909.04 still to ship"; 31 of them wait on Candy Canes.
 2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done, because it is closed in SCO.
@@ -56,10 +56,9 @@ see it counted under **Hourly checks**, then `... start weather-mock`.
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-- **Data**: `setup.sh` renames the CSV headers to SC_Data column names and loads SCO's own tables.
+- **Data**: `setup.sh` renames the CSV headers to SC_Data names and loads SCO's tables.
 - **Numbers**: six IRIS BI cubes back eight Business KPIs, posted through SCO's KPI API.
-- **Write-back**: a date from a supplier call goes through SCO's data API into the PO (committed delivery
-  date) or shipment (updated arrival); the on-time KPI still judges the first promise.
+- **Write-back**: a date from a supplier call goes through SCO's data API into the PO or shipment.
 - **Issues**: SCO's KPI task raises one issue per lot; Packline raises one per plan card, call and damp spell.
   A BPL in SCO's workflow analyses the damp-air issue.
 - **Weather**: an hourly business service in SCO's production fetches the forecast and bulk-uploads it
@@ -81,7 +80,7 @@ How the numbers are worked out:
 - **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
 - **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
-- **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets take lots with over 14 days left first; the rest is marked down.
+- **Mark-down**: lots with 21 days or fewer left cannot go to stores. Baskets go to stores too, so by default they follow the same rule: the data has no shorter one, and its store deliveries take 2 to 4 days, so a basket packed with a 15-day lot reaches a store with about 11 days left. **Settings** can let this week's 1,044 baskets take lots with over 14 days left first (4,983 units, $25,827).
 - **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
 - **Short part** (`cover.py`): a BOM alternate (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% likely covered (Candy Canes: due today, Fri 11 Dec, 91% likely to arrive); else an order from the supplier likeliest to deliver by Friday.
 - **Damp air**: three hours at 60% humidity or more, judged as the air would be inside at 15 °C: one SCO issue.
@@ -94,8 +93,6 @@ How the numbers are worked out:
   if exactly 21 days counts (asked, not answered). By default a lot ships only with more than 21 days left;
   switching it in **Settings** changes every count, including SCO's KPI and lot issues (54 lots and 64,569 units become 51 and 61,189).
 - **SCO raises the lot issues itself.** The stock KPIs are issue KPIs: SCO's task opens and closes one per lot.
-- **One rule set, two places.** The same Python runs in IRIS and in the tests on the CSV files;
-  ObjectScript tests check its numbers against SQL on SC_Data.
 - **One today, real dates kept.** Every page counts from Fri 11 Dec, the snapshot; a live forecast is
   moved there by whole days and labelled "real forecast for Mon 14 Dec, shown as Fri 11 Dec".
 - **No AI model.** Every recommendation is a count or rule anyone can redo.
@@ -116,7 +113,7 @@ weather fails (or with `--offline`), and is safe to run again.
 `./setup.sh --ipm` installs with IPM 0.10.11 instead (`zpm "load /opt/packline"` reads `module.xml`). To check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
 
 `docker compose --profile offline down` stops Packline; `./setup.sh` restarts it, data kept.
-`./setup.sh --reset` deletes the IRIS data in `external/` (no sudo).
+`./setup.sh --reset` deletes the IRIS data in `external/`.
 
 ## Tests
 

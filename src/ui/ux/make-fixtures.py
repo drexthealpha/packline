@@ -170,7 +170,7 @@ def main():
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
                  "tiles": [{"name": n, "label": l, "format": f, "value": v} for n, l, f, v in tiles]}
     out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
-                       "day21Ships": False}   # GET and POST /settings
+                       "day21Ships": False, "basketNearDated": False}   # GET and POST /settings
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "api.json"), "w", encoding="utf-8") as f:

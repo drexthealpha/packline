@@ -149,8 +149,13 @@ def expiring_text(expiring, week):
         text += f" Pack {plain.num(b['units'])} into baskets first."
     why = f"Stores take only lots with more than {w} days left."
     if b.get("units"):
-        why += (f" Baskets ship within 7 days, so lots with over {b['minDays']} days left still go in: "
+        why += (f" Setting on: baskets ship within 7 days, so lots with over {b['minDays']} days left go in: "
                 f"{plain.num(b['units'])} units ({plain.money0(b['value'])}).")
+    elif (expiring.get("basketOption") or {}).get("units"):
+        o = expiring["basketOption"]
+        why += (f" Baskets go to stores too, so they follow the same rule. If baskets may take lots with "
+                f"over {o['minDays']} days left (Settings), this week's {plain.num(o['basketCount'])} baskets use "
+                f"{plain.num(o['units'])} of these units ({plain.money0(o['value'])}).")
     return text, why
 
 

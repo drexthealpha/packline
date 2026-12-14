@@ -19,7 +19,7 @@
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
-///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships"}   change them (400 on a bad value)
+///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships", "basketNearDated"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
 /// weather source did not answer.
@@ -380,6 +380,7 @@ ClassMethod SettingsNow() As %DynamicObject
     set out = {"warehouseTempC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold())}
     do out.%Set("outdoorIssue", ##class(Packline.Humidity).OutdoorIssue(), "boolean")
     do out.%Set("day21Ships", ##class(Packline.Lots).Window() = 20, "boolean")
+    do out.%Set("basketNearDated", ##class(Packline.Lots).BasketNearDated(), "boolean")
     quit out
 }
 
@@ -395,6 +396,7 @@ ClassMethod SaveSettings() As %Status
     set err = ..CheckSettings(%request.Content, type, .vals)
     if err '= "" do ..Fail(..#HTTP400BADREQUEST, err) quit $$$OK
     set rule = $data(vals("Day21Ships")) && (+vals("Day21Ships") '= +$get(^Packline("Day21Ships")))
+    set basket = $data(vals("BasketNearDated")) && (+vals("BasketNearDated") '= +$get(^Packline("BasketNearDated")))
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
@@ -406,6 +408,11 @@ ClassMethod SaveSettings() As %Status
     set out.issues = $select($$$ISOK(sc):changes, 1:{"error":($system.Status.GetErrorText(sc))})
     if rule {
         set sc = ##class(Packline.Lots).ApplyRule()
+        set out.lots = $select($$$ISOK(sc):{"applied":true}, 1:{"error":($system.Status.GetErrorText(sc))})
+    } elseif basket {
+        // Only the plan's mark-down line changes: its "Do first" issue is written again.
+        set sc = ##class(Packline.Actions).Reconcile()
+        set:$$$ISOK(sc) sc = ##class(Packline.Actions).Raise()
         set out.lots = $select($$$ISOK(sc):{"applied":true}, 1:{"error":($system.Status.GetErrorText(sc))})
     }
     write out.%ToJSON()
@@ -447,6 +454,9 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
         } elseif key = "day21Ships" {
             return:t'="boolean" "day21Ships must be true or false"
             set vals("Day21Ships") = +v
+        } elseif key = "basketNearDated" {
+            return:t'="boolean" "basketNearDated must be true or false"
+            set vals("BasketNearDated") = +v
         } else {
             return "unknown setting "_key_example
         }

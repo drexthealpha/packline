@@ -16,9 +16,11 @@ Method TestBoardNumbers()
 /// stores. SQL on SC_Data gives the same numbers, worked out here on its own: baskets per
 /// product are the larger of open store orders due by Fri 18 Dec and the demand plan's share
 /// of each period inside Fri 11 to Thu 17 Dec; through the bill of materials into parts; each
-/// part takes up to its need from lots with 15 to 21 days left.
+/// part takes up to its need from lots with 15 to 21 days left. This is the setting
+/// BasketNearDated; by default baskets follow the stores' rule and take none (below).
 Method TestBasketsBeforeMarkDownMatchSQL()
 {
+    set ^Packline("BasketNearDated") = 1     // put back by Packline.Test.Case
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
     set asof = $zdateh("2026-12-11", 3), win = ##class(Packline.Lots).Window()
     // Open store orders due within 7 days: units still to ship, per basket.
@@ -52,6 +54,43 @@ Method TestBasketsBeforeMarkDownMatchSQL()
     }
     do $$$AssertEquals(total, b.expiring.baskets.units, "units into baskets: "_total)
     do $$$AssertEquals(b.expiring.baskets.markdownUnits, b.expiring.unitsExpiring - total, "the rest is marked down")
+}
+
+/// The mark-down card's numbers, worked out again in SQL on SC_Data: by default baskets take
+/// no near-dated lot, so the mark-down is every unit with 1 to 21 days left; its share of all
+/// units on hand and of their value at cost (PO line value / quantity per part); the units and
+/// value per expiry week (1-7, 8-14, 15-21 days); high severity at SCO's 25% warning level.
+Method TestMarkDownSummaryMatchesSQL()
+{
+    kill ^Packline("BasketNearDated")        // put back by Packline.Test.Case
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set win = ##class(Packline.Lots).Window(), m = b.expiring.summary
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, %EXACT(value) AS v FROM SC_Data.PurchaseOrderLine WHERE quantity > 0")
+    while rs.%Next() { if rs.v '= "" set val(rs.productId) = $get(val(rs.productId)) + rs.v, qty(rs.productId) = $get(qty(rs.productId)) + rs.quantity }
+    set p = ""
+    for { set p = $order(qty(p)) quit:p=""  set cost(p) = val(p) / qty(p) }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity AS q, DATEDIFF('dd', ?, CAST(expirationDate AS DATE)) AS d FROM SC_Data.ProductInventory WHERE quantity > 0", "2026-12-11")
+    set all = 0, allv = 0, units = 0, value = 0
+    while rs.%Next() {
+        set c = $get(cost(rs.productId)), all = all + rs.q, allv = allv + (rs.q * c)
+        continue:(rs.d = "")||(rs.d < 1)||(rs.d > win)
+        set w = (rs.d - 1) \ 7, units = units + rs.q, value = value + (rs.q * c)
+        set wk(w) = $get(wk(w)) + rs.q, wv(w) = $get(wv(w)) + (rs.q * c)
+    }
+    do $$$AssertEquals(b.expiring.baskets.units, 0, "baskets follow the stores' rule by default")
+    do $$$AssertEquals(m.units, units, "units to mark down: "_units)
+    do $$$AssertTrue($zabs(m.value - value) < 1, "value at cost: "_m.value_" vs "_value)
+    do $$$AssertEquals(m.pctUnits, $fnumber(100 * units / all, "", 1), "share of units on hand")
+    do $$$AssertEquals(m.pctValue, $fnumber(100 * value / allv, "", 1), "share of stock value")
+    set it = m.weeks.%GetIterator(), w = 0
+    while it.%GetNext(, .r) {
+        do $$$AssertEquals(r.units, wk(w), "units, week "_r.days)
+        do $$$AssertTrue($zabs(r.value - wv(w)) < 1, "value, week "_r.days)
+        set w = w + 1
+    }
+    do $$$AssertEquals(w, 3, "three expiry weeks")
+    set it = b.actionItems.%GetIterator()
+    while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }
 }
 
 /// The lateness forecast on each supplier sheet counts what SQL counts in SC_Data: the

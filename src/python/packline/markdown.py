@@ -1,10 +1,13 @@
 """Before a mark-down: what of the stock too late for stores can still go into this week's baskets.
 
-The lots with 21 days or fewer left cannot go to a store as stock (task 2's rule). But this
-week's baskets are packed and shipped within 7 days and then need about a week on the store
-shelf, so a lot that is still in date 7 days after the week ends (more than 14 days left)
-can go into one of them, in place of fresher stock. Only what is left after that is marked
-down. The baskets this week:
+The lots with 21 days or fewer left cannot go to a store (task 2's rule). The data has no
+other shelf-life rule, and a basket goes to a store too (sales shipments take 2 to 4 days to
+arrive), so by default a basket takes only lots the stores would take, and none of these.
+The setting BasketNearDated (Settings, ^Packline("BasketNearDated")) is the other reading:
+this week's baskets are packed and shipped within 7 days and then need about a week on the
+store shelf, so a lot still in date 7 days after the week ends (more than 14 days left) may
+go into one, in place of fresher stock. Only what is left after that is marked down. The
+baskets this week:
 
   orders  units still to ship on open store orders due within the week (packweek.basket_demand)
   plan    the demand plan's share of each plan period that falls within the week (a 7-day
@@ -22,6 +25,13 @@ from .dates import to_date, to_number
 
 WEEK_DAYS = 7      # baskets packed and shipped within this many days
 SHELF_DAYS = 7     # and then this long on the store shelf
+NEAR_DATED_DAYS = WEEK_DAYS + SHELF_DAYS   # with the setting on: a basket lot needs more than 14 days
+
+
+def basket_min_days(window, near_dated=False):
+    """Days a lot needs left to go into a basket: the stores' own rule (window) by default,
+    NEAR_DATED_DAYS with the setting BasketNearDated."""
+    return NEAR_DATED_DAYS if near_dated else window
 
 
 def _get(row, key):
@@ -64,7 +74,7 @@ def week_baskets(data, asof, days=WEEK_DAYS):
     return out
 
 
-def basket_use(data, markdown, asof, days=WEEK_DAYS, shelf=SHELF_DAYS):
+def basket_use(data, markdown, asof, days=WEEK_DAYS, min_days=NEAR_DATED_DAYS):
     """Split the lots too late for stores (lots.markdown_order) into what this week's baskets
     can still use and what is marked down. Returns:
       baskets   week_baskets() and their total
@@ -76,7 +86,6 @@ def basket_use(data, markdown, asof, days=WEEK_DAYS, shelf=SHELF_DAYS):
     names = {_get(p, "uid"): _get(p, "Name") for p in data["products"]}
     baskets = week_baskets(data, asof, days)
     need = packweek.explode({p: b["baskets"] for p, b in baskets.items()}, data["BOM"])
-    min_days = days + shelf
     by_part = defaultdict(list)
     for lot in markdown:
         if (lot.get("daysLeft") or 0) > min_days:
