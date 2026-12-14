@@ -674,10 +674,11 @@ def zone_line(zone_summary, asof, days=7):
 
 
 def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
-                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None):
+                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None, window=SHIP_WINDOW_DAYS):
     """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
     {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
-    zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line."""
+    zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line.
+    window: the ship rule (lots.window_for, the day21Ships setting); every count follows it."""
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof,
                                    po_lines=data["purchaseOrderLines"])
@@ -693,10 +694,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         c = by_id.get(s["supplierId"], {})
         s.update(score=c.get("score"), periods=c.get("periods", []),
                  **scorecard.standing_of(c.get("score"), s["onTimePct"]))
-    expiring = expiring_inventory(data["productInventory"], data["products"], asof)
-    expiring["bands"] = lots.expiry_bands(data["productInventory"], asof)
+    expiring = expiring_inventory(data["productInventory"], data["products"], asof, window)
+    expiring["bands"] = lots.expiry_bands(data["productInventory"], asof, window)
     expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
-                                               data["purchaseOrderLines"], asof)
+                                               data["purchaseOrderLines"], asof, window)
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
     expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
@@ -707,7 +708,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     # A Poor or Very poor supplier's arrival is never counted on: a backup order covers it.
     by_sup = {s["supplierId"]: s for s in suppliers}
     week = packweek.week_check(data, asof, poor={s["supplierId"] for s in suppliers
-                                                 if s["standing"] in CALL_STANDINGS})
+                                                 if s["standing"] in CALL_STANDINGS}, window=window)
     for r in week["atRisk"]:
         ro = r.get("reorder") or {}
         for b in ro.get("covers", []) + [ro.get("skipped") or {}]:
@@ -728,7 +729,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pick = []
     for item in parts:
-        res = lots.next_lot(data["productInventory"], item, asof)
+        res = lots.next_lot(data["productInventory"], item, asof, window)
         pick.append({"productId": item, "name": names.get(item, item), "lot": res["lot"],
                      "skipped": len(res["skipped"])})
 
@@ -801,6 +802,9 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity,
+            # The ship rule every lot count above uses (task 2's 21-day boundary, a setting).
+            "shipRule": {"windowDays": window, "day21Ships": window != SHIP_WINDOW_DAYS,
+                         "text": lots.rule_text(window)},
             # Where the stock is: the site of each inventory row, by name (no bins in the data).
             "sites": {_g(l, "uid"): _g(l, "Name") for l in data.get("locations", ())
                       if _g(l, "uid") in {_g(r, "siteLocationId") for r in data["productInventory"]}}}

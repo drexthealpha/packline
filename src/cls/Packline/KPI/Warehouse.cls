@@ -7,7 +7,7 @@ Class Packline.KPI.Warehouse Extends %DeepSee.KPI
 XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 {
 <kpi xmlns="http://www.intersystems.com/deepsee/kpi" name="Packline/Warehouse" sourceType="manual" caption="Warehouse today">
-<property name="PctExpiring" displayName="% stock expiring in 21 days" format="#.#"/>
+<property name="PctExpiring" displayName="% stock too late for stores" format="#.#"/>
 <property name="PctExpired" displayName="% stock expired" format="#.#"/>
 <property name="LateStoreOrders" displayName="Late store orders" format="#"/>
 <property name="PartsShort" displayName="Parts short this week" format="#"/>

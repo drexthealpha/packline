@@ -250,12 +250,13 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
     return out
 
 
-def week_check(data, asof, days=7, poor=()):
+def week_check(data, asof, days=7, poor=(), window=lots.SHIP_WINDOW_DAYS):
     """Per part: need for the week, shippable stock, the gap between them, the supply that
     arrives by the end of the week (in transit, then PO lines still to ship), and what is
     still short after it (poor: the ids of Poor and Very poor suppliers, whose arrivals
     a backup order does not count on). A part needs Sam when its gap is not covered, or is covered only
-    by supply that is already overdue (then the overdue shipment or PO is the one to chase)."""
+    by supply that is already overdue (then the overdue shipment or PO is the one to chase).
+    window: the ship rule (lots.window_for); shippable stock is the lots with more days left."""
     asof_d = to_date(asof)
     horizon = (asof_d + timedelta(days=days)).isoformat()
     demand = basket_demand(data["salesOrders"], data["salesOrderLines"],
@@ -269,7 +270,7 @@ def week_check(data, asof, days=7, poor=()):
     rows = []
     sources = None
     for part, need in sorted(parts.items()):
-        have = lots.available(data["productInventory"], part, asof)
+        have = lots.available(data["productInventory"], part, asof, window)
         gap = max(0.0, need - have)
         due = [r for r in supply.get(part, []) if r["date"] and r["date"] <= horizon]
         arriving = sum(r["quantity"] for r in due)

@@ -63,7 +63,7 @@ How each number is worked out:
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
 - **Call today**: a supplier holding an overdue arrival a short item waits on, or a Poor or Very poor one owing POs this week.
 - **Owed**: Open and part-shipped PO lines, ordered minus shipped, as the shortage maths counts them.
-- **Lots**: last day to ship = expiry - 22 days; a lot is offered only while it has more than 21 days left (`minDays`, default 21); pack first from expiry - 30.
+- **Lots**: a lot ships only with more than 21 days left (day 21 skipped; organisers unconfirmed; Settings flips it). Pack first from expiry - 30.
 - **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short from the most punctual supplier.
 - **Due, overdue**: a shipment's committed arrival date; a PO not shipped yet, its requested date. Named by PO and carrier (no tracking numbers in the data).
 - **Late store order**: open or part-shipped, committed ship date passed, units still to ship; named with the short part holding it.
@@ -72,7 +72,7 @@ How each number is worked out:
 - **Issues**: one per event, with owner and next step; hourly, those whose problem cleared are closed.
 
 **Settings** (menu, or `POST /packline/settings`): warehouse temperature (15 °C), damp line inside (60%),
-outdoor watch issue (on); saving updates the SCO issues at once.
+outdoor watch issue (on), and the 21-day reading (`day21Ships`, off); saving updates the SCO issues at once.
 
 ## How it works
 
@@ -114,7 +114,7 @@ hourly service and KPIs. Re-running is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 121 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 122 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # smoke: pytest, one API call per page

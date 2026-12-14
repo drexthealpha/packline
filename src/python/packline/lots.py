@@ -17,11 +17,33 @@ from .dates import to_date, to_datetime, to_number
 
 SHIP_WINDOW_DAYS = 21   # task 2: skip lots expiring "within the next 3 weeks"
 ALERT_DAYS = 30         # Sam's setting: a lot enters "pack first" 30 days before expiry
+
+
+def window_for(day21_ships=False):
+    """The ship window in days: a lot with this many days left or fewer cannot go to a store.
+    Task 2 says to skip lots expiring "within the next 3 weeks", and the organisers have not
+    said whether a lot with exactly 21 days left counts as within them (asked 5 Dec). Packline
+    reads it strictly by default (21: such a lot is skipped); the setting day21Ships (Settings,
+    ^Packline("Day21Ships")) takes the other reading (20: such a lot still ships)."""
+    return SHIP_WINDOW_DAYS - 1 if day21_ships else SHIP_WINDOW_DAYS
+
+
+def rule_text(window=SHIP_WINDOW_DAYS):
+    """The ship rule in one plain line, as the Lots page and the README say it."""
+    if window == SHIP_WINDOW_DAYS:
+        return ("A lot ships to stores only while it has more than 21 days left, so a lot with exactly "
+                "21 days left is skipped.")
+    return (f"A lot ships to stores while it has {window + 1} days or more left, so a lot with exactly "
+            f"{window + 1} days left still ships.")
 # Days-to-expiry bands for the stock view (upper bounds, inclusive), named by what Sam does:
 # expired lots are pulled; lots within the ship window are too late for stores but still
 # sellable, so they are marked down.
-BANDS = [(0, "expired"), (SHIP_WINDOW_DAYS, "mark down"), (ALERT_DAYS, "pack first"),
-         (90, "31-90 days"), (180, "91-180 days"), (365, "181-365 days"), (None, "over a year")]
+def bands(window=SHIP_WINDOW_DAYS):
+    return [(0, "expired"), (window, "mark down"), (ALERT_DAYS, "pack first"),
+            (90, "31-90 days"), (180, "91-180 days"), (365, "181-365 days"), (None, "over a year")]
+
+
+BANDS = bands()
 
 
 def _get(row, key):
@@ -123,7 +145,8 @@ def available(inventory, product_id, asof, window=SHIP_WINDOW_DAYS):
 def expiry_bands(inventory, asof, window=SHIP_WINDOW_DAYS):
     """Units on hand per days-to-expiry band."""
     asof = to_date(asof)
-    out = {name: 0.0 for _, name in BANDS}
+    table = bands(window)
+    out = {name: 0.0 for _, name in table}
     for r in inventory:
         qty = to_number(_get(r, "Quantity"))
         exp = to_date(_get(r, "expirationDate"))
@@ -133,11 +156,11 @@ def expiry_bands(inventory, asof, window=SHIP_WINDOW_DAYS):
             out["over a year"] += qty
             continue
         days = (exp - asof).days
-        for upper, name in BANDS:
+        for upper, name in table:
             if upper is None or days <= upper:
                 out[name] += qty
                 break
-    return [{"band": name, "units": out[name]} for _, name in BANDS]
+    return [{"band": name, "units": out[name]} for _, name in table]
 
 
 def write_off(inventory, products, asof):
@@ -149,12 +172,12 @@ def write_off(inventory, products, asof):
     return out
 
 
-def reached_alert(inventory, asof):
+def reached_alert(inventory, asof, window=SHIP_WINDOW_DAYS):
     """Lots with stock whose alert date has been reached but which can still ship:
     each becomes one 'pack first' issue, raised once per lot."""
     by_item = defaultdict(list)
     for r in inventory:
-        lot = lot_view(r, asof)
+        lot = lot_view(r, asof, window)
         if lot["state"] == "alert":
             by_item[lot["productId"]].append(lot)
     return [l for item in sorted(by_item) for l in sorted(by_item[item], key=_fefo_key)]

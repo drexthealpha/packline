@@ -2,7 +2,7 @@
 ///   GET  /                                   the screens (src/web/index.html, built from src/ui)
 ///   GET  /assets/<file>                      their script and style files (src/web/assets)
 ///   GET  /info                               routes and snapshot date
-///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2
+///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2 (minDays: the ship rule in Settings)
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
@@ -14,8 +14,8 @@
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
 ///   GET  /kpis                               Packline's seven Business KPIs, as SCO reports them
-///   GET  /settings                           the damp-air settings (warehouse air, threshold, outdoor watch issues)
-///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue"}   change them (400 on a bad value)
+///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
+///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
 /// weather source did not answer.
@@ -133,7 +133,7 @@ ClassMethod NextLot() As %Status
         quit $$$OK
     }
     // qty and minDays: whole numbers above 0, or a 400 that says which one is wrong.
-    set err = ##class(Packline.Lots).WholeArg("minDays", $get(%request.Data("minDays", 1)), 21, .minDays)
+    set err = ##class(Packline.Lots).WholeArg("minDays", $get(%request.Data("minDays", 1)), ##class(Packline.Lots).Window(), .minDays)
     if err = "" set err = ##class(Packline.Lots).WholeArg("qty", $get(%request.Data("qty", 1)), 0, .qty)
     if err '= "" {
         set %response.Status = ..#HTTP400BADREQUEST
@@ -295,7 +295,7 @@ ClassMethod Kpis() As %Status
     quit $$$OK
 }
 
-/// The settings the damp-air rule reads (Packline.Humidity), as the page shows them.
+/// The settings the damp-air rule reads (Packline.Humidity) and the ship rule (Packline.Lots), as the page shows them.
 ClassMethod Settings() As %Status
 {
     write ..SettingsNow().%ToJSON()
@@ -306,18 +306,22 @@ ClassMethod SettingsNow() As %DynamicObject
 {
     set out = {"warehouseTempC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold())}
     do out.%Set("outdoorIssue", ##class(Packline.Humidity).OutdoorIssue(), "boolean")
+    do out.%Set("day21Ships", ##class(Packline.Lots).Window() = 20, "boolean")
     quit out
 }
 
 /// Sets the ones in the body; a bad value is a 400 and nothing is changed. Then the damp-air
 /// check runs again on the stored forecast (Packline.Humidity.Recheck), so the SCO issues
 /// change at once, as the pages do; "issues" counts what changed, or says why it could not.
+/// A changed ship rule rebuilds the stock cube and lets SCO's KPI task bring its lot issues
+/// in line (Packline.Lots.ApplyRule); "lots" says if that failed.
 ClassMethod SaveSettings() As %Status
 {
     set type = %request.ContentType
     set:type="" type = $get(%request.CgiEnvs("CONTENT_TYPE"))
     set err = ..CheckSettings(%request.Content, type, .vals)
     if err '= "" do ..Fail(..#HTTP400BADREQUEST, err) quit $$$OK
+    set rule = $data(vals("Day21Ships")) && (+vals("Day21Ships") '= +$get(^Packline("Day21Ships")))
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
@@ -327,6 +331,10 @@ ClassMethod SaveSettings() As %Status
     set out = ..SettingsNow()
     set sc = ##class(Packline.Humidity).Recheck(.changes)
     set out.issues = $select($$$ISOK(sc):changes, 1:{"error":($system.Status.GetErrorText(sc))})
+    if rule {
+        set sc = ##class(Packline.Lots).ApplyRule()
+        set out.lots = $select($$$ISOK(sc):{"applied":true}, 1:{"error":($system.Status.GetErrorText(sc))})
+    }
     write out.%ToJSON()
     quit $$$OK
 }
@@ -343,7 +351,7 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
     } else {
         set text = $get(content)
     }
-    set example = "; send JSON like {""warehouseTempC"": 15, ""humidityThreshold"": 60, ""outdoorIssue"": true}"
+    set example = "; send JSON like {""warehouseTempC"": 15, ""humidityThreshold"": 60, ""outdoorIssue"": true, ""day21Ships"": false}"
     quit:$zconvert($zstrip($piece(type, ";"), "<>W"), "L")'="application/json" "the body must be JSON (Content-Type: application/json)"_example
     try {
         set obj = ##class(%DynamicAbstractObject).%FromJSON(text)
@@ -363,6 +371,9 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
         } elseif key = "outdoorIssue" {
             return:t'="boolean" "outdoorIssue must be true or false"
             set vals("OutdoorIssue") = +v
+        } elseif key = "day21Ships" {
+            return:t'="boolean" "day21Ships must be true or false"
+            set vals("Day21Ships") = +v
         } else {
             return "unknown setting "_key_example
         }

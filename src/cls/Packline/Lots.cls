@@ -1,5 +1,6 @@
 /// Task 2 in plain SQL, so it keeps working where Embedded Python cannot run.
 /// Same rules as src/python/packline/lots.py (the tests compare the two):
+///   minDays      = the ship window, Window(): 21 by default, 20 with ^Packline("Day21Ships")
 ///   removal date = expiry - minDays: from that day a lot cannot ship (Next skips it)
 ///   last day to ship = removal date - 1: the last day Next offers the lot
 ///   alert date   = expiry - 30 days: from that day a lot is packed first
@@ -10,6 +11,46 @@ Class Packline.Lots
 Parameter ALERTDAYS = 30;
 
 Parameter LOCATION = "LOC-WARE-001";
+
+/// The ship window in days: a lot with this many days left or fewer cannot go to a store.
+/// Task 2 skips lots expiring "within the next 3 weeks"; the organisers have not said whether
+/// a lot with exactly 21 days left is within them. By default it is (21: the lot is skipped);
+/// the setting ^Packline("Day21Ships") = 1 (Settings, POST /settings day21Ships) lets it ship
+/// (20). As packline.lots.window_for. Every lot count follows it: lots/next, the pick plan,
+/// the plan page, the cube PacklineStock and so SCO's KPIs and their issues.
+ClassMethod Window() As %Integer
+{
+    quit $select(+$get(^Packline("Day21Ships")): 20, 1: 21)
+}
+
+/// After the ship rule changes: SCO's stock cube and the issues its stock KPIs raise follow
+/// at once (SCO's own KPI task closes the issues of lots that left a KPI and raises the new
+/// ones), and so do the day's "Do first" issues.
+ClassMethod ApplyRule() As %Status
+{
+    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineStock", 0, 0))
+    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    $$$QuitOnError(..ReopenBack("StockExpiringRate", "TooLate"))
+    $$$QuitOnError(##class(Packline.Actions).Reconcile())
+    quit ##class(Packline.Actions).Raise()
+}
+
+/// SCO's KPI task closes the issue of a lot that leaves the KPI ("noLongerValid") and, when
+/// the lot comes back, keeps that closed issue rather than raising a new one. After a rule
+/// change back, such an issue is opened again when its lot is in the KPI's band once more
+/// (band: Packline.Cube.Util.ExpiryBand). Issues Sam closed are left alone.
+ClassMethod ReopenBack(kpi As %String, band As %String) As %Status
+{
+    set sc = $$$OK
+    set rs = ##class(%SQL.Statement).%ExecDirect(,
+        "SELECT i.uid, p.quantity, p.expirationDate FROM SC_Data.Issue i JOIN SC_Data.ProductInventory p ON p.uid = i.impactedObjectId"
+        _" WHERE i.triggerType = 'KPI' AND i.triggerObjectId = ? AND i.status = 'closed' AND i.resolutionType = 'noLongerValid'", kpi)
+    while rs.%Next() {
+        continue:##class(Packline.Cube.Util).ExpiryBand(rs.expirationDate, rs.quantity)'=band
+        set sc = $$$ADDSC(sc, ##class(Packline.SCO).ReopenIssue(rs.uid))
+    }
+    quit sc
+}
 
 /// Reads one query parameter of the lot API that must be a whole number above 0 (qty,
 /// minDays). Empty takes the default. Returns "" when it is fine, else the message for a 400.
@@ -33,7 +74,7 @@ ClassMethod Known(item As %String) As %Boolean
 
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
 /// a "plan" spreading qty over the shippable lots with any "shortfall".
-ClassMethod Next(item As %String, asof As %String, minDays As %Integer = 21, qty As %Numeric = 0) As %DynamicObject
+ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Window()}, qty As %Numeric = 0) As %DynamicObject
 {
     set res = {"item":(item), "asof":(asof), "minDays":(minDays), "lot":null, "skipped":[]}
     set today = $zdateh(asof, 3)
@@ -100,7 +141,7 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         _" FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", today, 21)
+        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", today, ..Window())
         continue:lot.state'="alert"
         set uid = "EXP-"_rs.uid
         continue:##class(Packline.Humidity).IssueExists(uid)

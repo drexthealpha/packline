@@ -25,6 +25,29 @@ Method TestDay21IsSkipped()
     do $$$AssertEquals(res.lot.expirationDate, "2027-01-01")
 }
 
+/// The ship rule is a setting (^Packline("Day21Ships")): by default the 1 Jan lot (exactly
+/// 21 days left) is skipped; with the setting on, Next offers it, and the cube band follows.
+Method TestShipRuleSetting()
+{
+    set was = $get(^Packline("Day21Ships"))
+    try {
+        kill ^Packline("Day21Ships")
+        do $$$AssertEquals(##class(Packline.Lots).Window(), 21)
+        do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11").lot.expirationDate, "2027-01-04")
+        do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "TooLate")
+        set ^Packline("Day21Ships") = 1
+        do $$$AssertEquals(##class(Packline.Lots).Window(), 20)
+        do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11").lot.expirationDate, "2027-01-01")
+        do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "Later")
+        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""day21Ships"": 1}", "application/json", .v), "day21Ships must be true or false")
+        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""day21Ships"": true}", "application/json", .v), "")
+        do $$$AssertEquals(v("Day21Ships"), 1)
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus())
+    }
+    if was = "" { kill ^Packline("Day21Ships") } else { set ^Packline("Day21Ships") = was }
+}
+
 /// A lot's lastShipDate (what the Lots page prints as "ships until") is the last day Next
 /// offers it: not skipped on that day, skipped the day after. Every lot with stock.
 Method TestLastShipDateIsLastDayOffered()

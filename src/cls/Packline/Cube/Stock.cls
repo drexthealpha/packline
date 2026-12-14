@@ -1,6 +1,7 @@
 /// Task 4 cube: one fact per stock row (lot) on hand, banded by days to expiry on the
 /// snapshot date. SCO's Business KPI StockExpiringRate (kpi/StockExpiringRate.json) reads it:
-/// units within 21 days of expiry, as a share of units on hand.
+/// units too close to expiry for stores (the ship rule: 21 days or less left by default), as
+/// a share of units on hand. Packline.Lots.ApplyRule rebuilds it when the rule changes.
 Class Packline.Cube.Stock Extends %DeepSee.CubeDefinition [ DependsOn = Packline.Cube.Util ]
 {
 

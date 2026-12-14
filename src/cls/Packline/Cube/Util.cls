@@ -51,15 +51,15 @@ ClassMethod H(value As %String) As %String
 }
 
 /// Expiry band of one stock row on the snapshot date, as packline.board counts it:
-/// Expired (expiry on or before today), Within21 (cannot ship to stores), Later, NoDate;
-/// Empty for rows with no stock.
+/// Expired (expiry on or before today), TooLate (too few days left to ship to stores: the
+/// ship rule, Packline.Lots.Window), Later, NoDate; Empty for rows with no stock.
 ClassMethod ExpiryBand(expiration As %String, quantity As %Numeric) As %String
 {
     if +quantity <= 0 quit "Empty"
     set h = ..H(expiration)
     if h = "" quit "NoDate"
     set days = h - ..AsOf()
-    quit $select(days <= 0: "Expired", days <= 21: "Within21", 1: "Later")
+    quit $select(days <= 0: "Expired", days <= ##class(Packline.Lots).Window(): "TooLate", 1: "Later")
 }
 
 /// Late when an open or part-shipped store order's committed ship date has passed and it

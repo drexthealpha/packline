@@ -1,7 +1,7 @@
 {
   "name": "StockExpiringRate",
-  "label": "Stock expiring within 21 days",
-  "description": "Units on hand that expire within 21 days of the snapshot date and can no longer ship to stores, as a share of units on hand",
+  "label": "Stock too late for stores",
+  "description": "Units on hand with too few days left to ship to stores (21 or fewer by default, a Packline setting), as a share of units on hand",
   "type": "DeepSee",
   "baseObject": "ProductInventory",
   "status": "Active",
@@ -15,7 +15,7 @@
     "kpiMeasure": "units",
     "valueType": "percentage",
     "kpiConditions": [
-      "[expiry].[H1].[band].&[Within21]"
+      "[expiry].[H1].[band].&[TooLate]"
     ],
     "baseConditions": [
       "[onHand].[H1].[flag].&[Yes]"

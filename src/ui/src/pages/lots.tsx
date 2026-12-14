@@ -138,7 +138,7 @@ const planSchema = z.object({
 })
 type PlanForm = z.infer<typeof planSchema>
 
-function PickPlan({ item }: { item: string }) {
+function PickPlan({ item, window }: { item: string; window: number }) {
   const asof = useAsOf()
   const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "" } })
   const [plan, setPlan] = React.useState<NextLot | null>(null)
@@ -150,8 +150,8 @@ function PickPlan({ item }: { item: string }) {
     setBusy(true)
     setFailed(null)
     try {
-      // One rule for stores, as on the plan and in the shelf numbers: more than 21 days left.
-      setPlan(await api<NextLot>(withAsOf(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=21`, asof)))
+      // One rule for stores, as on the plan and in the shelf numbers: the ship rule in Settings.
+      setPlan(await api<NextLot>(withAsOf(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${window}`, asof)))
     } catch (e) {
       setPlan(null)
       setFailed((e as Error).message)
@@ -188,7 +188,7 @@ function PickPlan({ item }: { item: string }) {
           </Button>
         </form>
       </Form>
-      <p className="text-muted-foreground">Only lots with more than 21 days left: stores take no others.</p>
+      <p className="text-muted-foreground">Only lots with more than {window} days left: stores take no others.</p>
       {offline && <p className="text-muted-foreground">Pick plans need the running stack.</p>}
       {failed && (
         <Alert variant="destructive" role="alert">
@@ -483,6 +483,12 @@ export default function LotsPage() {
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader icon={Package} title="Lots" description="Which lot to pack, and what to pull." />
+      {b && (
+        // Task 2's 21-day boundary, in one line: the reading every count uses, and where to change it.
+        <p className="text-muted-foreground" data-ship-rule data-user-content>
+          {b.shipRule.text} The organisers have not said which reading they mean; Settings switches it.
+        </p>
+      )}
       {error && <ErrorState error={error} onRetry={reload} />}
       {loading && !b && <Loading what="the board" tiles={0} cards={3} />}
       {b && (
@@ -514,7 +520,7 @@ export default function LotsPage() {
                   </TabsContent>
                   {/* Mounted from the start, so the tab opens at once on a slow phone (UX law U1 R1). */}
                   <TabsContent value="plan" forceMount className="min-w-0 data-[state=inactive]:hidden">
-                    <PickPlan item={item} />
+                    <PickPlan item={item} window={b.shipRule.windowDays} />
                   </TabsContent>
                 </Tabs>
               )}

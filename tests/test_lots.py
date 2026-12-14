@@ -127,3 +127,25 @@ def test_gingerbread_lot_ships_until_sunday(data):
     assert lot["lastShipDate"] == "2026-12-13"
     assert lots.next_lot(inv, "PART004", "2026-12-13")["lot"]["lotId"] == lot["lotId"]
     assert lot["lotId"] in {s["lotId"] for s in lots.next_lot(inv, "PART004", "2026-12-14")["skipped"]}
+
+
+def test_ship_rule_setting_moves_every_count(data):
+    """Task 2's 21-day boundary is a setting (day21Ships, the organisers have not answered).
+    Default: a lot with exactly 21 days left is skipped. The other reading lets it ship, and
+    then the next lot, the pick plan, the mark-down count and the shelf numbers all move."""
+    from packline import board
+    assert lots.window_for(False) == 21 and lots.window_for(True) == 20
+    assert "exactly 21 days left is skipped" in lots.rule_text(21)
+    assert "exactly 21 days left still ships" in lots.rule_text(20)
+    inv = data["productInventory"]
+    assert lots.next_lot(inv, "PART004", ASOF, lots.window_for(True))["lot"]["expirationDate"] == "2027-01-01"
+    strict, loose = board.monday_board(data, ASOF), board.monday_board(data, ASOF, window=20)
+    assert strict["shipRule"] == {"windowDays": 21, "day21Ships": False, "text": lots.rule_text(21)}
+    assert loose["shipRule"]["day21Ships"] is True
+    day21 = sum(float(r["Quantity"]) for r in inv if float(r["Quantity"]) > 0
+                and (lots.lot_view(r, ASOF)["daysLeft"] or 0) == 21)
+    assert day21 > 0
+    assert strict["expiring"]["unitsExpiring"] - loose["expiring"]["unitsExpiring"] == day21
+    assert len(loose["expiring"]["markdown"]) < len(strict["expiring"]["markdown"])
+    p4 = lambda b: next(p for p in b["nextLots"] if p["productId"] == "PART004")["lot"]["expirationDate"]
+    assert (p4(strict), p4(loose)) == ("2027-01-04", "2027-01-01")

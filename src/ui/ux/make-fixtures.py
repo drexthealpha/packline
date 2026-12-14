@@ -38,7 +38,7 @@ def sco_view(b):
          "watching": 90, "warning": 80, "valueType": "percentage"},
         {"name": "LateSupplierDeliveries", "label": "Late supplier deliveries", "value": late,
          "watching": 50, "warning": 100, "valueType": "raw"},
-        {"name": "StockExpiringRate", "label": "Stock expiring within 21 days",
+        {"name": "StockExpiringRate", "label": "Stock too late for stores",
          "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
          "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},
         {"name": "LateStoreOrders", "label": "Late store orders", "value": b["lateSalesOrders"]["count"],
@@ -159,7 +159,8 @@ def main():
          "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
-    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": True}   # GET and POST /settings
+    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": True,
+                       "day21Ships": False}   # GET and POST /settings
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "api.json"), "w", encoding="utf-8") as f:

@@ -221,7 +221,7 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
 /** Packline's Business KPIs, as SCO's KPI API reports them, coloured by SCO's own two
  * thresholds (watching: amber, warning: red). A KPI whose card is on the list above shows
  * its value on that card; only the others are tiles here, so each number is on the page once. */
-function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number }) {
+function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number; window: number }) {
   const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
     SupplierOnTimeRate: {
       icon: Truck,
@@ -234,7 +234,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
       icon: Hourglass,
       to: "/lots",
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
-      sub: (k) => `${units(k.raw ?? 0)} units with 21 days or less left: too few for stores, mark down`,
+      sub: (k) => `${units(k.raw ?? 0)} units with ${window} days or less left: too few for stores, mark down`,
     },
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date, units still to ship" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped. By basket on Orders` },
@@ -455,7 +455,7 @@ export default function MondayPage() {
           </section>
           <ShortThisWeek b={b} />
           {b.kpis && b.kpis.length > 0 ? (
-            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
+            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.
             <p className="text-muted-foreground">

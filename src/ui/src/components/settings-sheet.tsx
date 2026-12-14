@@ -12,18 +12,20 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Spinner } from "@/components/ui/spinner"
 import { refreshAll, saveSettings, useApi, type Settings } from "@/lib/api"
 
-/** The damp-air settings, stored in IRIS (^Packline): the warehouse's air temperature, the
- * humidity inside that counts as damp, and whether outdoor 85%+ spells raise a watch issue.
+/** The settings, stored in IRIS (^Packline): the warehouse's air temperature, the humidity
+ * inside that counts as damp, whether outdoor 85%+ spells raise a watch issue, and the ship
+ * rule (task 2's 21-day boundary, which the organisers have not settled).
  * The API checks each value (400 on a bad one, and then nothing is changed). */
 /** The API names its fields; Sam reads the labels on this sheet. */
-const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity" }
-const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue)\b/g, (k) => LABELS[k])
+const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left" }
+const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue|day21Ships)\b/g, (k) => LABELS[k])
 
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
   const [temp, setTemp] = React.useState("")
   const [threshold, setThreshold] = React.useState("")
   const [outdoor, setOutdoor] = React.useState("yes")
+  const [day21, setDay21] = React.useState("skip")
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState<string | null>(null)
   React.useEffect(() => {
@@ -31,6 +33,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     setTemp(String(res.data.warehouseTempC))
     setThreshold(String(res.data.humidityThreshold))
     setOutdoor(res.data.outdoorIssue ? "yes" : "no")
+    setDay21(res.data.day21Ships ? "ships" : "skip")
     setFailed(null)
   }, [res.data])
 
@@ -41,12 +44,13 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
       const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
-      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes" })
-      // Saving re-runs the damp-air check on the stored forecast, so the SCO issues change too.
+      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships" })
+      // Saving re-runs the damp-air check on the stored forecast, and a new ship rule rebuilds
+      // the stock numbers, so the SCO issues change too.
       toast.success("Settings saved in IRIS", {
-        description: out.issues?.error
-          ? "The pages use them now; the SCO issues follow at the next forecast check."
-          : "The pages and the SCO damp-air issues use them now.",
+        description: out.issues?.error || out.lots?.error
+          ? "The pages use them now; the SCO issues follow at the next hourly check."
+          : "The pages and the SCO issues use them now.",
       })
       onOpenChange(false)
       refreshAll() // the open page (the damp card, the Weather page, Issues) shows the new settings at once
@@ -64,7 +68,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           <SheetTitle className="flex items-center gap-2 text-xl">
             <SettingsIcon className="size-5" aria-hidden /> Settings
           </SheetTitle>
-          <SheetDescription>When the air in the warehouse counts as damp.</SheetDescription>
+          <SheetDescription>When the air counts as damp, and which lots can still ship.</SheetDescription>
         </SheetHeader>
         {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the settings" />}
         {/* Opened again, the form waits for the stored values: the last answer may be old, and
@@ -97,6 +101,21 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                   <SelectItem value="no">No</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-day21">A lot with exactly 21 days left</Label>
+              <Select value={day21} onValueChange={setDay21}>
+                <SelectTrigger id="set-day21" className="w-full" aria-describedby="set-day21-help">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="skip">Is too late for stores (default)</SelectItem>
+                  <SelectItem value="ships">Can still ship to stores</SelectItem>
+                </SelectContent>
+              </Select>
+              <p id="set-day21-help" className="text-muted-foreground text-sm">
+                The task skips lots expiring within 3 weeks; the organisers have not said if day 21 counts. Every lot count follows this.
+              </p>
             </div>
             {failed && (
               <Alert variant="destructive" role="alert">

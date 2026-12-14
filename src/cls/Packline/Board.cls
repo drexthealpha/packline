@@ -58,7 +58,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     except Exception as exc:
         zone_summary = None
         errors.append("zone sensors: " + str(exc))
-    b = board.monday_board(data, asof, humidity, on_time=on_time, zones=zone_summary)
+    b = board.monday_board(data, asof, humidity, on_time=on_time, zones=zone_summary,
+                           window=int(iris.cls("Packline.Lots").Window()))
     b["kpis"] = kpis
     if sco and revenue:
         board.apply_revenue(b["revenue"], {k: v["value"] for k, v in revenue.items()}, "SCO KPI RevenueByBasket")
