@@ -57,7 +57,7 @@ def _get(row, key):
 
 
 def ship_dates(exp, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
-    """The one definition of a lot's ship dates (Packline.Lots.View writes the same in SQL):
+    """The one definition of a lot's ship dates (Packline.Lots in IRIS calls next_answer):
     (removal, last day to ship, alert). The lot ships on every day up to and including the
     last day to ship; from the removal date on, lots/next skips it."""
     removal = exp - timedelta(days=window)
@@ -135,6 +135,39 @@ def pick_plan(inventory, product_id, qty, asof, window=SHIP_WINDOW_DAYS, locatio
         need -= take
     return {"productId": product_id, "requested": float(qty), "picked": float(qty) - max(need, 0.0),
             "shortfall": max(need, 0.0), "picks": picks}
+
+
+def _n(x):
+    """A quantity as the API writes it: 150, not 150.0."""
+    return int(x) if x is not None and float(x) == int(x) else x
+
+
+def _api_lot(lot):
+    """One lot as GET /lots/next answers it (lot_view without the item, quantities whole)."""
+    return {k: (_n(v) if k in ("quantity",) else v) for k, v in lot.items() if k != "productId"}
+
+
+def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None):
+    """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None), "skipped"
+    (each with its reason)} and, when qty > 0, a pick plan spreading qty over the shippable
+    lots ("plan", "picked", "shortfall"). The contest data has no lot numbers, so each pick
+    says how the floor finds it ("find": item, expiry date and quantity on hand) and "findBy"
+    says so in words. The one source of the lot rules: Packline.Lots.Next in IRIS calls it."""
+    res = next_lot(inventory, item, asof, window)
+    out = {"item": item, "asof": res["asof"], "minDays": window,
+           "lot": _api_lot(res["lot"]) if res["lot"] else None,
+           "skipped": [_api_lot(l) for l in res["skipped"]]}
+    if qty and qty > 0:
+        p = pick_plan(inventory, item, qty, asof, window)
+        label = name or item
+        out["plan"] = [dict(k, take=_n(k["take"]), onHand=_n(k["onHand"]),
+                            find=f"{label}, expires {k['expirationDate']}, {_n(k['onHand'])} on hand")
+                       for k in p["picks"]]
+        out["picked"] = _n(p["picked"])
+        out["findBy"] = ("The contest data has no lot numbers: find each lot on the floor by item, expiry date "
+                         "and quantity on hand.")
+        out["shortfall"] = _n(p["shortfall"])
+    return out
 
 
 def available(inventory, product_id, asof, window=SHIP_WINDOW_DAYS):

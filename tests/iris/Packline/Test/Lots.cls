@@ -1,20 +1,36 @@
-/// The SQL lot rules (Packline.Lots) and the Python ones (packline.lots) must agree on
-/// every item of the loaded data. Run with scripts/test-iris.sh.
+/// The lot API in IRIS (Packline.Lots.Next) runs the one set of lot rules, packline.lots,
+/// through Embedded Python. Checked here against plain SQL on SC_Data, on every item of the
+/// loaded data. Run with scripts/test-iris.sh.
 Class Packline.Test.Lots Extends Packline.Test.Case
 {
 
-Method TestSameNextLotAsPython()
+/// For each item: the next lot is the stock row with the earliest expiry that still has more
+/// than 21 days left (then by id), and the lots skipped are the rows before it.
+Method TestNextLotMatchesSQL()
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT productId AS item FROM SC_Data.ProductInventory")
     set n = 0
     while rs.%Next() {
-        set sqlLot = ##class(Packline.Lots).Next(rs.item, "2026-12-11", 21)
-        set py = ##class(%DynamicObject).%FromJSON(..PythonNext(rs.item))
-        do $$$AssertEquals(sqlLot.lot.lotId, py.lot.lotId, rs.item_": same lot")
-        do $$$AssertEquals(sqlLot.skipped.%Size(), py.skipped.%Size(), rs.item_": same lots skipped")
+        set res = ##class(Packline.Lots).Next(rs.item, "2026-12-11", 21)
+        set q = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, quantity, DATEDIFF('dd', '2026-12-11', CAST(expirationDate AS DATE)) AS d FROM SC_Data.ProductInventory"
+            _" WHERE productId = ? ORDER BY CASE WHEN expirationDate IS NULL THEN 1 ELSE 0 END, expirationDate, uid", rs.item)
+        set want = "", skipped = 0
+        while q.%Next() {
+            if (q.quantity > 0) && ((q.d = "") || (q.d > 21)) { set want = q.uid quit }
+            set skipped = skipped + 1
+        }
+        do $$$AssertEquals(res.lot.lotId, want, rs.item_": the next lot")
+        do $$$AssertEquals(res.skipped.%Size(), skipped, rs.item_": the lots skipped")
         set n = n + 1
     }
     do $$$AssertEquals(n, 16, "16 items with stock rows")
+}
+
+/// One source: the IRIS method answers exactly what packline.lots.next_answer answers on the
+/// rows scdata.load reads.
+Method TestNextIsThePythonRules()
+{
+    do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11", 21, 150).%ToJSON(), ..PythonNext("PART004", 150))
 }
 
 Method TestDay21IsSkipped()
@@ -52,13 +68,15 @@ Method TestShipRuleSetting()
 /// offers it: not skipped on that day, skipped the day after. Every lot with stock.
 Method TestLastShipDateIsLastDayOffered()
 {
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, productId, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, productId, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
     set n = 0
     while rs.%Next() {
-        set last = ##class(Packline.Lots).View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", +$h, 21).lastShipDate
+        // Removal date = expiry - 21 days; the last day to ship is the day before it.
+        set last = $zdate($zdateh(rs.exp, 3) - 22, 3)
         set on = ##class(Packline.Lots).Next(rs.productId, last, 21), after = ##class(Packline.Lots).Next(rs.productId, $zdate($zdateh(last, 3) + 1, 3), 21)
         do $$$AssertNotTrue(..Skips(on, rs.uid), rs.uid_" is offered on "_last)
         do $$$AssertTrue(..Skips(after, rs.uid), rs.uid_" is skipped the day after "_last)
+        if on.lot.lotId = rs.uid do $$$AssertEquals(on.lot.lastShipDate, last, rs.uid_": lastShipDate")
         set n = n + 1
     }
     do $$$AssertTrue(n > 100, n_" lots checked")
@@ -133,12 +151,14 @@ Method TestLotIssuesComeFromKpisWithTheirOwnWords()
     }
 }
 
-ClassMethod PythonNext(item As %String) As %String [ Language = python ]
+ClassMethod PythonNext(item As %String, qty As %Numeric = 0) As %String [ Language = python ]
 {
     import iris, json
     from packline import lots, scdata
     data = scdata.load(iris)
-    return json.dumps(lots.next_lot(data["productInventory"], item, "2026-12-11", 21))
+    names = {p["uid"]: p["Name"] for p in data["products"]}
+    rows = [r for r in data["productInventory"] if r["ProductId"] == item]
+    return json.dumps(lots.next_answer(rows, item, "2026-12-11", 21, float(qty), names.get(item, item)), separators=(",", ":"))
 }
 
 }

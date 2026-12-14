@@ -1,5 +1,6 @@
-/// Task 2 in plain SQL, so it keeps working where Embedded Python cannot run.
-/// Same rules as src/python/packline/lots.py (the tests compare the two):
+/// Task 2 in IRIS: the lot API (GET /packline/lots/next) and its settings. The lot rules
+/// themselves are written once, in src/python/packline/lots.py, and Next calls them through
+/// Embedded Python (the stack is pinned to amd64, where Embedded Python runs):
 ///   minDays      = the ship window, Window(): 21 by default, 20 with ^Packline("Day21Ships")
 ///   removal date = expiry - minDays: from that day a lot cannot ship (Next skips it)
 ///   last day to ship = removal date - 1: the last day Next offers the lot
@@ -85,68 +86,25 @@ ClassMethod Known(item As %String) As %Boolean
 }
 
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
-/// a "plan" spreading qty over the shippable lots with any "shortfall". The contest data has
-/// no lot numbers, so each pick says how the floor finds it ("find": item, expiry date and
-/// quantity on hand), and "findBy" says so in words.
+/// a "plan" spreading qty over the shippable lots with any "shortfall" (packline.lots.next_answer).
+/// The contest data has no lot numbers, so each pick says how the floor finds it ("find":
+/// item, expiry date and quantity on hand), and "findBy" says so in words.
 ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Window()}, qty As %Numeric = 0) As %DynamicObject
 {
-    set res = {"item":(item), "asof":(asof), "minDays":(minDays), "lot":null, "skipped":[]}
-    set today = $zdateh(asof, 3)
-    set sql = "SELECT uid, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp,"
-        _" TO_CHAR(expirationDate,'YYYY-MM-DD HH24:MI:SS') AS expAt"
-        _" FROM SC_Data.ProductInventory WHERE productId = ?"
-        _" ORDER BY CASE WHEN expirationDate IS NULL THEN 1 ELSE 0 END, expirationDate, uid"
-    set rs = ##class(%SQL.Statement).%ExecDirect(, sql, item)
-    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
-    set need = +qty, plan = [], picked = 0, name = item
-    &sql(SELECT name INTO :name FROM SC_Data.Product WHERE uid = :item)
-    if SQLCODE set name = item
-    while rs.%Next() {
-        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, rs.expAt, today, minDays)
-        set state = lot.state
-        if (state = "alert") || (state = "good") {
-            if res.lot = "" set res.lot = lot
-            if need > 0 {
-                set take = $select(need < lot.quantity: need, 1: lot.quantity)
-                do plan.%Push({"lotId":(lot.lotId), "expirationDate":(lot.expirationDate), "take":(take),
-                               "onHand":(lot.quantity), "packFirst":(state = "alert"),
-                               "find":(name_", expires "_lot.expirationDate_", "_lot.quantity_" on hand")})
-                set need = need - take, picked = picked + take
-            }
-            if (res.lot '= "") && (need <= 0) quit
-            continue
-        }
-        if res.lot = "" {
-            do lot.%Set("reason", $case(state, "empty":"no stock", "expired":"expired",
-                                         :"expires within "_minDays_" days"))
-            do res.skipped.%Push(lot)
-        }
-    }
-    if qty > 0 {
-        set res.plan = plan, res.picked = picked
-        set res.findBy = "The contest data has no lot numbers: find each lot on the floor by item, expiry date and quantity on hand."
-        set res.shortfall = $select(need > 0: need, 1: 0)
-    }
-    quit res
+    quit ##class(%DynamicObject).%FromJSON(..NextJson(item, asof, minDays, qty))
 }
 
-/// One lot with its dates and its state on `today` ($H).
-ClassMethod View(uid, location, quantity, exp, expAt, today As %Integer, minDays As %Integer) As %DynamicObject
+/// The item's stock rows from SC_Data.ProductInventory, through the rules in lots.py.
+ClassMethod NextJson(item As %String, asof As %String, minDays As %Integer, qty As %Numeric) As %String [ Language = python ]
 {
-    set lot = {"lotId":(uid), "location":(location), "quantity":(+quantity),
-               "expirationDate":(exp), "expiresAt":(expAt)}
-    if exp = "" {
-        set lot.state = $select(+quantity <= 0: "empty", 1: "good")
-        quit lot
-    }
-    set e = $zdateh(exp, 3)
-    // As packline.lots.ship_dates: the lot ships through lastShipDate, Next skips it after.
-    set last = e - minDays - 1
-    set lot.removalDate = $zdate(e - minDays, 3), lot.lastShipDate = $zdate(last, 3), lot.alertDate = $zdate(e - ..#ALERTDAYS, 3)
-    set lot.daysLeft = e - today
-    set lot.state = $select(+quantity <= 0: "empty", e <= today: "expired",
-                            last < today: "remove", e - ..#ALERTDAYS <= today: "alert", 1: "good")
-    quit lot
+    import iris, json
+    from packline import lots
+    rows = [{"uid": r[0], "ProductId": r[1], "siteLocationId": r[2], "Quantity": r[3], "expirationDate": r[4] or ""}
+            for r in iris.sql.exec("SELECT uid, productId, siteLocationId, quantity, "
+                                   "TO_CHAR(expirationDate,'YYYY-MM-DD HH24:MI:SS') FROM SC_Data.ProductInventory "
+                                   "WHERE productId = ?", item)]
+    name = next((r[0] for r in iris.sql.exec("SELECT name FROM SC_Data.Product WHERE uid = ?", item)), None)
+    return json.dumps(lots.next_answer(rows, item, asof, int(minDays), float(qty or 0), name or item))
 }
 
 /// $H date -> "Tue 15 Dec" in the data's year, "Fri 14 Jan 2028" in any other, as on the screens.
