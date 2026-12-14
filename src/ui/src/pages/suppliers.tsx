@@ -209,9 +209,7 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>Scores</CardTitle>
-              <CardDescription className="max-sm:hidden">
-                Worst first.{b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
-              </CardDescription>
+              {b.suppliers[0]?.onTimeSource?.startsWith("SCO") && <CardDescription className="max-sm:hidden">On time: as SCO counts it.</CardDescription>}
               {/* The standing and call rules in full, folded: the table says the result. */}
               <details className="text-muted-foreground" data-score-rule>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How scores work</summary>
