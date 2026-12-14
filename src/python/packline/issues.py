@@ -1,0 +1,84 @@
+"""Each "Do first" line as an SCO issue: its uid and the body SCO's issue API takes."""
+
+from .dates import to_date
+
+
+def action_uid(kind, ref, asof):
+    """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
+    return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
+
+
+def damp_uid(spell, location="LOC-WARE-001"):
+    """The SCO issue of one damp spell: the one Packline.Humidity found by the spell's time
+    window ("issue"), else the uid a new issue for it gets (HUM-<location>-<start>)."""
+    return spell.get("issue") or f"HUM-{location}-" + spell["start"].replace(":", "")
+
+
+def line_issues(kind, ref, asof, humidity):
+    """The SCO issues one "Do first" line stands for. A line about an event that already has
+    its own issue points at it instead of filing it again: the damp line at its damp-spell
+    issue. The expiring line stands for the mark-down issues SCO's StockExpiringRate KPI
+    raises, one per lot; their uids are SCO's, filled in by Packline.Board on the stack."""
+    if kind == "damp" and humidity and humidity.get("spells"):
+        return [damp_uid(humidity["spells"][0])]
+    if kind == "expiring":
+        return []
+    return [action_uid(kind, ref, asof)]
+
+
+SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
+
+
+LABEL = {"short": "Short on the shelf", "chase": "Overdue shipments", "call": "Supplier", "pull": "Pull expired stock",
+         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
+
+
+SCO_DESCRIPTION = 128   # SC_Data.Issue.description, characters
+
+
+SCO_ISSUE_DATA = 512    # SC_Data.Issue.issueData
+
+
+def fit(text, n=SCO_DESCRIPTION):
+    """Cut at a word so it fits SCO's description (128 characters), with an ellipsis."""
+    if len(text) <= n:
+        return text
+    return text[:n - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def sco_description(label, text, n=SCO_DESCRIPTION):
+    """What fits SCO's description whole, so it reads as a sentence in SCO too: the label and
+    the text; else the text alone; else its first whole sentences; else its first clause
+    (up to a ";"); only then a cut with an ellipsis."""
+    import re
+    for whole in ((f"{label}: {text}",) if label else ()) + (text,):
+        if len(whole) <= n:
+            return whole
+    out = ""
+    for s in re.split(r"(?<=[.!?])(?<!Co\.)\s+(?=[A-Z])", text):   # not after "Nut Co."
+        if len((out + " " + s).strip()) > n:
+            break
+        out = (out + " " + s).strip()
+    if out:
+        return out
+    first = text.split("; ")[0].rstrip(".") + "."
+    return first if len(first) <= n else fit(text, n)
+
+
+def action_issue(item):
+    """The SCO issue body for one "Do first" line (POST /api/SC/scdata/v1/issues). The
+    description is whole sentences that fit SCO's field; the full line, when longer, is in
+    issueData ("text"), which Packline's Issues page shows."""
+    import json
+    obj = {"short": "Product", "call": "Supplier"}.get(item["kind"], "Location")
+    desc = sco_description(LABEL[item["kind"]], item["text"])
+    data = {"owner": item["owner"], "nextStep": item["nextStep"], "raisedBy": "Packline"}
+    if desc != item["text"] and not desc.startswith(f"{LABEL[item['kind']]}: "):
+        data["text"] = item["text"]
+        # issueData holds 512 characters: the next step keeps its first whole sentences.
+        room = SCO_ISSUE_DATA - len(json.dumps(dict(data, nextStep="")))
+        data["nextStep"] = sco_description("", item["nextStep"], room)
+    return {"uid": item["uid"], "description": desc,
+            "severity": item.get("severity") or SEVERITY[item["kind"]], "impactedObjectType": obj,
+            "impactedObjectId": (item["ref"] if obj != "Location" else None) or "LOC-WARE-001", "triggerType": "API",
+            "triggerObjectId": "PacklineDoFirst", "issueData": json.dumps(data)}

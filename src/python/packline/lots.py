@@ -196,7 +196,7 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
     lot: lot_view() of the impacted stock row; name: the item's name."""
     import json
     from . import plain
-    from .board import sco_description
+    from .issues import sco_description
     rec = f"SCO record {lot['lotId'][:8]}."
     qty = plain.num(lot["quantity"])
     exp = plain.day(lot["expirationDate"])
