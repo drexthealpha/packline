@@ -29,6 +29,7 @@ def owed_pos(purchase_orders, po_lines, shipments, shipment_lines, asof=SNAPSHOT
                 "partShipped": r["poStatus"] == "PartialShip",
                 "requestedDeliveryDate": r["date"], "daysToDue": (due - asof).days if due else None,
                 "dueSoon": bool(due and due <= horizon), "daysOverdue": r["daysOverdue"],
+                "promised": r.get("promised"),
                 "value": 0.0, "unitsLeft": 0.0, "lines": []})
             po["unitsLeft"] += r["quantity"]
             po["value"] += r["lineValue"] / r["ordered"] * r["quantity"] if r["ordered"] else 0.0
@@ -258,7 +259,8 @@ def overdue_shipments(data, asof=SNAPSHOT):
             "carrier": carriers.get(_g(s, "CarrierID"), _g(s, "CarrierID")),
             "tracking": packweek.tracking(s),
             "requestedDate": requested.isoformat() if requested else None,
-            "committedDate": committed.isoformat() if committed else None, "daysLate": late})
+            "committedDate": committed.isoformat() if committed else None, "daysLate": late,
+            "promised": packweek.promised(s)})
     for rows in out.values():
         rows.sort(key=lambda r: (-r["daysLate"], r["shipmentId"]))
     return dict(out)

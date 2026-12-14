@@ -45,6 +45,13 @@ def shipment_due(s):
     return to_date(_get(s, "committedTimeOfArrival") or _get(s, "estimatedTimeOfArrival"))
 
 
+def promised(row):
+    """The date a supplier gave on a call and Packline saved in SCO (a PO's
+    committedDeliveryDate, a shipment's updatedEta), as ISO text, or None."""
+    d = to_date(_get(row, "committedDeliveryDate") or _get(row, "updatedEta"))
+    return d.isoformat() if d else None
+
+
 def tracking(s):
     """The carrier's tracking number of a supply shipment (SC_Data parcelTrackingNumber), or
     None: the contest data has none, so the pages say to ask for it."""
@@ -120,7 +127,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
             "kind": "shipment", "shipmentId": _get(s, "uid"), "poId": _get(sl, "purchaseOrderId"),
             "supplierId": _get(s, "SupplierId"), "carrierId": carrier,
             "carrier": carrier_names.get(carrier, carrier), "tracking": tracking(s),
-            "date": eta.isoformat() if eta else None, "quantity": qty})
+            "date": eta.isoformat() if eta else None, "quantity": qty, "promised": promised(s)})
     for line in po_lines:
         p = po.get(_get(line, "purchaseOrderId"))
         if not p or _get(p, "orderStatus") not in ("Open", "PartialShip"):
@@ -133,7 +140,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
             "kind": "po", "poId": _get(p, "uid"), "poStatus": _get(p, "orderStatus"),
             "supplierId": _get(p, "SupplierId"), "lineId": _get(line, "uid"),
             "ordered": to_number(_get(line, "Quantity")), "lineValue": to_number(_get(line, "Value")),
-            "date": due.isoformat() if due else None, "quantity": left})
+            "date": due.isoformat() if due else None, "quantity": left, "promised": promised(p)})
     for part, rows in out.items():
         for r in rows:
             d = to_date(r["date"])

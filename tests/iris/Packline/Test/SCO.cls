@@ -130,6 +130,43 @@ Method TestCallCountsForToday()
     }
 }
 
+/// A new date from a call goes into SCO's own records through SCO's data API: a PO's
+/// committed delivery date, a shipment's updated arrival. The supplier sheet and the Candy
+/// Canes maths read it back from SC_Data; the PO's requested date is left as it was. A bad
+/// ref or date is a 400 and no call is logged. (The base class puts the dates back.)
+Method TestCallNewDateGoesIntoSCO()
+{
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""note"":""unit test"",""ref"":""9c2e279b"",""date"":""2026-12-16""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "call with a new date logged")
+    do $$$AssertTrue(out.note [ "New date Wed 16 Dec for PO 9c2e279b, saved in SCO.", out.note)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') AS c, TO_CHAR(requestedDeliveryDate, 'YYYY-MM-DD') AS r FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH '9c2e279b'")
+    do rs.%Next()
+    do $$$AssertEquals(rs.c_"/"_rs.r, "2026-12-16/2026-12-14", "SC_Data: the new date beside the requested one")
+    set d = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson("SUP-0005", "2026-12-11"))
+    set it = d.openPOs.%GetIterator(), seen = ""
+    while it.%GetNext(, .p) { if $extract(p.poId, 1, 8) = "9c2e279b" set seen = p.promised }
+    do $$$AssertEquals(seen, "2026-12-16", "the supplier sheet shows it")
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set it = b.week.atRisk.%GetIterator(), date = ""
+    while it.%GetNext(, .r) {
+        continue:r.productId'="PART001"
+        set ai = r.coverPlan.arrivals.%GetIterator()
+        while ai.%GetNext(, .x) { if $extract(x.ref, 1, 8) = "9c2e279b" set date = x.date }
+    }
+    do $$$AssertEquals(date, "2026-12-16", "the Candy Canes maths counts it on the new date")
+    // A shipment on its way: its updated arrival.
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0003/call", "{""ref"":""d9882c88"",""date"":""2026-12-14""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "call with a shipment's new date")
+    &sql(SELECT TO_CHAR(updatedEta, 'YYYY-MM-DD') INTO :eta FROM SC_Data.SupplyShipment WHERE uid %STARTSWITH 'd9882c88')
+    do $$$AssertEquals(eta, "2026-12-14", "SC_Data: the shipment's updated arrival")
+    set before = ##class(Packline.Test.API).Calls("SUP-0005")
+    for body = "{""ref"":""nope"",""date"":""2026-12-16""}", "{""ref"":""9c2e279b"",""date"":""2026-12-01""}", "{""ref"":""9c2e279b"",""date"":""16 Dec""}", "{""ref"":""d9882c88"",""date"":""2026-12-16""}" {
+        set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", body, .status, , "application/json")
+        do $$$AssertEquals(status, 400, body_" is 400")
+    }
+    do $$$AssertEquals(##class(Packline.Test.API).Calls("SUP-0005"), before, "no call logged for a bad date")
+}
+
 /// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own
 /// rules give: % stock expiring within 21 days, late store orders, revenue by basket.
 Method TestTask4Kpis()

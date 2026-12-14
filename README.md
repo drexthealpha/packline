@@ -17,7 +17,7 @@ You need:
 ```bash
 git clone https://github.com/drexthealpha/packline.git
 cd packline
-./setup.sh          # checks, dataset, SCO, Packline, data, issues, KPIs: about 2 minutes once the images are pulled
+./setup.sh          # about 2 minutes once the images are pulled
 ```
 
 Open **http://localhost:52773/packline/** and sign in as `superuser`, password `SYS`. The IRIS BI dashboard asks for the same sign-in once more on its own login page.
@@ -41,7 +41,8 @@ The numbers are from SCO's tables after a fresh `./setup.sh`.
 2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done, because it is closed in SCO.
 3. **Issues**: it is closed; SCO raised one issue per lot to mark down (54) and to pick first (10).
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders (3,203 units) owed by Fri 18 Dec.
-   Add a note, tap **Log the call**: the row says "Called".
+   Add a note, give PO 9c2e279b a new date, tap **Log the call**: the row says "Called", and SCO's PO
+   record carries the new date.
 5. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 Jan; it ships until
    Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
 6. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
@@ -56,12 +57,13 @@ see it counted under **Hourly checks**, then `... start weather-mock`.
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
 - **Data**: `setup.sh` renames the CSV headers to SC_Data column names and loads SCO's own tables.
-- **Numbers**: six IRIS BI cubes back eight Business KPIs that Packline posts through SCO's KPI API, so SCO
-  shows and checks them like its own.
+- **Numbers**: six IRIS BI cubes back eight Business KPIs, posted through SCO's KPI API.
+- **Write-back**: a date from a supplier call goes through SCO's data API into the PO (committed delivery
+  date) or shipment (updated arrival); the on-time KPI still judges the first promise.
 - **Issues**: SCO's KPI task raises one issue per lot; Packline raises one per plan card, call and damp spell.
   A BPL in SCO's workflow analyses the damp-air issue.
-- **Weather**: an hourly business service in SCO's production fetches the forecast and bulk-uploads it into
-  the custom object `WeatherReading`.
+- **Weather**: an hourly business service in SCO's production fetches the forecast and bulk-uploads it
+  into the custom object `WeatherReading`.
 - **Rules and pages**: Python package `src/python/packline` (Embedded Python); React pages in `src/ui`,
   built into `src/web` and served by IRIS.
 
@@ -78,12 +80,11 @@ How the numbers are worked out:
 
 - **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
-- **Late store order**: past the promised ship date with units still to ship.
 - **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
 - **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets ship within 7 days, so they take lots with over 14 days left first; the rest is marked down.
 - **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
 - **Short part** (`cover.py`): a BOM alternate if any (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% sure covered (Candy Canes: 91% on Fri 11 Dec, no order); else an order from the supplier likeliest to deliver by Friday.
-- **Damp air**: outdoor air judged as it would be inside at 15 °C. Three hours at 60% humidity or more make one SCO issue.
+- **Damp air**: three hours at 60% humidity or more, judged as the air would be inside at 15 °C: one SCO issue.
 
 ## Design decisions
 
@@ -92,8 +93,7 @@ How the numbers are worked out:
 - **The 21-day boundary is a setting.** The task skips lots "expiring within the next 3 weeks" without saying
   if exactly 21 days counts (asked, not answered). By default a lot ships only with more than 21 days left;
   switching it in **Settings** changes every count, including SCO's KPI and lot issues (54 lots and 64,569 units become 51 and 61,189).
-- **SCO raises the lot issues itself.** The two stock KPIs are issue KPIs: SCO's own task opens and closes one
-  issue per lot.
+- **SCO raises the lot issues itself.** The stock KPIs are issue KPIs: SCO's task opens and closes one per lot.
 - **One rule set, two places.** The same Python runs in IRIS and in the tests on the CSV files;
   ObjectScript tests check its numbers against SQL on SC_Data.
 - **One today.** Every page counts from Fri 11 Dec, the contest's snapshot.
@@ -122,7 +122,7 @@ weather fails (or with `--offline`), and is safe to run again.
 Python 3 and pytest (tested 3.13, 9.1); screen checks need Node.js 20.19 or later.
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 132 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 133 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page

@@ -234,7 +234,7 @@ export type SupplierDetail = {
   asof: string
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
   /** On the way, past the committed arrival date (packweek.days_overdue), daysLate past it. */
-  overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number }[]
+  overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number; promised?: string | null }[]
   /** Every PO it still owes units on (board.owed_pos), part-shipped balances included. value:
    * what is still owed; lines: quantity still to ship of ordered. */
   openPOs: {
@@ -248,6 +248,8 @@ export type SupplierDetail = {
     unitsLeft?: number
     unitsOrdered?: number
     lines: { productId: string; name: string; quantity: number; ordered?: number }[]
+    /** A new date the supplier gave on a call, saved in SCO (the PO's committed delivery date). */
+    promised?: string | null
     /** How late it is likely to arrive, from the supplier's last 20 deliveries (forecast.py). */
     forecast?: { chanceLate: number; daysLate: number; arrive: string } | null
   }[]
@@ -330,7 +332,9 @@ export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURICo
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
 /** Logs a supplier call in SCO, always for today: closes today's "Call" line with the note. */
-export const logCall = (supplierId: string, note = "") => post(`suppliers/${encodeURIComponent(supplierId)}/call`, { note })
+/** A call, with a new date the supplier gave for one PO or shipment (ref): saved in SCO. */
+export const logCall = (supplierId: string, note = "", ref = "", date = "") =>
+  post(`suppliers/${encodeURIComponent(supplierId)}/call`, ref && date ? { note, ref, date } : { note })
 
 // ---------------------------------------------------------------- fetching
 declare global {

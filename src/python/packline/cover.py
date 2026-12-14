@@ -7,6 +7,7 @@ Small decision maths, every step one Sam could redo:
                 (forecast.supplier_forecast: late in X% of its last 20 deliveries, by D days
                 on average). An arrival due on day d is in by d with chance 1 - X%, and by d + D
                 for sure; one already overdue is expected at its forecast date (forecast.po_forecast).
+                A date the supplier gave on a call (saved in SCO) replaces the PO or carrier date.
                 Adding up every way the arrivals can go gives, for each day, the chance that what
                 has come by then covers the gap. The first day that chance reaches SURE % is the
                 date to tell the waiting stores.
@@ -107,6 +108,9 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
     # One shipment, or what a PO still has to ship, arrives as one: its lines are one try.
     one = {}
     for r in supply:
+        if r.get("promised"):     # a date from a supplier call replaces the PO or carrier date
+            late = max(0, (asof - to_date(r["promised"])).days)
+            r = dict(r, date=r["promised"], overdue=late > 0, daysOverdue=late)
         if not r["date"] or to_date(r["date"]) > by:
             continue
         key = (r["kind"], r.get("shipmentId") or r["poId"])

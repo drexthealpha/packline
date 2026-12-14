@@ -12,7 +12,8 @@
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
 ///   POST /issues/<uid>/undo                  open it again in SCO
-///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
+///   POST /suppliers/SUP-0005/call {"note", "ref", "date"}   log a call: closes the supplier's "Call" line
+///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
 ///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships"}   change them (400 on a bad value)
@@ -268,12 +269,29 @@ ClassMethod IssueUndo(uid As %String) As %Status
     quit ..Reply(##class(Packline.Actions).Undo(uid), uid, "open")
 }
 
+/// A new date the supplier gave (body "ref" and "date") goes into SCO's PO or shipment first
+/// (Packline.SCO.Redate); a bad one is a 400 and no call is logged.
 ClassMethod SupplierCall(id As %String) As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     quit:'..KnownSupplier(id) $$$OK
+    set note = body.note
+    if body.ref '= "" {
+        set d = $zdateh(body.date, 3, , , , , , , "")
+        if (body.date '? 4N1"-"2N1"-"2N) || (d = "") || (d < $zdateh(..#SNAPSHOT, 3)) || (d > ($zdateh(..#SNAPSHOT, 3) + 90)) {
+            do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_..#SNAPSHOT_" to 90 days later, like 2026-12-15")
+            quit $$$OK
+        }
+        set sc = ##class(Packline.SCO).Redate(id, body.ref, body.date, .what)
+        if $$$ISERR(sc) {
+            set text = $system.Status.GetErrorText(sc)
+            if text [ "no open PO" { do ..Fail(..#HTTP400BADREQUEST, $piece(text, ": ", 2, *)) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the new date: "_text) }
+            quit $$$OK
+        }
+        set note = $zstrip(note_$select(note = "": "", 1: " ")_"New date "_$zdate(d, 11)_" "_$piece($zdate(d, 2), " ", 1, 2)_" for "_what_", saved in SCO.", "<>W")
+    }
     // Always for today: it closes today's Monday call line.
-    set sc = ##class(Packline.Actions).LogCall(id, body.note, .uid)
+    set sc = ##class(Packline.Actions).LogCall(id, note, .uid)
     quit ..Reply(sc, $get(uid), "closed")
 }
 
@@ -409,6 +427,13 @@ ClassMethod ParseBody(content, Output body As %DynamicObject, type As %String = 
     set type = obj.%GetTypeOf("note")
     quit:'$listfind($listbuild("unassigned", "null", "string", "number"), type) "note must be text"
     set body.note = $extract($zstrip(obj.%Get("note"), "<>WC"), 1, 400)
+    // A call's new date: which PO or shipment, and the day (checked by SupplierCall).
+    for key = "ref", "date" {
+        quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf(key))
+        do body.%Set(key, $zstrip(obj.%Get(key), "<>WC"))
+    }
+    quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf("ref")) "ref must be text"
+    quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf("date")) "date must be text"
     quit ""
 }
 

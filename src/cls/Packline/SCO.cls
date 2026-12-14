@@ -1,5 +1,6 @@
 /// Packline's calls into SCO, through SCO's documented REST APIs where it can:
-///   /api/SC/scdata/v1/issues (create, update), /api/SC/scbi/v1/closeissue/:uid,
+///   /api/SC/scdata/v1/issues (create, update), /purchaseorders/:uid and /supplyshipments/:uid
+///   (update: a date from a supplier call), /api/SC/scbi/v1/closeissue/:uid,
 ///   /api/SC/scbi/v1/kpi/definitions/:name and /kpi/values/:name.
 /// A REST call needs a signed-in user. While Packline.API serves a request from a browser,
 /// the user's own Authorization header is passed on to SCO's REST API (through the web
@@ -224,6 +225,38 @@ ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.Data.IssueApiImpl).UpdateIssue(uid, body)
+    quit ..Status(res)
+}
+
+/// The date a supplier gave on a call, written into SCO's own record through SCO's data API:
+/// on a purchase order it is the committed delivery date (PATCH /purchaseorders/:uid), on a
+/// supply shipment still on its way the updated arrival (PATCH /supplyshipments/:uid). ref:
+/// a PO or shipment uid, or its first 8 characters as the pages show it; it must be this
+/// supplier's, open (PO) or not delivered (shipment). date: 2026-12-15. what: "PO 9c2e279b"
+/// or "shipment d9882c88". The PO's requested date and the carrier's committed arrival stay
+/// as they were, so the on-time KPI still judges against the first promise.
+ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Output what As %String) As %Status
+{
+    set what = "", uid = "", kind = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.PurchaseOrder WHERE supplierId = ? AND %EXACT(orderStatus) IN ('Open', 'PartialShip') AND (uid = ? OR uid %STARTSWITH ?)", supplierId, ref, ref_"-")
+    if rs.%Next() { set uid = rs.uid, kind = "PO" }
+    else {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipment WHERE supplierId = ? AND deliveredDateTime IS NULL AND (uid = ? OR uid %STARTSWITH ?)", supplierId, ref, ref_"-")
+        if rs.%Next() set uid = rs.uid, kind = "shipment"
+    }
+    quit:uid="" $$$ERROR($$$GeneralError, "no open PO or undelivered shipment "_ref_" of "_supplierId)
+    set what = kind_" "_$extract(uid, 1, 8), when = date_"T00:00:00Z"
+    if kind = "PO" {
+        set body = {"committedDeliveryDate":(when)}, path = "scdata/v1/purchaseorders/"_$zconvert(uid, "O", "URL")
+    } else {
+        set body = {"updatedEta":(when)}, path = "scdata/v1/supplyshipments/"_$zconvert(uid, "O", "URL")
+    }
+    if ..Rest("PATCH", path, body, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).UpdatePurchaseOrder(uid, body) }
+    else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).UpdateSupplyShipment(uid, body) }
     quit ..Status(res)
 }
 

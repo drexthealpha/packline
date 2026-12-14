@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
 import { CONTEST_TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
@@ -76,6 +77,15 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
   const due = d?.openPOs.filter((p) => p.dueSoon)
   const points = talkingPoints(supplier, due, by, d)
   const [note, setNote] = React.useState("")
+  // A new date the supplier gives for one PO or shipment: written into SCO with the call.
+  const [ref, setRef] = React.useState("")
+  const [date, setDate] = React.useState("")
+  const dated = [
+    ...(d?.overdueInTransit ?? []).map((t) => ({ id: t.shipmentId, label: `${shipRef(t)} (on its way)` })),
+    ...(due ?? []).map((p) => ({ id: p.poId, label: `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}` })),
+  ]
+  const today = b?.asof ?? CONTEST_TODAY
+  const half = !!ref !== !!date
   const [busy, setBusy] = React.useState(false)
   // A double click fires twice before the button re-renders disabled: one call at a time.
   const sending = React.useRef(false)
@@ -86,11 +96,13 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
     sending.current = true
     setBusy(true)
     try {
-      const r = await logCall(supplier.supplierId, note.trim())
+      const r = await logCall(supplier.supplierId, note.trim(), date ? ref : "", ref ? date : "")
       setOpen(false)
       setNote("")
+      setRef("")
+      setDate("")
       reload()
-      toast.success("Call logged in SCO", {
+      toast.success(date && ref ? "Call and new date saved in SCO" : "Call logged in SCO", {
         description: `${supplier.name}. ${r.note}`,
         action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
       })
@@ -166,6 +178,26 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
           </div>
         )}
+        {!offline && dated.length > 0 && (
+          // Saved on SCO's own PO (committed delivery date) or shipment (updated arrival).
+          <fieldset className="grid gap-2 sm:grid-cols-[1fr_auto]" data-new-date>
+            <legend className="mb-2 font-medium">New date they gave (optional, saved in SCO)</legend>
+            <Select value={ref} onValueChange={setRef}>
+              <SelectTrigger aria-label="Which order" className="min-h-12 w-full">
+                <SelectValue placeholder="Which order" />
+              </SelectTrigger>
+              <SelectContent>
+                {dated.map((o) => (
+                  <SelectItem key={o.id} value={o.id} className="min-h-12">
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input type="date" aria-label="New date" className="min-h-12" value={date} min={today} onChange={(e) => setDate(e.target.value)} />
+            {half && <p className="text-muted-foreground sm:col-span-2">Pick the order and the date, or neither.</p>}
+          </fieldset>
+        )}
         <DialogFooter className="gap-2 max-sm:grid max-sm:grid-cols-2">
           <Button
             variant="outline"
@@ -183,7 +215,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
               <Button variant="outline">Close</Button>
             </DialogClose>
           ) : (
-            <Button onClick={() => void log()} disabled={busy}>
+            <Button onClick={() => void log()} disabled={busy || half}>
               {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
             </Button>
           )}

@@ -58,3 +58,12 @@ def test_candy_canes_on_real_data(data):
     assert p["supplier"]["name"] == "North Pole Confections"
     late = next(c for c in b["cards"] if c["kind"] == "late")
     assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) 91% sure in by Fri 11 Dec."
+
+
+def test_a_date_from_a_call_replaces_the_po_date():
+    """The supplier said Wed 16 Dec on the call (saved in SCO as the PO's committed date):
+    the PO counts from then, not from its requested date of 12 Dec."""
+    supply = [{"kind": "po", "poId": "p1", "supplierId": "C", "date": "2026-12-12", "quantity": 50,
+               "overdue": False, "promised": "2026-12-16"}]
+    p = cover.plan(_row(40), supply, F, {}, {}, "2026-12-11", "2026-12-18")
+    assert (p["arrivals"][0]["date"], p["inBy"]) == ("2026-12-16", "2026-12-16")

@@ -57,7 +57,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
               <Truck className="size-5 shrink-0" aria-hidden /> Past the committed arrival date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
             </p>
             <p className="pl-7" data-user-content>
-              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.
+              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}${t.promised ? ` (new date ${day(t.promised)})` : ""}`).join(", ")}.
             </p>
           </div>
         )}
@@ -90,7 +90,11 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                 <div className="text-muted-foreground flex flex-wrap items-center gap-1.5">
                   <FileText className="size-4" aria-hidden /> PO <span className="font-mono">{shortId(p.poId)}</span>
                   {p.partShipped && p.unitsOrdered != null && p.unitsLeft != null && <span>· part-shipped: {units(p.unitsLeft)} of {units(p.unitsOrdered)} units still to ship</span>}
-                  {p.forecast && p.forecast.daysLate > 0 && <span>· likely {day(p.forecast.arrive)} ({p.forecast.chanceLate}% late)</span>}
+                  {p.promised ? (
+                    <span data-promised>· new date from a call: {day(p.promised)}</span>
+                  ) : (
+                    p.forecast && p.forecast.daysLate > 0 && <span>· likely {day(p.forecast.arrive)} ({p.forecast.chanceLate}% late)</span>
+                  )}
                 </div>
               </li>
             ))}
