@@ -19,7 +19,11 @@ PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
 # --ipm: the IPM release tested with Packline, from the registry's versioned installer
 # (pm.community.intersystems.com/packages/zpm/0.10.11/installer, in the %SYS step below).
 IPM_VERSION=0.10.11
-BASE=http://localhost:52773
+# Host ports, overridable: PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh
+# (docker-compose.yml reads the same two variables).
+WEB_PORT=${PACKLINE_WEB_PORT:-52773}
+SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}
+BASE=http://localhost:$WEB_PORT
 MODE=${1:-}
 IPM=0
 if [ "$MODE" = "--ipm" ]; then IPM=1; MODE=; fi
@@ -71,9 +75,9 @@ docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Star
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
 # (grep -q would stop reading early; under pipefail that can fail the pipe while sco runs)
 if ! docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
-  for port in 52773 1972; do
+  for port in "$WEB_PORT" "$SS_PORT"; do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-      fail "port $port is already in use." "Stop what uses it (another IRIS?), then run again."
+      fail "port $port is already in use." "Stop what uses it (another IRIS?), or pick other ports: PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh"
     fi
   done
 fi

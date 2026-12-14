@@ -1,5 +1,8 @@
 # SCO Community Edition (the image the contest requires) behind the IRIS web gateway,
 # with Packline's sources mounted read-only. ./setup.sh drives it; see README.md.
+# Host ports: PACKLINE_WEB_PORT (default 52773, the pages and REST API) and
+# PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver), e.g.
+#   PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh
 services:
   sco:
     image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
@@ -7,7 +10,7 @@ services:
     platform: linux/amd64
     hostname: sco
     ports:
-      - "1972:1972"
+      - "${PACKLINE_SUPERSERVER_PORT:-1972}:1972"
     environment:
       - ISC_DATA_DIRECTORY=/external/dur
     volumes:
@@ -29,7 +32,7 @@ services:
       sco:
         condition: service_healthy
     ports:
-      - "52773:80"
+      - "${PACKLINE_WEB_PORT:-52773}:80"
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-shared/durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf

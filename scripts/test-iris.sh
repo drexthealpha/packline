@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
-docker compose exec -T sco iris session IRIS -U SC <<'OS' | sed -E 's#https?://[0-9.]+:[0-9]+/#http://localhost:52773/#g' | tee "$LOG"
+docker compose exec -T sco iris session IRIS -U SC <<'OS' | sed -E "s#https?://[0-9.]+:[0-9]+/#http://localhost:${PACKLINE_WEB_PORT:-52773}/#g" | tee "$LOG"
 set ^UnitTestRoot = "/opt/packline/tests/iris"
 if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherUpload","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(%UnitTest.Manager).RunTest(, "/nodelete") }
 do ##class(%SYS.Journal.System).RollToNextFile()
