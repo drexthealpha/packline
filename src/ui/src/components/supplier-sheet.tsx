@@ -1,4 +1,4 @@
-import { CalendarClock, ClockAlert, FileText, PackageCheck, PhoneOutgoing, Truck } from "lucide-react"
+import { CalendarClock, ClockAlert, FileText, PackageCheck, PhoneOutgoing, TrendingUp, Truck } from "lucide-react"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
 import { StandingBadge, Tone, onTimeLevel, type Level } from "@/components/badges"
@@ -61,6 +61,11 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
             </p>
           </div>
         )}
+        {d.forecast?.line && (
+          <p className="text-muted-foreground mb-2 flex items-start gap-2" data-forecast data-user-content>
+            <TrendingUp className="mt-0.5 size-4 shrink-0" aria-hidden /> {d.forecast.line}
+          </p>
+        )}
         {d.openPOs.length === 0 ? (
           <EmptyState icon={PackageCheck} title="No POs owed">
             Everything ordered from {s.name} has shipped.
@@ -85,6 +90,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                 <div className="text-muted-foreground flex flex-wrap items-center gap-1.5">
                   <FileText className="size-4" aria-hidden /> PO <span className="font-mono">{shortId(p.poId)}</span>
                   {p.partShipped && p.unitsOrdered != null && p.unitsLeft != null && <span>· part-shipped: {units(p.unitsLeft)} of {units(p.unitsOrdered)} units still to ship</span>}
+                  {p.forecast && p.forecast.daysLate > 0 && <span>· likely {day(p.forecast.arrive)} ({p.forecast.chanceLate}% late)</span>}
                 </div>
               </li>
             ))}

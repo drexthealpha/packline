@@ -248,7 +248,11 @@ export type SupplierDetail = {
     unitsLeft?: number
     unitsOrdered?: number
     lines: { productId: string; name: string; quantity: number; ordered?: number }[]
+    /** How late it is likely to arrive, from the supplier's last 20 deliveries (forecast.py). */
+    forecast?: { chanceLate: number; daysLate: number; arrive: string } | null
   }[]
+  /** The supplier's record behind the forecast, and line: the sheet's one sentence. */
+  forecast?: { deliveries: number; late: number; chanceLate: number; daysWhenLate: number; line: string } | null
 }
 
 export type NextLot = {

@@ -54,6 +54,30 @@ Method TestBasketsBeforeMarkDownMatchSQL()
     do $$$AssertEquals(b.expiring.baskets.markdownUnits, b.expiring.unitsExpiring - total, "the rest is marked down")
 }
 
+/// The lateness forecast on each supplier sheet counts what SQL counts in SC_Data: the
+/// supplier's last 20 deliveries by 11 Dec, late against the earliest PO date on the shipment.
+Method TestLatenessForecastMatchesSQL()
+{
+    set asof = $zdateh("2026-12-11", 3)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Supplier")
+    while rs.%Next() {
+        set sid = rs.uid, n = 0, late = 0, days = 0
+        set q = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 20 CAST(s.deliveredDateTime AS DATE) AS got,"
+            _" (SELECT MIN(CAST(p.requestedDeliveryDate AS DATE)) FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId WHERE l.supplyShipmentId = s.uid) AS req"
+            _" FROM SC_Data.SupplyShipment s WHERE s.supplierId = ? AND s.deliveredDateTime IS NOT NULL AND CAST(s.deliveredDateTime AS DATE) <= ?"
+            _" ORDER BY CAST(s.deliveredDateTime AS DATE) DESC, %EXACT(s.uid) DESC", sid, asof)
+        while q.%Next() {
+            set n = n + 1
+            if (q.req '= "") && (q.got > q.req) set late = late + 1, days = days + (q.got - q.req)
+        }
+        set f = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson(sid, "2026-12-11")).forecast
+        do $$$AssertEquals(f.deliveries, n, sid_": deliveries counted")
+        do $$$AssertEquals(f.late, late, sid_": late ones")
+        do $$$AssertEquals(f.chanceLate, (100 * late / n + 0.5) \ 1, sid_": chance late %")
+        do $$$AssertEquals(f.daysWhenLate, $select(late: +$fnumber(days / late, "", 1), 1: 0), sid_": days late when late")
+    }
+}
+
 /// The plan's overdue line counts, supplier by supplier, what SQL counts in SC_Data: supply
 /// shipments on their way (not delivered) past the carrier's committed arrival.
 Method TestOverdueLineMatchesSQL()

@@ -7,7 +7,7 @@ rows read from SC_Data inside IRIS (Packline.Board, Embedded Python).
 from collections import defaultdict
 from datetime import timedelta
 
-from . import lots, markdown, packweek, plain, scorecard
+from . import forecast, lots, markdown, packweek, plain, scorecard
 from .dates import to_date, to_number
 
 # The contest data is a snapshot as of Friday 11 Dec 2026 (CONTEST_DESCRIPTION.md),
@@ -1052,5 +1052,10 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     # Everything it still owes, part-shipped balances included (owed_pos: the shortage maths' units).
     open_pos = owed_pos(data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
                         data["supplyShipmentLines"], asof_d, window_days, data["products"]).get(supplier_id, [])
+    # How late each PO it owes is likely to be, from its own last deliveries (forecast.py).
+    f = forecast.supplier_forecast(forecast.records(data, asof_d).get(supplier_id, []))
+    for p in open_pos:
+        p["forecast"] = forecast.po_forecast(p, f, asof_d)
     return {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
-            "late": late, "overdueInTransit": overdue, "openPOs": open_pos}
+            "late": late, "overdueInTransit": overdue, "openPOs": open_pos,
+            "forecast": dict(f, line=forecast.summary(open_pos, f)) if f else None}
