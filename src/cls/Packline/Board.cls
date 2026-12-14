@@ -92,6 +92,17 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     return json.dumps(b)
 }
 
+/// What arrives for one item, earliest first, until it covers `qty` (a pick plan's
+/// shortfall): board.arrivals_for, the arrivals card 1 counts, each named by its PO.
+ClassMethod ArrivalsJson(item As %String, asof As %String, qty As %Numeric) As %String [ Language = python ]
+{
+    import json
+    import iris
+    from packline import board, scdata
+
+    return json.dumps(board.arrivals_for(scdata.load(iris), item, asof, float(qty)))
+}
+
 /// One supplier's late deliveries, overdue shipments and open POs (the supplier sheet).
 ClassMethod SupplierJson(supplierId As %String, asof As %String = "2026-12-11") As %String [ Language = python ]
 {

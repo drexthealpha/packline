@@ -49,7 +49,7 @@ try {
       const d = document.querySelector("[role=dialog]")
       return document.getElementById(d?.getAttribute("aria-describedby") ?? "")?.textContent ?? ""
     })
-    const named = /Chase \S+ shipment [0-9a-f]{8}/.test(first) && !/No action/.test(first)
+    const named = /Chase PO [0-9a-f]{8} \(\S+ [0-9a-f]{8}\)/.test(first) && !/No action/.test(first)
     if (named) console.log(`PASS  card 1 opens the sheet with the shipment to chase first: ${first.trim().slice(0, 70)}`)
     else {
       failed++

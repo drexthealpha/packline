@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
-import { count, day, logged, money, num1, pct, shortId, units } from "@/lib/format"
+import { count, day, logged, money, num1, pct, shipRef, shortId, units } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
@@ -30,7 +30,8 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetai
   ]
   const n = due?.length ?? s.openPOsDueSoon
   if (n) lines.push(`Confirm the ship date of ${n === 1 ? "the PO" : `each of the ${n} open POs`} due within 7 days, not shipped yet.`)
-  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date: ${d.overdueInTransit.map((t) => shortId(t.shipmentId)).join(", ")}.`)
+  // Oldest first, by PO and carrier (as the plan's overdue line names them): what they know it by.
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date: ${d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.`)
   return lines
 }
 
@@ -49,9 +50,7 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
       {chase.map((c) => (
         <li key={(c.shipmentId ?? "") + c.poId} className="flex items-start gap-2">
           <Truck className="mt-1 size-5 shrink-0" aria-hidden />
-          {c.kind === "shipment"
-            ? `Chase ${c.carrier} shipment ${shortId(c.shipmentId ?? "")}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`
-            : `Chase PO ${shortId(c.poId)}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}
+          {`Chase ${shipRef(c)}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}
         </li>
       ))}
     </ul>

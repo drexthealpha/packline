@@ -321,7 +321,8 @@ async function pageChecks(page, where, vp, theme) {
         ...(all_t.match(/\b\d{4}-\d\d-\d\d(T\d\d:\d\d)?\b/g) ?? []),
         ...(all_t.match(/\w\(s\)/g) ?? []),
         ...(all_t.match(/[<>]=|%\+/g) ?? []),
-        ...(all_t.match(/(?<![\w,.$-])(?<!\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) )\d{4,}(?![\w%,.])/g) ?? []), // a year after a month word is a date
+        // a year after a month word is a date; an 8-character id (PO, shipment, lot: shortId) can be all digits
+        ...(all_t.match(/(?<![\w,.$-])(?<!\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) )(?!\d{8}(?!\d))\d{4,}(?![\w%,.])/g) ?? []),
       ]
 
       // U3 R16: exactly one visible h1 of 12 words or fewer.

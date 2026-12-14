@@ -99,9 +99,9 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     first = b["actionItems"][0]
-    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf, covered by what is due by Fri 18 Dec. "
-                             "Chase FedEx d9882c88, 2 days overdue.")
-    assert first["nextStep"].startswith("Chase it with Cocoa Ridge Chocolatiers for a firm date.")
+    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. "
+                             "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
+    assert first["nextStep"].startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
     assert first["severity"] == 2 and board.action_issue(first)["severity"] == 2
     assert "5b2b1e26" not in first["text"] and "this week:" not in first["text"]
 
@@ -138,7 +138,7 @@ def test_reorder_on_real_data(data):
     assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 430)
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
     step = b["actionItems"][0]["nextStep"]
-    assert step == ("Chase it with Cocoa Ridge Chocolatiers for a firm date. If it fails, 210 from Harvest Hollow Nut Co. due Fri 11 Dec "
+    assert step == ("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none). If it fails, 210 from Harvest Hollow Nut Co. due Fri 11 Dec "
                     "cover it: no extra order needed.")
     assert ro["chase"] == []
 
@@ -180,7 +180,7 @@ def test_fallback_covered_by_good_arrivals():
         {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-13", "quantity": 60, "overdue": False},
         {"kind": "po", "poId": "P4", "supplierId": "B", "date": "2026-12-15", "quantity": 50, "overdue": False}])
     assert ro["quantity"] == 0 and [c["poId"] for c in ro["covers"]] == ["P3", "P4"]
-    assert step == ("Chase it for a firm date. If it fails, 60 from Best due Sun 13 Dec and 50 from Best "
+    assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, 60 from Best due Sun 13 Dec and 50 from Best "
                     "due Tue 15 Dec cover it: no extra order needed.")
 
 
@@ -192,7 +192,7 @@ def test_fallback_partly_covered_orders_the_rest():
         {"kind": "po", "poId": "P3", "supplierId": "B", "date": "2026-12-18", "quantity": 50, "overdue": False}])
     assert ro["quantity"] == 70 and ro["by"] == "2026-12-17"
     assert (ro["supplierId"], ro["supplier"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("A", "Acme", 90.0, 6, "2026-12-17")
-    assert step == ("Chase it for a firm date. If it fails, 30 from Best due Mon 14 Dec cover 30: order a backup "
+    assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, 30 from Best due Mon 14 Dec cover 30: order a backup "
                     "of 70 now from Acme (90% on time for this part, about 6 days).")
 
 
@@ -204,9 +204,9 @@ def test_fallback_only_poor_arrivals_orders_all():
     ro, step = _fallback([other,
         {"kind": "po", "poId": "P2", "supplierId": "P", "date": "2026-12-12", "quantity": 500, "overdue": False}])
     assert ro["quantity"] == 100 and ro["covers"] == []
-    assert step == ("Chase it for a firm date. If it fails, nothing you can count on arrives by Thu 17 Dec "
+    assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, nothing you can count on arrives by Thu 17 Dec "
                     "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
-                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best (due Wed 9 Dec).")
+                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best on PO P9 (carrier S9) (due Wed 9 Dec).")
 
 
 def test_best_source_falls_back_to_the_overall_record():

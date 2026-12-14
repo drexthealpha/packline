@@ -223,7 +223,20 @@ function PickPlan({ item }: { item: string }) {
             <Alert variant="destructive">
               <TriangleAlert />
               <AlertTitle>Short {count(plan.shortfall, "unit")}</AlertTitle>
-              <AlertDescription>Lots that can ship give {units(plan.picked ?? 0)}. Chase the open PO.</AlertDescription>
+              <AlertDescription>
+                Lots that can ship give {units(plan.picked ?? 0)}.{" "}
+                {plan.arrivals?.length ? "Chase what comes next, by PO:" : "Nothing more is on order: order it."}
+                {plan.arrivals && plan.arrivals.length > 0 && (
+                  <ul className="mt-1 grid gap-1" data-arrivals>
+                    {plan.arrivals.map((a) => (
+                      <li key={a.ref}>
+                        {a.ref}, {a.supplier}: {units(a.quantity)} due {day(a.date)}
+                        {a.daysOverdue ? ` (${count(a.daysOverdue, "day")} overdue)` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </AlertDescription>
             </Alert>
           ) : (
             <Alert>

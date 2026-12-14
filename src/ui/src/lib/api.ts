@@ -3,7 +3,7 @@ import * as React from "react"
 import { CONTEST_TODAY, setDataYear } from "@/lib/format"
 
 // ---------------------------------------------------------------- shapes of the JSON
-export type ActionKind = "short" | "call" | "pull" | "expiring" | "late" | "damp" | "zone"
+export type ActionKind = "short" | "chase" | "call" | "pull" | "expiring" | "late" | "damp" | "zone"
 /** One "Do first" line. Each is an SCO issue (uid); status is that issue's status in SCO
  * ("closed" once done), note its resolution note. */
 export type ActionItem = {
@@ -17,6 +17,8 @@ export type ActionItem = {
   nextStep?: string
   status?: string | null
   note?: string | null
+  /** The overdue-shipments line: one line per supplier, its shipments oldest first. */
+  lines?: { supplierId: string; name: string; count: number; text: string }[]
 }
 
 export type Period = {
@@ -53,7 +55,7 @@ export type Supplier = {
   /** What card 1 says to chase from this supplier for this week's short parts (committed arrival passed). */
   chase?: Chase[]
 }
-export type Chase = { kind: "shipment" | "po"; shipmentId: string | null; poId: string; carrier: string | null; quantity: number; date: string; daysOverdue: number; productId: string; part: string }
+export type Chase = { kind: "shipment" | "po"; shipmentId: string | null; poId: string; carrier: string | null; tracking?: string | null; quantity: number; date: string; daysOverdue: number; productId: string; part: string }
 export type Standing = "Very poor" | "Poor" | "Watch" | "Reliable"
 
 export type Lot = {
@@ -113,6 +115,7 @@ export type ShortPart = {
     supplierId: string
     supplier: string
     carrier?: string
+    tracking?: string | null
     date: string
     quantity: number
     overdue: boolean
@@ -191,7 +194,7 @@ export type SupplierDetail = {
   asof: string
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
   /** On the way, past the committed arrival date (packweek.days_overdue), daysLate past it. */
-  overdueInTransit: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; daysLate: number }[]
+  overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number }[]
   openPOs: {
     poId: string
     requestedDeliveryDate: string | null
@@ -211,6 +214,8 @@ export type NextLot = {
   plan?: { lotId: string; expirationDate: string; take: number; packFirst: boolean }[]
   picked?: number
   shortfall?: number
+  /** Short: what is still to come of the item, earliest first, until it covers the shortfall. */
+  arrivals?: { kind: "shipment" | "po"; ref: string; poId: string; shipmentId: string | null; supplierId: string; supplier: string; date: string; quantity: number; daysOverdue: number }[]
 }
 
 export type Humidity = {

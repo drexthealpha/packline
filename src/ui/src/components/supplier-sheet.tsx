@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useApi, useAsOf, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { count, day, money, num1, pct, shortId, units } from "@/lib/format"
+import { count, day, money, num1, pct, shipRef, shortId, units } from "@/lib/format"
 
 const weekly = {
   score: { label: "Score", color: "var(--chart-1)" },
@@ -78,9 +78,15 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
           </ul>
         )}
         {d.overdueInTransit.length > 0 && (
-          <p className="text-warning mt-3 flex items-center gap-2">
-            <Truck className="size-5 shrink-0" aria-hidden /> {count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date.
-          </p>
+          // Every one, oldest first, by PO and carrier: the plan's overdue line for this supplier.
+          <div className="text-warning mt-3 grid gap-1" data-overdue>
+            <p className="flex items-center gap-2">
+              <Truck className="size-5 shrink-0" aria-hidden /> {count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date:
+            </p>
+            <p className="pl-7" data-user-content>
+              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.
+            </p>
+          </div>
         )}
       </TabsContent>
       <TabsContent value="late">

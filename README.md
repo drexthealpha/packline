@@ -23,10 +23,10 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
 
-1. **Plan** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by what is due
-   by Fri 18 Dec; chase FedEx d9882c88 from Cocoa Ridge, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
-2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
-   **Plan** count drops. Reload: the tick stays (closed in SCO).
+1. **Plan** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec;
+   chase PO 2f68421d (FedEx d9882c88), 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec. Card 2: all 22 overdue shipments, by supplier and PO.
+2. On the **Pull expired stock** card, click **Done**: "1 of 9 done".
+   Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO raises one issue per lot too late for stores, grouped by expiry week; **Mark-down order** lists them.
 4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
@@ -38,7 +38,7 @@ Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?aso
 
 Pages: `src/ui` (React), built into `src/web`. Rebuild (Node.js 20.19+, tested 22.23):
 `cd src/ui && npm ci && npm run build`. Screen checks (Playwright): `npx playwright install chromium` once,
-then `npm run check:ux` (runs on recorded test data, not the live stack).
+then `npm run check:ux` (recorded test data, not the live stack).
 
 No Docker? Plain Python 3 on the CSV files:
 
@@ -63,9 +63,9 @@ How each number is worked out:
 - **On time**: delivered by the PO's requested date (SCO KPI `SupplierOnTimeRate`).
 - **Supplier score**: on time and in full, 50/50 per week, recent weeks weigh more.
 - **Standing**: from the lower of score and on time. Under 60 Very poor, 60-80 Poor, 80-90 Watch, 90+ Reliable.
-- **Lots**: last day to ship = expiry - 22 days, the last day `lots/next` offers the lot; a lot is offered only while it has more than 21 days left (`minDays`, default 21); pack first from expiry - 30.
+- **Lots**: last day to ship = expiry - 22 days; a lot is offered only while it has more than 21 days left (`minDays`, default 21); pack first from expiry - 30.
 - **Short on the shelf**: store orders due within 7 days, through the bill of materials, against shippable stock, then arrivals within 7 days. Fallback: order what on-time arrivals (not from Poor suppliers) leave short, from the most punctual supplier.
-- **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date.
+- **Due, overdue**: a shipment's committed arrival date (not the estimate); a PO not shipped yet, its requested date. Named by PO and carrier; no tracking numbers in the data.
 - **Late store order**: open or part-shipped, committed ship date passed, units still to ship.
 - **Revenue**: booked = line value; shipped = units shipped x price.
 - **Damp air**: each forecast hour judged by humidity inside at 15 °C (from the dew point). 60%+ for 3 hours = one SCO issue. Outdoor 85%+ for 3 hours = a low-severity watch issue.
@@ -119,7 +119,7 @@ hourly service and KPIs. Re-running is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 116 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 118 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # one-minute smoke: pytest, one API call per page

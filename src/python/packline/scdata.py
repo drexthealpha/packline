@@ -10,10 +10,11 @@ QUERIES = {
     "supplyShipments": (
         "SELECT uid, supplierId, " + TS.format("deliveredDateTime") + ", "
         + TS.format("committedTimeOfArrival") + ", " + TS.format("requestedTimeOfArrival") + ", "
-        + TS.format("estimatedTimeOfArrival") + ", %EXACT(status), carrierId"
+        + TS.format("estimatedTimeOfArrival") + ", %EXACT(status), carrierId, "
+        + TS.format("actualShipDate") + ", parcelTrackingNumber"
         + " FROM SC_Data.SupplyShipment",
         ["uid", "SupplierId", "deliveredDateTime", "committedTimeOfArrival", "requestedTimeOfArrival",
-         "estimatedTimeOfArrival", "Status", "CarrierID"]),
+         "estimatedTimeOfArrival", "Status", "CarrierID", "actualShipDate", "parcelTrackingNumber"]),
     "carriers": ("SELECT uid, name FROM SC_Data.Carrier", ["uid", "Name"]),
     "supplyShipmentLines": (
         "SELECT supplyShipmentId, purchaseOrderId, purchaseOrderLineId, quantityShipped"

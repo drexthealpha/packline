@@ -45,6 +45,12 @@ def shipment_due(s):
     return to_date(_get(s, "committedTimeOfArrival") or _get(s, "estimatedTimeOfArrival"))
 
 
+def tracking(s):
+    """The carrier's tracking number of a supply shipment (SC_Data parcelTrackingNumber), or
+    None: the contest data has none, so the pages say to ask for it."""
+    return str(_get(s, "parcelTrackingNumber") or "").strip() or None
+
+
 def ship_by(order):
     """The date an order must ship: its committed ship date (the promise, the same date the
     late-store-orders count uses), else its requested ship date."""
@@ -113,7 +119,7 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
         out[part].append({
             "kind": "shipment", "shipmentId": _get(s, "uid"), "poId": _get(sl, "purchaseOrderId"),
             "supplierId": _get(s, "SupplierId"), "carrierId": carrier,
-            "carrier": carrier_names.get(carrier, carrier),
+            "carrier": carrier_names.get(carrier, carrier), "tracking": tracking(s),
             "date": eta.isoformat() if eta else None, "quantity": qty})
     for line in po_lines:
         p = po.get(_get(line, "purchaseOrderId"))
@@ -218,7 +224,7 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
     if best:
         by = min(horizon, (asof + timedelta(days=best[2]["leadDays"])).isoformat())
     on_time = [r for r in supply if r["date"] and r["date"] <= by and not r["overdue"]]
-    keep = ("kind", "shipmentId", "poId", "date", "quantity", "supplierId", "carrier")
+    keep = ("kind", "shipmentId", "poId", "date", "quantity", "supplierId", "carrier", "tracking")
     pick = lambda r: dict({k: r.get(k) for k in keep}, supplier=sup_names.get(r["supplierId"], r["supplierId"]))
     covers, left = [], row["gap"]
     for r in on_time:

@@ -146,6 +146,11 @@ ClassMethod NextLot() As %Status
         quit $$$OK
     }
     set res = ##class(Packline.Lots).Next(item, asof, minDays, qty)
+    // Short: the arrivals to chase, by PO (Embedded Python, card 1's rule); without Python
+    // the plan still answers, without them.
+    if +res.shortfall > 0 {
+        try { set res.arrivals = ##class(%DynamicArray).%FromJSON(##class(Packline.Board).ArrivalsJson(item, asof, res.shortfall)) } catch { }
+    }
     // A known item with no lot that can still ship: 404 too, with the lots it skipped.
     if res.lot = "" set %response.Status = ..#HTTP404NOTFOUND
     write res.%ToJSON()

@@ -88,9 +88,11 @@ def main():
         out[f"lots/next?item={item}"] = dict(res, item=item)
         for qty in (150, 500):
             plan = lots.pick_plan(inv, item, qty, ASOF)
-            out[f"lots/next?item={item}&qty={qty}&minDays=21"] = dict(
-                res, item=item, picked=plan["picked"], shortfall=plan["shortfall"],
-                plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "packFirst")} for x in plan["picks"]])
+            ans = dict(res, item=item, picked=plan["picked"], shortfall=plan["shortfall"],
+                       plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "packFirst")} for x in plan["picks"]])
+            if plan["shortfall"]:      # Packline.Board.ArrivalsJson on the stack
+                ans["arrivals"] = board.arrivals_for(data, item, ASOF, plan["shortfall"])
+            out[f"lots/next?item={item}&qty={qty}&minDays=21"] = ans
 
     issues = []
     for a in reversed(b["actionItems"]):

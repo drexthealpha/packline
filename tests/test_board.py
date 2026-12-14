@@ -280,7 +280,8 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     card = next(a for a in b["actionItems"] if a["kind"] == "short")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
     named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", card["text"]))
-    assert named == {"d9882c88"}
+    assert named == {"d9882c88", "2f68421d"}     # the shipment and its PO
+    named.discard("2f68421d")
     row = b["week"]["atRisk"][0]
     for c in row["reorder"]["chase"] + [c for c in row["cover"] if c["overdue"]][:1]:
         s = by_id[c["supplierId"]]
@@ -292,7 +293,8 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
             named.discard(c["shipmentId"][:8])
     assert not named
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
-    assert by_id["SUP-0003"]["advice"].startswith("Chase FedEx shipment d9882c88: 440 Candy Canes (12 ct), due Wed 9 Dec")
+    assert by_id["SUP-0003"]["advice"] == ("Chase PO 2f68421d (FedEx d9882c88): 440 Candy Canes (12 ct), due Wed 9 Dec, "
+                                          "2 days overdue. Also 7 other shipments past their committed arrival date.")
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
 
@@ -316,4 +318,47 @@ def test_sco_descriptions_read_whole(data):
                 assert a["text"].startswith(d[:-1]) and json.loads(body["issueData"])["text"] == a["text"]
     card = board.monday_board(data, "2026-12-11")["actionItems"][0]
     assert board.action_issue(card)["description"] == card["text"] == (
-        "104 Candy Canes (12 ct) short on the shelf, covered by what is due by Fri 18 Dec. Chase FedEx d9882c88, 2 days overdue.")
+        "104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
+
+
+def test_every_overdue_shipment_is_on_the_plan(data, dataset):
+    """The plan's overdue line names every supply shipment past the carrier's committed arrival
+    (22 on Fri 11 Dec, as a plain count of the CSV file gives), supplier by supplier, oldest
+    first, by PO and carrier; each supplier's count is its scorecard and sheet count, and card
+    1's shipment is in Cocoa Ridge's line under the same name."""
+    import csv
+    import os
+    from collections import Counter
+    raw = list(csv.DictReader(open(os.path.join(dataset, "supplyShipments.csv"), encoding="utf-8-sig")))
+    plain_count = Counter(r["SupplierId"] for r in raw if not r["DeliveryDate"] and r["CommittedDeliveryDate"][:10] < "2026-12-11")
+    assert sum(plain_count.values()) == 22
+    b = board.monday_board(data, "2026-12-11")
+    line = next(a for a in b["actionItems"] if a["kind"] == "chase")
+    assert line["text"] == ("22 supplier shipments from 6 suppliers are past the committed arrival date; "
+                            "the oldest is 9 days late (Harvest Hollow Nut Co.).")
+    assert line["uid"] == "DO-2026-12-11-chase" and line["owner"] == "Purchasing"
+    assert {l["supplierId"]: l["count"] for l in line["lines"]} == plain_count
+    by_id = {s["supplierId"]: s for s in b["suppliers"]}
+    for l in line["lines"]:
+        d = board.supplier_detail(data, l["supplierId"], "2026-12-11")["overdueInTransit"]
+        assert l["count"] == by_id[l["supplierId"]]["overdueInTransit"] == len(d)
+        assert [r["daysLate"] for r in d] == sorted((r["daysLate"] for r in d), reverse=True)
+        # oldest first, each by its PO and carrier, in the sheet's order
+        assert l["text"].split(": ", 1)[1].startswith(board.ship_ref(d[0]))
+        assert l["text"].index(d[-1]["shipmentId"][:8]) >= l["text"].index(d[0]["shipmentId"][:8])
+    cocoa = next(l for l in line["lines"] if l["supplierId"] == "SUP-0003")
+    assert cocoa["text"].startswith("Cocoa Ridge Chocolatiers, 8: PO 34369205 (FedEx 7e2e1d68) 8 days,")
+    assert "PO 2f68421d (FedEx d9882c88) 2 days" in cocoa["text"]
+    hollow = line["lines"][0]
+    assert hollow["text"].startswith("Harvest Hollow Nut Co., 4: PO b2bded6f (DHL b78908ef) 9 days,")
+    assert "tracking number (SCO has none)" in line["nextStep"]
+
+
+def test_chase_names_po_and_tracking_number():
+    """A shipment is named by its PO, carrier and shipment id; a tracking number, when SCO
+    has one, is named too."""
+    c = {"kind": "shipment", "poId": "2f68421d-1b40", "shipmentId": "d9882c88-e199", "carrier": "FedEx"}
+    assert board.ship_ref(c) == "PO 2f68421d (FedEx d9882c88)"
+    assert board.ship_ref(dict(c, tracking="7790 1234")) == "PO 2f68421d (FedEx d9882c88, tracking 7790 1234)"
+    assert board.ship_ref({"kind": "po", "poId": "5ea8ffee-8bad"}) == "PO 5ea8ffee"
+    assert board.ship_ref({"shipmentId": "b78908ef-1", "poIds": ["b2bded6f-2"], "carrier": "DHL"}) == "PO b2bded6f (DHL b78908ef)"

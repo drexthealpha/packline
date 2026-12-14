@@ -226,26 +226,38 @@ def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipm
 
 
 # ---------------------------------------------------------------- the board
+def ship_ref(c):
+    """How a supplier or carrier knows an arrival: its PO number first, then, for a shipment
+    on its way, the carrier with SCO's shipment id and the tracking number when SCO has one:
+    'PO 2f68421d (FedEx d9882c88)'. The ids are the first 8 characters, as on every page."""
+    po = c.get("poId") or (c.get("poIds") or [None])[0]
+    ref = f"PO {po[:8]}" if po else "no PO"
+    if c.get("kind", "shipment") == "shipment" and c.get("shipmentId"):
+        track = f", tracking {c['tracking']}" if c.get("tracking") else ""
+        ref += f" ({c.get('carrier') or 'carrier'} {c['shipmentId'][:8]}{track})"
+    return ref
+
+
 def short_text(r, days, by):
     """The card 1 sentence: how many are short on the shelf for the orders due by `by` (the
     end of the week), whether what is due by then covers it (the shortfall maths:
-    r["shortfall"]), and the one overdue arrival to chase, with its carrier and shipment id,
-    or its supplier and PO. Due and overdue as packweek.days_overdue counts them; the due
+    r["shortfall"]), and the one overdue arrival to chase, by its PO with the carrier and
+    shipment id (ship_ref), or its supplier and PO. It fits SCO's 128-character description. Due and overdue as packweek.days_overdue counts them; the due
     date, need, stock and what arrives are in the "Short on the shelf" table."""
     head = f"{plain.num(r['gap'])} {r['name']} short on the shelf"
     if r["shortfall"]:
         out = f"{head}; {plain.num(r['shortfall'])} not covered by what is due by {plain.day(by)}: order now."
     else:
-        out = f"{head}, covered by what is due by {plain.day(by)}."
+        out = f"{head}, covered by {plain.day(by)}."
     late = [c for c in r["cover"] if c["overdue"]]
     if late:
         c = late[0]
         ago = plain.count(c["daysOverdue"], "day")
         # The supplier is named in the next step (short_next_step), the date in the table.
         if c["kind"] == "shipment":
-            out += f" Chase {c['carrier']} {c['shipmentId'][:8]}, {ago} overdue."
+            out += f" Chase {ship_ref(c)}, {ago} overdue."
         else:
-            out += f" Chase {c['supplier']} on PO {c['poId'][:8]}, {ago} overdue."
+            out += f" Chase {c['supplier']} on {ship_ref(c)}, {ago} overdue."
     return out
 
 
@@ -268,8 +280,17 @@ def short_next_step(r):
     src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time "
            f"{'for this part' if ro.get('onTimeFor') == 'part' else 'overall'}, about "
            f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
-    who = next((c.get("supplier") for c in r["cover"] if c["overdue"]), None)
-    out = (f"Chase it with {who} for a firm date. " if who else "Chase it for a firm date. ") if chase else ""
+    late = next((c for c in r["cover"] if c["overdue"]), None)
+    out = ""
+    who = (late or {}).get("supplier") or "the supplier"
+    if late and late["kind"] == "shipment":
+        # FedEx or the supplier knows it by the PO and the tracking number, not SCO's id.
+        carrier = late.get("carrier") or "carrier"
+        out = (f"Ask {who} for a firm date and track it with {carrier} ({late['tracking']}). "
+               if late.get("tracking") else
+               f"Ask {who} for a firm date and the {carrier} tracking number (SCO has none). ")
+    elif late:
+        out = f"Chase {who} for a firm date. "
     covers = ro.get("covers") or []
     if ro["quantity"] > 0:
         if chase and covers:
@@ -285,7 +306,7 @@ def short_next_step(r):
         out += f"If it fails, {_arrivals(covers)} cover it: no extra order needed."
     more = ro.get("chase") or []
     if more:
-        late = ", ".join(f"{plain.num(c['quantity'])} from {c['supplier']} "
+        late = ", ".join(f"{plain.num(c['quantity'])} from {c['supplier']} on {ship_ref(c)} "
                          f"(due {plain.day(c['date'])})"
                          for c in more[:3])
         out += f" Also chase {late}" + (f" and {len(more) - 3} more." if len(more) > 3 else ".")
@@ -294,10 +315,11 @@ def short_next_step(r):
 
 # Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
 # so the owner and the next step travel with it into SCO.
-OWNER = {"short": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
+OWNER = {"short": "Purchasing", "chase": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
          "late": "Dispatch", "damp": "Warehouse floor", "zone": "Warehouse floor"}
 NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due within 7 days does not cover the gap, order now.",
+    "chase": "Ask each supplier or carrier for a new date; log what they say with Call on the supplier.",
     "call": "Call the supplier, confirm ship dates of the POs due within 7 days, log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
@@ -331,6 +353,7 @@ def chase_by_supplier(week):
         for c in rows:
             out[c["supplierId"]].append({"kind": c["kind"], "shipmentId": c.get("shipmentId"),
                                          "poId": c["poId"], "carrier": c.get("carrier"),
+                                         "tracking": c.get("tracking"),
                                          "quantity": c["quantity"], "date": c["date"],
                                          "daysOverdue": c["daysOverdue"], "productId": r["productId"],
                                          "part": r["name"]})
@@ -340,18 +363,22 @@ def chase_by_supplier(week):
 
 
 def chase_line(c):
-    """'Chase FedEx shipment d9882c88: 440 Candy Canes (12 ct), due Wed 9 Dec, 2 days overdue.'"""
+    """'Chase PO 2f68421d (FedEx d9882c88): 440 Candy Canes (12 ct), due Wed 9 Dec, 2 days overdue.'"""
     late = f"{plain.day(c['date'])}, {plain.count(c['daysOverdue'], 'day')} overdue"
-    if c["kind"] == "shipment":
-        return (f"Chase {c['carrier'] or 'the'} shipment {c['shipmentId'][:8]}: "
-                f"{plain.num(c['quantity'])} {c['part']}, due {late}.")
-    return f"Chase PO {c['poId'][:8]}: {plain.num(c['quantity'])} {c['part']}, due {late}."
+    return f"Chase {ship_ref(c)}: {plain.num(c['quantity'])} {c['part']}, due {late}."
 
 
-def chase_advice(chase):
-    """A supplier with something to chase starts with it, never with "No action."."""
+def chase_advice(chase, overdue_in_transit=0):
+    """A supplier with something to chase starts with it, never with "No action.". Then how
+    many more there are: card 1's other arrivals, and the supplier's other shipments past
+    the committed arrival (all listed on its sheet and on the plan's overdue line)."""
     more = len(chase) - 1
-    return chase_line(chase[0]) + (f" And {more} more to chase below." if more else "")
+    others = overdue_in_transit - sum(1 for c in chase if c["kind"] == "shipment")
+    out = chase_line(chase[0]) + (f" And {more} more to chase below." if more else "")
+    if others > 0:
+        out += (f" {'Also' if not more else 'Plus'} {plain.count(others, 'other shipment')} past "
+                f"{'its' if others == 1 else 'their'} committed arrival date.")
+    return out
 
 
 def action_uid(kind, ref, asof):
@@ -377,8 +404,8 @@ def line_issues(kind, ref, asof, humidity):
     return [action_uid(kind, ref, asof)]
 
 
-SEVERITY = {"short": 1, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
-LABEL = {"short": "Short on the shelf", "call": "Supplier", "pull": "Pull expired stock",
+SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
+LABEL = {"short": "Short on the shelf", "chase": "Overdue shipments", "call": "Supplier", "pull": "Pull expired stock",
          "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
 
 
@@ -520,7 +547,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     for s in suppliers:
         s["chase"] = chase.get(s["supplierId"], [])
         if s["chase"]:
-            s["advice"] = chase_advice(s["chase"])
+            s["advice"] = chase_advice(s["chase"], s["overdueInTransit"])
         elif s["overdueInTransit"] and s["advice"] == scorecard.STANDINGS[-1][2]:
             n = s["overdueInTransit"]
             s["advice"] = (f"Chase the {plain.count(n, 'shipment')} past {'its' if n == 1 else 'their'} "
@@ -539,6 +566,12 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     short_rows = {r["productId"]: r for r in week["atRisk"]}
     for r in week["atRisk"][:3]:
         todo.append(("short", r["productId"], short_text(r, week["days"], to_date(asof) + timedelta(days=week["days"]))))
+    # Every shipment past its committed arrival, whatever part or supplier: one line, one
+    # chase entry per supplier, so a call to Cocoa Ridge about card 1's shipment is no surprise.
+    overdue = overdue_shipments(data, asof)
+    chase_card = chase_overdue(overdue, {s["supplierId"]: s["name"] for s in suppliers})
+    if chase_card:
+        todo.append(("chase", None, chase_card[0]))
     # A call line only for a supplier in the red bands of the standing (Very poor, Poor) with
     # POs due this week. Watch (amber) suppliers stay on the Suppliers page, not on Monday's
     # list; an overdue shipment that blocks a part is chased on its "short" line.
@@ -579,15 +612,94 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         uids = line_issues(k, r, asof, humidity)
         step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
+                else chase_card[2] if k == "chase"
                 else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0] if uids else None, "uids": uids,
                              "owner": OWNER[k], "nextStep": step,
                              # A short part that what is due this week covers is less severe.
                              "severity": 2 if k == "short" and not short_rows[r]["shortfall"] else SEVERITY[k]})
+        if k == "chase":
+            action_items[-1]["lines"] = chase_card[1]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "suppliers": suppliers, "standingRule": scorecard.RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity}
+
+
+# ---------------------------------------------------------------- overdue shipments
+def overdue_shipments(data, asof=SNAPSHOT):
+    """Every supply shipment on its way and past the arrival the carrier committed to
+    (packweek.days_overdue on packweek.shipment_due, the rule card 1 and the scorecard's
+    overdueInTransit use), per supplier, oldest first: shipment id, its POs, carrier,
+    tracking number (None when SCO has none), committed and PO requested dates, days late."""
+    asof_d = to_date(asof)
+    pos = {_g(p, "uid"): p for p in data["purchaseOrders"]}
+    carriers = {_g(c, "uid"): _g(c, "Name") for c in data.get("carriers", ())}
+    po_ids = defaultdict(set)
+    for line in data["supplyShipmentLines"]:
+        po_ids[_g(line, "supplyShipmentId")].add(_g(line, "purchaseOrderId"))
+    out = defaultdict(list)
+    for s in data["supplyShipments"]:
+        late = packweek.days_overdue(packweek.shipment_due(s), _g(s, "deliveredDateTime"), asof_d)
+        if not late:
+            continue
+        ids = sorted(i for i in po_ids.get(_g(s, "uid"), ()) if i in pos)
+        reqs = [d for d in (to_date(_g(pos[i], "requestedDeliveryDate")) for i in ids) if d]
+        requested = min(reqs) if reqs else to_date(_g(s, "requestedTimeOfArrival"))
+        committed = to_date(_g(s, "committedTimeOfArrival"))
+        out[_g(s, "SupplierId")].append({
+            "shipmentId": _g(s, "uid"), "poIds": ids, "supplierId": _g(s, "SupplierId"),
+            "carrier": carriers.get(_g(s, "CarrierID"), _g(s, "CarrierID")),
+            "tracking": packweek.tracking(s),
+            "requestedDate": requested.isoformat() if requested else None,
+            "committedDate": committed.isoformat() if committed else None, "daysLate": late})
+    for rows in out.values():
+        rows.sort(key=lambda r: (-r["daysLate"], r["shipmentId"]))
+    return dict(out)
+
+
+def chase_overdue(overdue, names):
+    """The plan's line for the overdue shipments: (text, lines, next step), one line per
+    supplier, the supplier with the oldest first, each listing its shipments oldest first by
+    PO, carrier and shipment id (ship_ref). None when nothing is overdue."""
+    if not overdue:
+        return None
+    sups = sorted(overdue, key=lambda sid: (-overdue[sid][0]["daysLate"], -len(overdue[sid]), sid))
+    total = sum(len(v) for v in overdue.values())
+    first = overdue[sups[0]][0]
+    text = (f"{plain.count(total, 'supplier shipment')} from {plain.count(len(sups), 'supplier')} "
+            f"{'is' if total == 1 else 'are'} past the committed arrival date; the oldest is "
+            f"{plain.count(first['daysLate'], 'day')} late ({names.get(sups[0], sups[0])}).")
+    lines = []
+    for sid in sups:
+        rows = overdue[sid]
+        lines.append({"supplierId": sid, "name": names.get(sid, sid), "count": len(rows),
+                      "text": f"{names.get(sid, sid)}, {len(rows)}: " + ", ".join(
+                          f"{ship_ref(r)} {plain.count(r['daysLate'], 'day')}" for r in rows) + "."})
+    tracked = any(r["tracking"] for v in overdue.values() for r in v)
+    step = ("Ask each supplier or carrier for a new date" + ("" if tracked else " and the tracking number (SCO has none)")
+            + "; log what they say with Call on the supplier.")
+    return text, lines, step
+
+
+def arrivals_for(data, item, asof, qty):
+    """For a pick plan that is short by `qty`: what is still to come of the item
+    (packweek.incoming_supply: shipments on their way, PO lines still to ship), earliest
+    first, until it covers qty; each with its supplier, its PO and carrier (ship_ref) and
+    whether it is overdue. The thing to chase, by name."""
+    supply = packweek.incoming_supply(data["purchaseOrders"], data["purchaseOrderLines"],
+                                      data["supplyShipments"], data["supplyShipmentLines"],
+                                      data.get("carriers", ()), asof).get(item, [])
+    names = {_g(s, "uid"): _g(s, "Name") for s in data["suppliers"]}
+    out, left = [], qty
+    for r in supply:
+        if left <= 0:
+            break
+        out.append({"kind": r["kind"], "ref": ship_ref(r), "poId": r["poId"], "shipmentId": r.get("shipmentId"),
+                    "supplierId": r["supplierId"], "supplier": names.get(r["supplierId"], r["supplierId"]),
+                    "date": r["date"], "quantity": r["quantity"], "daysOverdue": r["daysOverdue"]})
+        left -= r["quantity"]
+    return out
 
 
 # ---------------------------------------------------------------- one supplier
@@ -605,7 +717,7 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     for line in data["supplyShipmentLines"]:
         po_ids[_g(line, "supplyShipmentId")].add(_g(line, "purchaseOrderId"))
         shipped_pos.add(_g(line, "purchaseOrderId"))
-    late, overdue = [], []
+    late = []
     for s in data["supplyShipments"]:
         if _g(s, "SupplierId") != supplier_id:
             continue
@@ -618,15 +730,12 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
         row = {"shipmentId": _g(s, "uid"), "poIds": ids,
                "requestedDate": requested.isoformat() if requested else None,
                "committedDate": committed.isoformat() if committed else None}
-        due = packweek.shipment_due(s)
-        if delivered and delivered <= asof_d:
-            if requested and delivered > requested:
-                late.append(dict(row, deliveredDate=delivered.isoformat(),
-                                 daysLate=(delivered - requested).days))
-        elif packweek.days_overdue(due, delivered, asof_d):
-            overdue.append(dict(row, daysLate=packweek.days_overdue(due, delivered, asof_d)))
+        if delivered and delivered <= asof_d and requested and delivered > requested:
+            late.append(dict(row, deliveredDate=delivered.isoformat(),
+                             daysLate=(delivered - requested).days))
     late.sort(key=lambda r: (r["deliveredDate"], r["shipmentId"]), reverse=True)
-    overdue.sort(key=lambda r: -r["daysLate"])
+    # On the way and overdue: the plan's list (overdue_shipments), oldest first.
+    overdue = overdue_shipments(data, asof_d).get(supplier_id, [])
     lines = defaultdict(list)
     for line in data["purchaseOrderLines"]:
         lines[_g(line, "purchaseOrderId")].append(line)

@@ -17,6 +17,15 @@ export function count(n: number, noun: string, plural?: string) {
   return `${int.format(n)} ${plural ?? (/[^aeiou]y$/.test(noun) ? noun.slice(0, -1) + "ies" : noun + "s")}`
 }
 
+/** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",
+ * with the tracking number when SCO has one; a PO not shipped yet: "PO 5ea8ffee". */
+export function shipRef(c: { poId?: string | null; poIds?: string[]; shipmentId?: string | null; carrier?: string | null; tracking?: string | null }) {
+  const po = c.poId ?? c.poIds?.[0]
+  const ref = po ? `PO ${po.slice(0, 8)}` : "no PO"
+  if (!c.shipmentId) return ref
+  return `${ref} (${c.carrier ?? "carrier"} ${c.shipmentId.slice(0, 8)}${c.tracking ? `, tracking ${c.tracking}` : ""})`
+}
+
 /** The year dates are read in: the data's (the snapshot of Fri 11 Dec 2026), not the clock's,
  * so a reviewer in January still reads "Tue 15 Dec" for this week's POs. */
 let dataYear = 2026

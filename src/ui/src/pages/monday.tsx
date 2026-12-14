@@ -34,11 +34,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, money0, pct, units } from "@/lib/format"
+import { count, day, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
   short: { icon: PackageX, label: "Short on the shelf", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
+  chase: { icon: Truck, label: "Overdue shipments", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
   pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
   expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the mark-down order" },
@@ -147,6 +148,18 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase, previ
           </div>
         </div>
       </CardHeader>
+      {item.lines && item.lines.length > 0 && (
+        // One line per supplier, its shipments oldest first; each opens that supplier's sheet.
+        <ul className="grid gap-2 px-4 sm:pl-17" aria-label="Overdue shipments by supplier" data-user-content data-chase-lines>
+          {item.lines.map((l) => (
+            <li key={l.supplierId}>
+              <Link to={`/suppliers/${l.supplierId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
+                {l.text}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {/* The next step is shown at every width; on a phone it follows the buttons, so the
           main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
       {(item.nextStep || (kpi && ck)) && (
@@ -344,8 +357,8 @@ function ShortThisWeek({ b }: { b: Board }) {
                             <Link to={`/suppliers/${c.supplierId}`} className="flex min-h-12 items-center gap-1.5 py-1 underline underline-offset-4">
                               <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
                               {c.kind === "shipment"
-                                ? `${c.carrier} shipment ${c.shipmentId?.slice(0, 8)}: ${units(c.quantity)} due ${day(c.date)}`
-                                : `${c.supplier} PO ${c.poId.slice(0, 8)}: ${units(c.quantity)} due ${day(c.date)}`}
+                                ? `${shipRef(c)}: ${units(c.quantity)} due ${day(c.date)}`
+                                : `${c.supplier} ${shipRef(c)}: ${units(c.quantity)} due ${day(c.date)}`}
                               {c.overdue ? ` (${count(c.daysOverdue, "day")} overdue)` : ""}
                             </Link>
                           </TooltipTrigger>
