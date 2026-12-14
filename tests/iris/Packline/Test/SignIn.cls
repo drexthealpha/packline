@@ -79,8 +79,9 @@ Method TestOneSignInOpensTheBIDashboard()
     // The page's next request, as the browser makes it after a sign-in: IRIS shares the
     // login with the group from the session's next request on.
     do http.Get("/packline/me")
-    do http.Get(dash)
-    do $$$AssertEquals(..Title(http), "Dashboard Viewer", "the BI dashboard opens with no second sign-in")
+    set t0 = $zh do http.Get(dash) set took = $zh - t0
+    set title = ..Title(http)
+    do $$$AssertEquals(title, "Dashboard Viewer", "the BI dashboard opens with no second sign-in (got """_title_""", HTTP "_http.HttpResponse.StatusCode_", "_$fnumber(took, "", 1)_" s)")
     do http.Post("/packline/signout")
     do http.Get(dash)
     do $$$AssertEquals(..Title(http), "Login IRIS", "after sign-out it asks again")
@@ -109,8 +110,8 @@ ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %
 
 /// Both write actions over curl with Basic auth as the user from packline.env, as the
 /// README shows them: the request goes on to SCO's REST API as that user, and SCO keeps the
-/// result. Done closes the line's issue (SCO's closeissue); a call with a new date writes the
-/// PO's committed date and closes the supplier's call line. Each answer is 200 and says what
+/// result. Done closes the line's issue (SCO's closeissue); a call with a new date and the rest
+/// on time writes the PO's committed date and closes the supplier's call line. Each answer is 200 and says what
 /// SCO now keeps. (The base class puts the issues and the date back.)
 Method TestWritesWithBasicAuth()
 {
@@ -129,9 +130,11 @@ Method TestWritesWithBasicAuth()
     do $$$AssertEquals(status, "closed", "SCO closed "_uid)
     do $$$AssertEquals(note, "Done in Packline by "_user, "with the note")
     do $$$AssertEquals($select($isobject(out): out.status, 1: ""), "closed", "the answer says closed")
-    // A call with a new date for PO 9c2e279b (Prairie Crunch, SUP-0005), as README step 4.
+    // A call with a new date for PO 9c2e279b (Prairie Crunch, SUP-0005) and the rest on time
+    // as planned, as README step 4: every order the call asks about answered, so it closes.
     do ##class(Packline.Actions).Undo("DO-2026-12-11-call-SUP-0005")
-    set out = ..Post("/packline/suppliers/SUP-0005/call", {"ref":"9c2e279b", "date":"2026-12-18", "note":"test"}, user, pw, .code)
+    kill ^Packline("Answers", "2026-12-11", "SUP-0005")    // put back by Packline.Test.Case
+    set out = ..Post("/packline/suppliers/SUP-0005/call", {"ref":"9c2e279b", "date":"2026-12-18", "note":"test", "rest":"onTime"}, user, pw, .code)
     do $$$AssertEquals(code, 200, "call as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
     &sql(SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') INTO :d FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH '9c2e279b')
     do $$$AssertEquals(d, "2026-12-18", "SC_Data: the PO's new committed date")
