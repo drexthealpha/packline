@@ -26,11 +26,11 @@ def line_issues(kind, ref, asof, humidity):
     return [action_uid(kind, ref, asof)]
 
 
-SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
+SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}
 
 
 LABEL = {"short": "Short on the shelf", "chase": "Overdue shipments", "call": "Supplier", "pull": "Pull expired stock",
-         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
+         "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather"}
 
 
 SCO_DESCRIPTION = 128   # SC_Data.Issue.description, characters

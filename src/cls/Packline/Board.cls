@@ -55,12 +55,9 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         except Exception as exc:
             revenue = None
             errors.append("revenue KPI: " + str(exc))
-    try:   # Packline's own dataset: a damp spell in a storage zone becomes a "Do first" line
-        zone_summary = json.loads(iris.cls("Packline.Zones").Json())
-    except Exception as exc:
-        zone_summary = None
-        errors.append("zone sensors: " + str(exc))
-    b = board.monday_board(data, asof, humidity, on_time=on_time, zones=zone_summary,
+    # The damp-air card comes from the forecast alone; the zone sensors (sample data) are a
+    # check on the Weather page (GET /zones), not a card.
+    b = board.monday_board(data, asof, humidity, on_time=on_time,
                            window=int(iris.cls("Packline.Lots").Window()),
                            basket_near_dated=bool(int(iris.cls("Packline.Lots").BasketNearDated())))
     b["kpis"] = kpis

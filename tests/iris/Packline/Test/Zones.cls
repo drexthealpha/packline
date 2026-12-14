@@ -12,18 +12,20 @@ Method TestReadingsLoaded()
     do $$$AssertEquals(##class(Packline.Loader).Count("ZoneReading"), 672, "loading again adds nothing")
 }
 
-/// The candy aisle's damp spell is one "Do first" line on the board, and Raise files it as
-/// one SCO issue through SCO's issue API (Packline.SCO), as it does the other lines.
-Method TestZoneLineRaisesIssue()
+/// The zone readings are sample data: a check on the Weather page, not a card. The plan
+/// has no zone line and SCO no zone issue for it.
+Method TestNoCardFromSampleData()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
-    set line = "", it = b.actionItems.%GetIterator()
-    while it.%GetNext(, .a) { if a.kind = "zone" set line = a }
-    do $$$AssertTrue($isobject(line), "a zone line on the board")
-    quit:'$isobject(line)
-    do $$$AssertEquals(line.uid, "DO-2026-12-11-zone-CANDY")
+    set it = b.actionItems.%GetIterator(), n = 0
+    while it.%GetNext(, .a) { if a.kind = "zone" set n = n + 1 }
+    do $$$AssertEquals(n, 0, "no zone line on the plan")
     do $$$AssertStatusOK(##class(Packline.Actions).Raise("2026-12-11"))
-    do $$$AssertTrue(##class(Packline.Humidity).IssueExists(line.uid), "its SCO issue")
+    // An install from before this change had one: the hourly re-check closes it.
+    do $$$AssertStatusOK(##class(Packline.Actions).Reconcile("2026-12-11"))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE uid %STARTSWITH 'DO-2026-12-11-zone' AND status <> 'closed'")
+    do rs.%Next()
+    do $$$AssertEquals(rs.n, 0, "and no open zone issue in SCO")
 }
 
 /// GET /zones: the candy aisle's damp spell on Wed 9 Dec, the dock's receiving hours.

@@ -101,11 +101,7 @@ def short_next_step(r):
     return out.strip()
 
 
-# The zone readings are Packline's own sample data: said wherever they are shown.
-ZONE_SAMPLE = ("Sample sensor data: made for this demo, because the contest data has no humidity "
-               "readings inside the warehouse.")
-
-PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6, "zone": 7}
+PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6}
 
 
 def covered_text(r, by, called=()):
@@ -175,8 +171,6 @@ def plan_cards(items, ctx):
             card["rule"] = markdown_rule(e)
             card["details"] = [d for d in (first, markdown_first_step(m)) if d] + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order."]
-        elif k == "zone":
-            card["details"] = card["details"] + [ZONE_SAMPLE]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
@@ -228,28 +222,13 @@ def forecast_words(humidity):
     return "forecast"
 
 
-def zone_line(zone_summary, asof, days=7):
-    """Packline's own dataset as an action: the storage zone with the latest damp spell
-    (zones.summary, the damp-air threshold) that ended within `days` before asof, as
-    (zoneId, text), or None. The dock is left out: it is damp whenever its doors are open."""
-    asof = to_date(asof)
-    latest = None
-    for z in (zone_summary or {}).get("zones", []):
-        for s in z["spells"] if z["storage"] else ():
-            if asof - timedelta(days=days) <= to_date(s["end"]) <= asof and (not latest or s["end"] > latest[1]["end"]):
-                latest = (z, s)
-    if not latest:
-        return None
-    z, s = latest
-    return z["zoneId"], f"{z['name']} damp (sample sensor data) {s['text']}"
-
-
 def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
-                 on_time_source="SCO KPI SupplierOnTimeRate", zones=None, window=SHIP_WINDOW_DAYS,
+                 on_time_source="SCO KPI SupplierOnTimeRate", window=SHIP_WINDOW_DAYS,
                  basket_near_dated=False):
     """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
     {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
-    zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line.
+    The damp-air card comes from the weather forecast alone. The zone sensors (Packline's own
+    sample dataset) are not read here: the Weather page shows them as a check, not as a card.
     window: the ship rule (lots.window_for, the day21Ships setting); every count follows it.
     basket_near_dated: the basketNearDated setting: this week's baskets may take lots with
     more than 14 days left before the mark-down (markdown.py); off, they follow the stores' rule."""
@@ -367,12 +346,9 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
                      f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut; "
                      f"while receiving, use one door and shut it between trucks."))
-    zl = zone_line(zones, asof)
-    if zl:
-        todo.append(("zone", zl[0], zl[1]))
     # What Sam acts on today comes first: an order that cannot wait, then the stores already
-    # waiting, the expired stock on the shelf, the supplier calls, the damp air coming, the
-    # mark-down, and a check on a past damp spell.
+    # waiting, the expired stock on the shelf, the supplier calls, the damp air coming, and the
+    # mark-down.
     todo.sort(key=lambda t: PRIORITY[t[0]])
     actions = [t for _, _, t in todo]
     action_items = []

@@ -34,7 +34,7 @@ def ship_ref(c):
 # Who acts on each line, and what they do. Each line is also an SCO issue (uid below),
 # so the owner and the next step travel with it into SCO.
 OWNER = {"short": "Purchasing", "chase": "Purchasing", "call": "Sam", "pull": "Warehouse floor", "expiring": "Sam",
-         "late": "Dispatch", "damp": "Warehouse floor", "zone": "Warehouse floor"}
+         "late": "Dispatch", "damp": "Warehouse floor"}
 
 
 NEXT_STEP = {
@@ -45,7 +45,6 @@ NEXT_STEP = {
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
     "damp": "Cover candy and cookies, move soft goods off the outer wall, and bring each delivery in from the dock at once.",
-    "zone": "Open the cases put away then; move damp ones to a dry zone, book what is spoiled.",
 }
 
 

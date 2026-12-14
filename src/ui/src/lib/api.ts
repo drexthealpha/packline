@@ -3,7 +3,7 @@ import * as React from "react"
 import { CONTEST_TODAY, setDataYear } from "@/lib/format"
 
 // ---------------------------------------------------------------- shapes of the JSON
-export type ActionKind = "short" | "chase" | "call" | "pull" | "expiring" | "late" | "damp" | "zone"
+export type ActionKind = "short" | "chase" | "call" | "pull" | "expiring" | "late" | "damp"
 /** One "Do first" line. Each is an SCO issue (uid); status is that issue's status in SCO
  * ("closed" once done), note its resolution note. */
 export type ActionItem = {

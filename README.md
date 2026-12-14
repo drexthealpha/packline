@@ -114,7 +114,8 @@ How the numbers are worked out:
 ## Own dataset and Community Idea
 
 **Zone sensors** (`docs/DATASET.md`): sample sensor data, a generated week of hourly humidity in four
-warehouse zones, made because the contest data has none; in SCO's custom object `ZoneReading`, labelled as sample data.
+warehouse zones, made because the contest data has none; in SCO's custom object `ZoneReading`. The Weather
+page shows them as a check only: the plan's damp-air card comes from the forecast alone.
 
 **[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**: the Weather page's **Hourly checks**
 box counts the production's errors by kind, so Sam sees why a weather check failed.

@@ -251,6 +251,10 @@ export default function WeatherPage() {
             <h3 className="flex items-center gap-2 font-semibold">
               <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>Sample zone sensors</span>
             </h3>
+            <p data-zone-check>
+              A check only. These readings are sample data made for this demo, so they put no card on the plan; the
+              damp-air card comes from the forecast alone.
+            </p>
             {zones.data && (
               <p className="text-muted-foreground" data-user-content>
                 {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
