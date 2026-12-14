@@ -9,9 +9,8 @@ supplier calls, damp air, stock to sell off. Each task is an SCO issue; ticking 
 You need:
 
 - Docker with Compose v2, git, bash, curl. Linux or macOS; Windows WSL2 is not tested.
-- An amd64 machine. SCO's arm64 image exists, but Embedded Python fails in it, and Packline needs it.
-  On Apple silicon, Docker Desktop runs the amd64 image under emulation (`platform: linux/amd64` in
-  `docker-compose.yml`): slower, and not tested here.
+- An amd64 machine: Embedded Python fails in SCO's arm64 image. On Apple silicon, Docker Desktop
+  emulates amd64 (`platform: linux/amd64`): slower, and not tested.
 - About 6 GB of disk (4.3 GB of images), 2 GB of RAM for Docker, ports 52773 and 1972 free, internet on the first run. No sudo.
 
 ```bash
@@ -21,50 +20,52 @@ cd packline
 ```
 
 Open **http://localhost:52773/packline/** and sign in on Packline's page as `superuser`, password `SYS`.
-The plan page repeats the IRIS BI dashboard's main numbers; the full dashboard has its own sign-in.
 
 ![The plan page, served by SCO](docs/monday.png)
 
 > Tested 14 Dec 2026 from a fresh clone on Linux (Docker 29), SCO Community Edition 2026.1-1.7.3.
 
-## How Sam uses it
+## How to read the Plan page
 
-The data stops on Friday 11 December 2026, the contest's today. Sam opens **Plan**: six cards in the order to act, each with who acts and one next step. Sam ships the late orders that have every part, pulls the expired lots, calls the
-suppliers named (with talking points), shuts the dock doors before the damp spell, and packs or marks down
-near-dated stock. Each **Done** closes its SCO issue.
+The data stops on Fri 11 Dec 2026, so "today" on every page is that Friday.
+**Plan** shows up to six cards, in the order to act. Each card has a one-line headline with
+the number, who acts, and **Next**: the one thing to do first. **Details** holds the reasons and the
+record numbers. **Done** closes the card's SCO issue. A red **High** badge means a
+manager should decide.
+
+On a phone, the tables and KPIs below the cards are folded; tap to open.
+
+**The mark-down card is large on purpose.** In this data, 53% of the stock on hand (64,569 units,
+$344,561 at cost) has 21 days or fewer left, so no store will take it. That is over SCO's warning
+level for the KPI (25%), so the card is High. It starts with the 21,721 units that expire by
+Fri 18 Dec, then lists the later weeks and the biggest lots.
 
 ## A 5-minute walk for reviewers
 
-Numbers after a fresh `./setup.sh`.
+After a fresh `./setup.sh`:
 
-1. **Plan**: card 1 reads "82 store orders are late: $4,909.04 still to ship"; 31 of them wait on Candy Canes.
-2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done, because it is closed in SCO.
+1. **Plan**: card 1 reads "82 store orders are late: $4,909.04 still to ship"; 31 wait on Candy Canes.
+2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done (closed in SCO).
 3. **Issues**: it is closed; SCO raised one issue per lot to mark down (54) and to pick first (10).
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders (3,203 units) owed by Fri 18 Dec.
-   Add a note, give PO 9c2e279b a new date, tap **Log the call**: the row says "Called", and SCO's PO
-   record carries the new date.
+   Give PO 9c2e279b a new date, tap **Log the call**: the row says "Called"; SCO's PO has the new date.
 5. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 Jan; it ships until
    Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
 6. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
    responses from SCO's workflow.
 7. **IRIS BI dashboard** (menu, desktop): Golden Oven Bakery has 186 deliveries on time, 106 late.
 
-A failed weather check: `docker compose --profile offline stop weather-mock`, tap **Check the forecast now**,
-see it counted under **Hourly checks**, then `... start weather-mock`.
+To see a failed weather check: `docker compose --profile offline stop weather-mock`, tap **Check the
+forecast now**, see it under **Hourly checks**, then `... start weather-mock`.
 
 ## How it works
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-- **Data**: `setup.sh` renames the CSV headers to SC_Data names and loads SCO's tables.
-- **Numbers**: six IRIS BI cubes back eight Business KPIs, posted through SCO's KPI API.
-- **Write-back**: a date from a supplier call goes through SCO's data API into the PO or shipment.
-- **Issues**: SCO's KPI task raises one issue per lot; Packline raises one per plan card, call and damp spell.
-  A BPL in SCO's workflow analyses the damp-air issue.
-- **Weather**: an hourly business service in SCO's production fetches the forecast and bulk-uploads it
-  into the custom object `WeatherReading`.
-- **Rules and pages**: Python package `src/python/packline` (Embedded Python); React pages in `src/ui`,
-  built into `src/web` and served by IRIS.
+Six IRIS BI cubes back eight Business KPIs in SCO. SCO's KPI task raises one issue per lot; Packline
+raises one per card, call and damp spell, and a BPL analyses the damp-air issue. An hourly business
+service bulk-uploads the forecast into the custom object `WeatherReading`. The rules are one Python
+package, `src/python/packline`, run as Embedded Python; the pages are React (`src/ui`), served by IRIS.
 
 ## The four tasks
 
@@ -77,25 +78,32 @@ see it counted under **Hourly checks**, then `... start weather-mock`.
 
 How the numbers are worked out:
 
-- **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
-- **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
-- **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
-- **Mark-down**: lots with 21 days or fewer left cannot go to stores. Baskets go to stores too, so by default they follow the same rule: the data has no shorter one, and its store deliveries take 2 to 4 days, so a basket packed with a 15-day lot reaches a store with about 11 days left. **Settings** can let this week's 1,044 baskets take lots with over 14 days left first (4,983 units, $25,827).
-- **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
-- **Short part** (`cover.py`): a BOM alternate (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% likely covered (Candy Canes: due today, Fri 11 Dec, 91% likely to arrive); else an order from the supplier likeliest to deliver by Friday.
-- **Damp air**: three hours at 60% humidity or more, judged as the air would be inside at 15 °C: one SCO issue.
+- **On time**: a delivery that arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
+- **Who to call**: a supplier with an overdue delivery of a short item, or a Poor or Very poor one
+  owing orders this week.
+- **Short on the shelf**: what store orders due in the next 7 days need, against stock that can ship
+  and deliveries due.
+- **Mark-down**: a lot with 21 days or fewer left cannot go to a store. Baskets go to stores too, so
+  by default they follow the same rule: the data has no shorter one, and its store deliveries take
+  2 to 4 days. **Settings** can let this week's 1,044 baskets take lots with over 14 days left first
+  (4,983 units).
+- **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late,
+  and by how many days.
+- **When a short part arrives** (`cover.py`): each delivery due this week counts with its supplier's
+  chance of being on time. The first day the gap is 90% likely covered is the date every page shows.
+  Candy Canes: "due today, Fri 11 Dec, 91% likely to arrive", so no extra order. Else it says what to order
+  and from whom.
+- **Damp air**: three hours at 60% humidity or more, as the air would be inside at 15 °C.
 
 ## Design decisions
 
 - **Damp air from the dew point, not outdoor humidity.** December air at 85% outdoors is 29 to 45% inside at
   15 °C, so an outdoor threshold raises alarms nobody can act on.
-- **The 21-day boundary is a setting.** The task skips lots "expiring within the next 3 weeks" without saying
-  if exactly 21 days counts (asked, not answered). By default a lot ships only with more than 21 days left;
-  switching it in **Settings** changes every count, including SCO's KPI and lot issues (54 lots and 64,569 units become 51 and 61,189).
-- **SCO raises the lot issues itself.** The stock KPIs are issue KPIs: SCO's task opens and closes one per lot.
-- **One today, real dates kept.** Every page counts from Fri 11 Dec, the snapshot; a live forecast is
-  moved there by whole days and labelled "real forecast for Mon 14 Dec, shown as Fri 11 Dec".
-- **No AI model.** Every recommendation is a count or rule anyone can redo.
+- **The 21-day boundary is a setting.** The task does not say if exactly 21 days left counts as
+  "within 3 weeks" (asked, not answered). By default such a lot does not ship; **Settings** can change
+  that, and every count follows (54 lots and 64,569 units become 51 and 61,189).
+- **One today.** A live forecast is moved to Fri 11 Dec by whole days and says its real date.
+- **No AI model.** Every number is a count anyone can redo.
 
 ## Own dataset and Community Idea
 
@@ -107,26 +115,31 @@ box counts the production's errors by kind, so Sam sees why a weather check fail
 
 ## More on setup
 
-`setup.sh` checks the 17 CSV files against `scripts/dataset.sha256`, uses the recorded forecast if live
-weather fails (or with `--offline`), and is safe to run again.
+`setup.sh` checks the 17 CSV files against `scripts/dataset.sha256`, falls back to the recorded
+forecast if live weather fails (or with `--offline`), and is safe to run again.
 
-`./setup.sh --ipm` installs with IPM 0.10.11 instead (`zpm "load /opt/packline"` reads `module.xml`). To check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
+`./setup.sh --ipm` installs Packline as an IPM module instead: IPM 0.10.11 loads it from the repo
+folder (`zpm "load /opt/packline"` reads `module.xml`). To check:
+`printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
+Publishing it to the IPM registry, so that `zpm "install packline"` works, is a separate step.
 
 `docker compose --profile offline down` stops Packline; `./setup.sh` restarts it, data kept.
 `./setup.sh --reset` deletes the IRIS data in `external/`.
 
 ## Tests
 
-Python 3 and pytest (tested 3.13, 9.1); screen checks need Node.js 20.19 or later.
+Python 3 and pytest (tested 3.13, 9.1). The screen checks need Node.js 20.19 or later and their own
+install: `cd src/ui && npm ci` (about 260 MB) and `npx playwright install --only-shell chromium`
+(about 290 MB).
 
 ```bash
 ./setup.sh --data-only && python3 -m pytest -q tests      # 136 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
-./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
+./scripts/test-all.sh                                     # both, plus screen checks (after their install, above)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
 ```
 
-The ObjectScript tests put back every issue, setting and date they touch, so they pass after the walk.
+The ObjectScript tests put back every issue, setting and date they touch.
 
 ## Bonus Table
 
@@ -136,7 +149,7 @@ The ObjectScript tests put back every issue, setting and date they touch, so the
 | Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
-| IPM Package Deployment | `module.xml`; install `./setup.sh --ipm`; `zpm "list"` shows `packline 1.0.0` | + |
+| IPM Package Deployment | `module.xml` is an IPM module; `./setup.sh --ipm` installs it with IPM from the repo folder, and `zpm "list"` shows `packline 1.0.0`. Not yet published to the registry | + |
 | Online Demo | | |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py`; Weather page, Hourly checks | + |
 | Find a Bug in Supply Chain Orchestrator | | |

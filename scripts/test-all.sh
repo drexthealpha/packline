@@ -4,7 +4,7 @@
 #   2 the ObjectScript tests in the running SCO container (./setup.sh first)
 #   3 the screen checks (quick: one phone size and 1280; FULL=1 for every size) and
 #     check:build, when src/ui has its packages
-#     (cd src/ui && npm ci)
+#     (cd src/ui && npm ci, about 260 MB; npx playwright install --only-shell chromium, about 290 MB)
 # A part that cannot run here is reported as skipped, with what it needs.
 #   --quick  a smoke run in about a minute: pytest, one API call per page on the running
 #            stack (each must answer 200 with JSON), and check:build
@@ -51,6 +51,6 @@ if [ -d src/ui/node_modules ]; then
   ux=check:ux:quick; [ "${FULL:-0}" = 1 ] && ux=check:ux
   (cd src/ui && npm run --silent "$ux" && npm run --silent check:build)
 else
-  echo "skipped: no src/ui/node_modules (cd src/ui && npm ci, about 250 MB)"
+  echo "skipped: no src/ui/node_modules (cd src/ui && npm ci, about 260 MB; then npx playwright install --only-shell chromium, about 290 MB)"
 fi
 echo "== all tests passed"
