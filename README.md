@@ -8,10 +8,13 @@ supplier calls, damp air, stock to sell off. Each task is an SCO issue; ticking 
 
 You need:
 
-- Docker with Compose v2, git, bash, curl. Linux or macOS; Windows WSL2 is not tested.
-- An amd64 machine: Embedded Python fails in SCO's arm64 image. On Apple silicon, Docker Desktop
-  emulates amd64 (`platform: linux/amd64`): slower, and not tested.
-- About 6 GB of disk (4.3 GB of images), 2 GB of RAM for Docker, ports 52773 and 1972 free, internet on the first run. No sudo.
+- Docker with Compose v2, git, bash, curl. Linux or macOS; Windows WSL2 untested.
+- **An amd64 (Intel or AMD) machine.** SCO's arm64 image has no working Embedded Python, which
+  Packline's rules run in, so the stack is pinned to amd64. On Apple silicon, turn on Docker
+  Desktop's Rosetta emulation for amd64 (Settings, General); setup then runs emulated and slower.
+  Not tested.
+- **About 6 GB of free disk**, 2 GB of RAM for Docker, ports 52773 and 1972 free, internet on the first run. No sudo.
+- **No Node.js**: the built web pages are committed in `src/web`. Node is needed only to change the UI.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -25,15 +28,14 @@ in IRIS. The image's admin, `superuser`/`SYS`, stays for the IRIS BI dashboard a
 
 ![The plan page, served by SCO](docs/monday.png)
 
-> Tested 14 Dec 2026 from a fresh clone on Linux (Docker 29), SCO Community Edition 2026.1-1.7.3.
+> Tested from a fresh clone on Linux (Docker 29), SCO Community Edition 2026.1-1.7.3.
 
 ## How to read the Plan page
 
 The data stops on Fri 11 Dec 2026, so "today" on every page is that Friday.
-**Plan** shows up to six cards, in the order to act. Each card has a one-line headline with
-the number, who acts, and **Next**: the one thing to do first. **Details** holds the reasons and the
-record numbers. **Done** closes the card's SCO issue. A red **High** badge means a
-manager should decide.
+**Plan** shows up to six cards, in the order to act: a headline, who acts, and **Next**, the one
+thing to do first. **Details** holds the reasons and numbers. **Done** closes the card's SCO issue.
+A red **High** badge means a manager should decide.
 
 **The mark-down card is large on purpose.** In this data, 53% of the stock on hand (64,569 units,
 $344,561 at cost) has 21 days or fewer left, so no store will take it. That is over SCO's warning
@@ -118,11 +120,10 @@ box counts the production's errors by kind, so Sam sees why a weather check fail
 
 ## More on setup
 
-`setup.sh` checks the 17 CSV files against `scripts/dataset.sha256`, falls back to the recorded
-forecast if live weather fails (or with `--offline`), and is safe to run again.
+`setup.sh` checks the CSV files against `scripts/dataset.sha256`, uses the recorded forecast if
+live weather fails (or with `--offline`), and is safe to run again.
 
-`./setup.sh --ipm` installs Packline as an IPM module instead: IPM 0.10.11 loads it from the repo
-folder (`zpm "load /opt/packline"` reads `module.xml`). To check:
+`./setup.sh --ipm` installs Packline with IPM from the repo folder (`module.xml`). To check:
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
 It is not yet in the IPM registry.
 
@@ -131,9 +132,8 @@ It is not yet in the IPM registry.
 
 ## Tests
 
-Python 3 and pytest (tested 3.13, 9.1). The screen checks need Node.js 20.19 or later and their own
-install: `cd src/ui && npm ci` (about 260 MB) and `npx playwright install --only-shell chromium`
-(about 290 MB).
+Python 3 and pytest. The screen checks need Node.js 20.19 or later, `cd src/ui && npm ci` and
+`npx playwright install --only-shell chromium` (about 550 MB together).
 
 ```bash
 ./setup.sh --data-only && python3 -m pytest -q tests      # 138 tests, no Docker needed
@@ -142,7 +142,7 @@ install: `cd src/ui && npm ci` (about 260 MB) and `npx playwright install --only
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
 ```
 
-The ObjectScript tests put back every issue, setting and date they touch.
+The ObjectScript tests put back what they touch.
 
 ## Bonus Table
 
