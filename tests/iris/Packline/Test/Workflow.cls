@@ -62,7 +62,9 @@ Method TestDampIssueGetsItsSop()
     do ..DeleteIssue(uid)
     do $$$AssertStatusOK(##class(Packline.Humidity).NewIssue(uid, "Damp air Mon 7 Jan 2030, 12:00-16:00: unit test", 2, "Location", "LOC-WARE-001", "PacklineUnitTest", "Warehouse floor", "test", "{""start"":""2030-01-07T12:00"",""end"":""2030-01-07T15:00"",""peak"":82}", "API"))
     do $$$AssertStatusOK(##class(Packline.Workflow).Start(uid))
-    for i = 1:1:60 {
+    // SCO's own jobs pick the analysis up and later mark it completed on their schedule:
+    // measured from 30 s to about 4 minutes, so this waits up to 6.
+    for i = 1:1:180 {
         set a = ##class(Packline.Workflow).Latest(uid)
         quit:$isobject(a)&&$listfind($lb("completed", "failed", "terminated"), a.status)
         hang 2
