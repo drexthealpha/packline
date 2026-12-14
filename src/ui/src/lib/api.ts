@@ -327,10 +327,28 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type Resource<T> = { data: T | undefined; error: Error | undefined; loading: boolean; reload: () => void }
 
-/** Fetch on mount and whenever `path` changes; `null` waits. */
+// After a change that moves numbers on several pages (the damp-air settings), every answer
+// on screen is fetched again: the open page shows the new values without a reload.
+let refreshes = 0
+const refreshListeners = new Set<() => void>()
+export function refreshAll() {
+  refreshes++
+  refreshListeners.forEach((f) => f())
+}
+const useRefreshes = () =>
+  React.useSyncExternalStore(
+    (f) => {
+      refreshListeners.add(f)
+      return () => refreshListeners.delete(f)
+    },
+    () => refreshes,
+  )
+
+/** Fetch on mount, whenever `path` changes, and on refreshAll(); `null` waits. */
 export function useApi<T>(path: string | null): Resource<T> {
   const [state, setState] = React.useState<{ data?: T; error?: Error; loading: boolean }>({ loading: path !== null })
   const [tick, setTick] = React.useState(0)
+  const refreshed = useRefreshes()
   React.useEffect(() => {
     if (path === null) return
     let live = true
@@ -342,7 +360,7 @@ export function useApi<T>(path: string | null): Resource<T> {
     return () => {
       live = false
     }
-  }, [path, tick])
+  }, [path, tick, refreshed])
   const reload = React.useCallback(() => setTick((t) => t + 1), [])
   return { data: state.data, error: state.error, loading: state.loading, reload }
 }

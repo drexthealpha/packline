@@ -101,6 +101,32 @@ try {
       await p.close()
     }
   }
+  // Saving Settings: the open page shows the new values at once, without a reload (here the
+  // Weather page, its humidity answer giving the saved 70% once the save is in).
+  if (!failed) {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    let saved = false
+    await p.route(/\/packline\/settings$/, async (r) => {
+      if (r.request().method() !== "POST") return r.continue()
+      saved = true
+      await r.fulfill({ json: { warehouseTempC: 15, humidityThreshold: 70, outdoorIssue: true, issues: {} } })
+    })
+    await p.route(/\/packline\/humidity$/, async (r) => {
+      const res = await r.fetch()
+      const j = await res.json()
+      if (saved) j.threshold = 70
+      await r.fulfill({ response: res, json: j })
+    })
+    await p.goto(`${base}#/weather`)
+    await p.getByText(/Damp air: 60% or more/).first().waitFor({ timeout: 8000 })
+    await p.getByRole("button", { name: "Settings", exact: true }).click()
+    await p.getByLabel(/^Damp from/).fill("70")
+    await p.getByRole("button", { name: "Save" }).click()
+    const ok = await p.getByText(/Damp air: 70% or more/).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+    console.log(`${ok ? "PASS" : "FAIL"}  after Save in Settings the open Weather page shows 70% without a reload`)
+    if (!ok) failed++
+    await p.close()
+  }
 } finally {
   await browser.close()
   server.close()
