@@ -56,6 +56,44 @@ Method TestUserOpensTheBIDashboard()
     do $$$AssertNotTrue((","_r("Resources")_",") [ ",%DeepSee_PortalEdit:", "and does not edit them")
 }
 
+/// One sign-in for both: in a browser session signed in on Packline's page, the IRIS BI
+/// dashboard opens with no second login (the two web applications share a Group By ID);
+/// after Packline's sign-out it asks again.
+Method TestOneSignInOpensTheBIDashboard()
+{
+    do ..Env(.user, .pw)
+    new $namespace
+    set $namespace = "%SYS"
+    do ##class(Security.Applications).Get("/packline", .a), ##class(Security.Applications).Get("/csp/packline-bi", .b)
+    do $$$AssertTrue((a("GroupById") '= "") && (a("GroupById") = b("GroupById")), "the two web applications share a group")
+    set $namespace = "SC"
+    set dash = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+    set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80), http.Timeout = 30
+    do http.Get("/packline/")
+    set http.ContentType = "application/json"
+    do http.EntityBody.Write({"user":(user), "password":(pw)}.%ToJSON())
+    do http.Post("/packline/signin")
+    do $$$AssertEquals(http.HttpResponse.StatusCode, 200, user_" signs in on Packline's page")
+    do http.EntityBody.Clear()
+    set http.ContentType = ""
+    // The page's next request, as the browser makes it after a sign-in: IRIS shares the
+    // login with the group from the session's next request on.
+    do http.Get("/packline/me")
+    do http.Get(dash)
+    do $$$AssertEquals(..Title(http), "Dashboard Viewer", "the BI dashboard opens with no second sign-in")
+    do http.Post("/packline/signout")
+    do http.Get(dash)
+    do $$$AssertEquals(..Title(http), "Login IRIS", "after sign-out it asks again")
+}
+
+/// The title of the page a request just got.
+ClassMethod Title(http As %Net.HttpRequest) As %String
+{
+    set text = "", d = http.HttpResponse.Data
+    if $isobject(d) { while 'd.AtEnd { set text = text_d.Read(32000) } } else { set text = d }
+    quit $zstrip($piece($piece(text, "<title>", 2), "</title>"), "<>W")
+}
+
 /// The title of a page through the web gateway, with Basic auth when user is given.
 ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %String
 {

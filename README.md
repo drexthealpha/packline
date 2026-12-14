@@ -68,7 +68,7 @@ After a fresh `./setup.sh`:
    numbers, so the plan says to find each lot by item, expiry date and quantity.
 7. **Weather** (recorded forecast): damp air from Tuesday morning. On **Issues**, the damp-air issue
    lists three responses written by SCO's workflow.
-8. **IRIS BI dashboard** (menu; sign in as `sam` again): on-time and late deliveries per supplier.
+8. **IRIS BI dashboard** (menu): it opens without a second sign-in and shows on-time and late deliveries per supplier.
 
 ## How it works
 

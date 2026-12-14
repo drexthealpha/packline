@@ -179,6 +179,11 @@ ClassMethod Weather() As %Status
 /// The web application of the IRIS BI dashboard (WebApps).
 Parameter BIAPP = "/csp/packline-bi";
 
+/// Both web applications share one sign-in (IRIS's Group By ID): sam signs in on Packline's
+/// page and the BI dashboard opens without a second login; signing out ends both. Each
+/// application still checks its own resource and roles.
+Parameter GROUP = "Packline";
+
 /// /packline for the API and screen; /csp/packline-bi for the IRIS BI dashboard; IRIS BI switched on for the namespace's own web
 /// application, which the SCO image ships with BI off (its pages answer 403 otherwise).
 ClassMethod WebApps(ns As %String) As %Status
@@ -197,6 +202,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("MatchRoles") = ":PacklineSignIn"
     set props("Recurse") = 1
     set props("Description") = "Packline REST API and screen"
+    set props("GroupById") = ..#GROUP
     if ##class(Security.Applications).Exists("/packline") {
         $$$QuitOnError(##class(Security.Applications).Modify("/packline", .props))
     } else {
@@ -210,6 +216,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("AutheEnabled") = 32, props("Resource") = "%DeepSee_Portal", props("DeepSeeEnabled") = 1
     set props("CSPZENEnabled") = 1, props("CSRFToken") = 1, props("Recurse") = 1, props("ServeFiles") = 1
     set props("Path") = $system.Util.InstallDirectory()_"csp/"_ns_"/"
+    set props("GroupById") = ..#GROUP
     if ##class(Security.Applications).Exists(..#BIAPP) {
         $$$QuitOnError(##class(Security.Applications).Modify(..#BIAPP, .props))
     } else {
