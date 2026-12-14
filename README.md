@@ -11,8 +11,7 @@ You need:
 - Docker with Compose v2, git, bash, curl. Linux or macOS; Windows WSL2 untested.
 - **An amd64 (Intel or AMD) machine.** SCO's arm64 image has no working Embedded Python, which
   Packline's rules run in, so the stack is pinned to amd64. On Apple silicon, turn on Docker
-  Desktop's Rosetta emulation for amd64 (Settings, General); setup then runs emulated and slower.
-  Not tested.
+  Desktop's Rosetta emulation (Settings, General); slower, and not tested.
 - **About 6 GB of free disk**, 2 GB of RAM for Docker, ports 52773 and 1972 free, internet on the first run. No sudo.
 - **No Node.js**: the built pages are committed in `src/web`.
 
@@ -64,9 +63,10 @@ After a fresh `./setup.sh`:
    printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid %%STARTSWITH '9c2e279b'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
    ```
 
-   Both show `committedDeliveryDate` as the date you gave. (A shipment's new date is its `updatedEta`.)
+   Both show `committedDeliveryDate` as the date you gave.
 6. **Lots**: pick Gingerbread Cookies (PART004). The next lot to ship expires 4 Jan. **Pick plan**
-   for 150 takes three lots and skips the lot with exactly 21 days left.
+   for 150 takes three lots and skips the lot with exactly 21 days left. The data has no lot
+   numbers, so the plan says to find each lot by item, expiry date and quantity.
 7. **Weather** (recorded forecast): damp air from Tuesday morning. On **Issues**, the damp-air issue
    lists three responses written by SCO's workflow.
 8. **IRIS BI dashboard** (menu; sign in as `sam` again): on-time and late deliveries per supplier.
@@ -128,7 +128,6 @@ live weather fails (or with `--offline`), and can be run again.
 
 `./setup.sh --ipm` installs Packline with IPM from the repo folder (`module.xml`). To check:
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
-It is not yet in the IPM registry.
 
 `docker compose --profile offline down` stops Packline; `./setup.sh` restarts it.
 `./setup.sh --reset` deletes the IRIS data in `external/`.

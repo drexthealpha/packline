@@ -269,7 +269,8 @@ export type NextLot = {
   minDays: number
   lot: Lot | null
   skipped: Lot[]
-  plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean }[]
+  /** find: how the floor finds the lot (item, expiry date, quantity on hand): the data has no lot numbers. */
+  plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean; find?: string }[]
   picked?: number
   shortfall?: number
   /** Short: what is still to come of the item, earliest first, until it covers the shortfall. */

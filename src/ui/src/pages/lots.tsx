@@ -152,6 +152,7 @@ function ShipRule({ b }: { b: Board }) {
 
 function PickPlan({ item, b }: { item: string; b: Board }) {
   const window = b.shipRule.windowDays
+  const name = b.nextLots.find((p) => p.productId === item)?.name ?? item
   const asof = useAsOf()
   const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "" } })
   const [plan, setPlan] = React.useState<NextLot | null>(null)
@@ -235,8 +236,14 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
             <Alert>
               <CircleCheckBig />
               <AlertTitle>Covered from {count(plan.plan.length, "lot")}</AlertTitle>
-              <AlertDescription>Take them in this order: each by its expiry date and quantity on hand.</AlertDescription>
+              <AlertDescription>Take them in this order.</AlertDescription>
             </Alert>
+          )}
+          {plan.plan.length > 0 && (
+            <p data-find-lots>
+              How to find each lot: the contest data has no lot numbers, so look for {name} by the expiry date and the
+              quantity on hand in each row. The SCO record is for SCO only.
+            </p>
           )}
           {/* Its own scroll box: text at 200% scrolls the table, never the page. */}
           {plan.plan.length > 0 && (

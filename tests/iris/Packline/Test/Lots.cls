@@ -76,6 +76,10 @@ Method TestPickPlanShortfall()
     set res = ##class(Packline.Lots).Next("PART004", "2026-12-11", 21, 1000000)
     do $$$AssertTrue(res.shortfall > 0, "a huge order is short")
     do $$$AssertEquals(res.plan.%Get(0).lotId, res.lot.lotId, "first pick is the next lot")
+    // No lot numbers in the data: each pick says how the floor finds it.
+    set p = res.plan.%Get(0)
+    do $$$AssertEquals(p.find, "Gingerbread Cookies (10 ct), expires "_p.expirationDate_", "_p.onHand_" on hand", "found by item, expiry and quantity")
+    do $$$AssertTrue(res.findBy [ "no lot numbers", "said in words")
 }
 
 /// The lot API's checks: qty and minDays whole numbers above 0 (else 400), the item known

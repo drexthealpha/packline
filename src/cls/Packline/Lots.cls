@@ -85,7 +85,9 @@ ClassMethod Known(item As %String) As %Boolean
 }
 
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
-/// a "plan" spreading qty over the shippable lots with any "shortfall".
+/// a "plan" spreading qty over the shippable lots with any "shortfall". The contest data has
+/// no lot numbers, so each pick says how the floor finds it ("find": item, expiry date and
+/// quantity on hand), and "findBy" says so in words.
 ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Window()}, qty As %Numeric = 0) As %DynamicObject
 {
     set res = {"item":(item), "asof":(asof), "minDays":(minDays), "lot":null, "skipped":[]}
@@ -96,7 +98,9 @@ ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Wind
         _" ORDER BY CASE WHEN expirationDate IS NULL THEN 1 ELSE 0 END, expirationDate, uid"
     set rs = ##class(%SQL.Statement).%ExecDirect(, sql, item)
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
-    set need = +qty, plan = [], picked = 0
+    set need = +qty, plan = [], picked = 0, name = item
+    &sql(SELECT name INTO :name FROM SC_Data.Product WHERE uid = :item)
+    if SQLCODE set name = item
     while rs.%Next() {
         set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, rs.expAt, today, minDays)
         set state = lot.state
@@ -105,7 +109,8 @@ ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Wind
             if need > 0 {
                 set take = $select(need < lot.quantity: need, 1: lot.quantity)
                 do plan.%Push({"lotId":(lot.lotId), "expirationDate":(lot.expirationDate), "take":(take),
-                               "onHand":(lot.quantity), "packFirst":(state = "alert")})
+                               "onHand":(lot.quantity), "packFirst":(state = "alert"),
+                               "find":(name_", expires "_lot.expirationDate_", "_lot.quantity_" on hand")})
                 set need = need - take, picked = picked + take
             }
             if (res.lot '= "") && (need <= 0) quit
@@ -119,6 +124,7 @@ ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Wind
     }
     if qty > 0 {
         set res.plan = plan, res.picked = picked
+        set res.findBy = "The contest data has no lot numbers: find each lot on the floor by item, expiry date and quantity on hand."
         set res.shortfall = $select(need > 0: need, 1: 0)
     }
     quit res
