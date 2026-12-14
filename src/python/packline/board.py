@@ -840,8 +840,8 @@ def overdue_shipments(data, asof=SNAPSHOT):
 
 def chase_overdue(overdue, names):
     """The plan's line for the overdue shipments: (text, lines, next step), one line per
-    supplier, the supplier with the oldest first, each listing its shipments oldest first by
-    PO, carrier and shipment id (ship_ref). None when nothing is overdue."""
+    supplier, the supplier with the oldest first, with its count and its oldest (the
+    shipments themselves, by PO and carrier, are on its sheet). None when nothing is overdue."""
     if not overdue:
         return None
     sups = sorted(overdue, key=lambda sid: (-overdue[sid][0]["daysLate"], -len(overdue[sid]), sid))
@@ -853,9 +853,11 @@ def chase_overdue(overdue, names):
     lines = []
     for sid in sups:
         rows = overdue[sid]
+        # Scannable: the count and the oldest; each shipment, by PO and carrier, is on the sheet.
         lines.append({"supplierId": sid, "name": names.get(sid, sid), "count": len(rows),
-                      "text": f"{names.get(sid, sid)}, {len(rows)}: " + ", ".join(
-                          f"{ship_ref(r)} {plain.count(r['daysLate'], 'day')}" for r in rows) + "."})
+                      "oldest": rows[0]["daysLate"],
+                      "text": f"{names.get(sid, sid)}: {plain.count(len(rows), 'shipment')}, oldest "
+                              f"{plain.count(rows[0]['daysLate'], 'day')} late"})
     tracked = any(r["tracking"] for v in overdue.values() for r in v)
     step = ("Ask each supplier or carrier for a new date" + ("" if tracked else " and the tracking number (SCO has none)")
             + "; log what they say with Call on the supplier.")
