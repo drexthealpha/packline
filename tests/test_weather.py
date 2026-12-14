@@ -74,17 +74,22 @@ def test_fetch_through_the_offline_mock(weather_payload):
         server.shutdown()
 
 
-def test_mock_moves_the_forecast_to_now(weather_payload):
+def test_mock_replays_the_contest_week(weather_payload):
+    """The recorded forecast (Thu 10 Dec from 06:00) is replayed from Fri 11 Dec 06:00 whatever
+    the clock says, whole days moved, so every hour stays on the contest's week (to Thu 17 Dec)
+    and Packline's recorded "now" (Fri 11 Dec 07:00) is inside it."""
     import importlib.util, os
-    from datetime import datetime, timezone
     spec = importlib.util.spec_from_file_location(
         "weather_mock", os.path.join(os.path.dirname(__file__), "..", "mock", "weather_mock.py"))
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
-    now = datetime(2026, 12, 21, 13, 37, tzinfo=timezone.utc)   # 08:37 in Harrisburg
-    moved = mock.shifted(weather_payload, now)
-    assert moved["properties"]["periods"][0]["startTime"] == "2026-12-21T08:00:00-05:00"
-    assert [r["rh"] for r in weather.readings(moved)] == [r["rh"] for r in weather.readings(weather_payload)]
+    moved = mock.shifted(weather_payload)
+    periods = moved["properties"]["periods"]
+    assert periods[0]["startTime"] == "2026-12-11T06:00:00-05:00"
+    assert periods[-1]["startTime"] == "2026-12-17T17:00:00-05:00"
+    rows = weather.readings(moved)
+    assert [r["rh"] for r in rows] == [r["rh"] for r in weather.readings(weather_payload)]
+    assert rows[0]["time"] <= weather.CONTEST_NOW < rows[-1]["time"]
 
 
 def test_outdoor_high_hours_are_counted_and_explained(weather_payload):

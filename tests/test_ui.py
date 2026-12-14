@@ -75,12 +75,20 @@ def test_built_page_loads_only_files_that_exist():
 def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     """npm run check:ux and the screenshots use recorded API answers (src/ui/ux/fixtures);
     they must still be what packline computes, so the checks test today's screens."""
+    import importlib.util
     from packline import alerts, board, weather
     routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
-    rows = weather.readings(weather_payload)
-    hum = weather.summary(rows, since="2026-12-10T00:00")
-    hum["state"] = alerts.state_at(rows, "2026-12-10T07:00", weather.DEFAULT_THRESHOLD)
-    hum["now"] = "2026-12-10T07:00"
+    # The recorded weather as the stack replays it: the contest's week, now Fri 11 Dec 07:00.
+    spec = importlib.util.spec_from_file_location("weather_mock", os.path.join(ROOT, "mock", "weather_mock.py"))
+    mock = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mock)
+    recorded = mock.shifted(weather_payload)
+    rows = weather.readings(recorded)
+    now = weather.CONTEST_NOW
+    hum = weather.summary(rows, since=now[:11] + "00:00")
+    hum["state"] = alerts.state_at(rows, now, weather.DEFAULT_THRESHOLD)
+    hum["now"] = now
+    hum.update(source="mock", issuedAt=recorded["properties"]["generatedAt"])
     from packline import zones as zs
     fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum, zones=zs.summary(zs.generate()))))
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.

@@ -35,8 +35,8 @@ services:
     volumes:
       - ./webgateway:/webgateway-shared
 
-  # Offline weather: replays a recorded National Weather Service forecast on the same
-  # paths, moved to the current hour. Started by `./setup.sh --offline`.
+  # Offline weather: a recorded National Weather Service forecast on the same paths,
+  # replayed against the contest's week from Fri 11 Dec. Started by `./setup.sh --offline`.
   weather-mock:
     profiles: ["offline"]
     image: python:3.12.8-alpine

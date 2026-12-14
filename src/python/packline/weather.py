@@ -28,6 +28,10 @@ WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
 # starts an alert (hard candy and cookies take up water above about 60%). Sam's settings.
 WAREHOUSE_TEMP_C = 15
 DEFAULT_THRESHOLD = 60
+# Recorded weather (the offline mock) is replayed against the contest's week, from Fri 11 Dec
+# 07:00 (mock/weather_mock.py), so the plan, the forecast and the issues share one calendar.
+# Live weather keeps the real clock and the pages say so.
+CONTEST_NOW = "2026-12-11T07:00"
 MIN_HOURS = 3
 # Outdoor humidity this high is counted (KPI OutdoorHumidityHigh). Task 3 read literally
 # ("create an issue when humidity is high"): with the setting on (the default), each run of

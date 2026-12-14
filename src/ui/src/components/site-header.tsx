@@ -18,7 +18,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useAsOf, useBoard, type Board } from "@/lib/api"
-import { day, forecastFrom, when } from "@/lib/format"
+import { CONTEST_TODAY, day, forecastFrom, when } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
@@ -53,7 +53,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
-      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed from the current hour. Stock and orders are the contest data.`}
+      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed as the contest's week, from ${day(CONTEST_TODAY)}. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       {/* The one word is the forecast's state, a value that changes with the data. */}

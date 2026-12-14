@@ -18,11 +18,11 @@ export function count(n: number, noun: string, plural?: string) {
 }
 
 /** Where the damp-air forecast comes from, said plainly (board.forecast_words): live from the
- * weather service, or the recorded fallback (source "mock"), a forecast issued on Thu 10 Dec
- * and replayed from the current hour. Never "real". */
+ * weather service, on the real calendar; or the recorded fallback (source "mock"), a forecast
+ * issued on Thu 10 Dec and replayed against the contest's week from Fri 11 Dec. */
 export function forecastFrom(h: { source?: string | null; issuedAt?: string | null } | null | undefined) {
-  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed`
-  return h?.source === "nws" ? "live forecast" : "forecast"
+  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(CONTEST_TODAY)}`
+  return h?.source === "nws" ? "live forecast, actual dates" : "forecast"
 }
 
 /** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",

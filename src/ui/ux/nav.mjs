@@ -75,8 +75,8 @@ try {
   // issued Thu 10 Dec), here by rewriting the humidity and board answers.
   if (!failed) {
     const states = [
-      ["live", null, /^Forecast: live from the weather service/, /\(live forecast\)/],
-      ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed from this hour on, not live\./, /\(forecast recorded Thu 10 Dec, replayed\)/],
+      ["live", "nws", /^Forecast: live from the weather service.*; its dates are actual dates, not the contest's\./, /\(live forecast, actual dates\)/],
+      ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed as the contest's week; now is Fri 11 Dec, 07:00\. Not live\./, /\(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec\)/],
     ]
     for (const [name, source, line, card] of states) {
       const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -86,7 +86,7 @@ try {
           const j = await res.json()
           const h = j.humidity ?? j
           Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z" })
-          for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = a.text.replace("(live forecast)", "(forecast recorded Thu 10 Dec, replayed)")
+          for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = a.text.replace(/\((live forecast, actual dates|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)\)/, source === "mock" ? "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)" : "(live forecast, actual dates)")
           await r.fulfill({ response: res, json: j })
         })
       await p.goto(`${base}#/weather`)

@@ -20,12 +20,12 @@ async function pickPlan(page, qty) {
 export const STATES = [
   { name: "monday", hash: "/" },
   { name: "suppliers", hash: "/suppliers" },
-  { name: "supplier-sheet", hash: `/suppliers/${SUPPLIER}`, ready: (p) => p.getByRole("tab", { name: /Open POs/ }).waitFor() },
+  { name: "supplier-sheet", hash: `/suppliers/${SUPPLIER}`, ready: (p) => p.getByRole("tab", { name: /POs owed/ }).waitFor() },
   {
     name: "call-dialog", press: true,
     hash: "/suppliers/SUP-0002",
     ready: async (p) => {
-      await p.getByRole("tab", { name: /Open POs/ }).waitFor()
+      await p.getByRole("tab", { name: /POs owed/ }).waitFor()
       await p.getByRole("dialog").getByRole("button", { name: /^Call Golden Oven Bakery/ }).click()
       await p.getByRole("button", { name: "Log the call" }).waitFor()
     },
@@ -57,7 +57,7 @@ export const STATES = [
   },
   { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
   { name: "orders", hash: "/orders" },
-  { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Mon/).first().waitFor() },
+  { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Tue/).first().waitFor() },
   {
     name: "command-menu", press: true,
     hash: "/",

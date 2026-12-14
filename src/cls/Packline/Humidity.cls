@@ -118,10 +118,17 @@ ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
     return json.dumps(rows)
 }
 
-/// The current hour at the warehouse (Eastern Standard Time all through the season).
+/// The current hour at the warehouse (Eastern Standard Time all through the season). With
+/// the recorded weather (^Packline("WeatherBase") set, the offline mock) it is the contest's
+/// Fri 11 Dec, 07:00, the hour the replay is set against, so every date on the pages is the
+/// contest's; with the live forecast it is the real clock.
 ClassMethod Now() As %String [ Language = python ]
 {
+    import iris
     from datetime import datetime, timedelta, timezone
+    from packline import weather
+    if iris.gref("^Packline")["WeatherBase"]:
+        return weather.CONTEST_NOW
     return (datetime.now(timezone.utc) - timedelta(hours=5)).strftime("%Y-%m-%dT%H:00")
 }
 

@@ -14,7 +14,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
-import { WAREHOUSE_ZONE, count, day, hour, hourAfter, span, when } from "@/lib/format"
+import { WAREHOUSE_ZONE, count, day, hour, hourAfter, logged, span, when } from "@/lib/format"
 
 const config = {
   inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
@@ -126,8 +126,8 @@ export default function WeatherPage() {
               {h && (
                 <p className="text-muted-foreground mt-1" data-forecast-line>
                   {h.source === "mock"
-                    ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed from this hour on, not live.`
-                    : `Forecast: live from the weather service${h.fetchedAt ? `, fetched ${when(h.fetchedAt)} by the clock` : ""}.`}{" "}
+                    ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed as the contest's week; now is ${hour(h.now)}. Not live.`
+                    : `Forecast: live from the weather service${h.fetchedAt ? `, fetched ${when(h.fetchedAt)} by the clock` : ""}; its dates are actual dates, not the contest's.`}{" "}
                   Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
                 </p>
               )}
@@ -173,7 +173,8 @@ export default function WeatherPage() {
                           {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
                         </Badge>{" "}
                         <span className="text-foreground">{g.said}</span>
-                        <span className="block text-sm">last {when(g.last)} by the clock</span>
+                        {/* Recorded weather runs on the contest's calendar: the day only, as calls are shown. */}
+                        <span className="block text-sm">{h?.source === "mock" ? `last logged ${logged(g.last)}` : `last ${when(g.last)} by the clock`}</span>
                       </li>
                     ))}
                   </ul>

@@ -3,17 +3,19 @@
 Serves the recorded responses in tests/fixtures/ on the same paths:
   /points/{lat},{lon}                       -> the recorded point, forecastHourly pointing back here
   /gridpoints/{office}/{x},{y}/forecast/hourly -> the recorded hourly forecast
-The forecast is moved in time so that its first hour is the current hour, which keeps
-the recorded damp spells in the future, where the humidity check looks for them.
-A path that starts with /later/{n} answers as the mock will n hours from now, to try an
-hour change (the forecast moves by an hour) without waiting:
+The forecast, recorded on Thu 10 Dec from 06:00, is replayed against the contest's week:
+moved by whole days so that it starts on Fri 11 Dec, the contest's today (same hours of the
+day, so the night-time damp stays at night), whatever the computer's clock says. Packline's
+recorded-weather "now" is Fri 11 Dec, 07:00 (packline.weather.CONTEST_NOW).
+A path that starts with /later/{n} answers with the forecast moved n hours more, to try an
+hour change (the forecast moves by an hour):
   ^Packline("WeatherBase") = "http://weather-mock:8080/later/1"
 Standard library only:  python3 mock/weather_mock.py [--port 8080] [--no-shift]
 """
 import argparse
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,12 +29,15 @@ def load(name):
         return json.load(f)
 
 
-def shifted(payload, now=None, later=0):
-    """Move every period so the first one starts at the current hour (same UTC offset)."""
+CONTEST_DAY = date(2026, 12, 11)   # the contest's today, as the organiser allows
+
+
+def shifted(payload, later=0, day=CONTEST_DAY):
+    """Move every period by whole days so that the first one falls on `day` (same hour of the
+    day, same UTC offset), then by `later` hours."""
     periods = payload["properties"]["periods"]
     first = datetime.fromisoformat(periods[0]["startTime"])
-    now = ((now or datetime.now(timezone.utc)) + timedelta(hours=later)).astimezone(first.tzinfo)
-    delta = now.replace(minute=0, second=0, microsecond=0) - first
+    delta = timedelta(days=(day - first.date()).days, hours=later)
     out = json.loads(json.dumps(payload))
     for p in out["properties"]["periods"]:
         for key in ("startTime", "endTime"):

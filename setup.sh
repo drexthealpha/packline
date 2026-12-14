@@ -158,7 +158,7 @@ if grep -q "^WEATHER FAILED:" "$LOG"; then
   say "Weather: the fetch inside IRIS failed"
   grep "^WEATHER FAILED:" "$LOG" | sed 's/^WEATHER FAILED: /  /'
   [ "$MODE" = "--offline" ] && fail "the recorded weather mock did not answer either." "Look at: docker compose --profile offline logs weather-mock"
-  echo "  Switching to the recorded weather mock (same answers as api.weather.gov, moved to this hour)."
+  echo "  Switching to the recorded weather mock (a recorded api.weather.gov forecast, replayed as the contest's week)."
   MODE=--offline
   docker compose --profile offline up -d weather-mock
   isc SC <<'OS' | tee "$LOG"
