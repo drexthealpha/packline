@@ -119,7 +119,8 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert f'"{plain.num(r["gap"])} short now"' in text and f'"{plain.num(r["arriving"])} on the way"' in text
     assert f'"{r["when"]}"' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
-    assert f"Cocoa Ridge shipment at only {cocoa['chance']}% by Saturday" in text and cocoa["expected"] == "2026-12-12"
+    assert f"Cocoa Ridge shipment {cocoa['chance']}% by Saturday: of its 5 past deliveries this late, 2 came by then" in text
+    assert cocoa["expected"] == "2026-12-12" and "(2 of 5)" in cocoa["odds"]
 
 
 def test_setup_turns_journalling_back_on():
@@ -131,3 +132,14 @@ def test_setup_turns_journalling_back_on():
     on = re.search(r'db.GlobalJournalState = \$get\(\^\|"SC"\|Packline\("JournalWas"\), 3\)', setup)
     assert off and on and off.start() < setup.index("Installing Packline") < on.start()
     assert "Setup loads the data unjournaled, then turns journalling back on" in README
+
+
+def test_ports_can_be_overridden_with_todays_defaults():
+    """PACKLINE_WEB_PORT and PACKLINE_SUPERSERVER_PORT move the two host ports; left unset they
+    are 52773 and 1972, as before. setup.sh checks and prints the same ports."""
+    compose = open(os.path.join(ROOT, "docker-compose.yml")).read()
+    assert '"${PACKLINE_WEB_PORT:-52773}:80"' in compose
+    assert '"${PACKLINE_SUPERSERVER_PORT:-1972}:1972"' in compose
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    assert "WEB_PORT=${PACKLINE_WEB_PORT:-52773}" in setup and "SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}" in setup
+    assert "BASE=http://localhost:$WEB_PORT" in setup and "PACKLINE_WEB_PORT" in README
