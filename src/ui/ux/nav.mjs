@@ -40,20 +40,20 @@ try {
     }
     console.log(`PASS  ${name}: ${h1} (${page.url().split("#")[1]})`)
   }
-  // Monday card 1's main button opens a supplier sheet that starts with the shipment to chase.
+  // The plan's supplier card opens the first supplier's sheet, which starts with the shipment to chase.
   if (!failed) {
     await page.goto(`${base}#/`)
-    await page.locator("[data-primary]").first().click()
+    await page.locator("[data-card-kind=suppliers] a", { hasText: "Open the first call" }).first().click()
     await page.locator("[role=dialog]").waitFor({ timeout: 5000 }).catch(() => {})
     const first = await page.evaluate(() => {
       const d = document.querySelector("[role=dialog]")
       return document.getElementById(d?.getAttribute("aria-describedby") ?? "")?.textContent ?? ""
     })
     const named = /Chase PO [0-9a-f]{8} \(\S+ [0-9a-f]{8}\)/.test(first) && !/No action/.test(first)
-    if (named) console.log(`PASS  card 1 opens the sheet with the shipment to chase first: ${first.trim().slice(0, 70)}`)
+    if (named) console.log(`PASS  the supplier card opens the sheet with the shipment to chase first: ${first.trim().slice(0, 70)}`)
     else {
       failed++
-      console.log(`FAIL  card 1's sheet starts with: ${first.trim().slice(0, 70)}`)
+      console.log(`FAIL  the supplier card's sheet starts with: ${first.trim().slice(0, 70)}`)
     }
   }
   // A double click on "Log the call" logs one call, not two.
@@ -86,15 +86,24 @@ try {
           const j = await res.json()
           const h = j.humidity ?? j
           Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z" })
-          for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = a.text.replace(/\((live forecast, actual dates|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)\)/, source === "mock" ? "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)" : "(live forecast, actual dates)")
+          const said = (t) => t.replace(/\((live forecast, actual dates|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)\)/, source === "mock" ? "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)" : "(live forecast, actual dates)")
+          for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = said(a.text)
+          for (const c of j.cards ?? []) if (c.kind === "damp") c.details = c.details.map(said)
           await r.fulfill({ response: res, json: j })
         })
       await p.goto(`${base}#/weather`)
       const text = (await p.locator("[data-forecast-line]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
       await p.goto(`${base}#/`)
       await p.locator("[data-action-card]").first().waitFor({ timeout: 8000 }).catch(() => {})
-      const plan = await p.evaluate(() => document.querySelector("main")?.innerText ?? "")
-      const damp = plan.split("\n").find((l) => /^Damp air (Mon|Tue|Wed|Thu|Fri|Sat|Sun) /.test(l)) ?? ""
+      const plan = await p.evaluate(() => document.querySelector("main")?.textContent ?? "")
+      // The damp card's details (behind its Details click) say where the forecast comes from.
+      for (let i = 0; i < 3; i++) {
+        const shown = await p.locator("[data-card-kind=damp] [data-card-details] p").first().waitFor({ timeout: 1500 }).then(() => true, () => false)
+        if (shown) break
+        if (!(await p.locator("[data-card-kind=damp] [data-card-details]").first().evaluate((d) => d.open).catch(() => false)))
+          await p.locator("[data-card-kind=damp] summary").first().click({ timeout: 8000 }).catch(() => {})
+      }
+      const damp = (await p.locator("[data-card-kind=damp] [data-card-details]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
       const ok = line.test(text) && card.test(damp) && !/\breal\b/i.test(text + plan)
       console.log(`${ok ? "PASS" : "FAIL"}  ${name} forecast said plainly: ${text.slice(0, 80)} | ${damp.slice(0, 80)}`)
       if (!ok) failed++

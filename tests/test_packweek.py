@@ -98,12 +98,18 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     the 104) and chases the one arrival past its committed date, at the lower severity."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
-    first = b["actionItems"][0]
-    assert first["text"] == ("104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. "
-                             "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
-    assert first["nextStep"].startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
-    assert first["severity"] == 2 and board.action_issue(first)["severity"] == 2
-    assert "5b2b1e26" not in first["text"] and "this week:" not in first["text"]
+    r = b["week"]["atRisk"][0]
+    text = board.short_text(r, 7, board.to_date("2026-12-18"))
+    assert text == ("104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. "
+                    "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
+    assert board.short_next_step(r).startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
+    assert "5b2b1e26" not in text and "this week:" not in text
+    # Covered by what is due this week: not a card to act on, an info line, and its overdue
+    # shipment is asked about on the first supplier call.
+    assert not any(a["kind"] == "short" for a in b["actionItems"]) and "Cocoa Ridge Chocolatiers call" in b["covered"][0]
+    sup = next(c for c in b["cards"] if c["kind"] == "suppliers")
+    assert sup["nextStep"] == ("Ask Cocoa Ridge Chocolatiers for a firm date and the tracking number on "
+                               "PO 2f68421d (FedEx d9882c88), which the short Candy Canes (12 ct) wait on.")
 
 
 def test_card_orders_when_nothing_covers_in_time():
@@ -137,7 +143,7 @@ def test_reorder_on_real_data(data):
     assert [(c["supplierId"], c["quantity"], c["date"]) for c in ro["covers"]] == [("SUP-0004", 210, "2026-12-11")]
     assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 430)
     assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
-    step = b["actionItems"][0]["nextStep"]
+    step = board.short_next_step(r)
     assert step == ("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none). If it fails, 210 from Harvest Hollow Nut Co. due Fri 11 Dec "
                     "cover it: no extra order needed.")
     assert ro["chase"] == []
@@ -148,7 +154,7 @@ def test_fallback_never_counts_on_a_poor_supplier(data):
     committed for the same day covers the 159."""
     from packline import board
     b = board.monday_board(data, "2026-12-14")
-    step = b["actionItems"][0]["nextStep"]
+    step = board.short_next_step(b["week"]["atRisk"][0])
     assert "160 from Cocoa Ridge Chocolatiers due Mon 14 Dec cover it: no extra order needed" in step
     ro = b["week"]["atRisk"][0]["reorder"]
     assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 290)

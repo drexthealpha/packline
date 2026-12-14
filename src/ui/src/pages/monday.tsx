@@ -11,6 +11,7 @@ import {
   Droplets,
   Gift,
   Hourglass,
+  Info,
   Monitor,
   PackageCheck,
   PackageX,
@@ -34,11 +35,11 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
 import { count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
+const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
   short: { icon: PackageX, label: "Short on the shelf", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
   chase: { icon: Truck, label: "Overdue shipments", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
@@ -47,48 +48,49 @@ const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; 
   late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
   zone: { icon: Warehouse, label: "Damp in a zone", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the zone sensors" },
+  suppliers: { icon: Phone, label: "Supplier calls", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
 }
 
-/** Lines ticked off this morning (today only). A line stands for SCO issues: "Done" closes
- * them in SCO and "Not done" opens them again, so everyone sees the same ticks. The offline
- * board file has no SCO behind it; there ticks last for this visit. */
+/** Cards ticked off this morning (today only). A card stands for "Do first" lines and each
+ * line for SCO issues: "Done" closes them all in SCO and "Not done" opens them again, so
+ * everyone sees the same ticks. A card is done when all its lines are. The offline board
+ * file has no SCO behind it; there ticks last for this visit. */
 function useDone(b: Board | undefined, reload: () => void) {
   const local = useTicks()
-  const setLocal = (f: (m: Record<string, boolean>) => Record<string, boolean>) => {
-    const next = f(local)
-    for (const [k, v] of Object.entries(next)) if (local[k] !== v) setTick(k, v)
-  }
   const [busy, setBusy] = React.useState<string | null>(null)
   React.useEffect(() => {
     if (!offline) setTick(null)
   }, [b])
-  const isDone = (a: ActionItem) => lineDone(a, local)
-  const set = async (a: ActionItem, done: boolean) => {
-    if (offline || !a.uid) {
-      setLocal((m) => ({ ...m, [a.text]: done }))
-      return true
-    }
-    setBusy(a.text)
+  const items = (c: PlanCard) => c.members.map((i) => b?.actionItems[i]).filter((a): a is ActionItem => !!a)
+  const isDone = (c: PlanCard) => items(c).length > 0 && items(c).every((a) => lineDone(a, local))
+  const set = async (c: PlanCard, done: boolean) => {
+    setBusy(c.headline)
     try {
-      // A line can stand for several SCO issues (the pack-first lots): all of them change.
-      for (const uid of a.uids ?? [a.uid]) {
-        await (done ? closeIssue(uid, `Done on the plan page: ${KIND[a.kind].label.toLowerCase()}.`) : reopenIssue(uid))
+      for (const a of items(c)) {
+        // A line can stand for several SCO issues (the mark-down lots): all of them change.
+        if (!offline && a.uid && lineDone(a, local) !== done) {
+          for (const uid of a.uids ?? [a.uid]) {
+            await (done ? closeIssue(uid, `Done on the plan page: ${KIND[c.kind].label.toLowerCase()}.`) : reopenIssue(uid))
+          }
+        }
+        setTick(a.text, done)
       }
-      setLocal((m) => ({ ...m, [a.text]: done }))
-      reload()
+      if (!offline) reload()
       return true
     } catch (e) {
       toast.error("SCO did not take the change", { description: (e as Error).message })
+      reload()
       return false
     } finally {
       setBusy(null)
     }
   }
-  return { isDone, set, busy }
+  const note = (c: PlanCard) => items(c).find((a) => a.note)?.note
+  return { isDone, set, busy, note }
 }
 
 /** The SCO Business KPI behind a card: its value is shown once, on the card. */
-const CARD_KPI: Partial<Record<ActionKind, { name: string; value: (k: ScoKpi) => string }>> = {
+const CARD_KPI: Partial<Record<CardKind, { name: string; value: (k: ScoKpi) => string }>> = {
   expiring: { name: "StockExpiringRate", value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)) + " of stock" },
   late: { name: "LateStoreOrders", value: (k) => count(k.value ?? 0, "order") },
   damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "damp hour") },
@@ -106,22 +108,29 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
   )
 }
 
-/** A short part's card opens the supplier sheet of the overdue shipment or PO to chase,
- * where that shipment is listed; without one, the item's lots. In a preview the expiring
- * card opens the lots: the mark-down order on the Issues page is today's SCO issues. */
-function chaseLink(b: Board, item: ActionItem, preview: boolean): { to: string; go: string } | undefined {
-  if (preview && item.kind === "expiring") return { to: "/lots", go: "See the lots" }
-  if (item.kind !== "short") return undefined
-  const c = b.week.atRisk.find((r) => r.productId === item.ref)?.cover.find((x) => x.overdue)
+/** Where a card's main button goes: a short part's card to the supplier sheet of the overdue
+ * shipment or PO to chase (else the item's lots); the supplier card to the first supplier
+ * to call, whose sheet starts with what to ask. In a preview the mark-down card opens the
+ * lots: the mark-down order on the Issues page is today's SCO issues. */
+function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go: string } | undefined {
+  if (preview && card.kind === "expiring") return { to: "/lots", go: "See the lots" }
+  if (card.kind === "suppliers" && card.lines[0]) return { to: `/suppliers/${card.lines[0].supplierId}`, go: "Open the first call" }
+  if (card.kind !== "short") return undefined
+  const c = b.week.atRisk.find((r) => r.productId === card.ref)?.cover.find((x) => x.overdue)
   return c ? { to: `/suppliers/${c.supplierId}`, go: c.kind === "shipment" ? "Open the shipment to chase" : "Open the PO to chase" } : undefined
 }
 
-function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase, preview }: { item: ActionItem; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; chase?: { to: string; go: string }; preview: boolean }) {
-  const k = KIND[item.kind]
-  const ck = CARD_KPI[item.kind]
+/** One plan card: what to do (headline), who does it, the one next step, and the rest behind
+ * "Details": the reasons, the supplier list, the SCO KPI behind it. */
+function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, preview, note }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null }) {
+  const k = KIND[card.kind]
+  const ck = CARD_KPI[card.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
+  const more = card.details.length > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
+  // The details are drawn only while open, so a closed card holds no hidden links.
+  const [open, setOpen] = React.useState(false)
   return (
-    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card>
+    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind}>
       <CardHeader className="px-4">
         {/* On a phone the sentence runs under the icon, across the whole card. */}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:items-start">
@@ -131,61 +140,78 @@ function ActionCard({ item, n, done, busy, primary, onToggle, kpis, chase, previ
           <div className="contents">
             <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium">{n}.</span> {k.label}
-              {item.owner && (
-                // Who acts, at every width: the line a manager forwarding work needs.
-                <span className="inline-flex items-center gap-1" data-owner>
-                  <UserRound className="size-5" aria-hidden /> {item.owner}
-                </span>
-              )}
+              {/* Who acts, at every width: the line a manager forwarding work needs. */}
+              <span className="inline-flex items-center gap-1" data-owner>
+                <UserRound className="size-5" aria-hidden /> {card.owner}
+              </span>
               {done && (
                 <Badge variant="secondary" data-status>
                   <Check aria-hidden /> Done
                 </Badge>
               )}
             </CardDescription>
-            <CardTitle className="col-span-2 text-lg leading-relaxed font-medium sm:col-span-1 sm:col-start-2" data-user-content>
-              {item.text}
+            <CardTitle className="col-span-2 text-lg leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content>
+              {card.headline}
             </CardTitle>
           </div>
         </div>
       </CardHeader>
-      {item.lines && item.lines.length > 0 && (
-        // One line per supplier, its shipments oldest first; each opens that supplier's sheet.
-        <ul className="grid gap-2 px-4 sm:pl-17" aria-label="Overdue shipments by supplier" data-user-content data-chase-lines>
-          {item.lines.map((l) => (
-            <li key={l.supplierId}>
-              <Link to={`/suppliers/${l.supplierId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
-                {l.text}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
       {/* The next step is shown at every width; on a phone it follows the buttons, so the
           main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
-      {(item.nextStep || (kpi && ck)) && (
-        <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
-          {item.nextStep && (
-            <p className="text-muted-foreground" data-user-content data-next-step>
-              Next: {item.nextStep}
-              {done && item.note ? ` SCO note: ${item.note}` : ""}
-            </p>
-          )}
-          {kpi && ck && (
-            <p>
-              <KpiChip kpi={kpi} value={ck.value(kpi)} />
-            </p>
-          )}
-        </div>
-      )}
+      <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
+        <p className="text-muted-foreground" data-user-content data-next-step>
+          Next: {card.nextStep}
+          {done && note ? ` SCO note: ${note}` : ""}
+        </p>
+        {more && (
+          <details className="group" data-card-details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
+            {open && (
+            <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content>
+              {card.details.map((d) => (
+                <p key={d}>{d}</p>
+              ))}
+              {card.lines.length > 0 && (
+                <ul className="grid gap-1" aria-label="Suppliers to call, in order">
+                  {card.lines.map((l) => (
+                    <li key={l.supplierId}>
+                      <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
+                        {l.text}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {card.chaseLines && card.chaseLines.length > 0 && (
+                // One line per supplier, its shipments oldest first; each opens that supplier's sheet.
+                <ul className="grid gap-1" aria-label="Overdue shipments by supplier" data-chase-lines>
+                  {card.chaseLines.map((l) => (
+                    <li key={l.supplierId}>
+                      <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
+                        {l.text}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {kpi && ck && (
+                <p>
+                  <KpiChip kpi={kpi} value={ck.value(kpi)} />
+                </p>
+              )}
+            </div>
+            )}
+          </details>
+        )}
+      </div>
       <CardContent className="grid grid-cols-1 gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17">
         <Button asChild variant={primary ? "default" : "outline"} size="sm" data-primary={primary || undefined}>
-          <Link to={chase?.to ?? k.link(item.ref)}>
-            {chase?.go ?? k.go} <ArrowRight />
+          <Link to={link?.to ?? k.link(card.ref)}>
+            {link?.go ?? k.go} <ArrowRight />
           </Link>
         </Button>
         {!preview && (
-          <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the line's issue in SCO"}>
+          <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the card's issues in SCO"}>
             {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
           </Button>
         )}
@@ -256,7 +282,7 @@ function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; on
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
-          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The others are on their cards above.</p>}
+          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The others are under Details on their cards above.</p>}
         </div>
         {!offline && (
           // On a phone the link is in the menu, marked as a desktop view.
@@ -395,19 +421,19 @@ function ShortThisWeek({ b }: { b: Board }) {
 
 export default function MondayPage() {
   const { data: b, error, loading, reload } = useBoard()
-  const { isDone, set, busy } = useDone(b, reload)
-  const toggle = async (item: ActionItem) => {
-    const was = isDone(item)
-    if (!(await set(item, !was)) || was || !b) return
-    const n = b.actionItems.filter((a) => a === item || isDone(a)).length
-    toast.success(`Done: ${KIND[item.kind].label.toLowerCase()}`, {
-      description: offline ? `${n} of ${b.actionItems.length} done this morning.` : `${n} of ${b.actionItems.length} done. Closed in SCO.`,
-      action: { label: "Undo", onClick: () => void set(item, false) },
+  const { isDone, set, busy, note } = useDone(b, reload)
+  const toggle = async (card: PlanCard) => {
+    const was = isDone(card)
+    if (!(await set(card, !was)) || was || !b) return
+    const n = b.cards.filter((c) => c === card || isDone(c)).length
+    toast.success(`Done: ${KIND[card.kind].label.toLowerCase()}`, {
+      description: offline ? `${n} of ${b.cards.length} done this morning.` : `${n} of ${b.cards.length} done. Closed in SCO.`,
+      action: { label: "Undo", onClick: () => void set(card, false) },
     })
   }
   const preview = !!useAsOf()
-  const done = (a: ActionItem) => !preview && isDone(a)
-  const firstOpen = b?.actionItems.findIndex((a) => !done(a)) ?? -1
+  const done = (c: PlanCard) => !preview && isDone(c)
+  const firstOpen = b?.cards.findIndex((c) => !done(c)) ?? -1
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
@@ -425,11 +451,11 @@ export default function MondayPage() {
                 {preview ? "." : ": the contest's today."}
               </span>
               <span className="max-sm:hidden">
-                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {forecastFrom(b.humidity)}.
+                {" "}What to act on today comes first.{preview ? "" : " The menu previews another day."} Weather: {forecastFrom(b.humidity)}.
               </span>
             </>
           ) : (
-            "Most urgent first."
+            "What to act on today comes first."
           )
         }
       />
@@ -444,25 +470,35 @@ export default function MondayPage() {
               </h2>
               {!preview && (
                 <Badge variant="secondary" className="text-base" data-status>
-                  <CircleCheckBig aria-hidden /> <span data-user-content>{b.actionItems.filter(isDone).length}/{b.actionItems.length}</span> done
+                  <CircleCheckBig aria-hidden /> <span data-user-content>{b.cards.filter(isDone).length}/{b.cards.length}</span> done
                 </Badge>
               )}
             </div>
-            {b.actionItems.length === 0 ? (
+            {b.cards.length === 0 ? (
               <EmptyState icon={CircleCheckBig} title="Nothing urgent">
                 No shortfall, no supplier to chase, nothing expired.
               </EmptyState>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
-                {b.actionItems.map((a, i) => (
-                  <ActionCard key={a.text} item={a} n={i + 1} done={done(a)} busy={busy === a.text} primary={i === firstOpen} onToggle={() => void toggle(a)} kpis={b.kpis ?? undefined} chase={chaseLink(b, a, preview)} preview={preview} />
+                {b.cards.map((c, i) => (
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} />
                 ))}
               </div>
+            )}
+            {b.covered.length > 0 && (
+              // A gap this week's arrivals cover: worth knowing, nothing to do on its own.
+              <ul className="text-muted-foreground grid max-w-[75ch] gap-1" aria-label="Covered this week" data-covered data-user-content>
+                {b.covered.map((t) => (
+                  <li key={t} className="flex items-start gap-2">
+                    <Info className="mt-0.5 size-5 shrink-0" aria-hidden /> <span>Covered this week: {t}</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
           <ShortThisWeek b={b} />
           {b.kpis && b.kpis.length > 0 ? (
-            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.actionItems.map((a) => CARD_KPI[a.kind]?.name).filter((n): n is string => !!n))} />
+            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.
             <p className="text-muted-foreground">

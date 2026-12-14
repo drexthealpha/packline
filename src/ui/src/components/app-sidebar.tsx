@@ -30,8 +30,8 @@ function useCounts(): Record<string, number | undefined> {
   const ticks = useTicks()
   if (!b) return {}
   return {
-    // Lines still open: drops as Sam ticks them off.
-    "/": b.actionItems.filter((a) => !lineDone(a, ticks)).length,
+    // Plan cards still open: drops as Sam ticks them off.
+    "/": b.cards.filter((c) => !c.members.every((i) => b.actionItems[i] && lineDone(b.actionItems[i], ticks))).length,
     "/suppliers": b.actionItems.filter((a) => a.kind === "call" && !lineDone(a, ticks)).length,
     // The pull list waits until Monday's Pull line is ticked done.
     "/lots": b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks)) ? undefined : b.writeOff.length,

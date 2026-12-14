@@ -21,6 +21,24 @@ export type ActionItem = {
   lines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
 }
 
+/** One card of the plan page (board.plan_cards): a short headline, who acts, one next step,
+ * and the rest behind a click. members: the "Do first" lines (actionItems) it stands for;
+ * the card is done when every one of them is. The supplier card is the calls and the
+ * overdue shipments together. */
+export type CardKind = ActionKind | "suppliers"
+export type PlanCard = {
+  kind: CardKind
+  ref: string | null
+  owner: string
+  members: number[]
+  severity: number
+  headline: string
+  nextStep: string
+  details: string[]
+  lines: { supplierId: string; name?: string; text: string }[]
+  chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
+}
+
 export type Period = {
   week: number
   weight: number
@@ -169,6 +187,9 @@ export type Board = {
   asof: string
   actions: string[]
   actionItems: ActionItem[]
+  cards: PlanCard[]
+  /** Parts short on the shelf that this week's arrivals cover: info, not a card. */
+  covered: string[]
   suppliers: Supplier[]
   expiring: {
     unitsOnHand: number

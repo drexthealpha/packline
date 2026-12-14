@@ -561,6 +561,107 @@ def line_issues(kind, ref, asof, humidity):
     return [action_uid(kind, ref, asof)]
 
 
+PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6, "zone": 7}
+
+
+def split_first(text):
+    """(first sentence, the rest) of a line, at the first sentence end (not after "Nut Co.")."""
+    import re
+    parts = re.split(r"(?<=[.!?])(?<!Co\.)\s+(?=[A-Z])", (text or "").strip(), maxsplit=1)
+    return parts[0], (parts[1] if len(parts) > 1 else "")
+
+
+def covered_text(r, by, called=()):
+    """The plan's info line for a part short on the shelf that this week's arrivals cover:
+    not a card, since nothing needs ordering; its overdue arrival is chased on the call."""
+    out = f"{plain.num(r['gap'])} {r['name']} short on the shelf, covered by arrivals due by {plain.day(by)}."
+    late = next((c for c in r["cover"] if c["overdue"]), None)
+    if late:
+        where = (f"on the {late['supplier']} call" if late.get("supplierId") in called
+                 else f"chase {late['supplier']}")
+        out += (f" One of them, {ship_ref(late)}, is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
+    return out
+
+
+def plan_cards(items, ctx):
+    """The plan page's cards, from the "Do first" lines (each line stays one SCO issue): a short
+    headline, who acts, one next step, and the rest behind a click (details, lines). The calls
+    and the overdue shipments are one card: one round of phone calls. members: the indexes of
+    the lines a card stands for; it is done when all of them are."""
+    cards, sup = [], None
+    for i, a in enumerate(items):
+        k = a["kind"]
+        first, rest = split_first(a["nextStep"])
+        card = {"kind": k, "ref": a["ref"], "owner": a["owner"], "members": [i], "severity": a["severity"],
+                "headline": a["text"], "nextStep": first, "details": [rest] if rest else [], "lines": []}
+        if k in ("call", "chase"):
+            if sup is None:
+                sup = dict(card, kind="suppliers", ref=None, owner="Sam", members=[], details=[], calls=[])
+                cards.append(sup)
+            sup["members"].append(i)
+            sup["severity"] = min(sup["severity"], a["severity"])
+            if k == "call":
+                s = ctx["suppliers"][a["ref"]]
+                sup["calls"].append(s)
+                sup["lines"].append({"supplierId": s["supplierId"], "name": s["name"],
+                                     "text": f"{s['name']}: {s['callWhy']}"})
+                sup["details"].append(a["text"])
+            else:
+                sup["details"].append(a["text"] + " Purchasing asks each supplier or carrier for a new date.")
+                sup["chaseLines"] = a.get("lines") or []
+            continue
+        if k == "short":
+            card["headline"] = split_first(a["text"])[0]
+            card["details"] = [split_first(a["text"])[1]] + card["details"]
+        elif k == "late":
+            late = ctx["late"]
+            verb = "is" if late["count"] == 1 else "are"
+            card["headline"] = (f"{plain.count(late['count'], 'store order')} {verb} late: "
+                                f"{plain.money(late['unshipped'])} still to ship.")
+            card["details"] = card["details"] + ["Late: open or part-shipped, past the committed ship date, "
+                                                 "with units still to ship. The list is on the Orders page."]
+        elif k == "pull":
+            e = ctx["expiring"]
+            n = len(ctx["writeOff"])
+            card["headline"] = f"Pull {plain.count(e['unitsExpired'], 'expired unit')} off the shelf."
+            card["details"] = [f"{plain.count(n, 'lot')}, {e['pctExpired']}% of stock on hand. "
+                               f"The pull list is on the Lots page."]
+        elif k == "expiring":
+            e = ctx["expiring"]
+            card["headline"] = (f"Mark down {plain.count(e['unitsExpiring'], 'unit')} "
+                                f"({plain.money0(e['valueExpiring'])} at cost): too late for stores.")
+            card["nextStep"] = expiring_next_step(e["markdown"])
+            card["details"] = [ctx["expiringWhy"], "Each lot is its own SCO issue; the Issues page lists "
+                               "them in mark-down order."]
+        elif k == "damp":
+            sp = ctx["humidity"]["spells"][0]
+            card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
+                                f"up to {sp['peak']}% humidity inside.")
+            card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
+            card["details"] = [a["text"], a["nextStep"]]
+        cards.append(card)
+    if sup is not None:
+        calls = sup.pop("calls")
+        if calls:
+            s = calls[0]
+            n = len(calls)
+            sup["headline"] = (f"Call {plain.count(n, 'supplier')} today, {s['name']} first." if n > 1
+                               else f"Call {s['name']} today.")
+            if s.get("chase"):
+                c = s["chase"][0]
+                sup["nextStep"] = (f"Ask {s['name']} for a firm date{'' if c.get('tracking') else ' and the tracking number'} "
+                                   f"on {ship_ref(c)}, which the short {c['part']} wait on.")
+            else:
+                sup["nextStep"] = f"Ask {s['name']} for a ship date for each PO due by {plain.day(ctx['by'])}."
+            sup["details"].append("Log each call with Call on the supplier: it closes that supplier's issue in SCO.")
+        else:       # no call due: the card is the overdue shipments alone, Purchasing's
+            ch = ctx["chase"]
+            sup.update(kind="chase", owner="Purchasing", headline=split_first(ch[0])[0],
+                       nextStep=split_first(ch[2])[0], details=[], lines=sup.pop("chaseLines", []))
+        sup["details"] = [d for d in sup["details"] if d]
+    return cards
+
+
 SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2, "zone": 3}
 LABEL = {"short": "Short on the shelf", "chase": "Overdue shipments", "call": "Supplier", "pull": "Pull expired stock",
          "expiring": "Expiring soon", "late": "Late store orders", "damp": "Weather", "zone": "Zone sensor"}
@@ -737,7 +838,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     # text is the sentence Sam reads.
     todo = []
     short_rows = {r["productId"]: r for r in week["atRisk"]}
-    for r in week["atRisk"][:3]:
+    # Only a part that what is due this week leaves short is a line: it needs an order now. A
+    # gap that this week's arrivals cover (one of them overdue) is an info line (covered), and
+    # its overdue arrival is on the supplier call (call_why).
+    for r in [r for r in week["atRisk"] if r["shortfall"]][:3]:
         todo.append(("short", r["productId"], short_text(r, week["days"], to_date(asof) + timedelta(days=week["days"]))))
     # Every shipment past its committed arrival, whatever part or supplier: one line, one
     # chase entry per supplier, so a call to Cocoa Ridge about card 1's shipment is no surprise.
@@ -782,6 +886,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     zl = zone_line(zones, asof)
     if zl:
         todo.append(("zone", zl[0], zl[1]))
+    # What Sam acts on today comes first: an order that cannot wait, then the stores already
+    # waiting, the expired stock on the shelf, the supplier calls, the damp air coming, the
+    # mark-down, and a check on a past damp spell.
+    todo.sort(key=lambda t: PRIORITY[t[0]])
     actions = [t for _, _, t in todo]
     action_items = []
     for k, r, t in todo:
@@ -798,7 +906,14 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                              "severity": 2 if k == "short" and not short_rows[r]["shortfall"] else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]
+    by_name = {s["supplierId"]: s for s in suppliers}
+    cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
+                                      "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
+                                      "suppliers": by_name, "chase": chase_card, "by": by})
+    covered = [covered_text(r, by, {s["supplierId"] for s in to_call})
+               for r in week["atRisk"] if not r["shortfall"]]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
+            "cards": cards, "covered": covered,
             "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity,

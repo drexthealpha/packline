@@ -114,7 +114,7 @@ hourly service and KPIs. Re-running is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 122 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 123 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # smoke: pytest, one API call per page

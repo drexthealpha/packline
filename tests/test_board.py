@@ -140,8 +140,11 @@ def test_action_items_match_the_sentences(data):
     b = board.monday_board(data, "2026-12-11")
     assert [a["text"] for a in b["actionItems"]] == b["actions"]
     kinds = [a["kind"] for a in b["actionItems"]]
-    assert kinds[0] == "short" and b["actionItems"][0]["ref"] == "PART001"
-    assert {"call", "pull", "expiring", "late"} <= set(kinds)
+    # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
+    # arrivals cover is an info line, not a line to act on.
+    assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
+    assert b["covered"] == ["104 Candy Canes (12 ct) short on the shelf, covered by arrivals due by Fri 18 Dec. "
+                            "One of them, PO 2f68421d (FedEx d9882c88), is 2 days overdue: on the Cocoa Ridge Chocolatiers call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
 
@@ -231,7 +234,7 @@ def test_action_texts_read_plainly(data, weather_payload):
     from packline import weather
     hum = weather.summary(weather.readings(weather_payload))
     b = board.monday_board(data, "2026-12-11", hum)
-    assert {a["kind"] for a in b["actionItems"]} >= {"short", "call", "pull", "expiring", "late", "damp"}
+    assert {a["kind"] for a in b["actionItems"]} >= {"call", "pull", "expiring", "late", "damp"}
     for t in b["actions"]:
         assert not re.search(r"\d{4}-\d\d-\d\d|T\d\d:\d\d|\(s\)|>=|<=|\d\.0\b", t), t
         assert not re.search(r"(?<![\w,.])\d{4,}(?![\w%])", t), t   # 5091 -> 5,091 (not ids)
@@ -330,9 +333,10 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     (sheet and call dialog), and that supplier never reads "No action."."""
     import re
     b = board.monday_board(data, "2026-12-11")
-    card = next(a for a in b["actionItems"] if a["kind"] == "short")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
-    named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", card["text"]))
+    text = board.short_text(b["week"]["atRisk"][0], 7, board.to_date("2026-12-18"))
+    assert set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", b["covered"][0])) == {"d9882c88", "2f68421d"}
+    named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", text))
     assert named == {"d9882c88", "2f68421d"}     # the shipment and its PO
     named.discard("2f68421d")
     row = b["week"]["atRisk"][0]
@@ -370,8 +374,8 @@ def test_sco_descriptions_read_whole(data):
             if d not in (a["text"], f"{board.LABEL[a['kind']]}: {a['text']}"):
                 assert a["text"].startswith(d[:-1]) and json.loads(body["issueData"])["text"] == a["text"]
     card = board.monday_board(data, "2026-12-11")["actionItems"][0]
-    assert board.action_issue(card)["description"] == card["text"] == (
-        "104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec. Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
+    assert board.action_issue(card)["description"] == "Late store orders: " + card["text"] == (
+        "Late store orders: 82 store orders are past the committed ship date with units still to ship: $4,909.04 unshipped.")
 
 
 def test_every_overdue_shipment_is_on_the_plan(data, dataset):
@@ -442,3 +446,25 @@ def test_late_orders_say_what_holds_them_up(data):
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 with every part on the shelf first, oldest first; 31 wait on "
                                 "Candy Canes (12 ct), short on the shelf. Tell the stores the new date.")
+
+
+def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
+    """The plan page shows cards, not every line: what Sam acts on today first, each with a
+    one-sentence headline, an owner and one next step, the rest behind a click. The calls and
+    the overdue shipments are one card (one round of phone calls); every line is in exactly
+    one card, so ticking a card closes exactly its SCO issues."""
+    import re
+    from packline import weather
+    b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
+    cards = b["cards"]
+    assert [c["kind"] for c in cards] == ["late", "pull", "suppliers", "damp", "expiring"]
+    assert sorted(i for c in cards for i in c["members"]) == list(range(len(b["actionItems"])))
+    for c in cards:
+        assert c["owner"] and c["nextStep"] and len(re.findall(r"[.!?](\s|$)", c["headline"])) == 1, c["headline"]
+        assert len(c["headline"].split()) <= 16, c["headline"]
+        assert board.split_first(c["nextStep"])[1] == "", c["nextStep"]     # one sentence
+    sup = cards[2]
+    assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
+    assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
+    assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
+    assert cards[0]["headline"] == "82 store orders are late: $4,909.04 still to ship."

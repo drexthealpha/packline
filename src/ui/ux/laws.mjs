@@ -874,7 +874,7 @@ try {
     await pressCheck(page, cdp, "Monday 360", "button:has-text('Menu')", "menu")
     await page.keyboard.press("Escape")
     await page.waitForTimeout(300)
-    await pressCheck(page, cdp, "Monday 360", "[data-primary]", "Open the shipment to chase")
+    await pressCheck(page, cdp, "Monday 360", "[data-primary]", "See the orders")
     await page.waitForTimeout(500)
     await page.goto(`${base}#/lots/PART001`)
     await page.locator("h1").waitFor()
