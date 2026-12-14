@@ -171,7 +171,7 @@ def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
     prairie = next(a for a in b["actionItems"] if a["ref"] == "SUP-0005")
     assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs owe 3,203 units by Fri 18 Dec (8 part-shipped).")
     chase = next(a for a in b["actionItems"] if a["kind"] == "chase")
-    assert chase["nextStep"].endswith("Ask Cocoa Ridge Chocolatiers, Prairie Crunch Snacks and Golden Oven Bakery on their calls below.")
+    assert chase["nextStep"].endswith("Ask Cocoa Ridge Chocolatiers, Prairie Crunch Snacks and Golden Oven Bakery when you call them.")
 
 
 def test_supplier_owes_part_shipped_balances_too(data):

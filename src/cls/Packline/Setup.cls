@@ -45,12 +45,16 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
 /// and the counts are printed.
 ClassMethod WordLotIssues() As %Status
 {
-    set sc = ##class(Packline.LotIssues).Describe(, .n)
+    // (The hourly service, started a moment earlier, may have worded some of them already.)
+    set sc = ##class(Packline.LotIssues).Describe()
+    set all = 0, worded = 0
     for kpi = "StockExpiringRate", "StockPackFirst" {
-        &sql(SELECT COUNT(*) INTO :open FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+        &sql(SELECT COUNT(*), SUM(CASE WHEN issueData LIKE '%"wordedBy"%' THEN 1 ELSE 0 END) INTO :open, :done
+             FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+        set all = all + $get(open), worded = worded + $get(done)
         write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " too late for stores"), !
     }
-    write "  ", +$get(n), " of them given their own words (item, units, expiry, next step)", !
+    write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
     quit sc
 }
 

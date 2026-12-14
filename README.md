@@ -41,7 +41,7 @@ These numbers come from SCO's tables after `./setup.sh`. After an earlier run, u
 2. On card 2, tap **Done**: "1 of 6 done". Reload: it stays done, because it is closed in SCO.
 3. **Issues**: that issue is closed. SCO raised one issue per lot too late for stores (54) and per lot to
    pick first (10). Each names its item, quantity and expiry date.
-4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 orders owed by Friday 18 December (3,203 units).
+4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders owed by Friday 18 December (3,203 units).
    Add a note, tap **Log the call**: the row says "Called".
 5. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 January; it can go to
    stores until Sunday 13 December. **Pick plan** for 150 takes three lots and skips the 1 January lot,

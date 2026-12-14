@@ -638,7 +638,7 @@ def plan_cards(items, ctx):
             card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
                                 f"up to {sp['peak']}% humidity inside.")
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
-            card["details"] = [a["text"], a["nextStep"]]
+            card["details"] = [split_first(a["text"])[0], a["nextStep"]]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -862,7 +862,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         called = [s["name"] for s in to_call if s["overdueInTransit"]]
         if called:
             chase_card = (chase_card[0], chase_card[1], chase_card[2] + " Ask " + (", ".join(called[:-1]) + " and "
-                          if len(called) > 1 else "") + called[-1] + " on " + ("their calls" if len(called) > 1 else "its call") + " below.")
+                          if len(called) > 1 else "") + called[-1] + " when you call " + ("them" if len(called) > 1 else "it") + ".")
     if writeoff:
         todo.append(("pull", None,
                      f"Pull {plain.count(expiring['unitsExpired'], 'expired unit')} in "
