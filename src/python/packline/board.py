@@ -135,11 +135,11 @@ def plan_cards(items, ctx):
             if k == "call":
                 s = ctx["suppliers"][a["ref"]]
                 sup["calls"].append(s)
+                # One short line per supplier; the full reasons are on its call sheet.
                 sup["lines"].append({"supplierId": s["supplierId"], "name": s["name"],
                                      "text": f"{s['name']}: {s['callWhy']}"})
-                sup["details"].append(a["text"])
             else:
-                sup["details"].append(a["text"])
+                sup["details"].append(split_first(a["text"])[0])
                 sup["chaseLines"] = a.get("lines") or []
             continue
         if k == "short":
