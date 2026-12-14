@@ -2,7 +2,7 @@
 /// checks (Packline.Humidity.RaiseIssues, the rule in packline.weather.plan_issues). Runs on a
 /// location of its own, so the warehouse's readings and issues are not touched.
 /// Run with scripts/test-iris.sh.
-Class Packline.Test.Humidity Extends %UnitTest.TestCase
+Class Packline.Test.Humidity Extends Packline.Test.Case
 {
 
 Parameter LOC = "LOC-TEST-HUM";
@@ -60,17 +60,27 @@ Method TestForecastAnHourLaterKeepsOneIssue()
     do $$$AssertTrue(note [ "no longer in the forecast", note)
 }
 
-/// Outdoor humidity at 85% or more (all eight test hours are at 95%): one low-severity watch
+/// Outdoor humidity at 85% or more (all eight test hours are at 95%). By default it raises no
+/// issue: cold air that damp outdoors is dry once inside, and Sam cannot act on it. The real
+/// alert, damp air inside, is raised all the same. With the setting on: one low-severity watch
 /// issue per spell, kept one per spell as the forecast moves, closed when the setting is off.
 Method TestOutdoorWatchIssuePerSpell()
 {
-    set loc = ..#LOC, like = "HUMO-"_loc_"-", was = $get(^Packline("OutdoorIssue"))
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
+    set loc = ..#LOC, like = "HUMO-"_loc_"-", likeh = "HUM-"_loc_"-"
+    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like OR uid %STARTSWITH :likeh)
     try {
-        kill ^Packline("OutdoorIssue")      // the default: on
+        kill ^Packline("OutdoorIssue")      // the default: off
+        do $$$AssertNotTrue(##class(Packline.Humidity).OutdoorIssue(), "watch issues are off by default")
         do ..Forecast("2030-01-07 10:00:00")
         set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
-        do $$$AssertEquals(r.outdoor.raised, 1, "one outdoor spell, one watch issue")
+        do $$$AssertEquals(r.outdoor.raised, 0, "default: no watch issue for outdoor humidity")
+        do $$$AssertEquals(r.raised, 1, "default: the damp-air issue is still raised")
+        &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
+        do $$$AssertEquals(n, 0, "no HUMO- issue in SCO")
+
+        set ^Packline("OutdoorIssue") = 1
+        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
+        do $$$AssertEquals(r.outdoor.raised, 1, "setting on: one outdoor spell, one watch issue")
         set uid = like_"2030-01-07T1000"
         &sql(SELECT severity, triggerObjectId INTO :sev, :kpi FROM SC_Data.Issue WHERE uid = :uid)
         do $$$AssertEquals(sev, 3, "low severity")
@@ -87,10 +97,11 @@ Method TestOutdoorWatchIssuePerSpell()
         &sql(SELECT status, resolutionNote INTO :st, :note FROM SC_Data.Issue WHERE uid = :uid)
         do $$$AssertEquals(st, "closed")
         do $$$AssertTrue(note [ "switched off", note)
+        do $$$AssertEquals(..OpenIssues(), 1, "the damp-air issue stays open")
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus(), "outdoor watch issue")
     }
-    if was = "" { kill ^Packline("OutdoorIssue") } else { set ^Packline("OutdoorIssue") = was }
+    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like OR uid %STARTSWITH :likeh)
 }
 
 Method OnAfterAllTests() As %Status

@@ -82,7 +82,7 @@ How the numbers are worked out:
 - **Damp air**: outdoor air judged as it would be inside at 15 °C. Three hours at 60% humidity or more make one SCO issue.
 
 **Settings** (menu, or `POST /packline/settings`): warehouse temperature (15 °C), damp level (60%), outdoor
-watch issue (on), 21-day reading (`day21Ships`, off). Saving updates the SCO issues at once.
+watch issue (off: that air is dry inside), 21-day reading (`day21Ships`, off). Saving updates the SCO issues at once.
 
 ## How it works
 
@@ -116,7 +116,7 @@ steps). To check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 123 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 124 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page

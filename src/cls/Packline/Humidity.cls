@@ -6,8 +6,9 @@
 ///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
 ///   ^Packline("WarehouseTempC")     default 15 (the warehouse's air temperature, C)
 ///   ^Packline("WeatherBase")        another server answering the same paths (the offline mock)
-///   ^Packline("OutdoorIssue")       default 1: also one low-severity watch issue per spell of
-///                                   outdoor humidity at 85% or more (HUMO-...); 0 turns it off
+///   ^Packline("OutdoorIssue")       default 0: 1 also raises one low-severity watch issue per
+///                                   spell of outdoor humidity at 85% or more (HUMO-...). Off by
+///                                   default: that cold air is dry once inside, so Sam cannot act
 Class Packline.Humidity
 {
 
@@ -19,7 +20,7 @@ Parameter OUTDOORKPI = "OutdoorHumidityHigh";
 
 ClassMethod OutdoorIssue() As %Boolean
 {
-    quit ''$get(^Packline("OutdoorIssue"), 1)
+    quit ''$get(^Packline("OutdoorIssue"), 0)
 }
 
 ClassMethod Threshold() As %Integer

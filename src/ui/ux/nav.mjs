@@ -118,7 +118,7 @@ try {
     await p.route(/\/packline\/settings$/, async (r) => {
       if (r.request().method() !== "POST") return r.continue()
       saved = true
-      await r.fulfill({ json: { warehouseTempC: 15, humidityThreshold: 70, outdoorIssue: true, day21Ships: false, issues: {} } })
+      await r.fulfill({ json: { warehouseTempC: 15, humidityThreshold: 70, outdoorIssue: false, day21Ships: false, issues: {} } })
     })
     await p.route(/\/packline\/humidity$/, async (r) => {
       const res = await r.fetch()

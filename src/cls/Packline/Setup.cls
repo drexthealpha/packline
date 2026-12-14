@@ -170,7 +170,7 @@ ClassMethod Weather() As %Status
         write "WEATHER FAILED: ", $system.Status.GetErrorText(sc), !
     } else {
         write "  ", n, " hourly readings; ", raised, " damp-air issue(s) raised", !
-        if $isobject($get(changes)) && $isobject(changes.outdoor) write "  ", +changes.outdoor.raised, " outdoor-humidity watch issue(s) raised (low severity; ^Packline(""OutdoorIssue"")=0 turns them off)", !
+        if $isobject($get(changes)) && $isobject(changes.outdoor) write "  ", +changes.outdoor.raised, " outdoor-humidity watch issue(s) raised (off by default; ^Packline(""OutdoorIssue"")=1 turns them on)", !
     }
     quit sc
 }

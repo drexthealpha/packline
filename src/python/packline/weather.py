@@ -33,11 +33,11 @@ DEFAULT_THRESHOLD = 60
 # Live weather keeps the real clock and the pages say so.
 CONTEST_NOW = "2026-12-11T07:00"
 MIN_HOURS = 3
-# Outdoor humidity this high is counted (KPI OutdoorHumidityHigh). Task 3 read literally
-# ("create an issue when humidity is high"): with the setting on (the default), each run of
-# MIN_HOURS or more such hours also raises one low-severity watch issue, kept one per spell
-# like the damp issues. The damp-inside rule above stays the alert: in winter that outdoor
-# air is dry once inside.
+# Outdoor humidity this high is counted (KPI OutdoorHumidityHigh). With the setting on (off by
+# default), each run of MIN_HOURS or more such hours also raises one low-severity watch issue,
+# kept one per spell like the damp issues. Off by default because in winter that outdoor air
+# is dry once inside (29 to 45% in the recorded week): nothing Sam can act on. The damp-inside
+# rule above stays the alert.
 OUTDOOR_HIGH = 85
 OUTDOOR_SEVERITY = 3
 API = "https://api.weather.gov"
@@ -176,7 +176,7 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
                      f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
 
 
-def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD, issue=True):
+def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD, issue=False):
     """Hours with outdoor humidity at `level` or more, how many of them are damp inside too,
     and the spells that raise a watch issue (with the setting on)."""
     hours = [r for r in rows if (not since or r["time"] >= since) and r.get("rh") is not None and r["rh"] >= level]
@@ -188,12 +188,12 @@ def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHO
     if issue:
         tail = " Each spell is a low-severity watch issue."
     else:
-        tail = " They raise no issue (setting off): cold air is dry once inside."
+        tail = " No issue: cold air is dry once inside (a setting can turn watch issues on)."
     return {"level": level, "hours": len(hours), "days": len(days), "dampInside": len(damp),
             "issue": bool(issue), "spells": spells, "text": head + tail}
 
 
-def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=True):
+def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
     return {"source": "nws", "threshold": threshold, "rule": rule(threshold, inside_c),
             "readings": len(rows), "spells": damp_spells(rows, threshold, since=since),
             "outdoor": outdoor_high(rows, since, threshold=threshold, issue=outdoor_issue)}

@@ -93,14 +93,23 @@ def test_mock_replays_the_contest_week(weather_payload):
 
 
 def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
-    """Outdoor 85%+ hours are counted and explained on the Weather page; with the setting on
-    each spell is a watch issue, with it off they raise none."""
+    """Outdoor 85%+ hours are counted and explained on the Weather page. By default they raise
+    no issue (that air is dry once inside); with the setting on each spell is a watch issue."""
     rows = weather.readings(weather_payload)
     o = weather.outdoor_high(rows)
     assert o["hours"] > 0 and o["days"] >= 6 and 0 < o["dampInside"] < o["hours"]
-    assert o["issue"] and "low-severity watch issue" in o["text"]
-    off = weather.outdoor_high(rows, issue=False)
-    assert not off["issue"] and "raise no issue" in off["text"]
+    assert not o["issue"] and "No issue" in o["text"]
+    on = weather.outdoor_high(rows, issue=True)
+    assert on["issue"] and "low-severity watch issue" in on["text"]
+
+
+def test_outdoor_watch_is_off_by_default_damp_alert_is_not(weather_payload):
+    """The summary the pages read: no watch issues unless the setting is on, while the damp-air
+    spells (the real alert) are found either way."""
+    rows = weather.readings(weather_payload)
+    s = weather.summary(rows)
+    assert s["outdoor"]["issue"] is False
+    assert s["spells"] and s["spells"] == weather.summary(rows, outdoor_issue=True)["spells"]
 
 
 def test_outdoor_spells_are_runs_of_three_hours_or_more(weather_payload):

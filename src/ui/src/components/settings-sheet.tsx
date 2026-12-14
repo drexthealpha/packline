@@ -24,7 +24,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
   const res = useApi<Settings>(open ? "settings" : null)
   const [temp, setTemp] = React.useState("")
   const [threshold, setThreshold] = React.useState("")
-  const [outdoor, setOutdoor] = React.useState("yes")
+  const [outdoor, setOutdoor] = React.useState("no")
   const [day21, setDay21] = React.useState("skip")
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState<string | null>(null)

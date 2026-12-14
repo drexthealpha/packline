@@ -121,12 +121,7 @@ def main():
                        "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh",
                        "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
                        "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors; while receiving, use one door and shut it between trucks; cover candy and cookies."})
-    for s in reversed(weather.outdoor_spells(rows, since=since)):
-        issues.append({"uid": weather.outdoor_issue_uid(s), "kind": "outdoor",
-                       "description": weather.outdoor_issue_text(s), "severity": weather.OUTDOOR_SEVERITY,
-                       "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "OutdoorHumidityHigh",
-                       "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
-                       "nextStep": "Watch only: check the dock area. Act when a damp-air issue is raised."})
+    # No outdoor watch issues: the setting is off by default (outdoor air in winter is dry inside).
     # What SCO's KPI task raises for its two lot KPIs (issueKpi): one issue per lot, each worded
     # by Packline.LotIssues (packline.lots.kpi_issue), as Packline.API.Issues returns them.
     names = {p["productId"]: p["name"] for p in b["nextLots"]}
@@ -164,7 +159,7 @@ def main():
          "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
-    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": True,
+    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
                        "day21Ships": False}   # GET and POST /settings
 
     os.makedirs(OUT, exist_ok=True)
