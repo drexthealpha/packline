@@ -122,6 +122,16 @@ Method TestCandyAisleSpellOf9Dec()
     set data = {}.%FromJSON(raw)
     do $$$AssertEquals(data.start_"/"_data.end_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T14:00/65/sensor")
     do $$$AssertTrue(desc [ "candy aisle", desc)
+    // The plan's damp-air card says which hours come from where, and lists the measured spell.
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
+    set it = b.cards.%GetIterator()
+    while it.%GetNext(, .c) { set:c.kind="damp" card = c }
+    do $$$AssertTrue($isobject(card), "a damp-air card")
+    quit:'$isobject(card)
+    set all = "", it = card.details.%GetIterator()
+    while it.%GetNext(, .d) { set all = all_d_" | " }
+    do $$$AssertTrue(all [ "sample data standing in for real sensors", all)
+    do $$$AssertTrue(all [ "Measured: Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
 }
 
 /// The test location's records, readings, marks and issues go.

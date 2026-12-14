@@ -12,7 +12,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
 {
     import json
     import iris
-    from packline import alerts, board, scdata, weather
+    from packline import alerts, board, scdata, weather, zones
 
     data = scdata.load(iris)
     sco = sco and board.to_date(asof).isoformat() == board.SNAPSHOT
@@ -28,8 +28,13 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # The spells ahead, each with the SCO issue that stands for it (found by its window).
         humidity["spells"] = weather.spells_ahead(rows, t, now)
         issues = json.loads(hum.Issues())
+        whole = [i for i in issues if i.get("zoneId") in (None, zones.ESTIMATE)]
         for s in humidity["spells"]:
-            s["issue"] = weather.issue_of(s, issues)
+            s["issue"] = weather.issue_of(s, whole)
+        # Which hours come from where, and the spells the zone sensors measured (each an issue
+        # of SCO's KPI WarehouseHumidityHigh, as the forecast's are): Packline.Humidity.Json.
+        h = json.loads(hum.Json())
+        humidity["basis"], humidity["measured"] = h.get("basis"), h.get("measured") or []
         src = list(iris.sql.exec("SELECT TOP 1 source FROM Packline.HumidityReading ORDER BY readingTime DESC"))
         humidity["source"] = src[0][0] if src else None     # "nws" live, "mock" recorded
         g = iris.gref("^Packline")
@@ -55,8 +60,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         except Exception as exc:
             revenue = None
             errors.append("revenue KPI: " + str(exc))
-    # The damp-air card comes from the forecast alone; the zone sensors (sample data) are a
-    # check on the Weather page (GET /zones), not a card.
+    # The damp-air card: the forecast for the hours ahead; the zone sensors (sample data) for
+    # past and current hours, where a zone has a reading (its spells are listed on the card).
     b = board.monday_board(data, asof, humidity, otif=otif,
                            window=int(iris.cls("Packline.Lots").Window()),
                            basket_near_dated=bool(int(iris.cls("Packline.Lots").BasketNearDated())))
