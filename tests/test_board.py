@@ -144,8 +144,8 @@ def test_action_items_match_the_sentences(data):
     # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
     # arrivals cover is an info line, not a line to act on.
     assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
-    assert b["covered"] == ["104 Candy Canes (12 ct) short on the shelf: due today, Fri 11 Dec, 91% likely to arrive, so no extra order. "
-                            "One arrival from Cocoa Ridge Chocolatiers is 2 days overdue: ask on that call."]
+    assert b["covered"] == ["104 Candy Canes (12 ct) short now; 91% likely in today, Fri 11 Dec, so no extra order. "
+                            "Separately, one shipment from Cocoa Ridge Chocolatiers is 2 days late: ask on that call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
 
@@ -234,8 +234,9 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     assert line["severity"] == 1 and card["severity"] == 1
-    assert card["headline"].startswith(f"Mark down {round(m['pctUnits'])}% of stock: ")
-    assert f"({round(m['pctValue'])}% of its value)" in card["headline"]
+    assert card["headline"] == f"Mark down {round(m['pctUnits'])}% of stock ($344,561 at cost)."
+    assert card["nextStep"] == "Start with the lots that expire by Fri 18 Dec."
+    assert card["details"][0] == "Start with the 21,721 units that expire by Fri 18 Dec ($100,981)."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
     assert any("warning level of 25% of stock" in d for d in card["details"])
 
@@ -478,7 +479,7 @@ def test_late_orders_say_what_holds_them_up(data):
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
-                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) due today, Fri 11 Dec, 91% likely to arrive.")
+                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) are 91% likely in today, Fri 11 Dec.")
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
@@ -500,7 +501,12 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
     assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
     assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
-    assert cards[0]["headline"] == "82 store orders are late: $4,909.04 still to ship."
+    assert cards[0]["headline"] == "82 store orders are late."
+    assert "$4,909.04 still to ship." in cards[0]["details"][-1]
+    # Few numbers on a card's face (headline and next step); the rest are under Details.
+    for c in cards:
+        face = c["headline"] + " " + c["nextStep"]
+        assert len(re.findall(r"\d[\d,.]*%?", re.sub(r"\b\d{1,2}:\d\d\b|\(\d+ ct\)", "", face))) <= 4, face
 
 
 def test_lateness_forecast_from_each_suppliers_own_record(data):

@@ -162,19 +162,19 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
 
 def when(p):
     """The one phrase for when a short part is likely in, used on every card, line and table:
-    "due today, Fri 11 Dec, 91% likely to arrive" when the first day it is SURE % likely is the
-    plan's own day, else "91% likely in by Mon 14 Dec". None when it is not that likely by the
-    end of the week (then text() says what to order)."""
+    "91% likely in today, Fri 11 Dec" when the first day it is SURE % likely is the plan's own
+    day, else "91% likely in by Mon 14 Dec". None when it is not that likely by the end of
+    the week (then text() says what to order)."""
     from . import plain
     if not p.get("inBy"):
         return None
     if p["inBy"] == p.get("today"):
-        return f"due today, {plain.day(p['inBy'])}, {p['chance']}% likely to arrive"
+        return f"{p['chance']}% likely in today, {plain.day(p['inBy'])}"
     return f"{p['chance']}% likely in by {plain.day(p['inBy'])}"
 
 
 def text(p):
-    """The recommendation as one plain clause: "due today, Fri 11 Dec, 91% likely to arrive, so
+    """The recommendation as one plain clause: "91% likely in today, Fri 11 Dec, so
     no extra order" or "only 40 are 90% likely by Fri 18 Dec: order 64 from ...". A substitute
     comes first."""
     from . import plain

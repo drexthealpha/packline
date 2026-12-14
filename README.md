@@ -42,7 +42,8 @@ Fri 18 Dec, then lists the later weeks and the biggest lots.
 
 After a fresh `./setup.sh`:
 
-1. **Plan**: card 1 reads "82 store orders are late: $4,909.04 still to ship"; 31 wait on Candy Canes.
+1. **Plan**: card 1 reads "82 store orders are late". **Short on the shelf** below reads
+   "104 short now", "4,380 on the way", "91% likely in today".
 2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done (closed in SCO).
 3. **Issues**: it is closed; SCO raised one issue per lot to mark down (54) and to pick first (10).
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders (3,203 units) owed by Fri 18 Dec.
@@ -85,10 +86,9 @@ package, `src/python/packline`, run as Embedded Python; the pages are React (`sr
 
 How the numbers are worked out:
 
-- **On time**: a delivery that arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
+- **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
 - **Who to call**: an overdue delivery of a short item, or a Poor or Very poor supplier owing orders this week.
-- **Short on the shelf**: what store orders due in the next 7 days need, against stock that can ship
-  and deliveries due.
+- **Short on the shelf**: store orders due in 7 days against stock that can ship.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store. Baskets go to stores too, so
   by default they follow the same rule: the data has no shorter one, and its store deliveries take
   2 to 4 days. **Settings** can let this week's 1,044 baskets take lots with over 14 days left first

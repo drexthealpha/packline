@@ -97,7 +97,7 @@ def late_step(late, short_rows=None):
             if r.get("coverPlan", {}).get("inBy") and r["name"] in parts]
     if days:
         return out + " Tell those stores: " + "; ".join(
-            f"{n} {cover.when(p)}" for n, p in days) + "."
+            f"{n} are {cover.when(p)}" for n, p in days) + "."
     return out + " Tell the stores the new date."
 
 

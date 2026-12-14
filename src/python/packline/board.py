@@ -17,7 +17,8 @@ from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_is
 from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, revenue_by_product,  # noqa: F401
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
-                    expiring_text, markdown_details, markdown_first_step, markdown_summary, next_lot)
+                    expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
+                    markdown_summary, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -29,11 +30,11 @@ def short_text(r, days, by):
     r["shortfall"]), and the one overdue arrival to chase, by its PO with the carrier and
     shipment id (ship_ref), or its supplier and PO. It fits SCO's 128-character description. Due and overdue as packweek.days_overdue counts them; the due
     date, need, stock and what arrives are in the "Short on the shelf" table."""
-    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf"
+    head = f"{plain.num(r['gap'])} {r['name']} short now"
     if r["shortfall"]:
         out = f"{head}; {plain.num(r['shortfall'])} not covered by what is due by {plain.day(by)}: order now."
     elif cover.when(r.get("coverPlan") or {}):
-        out = f"{head}: {cover.when(r['coverPlan'])}."
+        out = f"{head}; {cover.when(r['coverPlan'])}."
     else:
         out = f"{head}, covered by {plain.day(by)}."
     late = [c for c in r["cover"] if c["overdue"]]
@@ -42,9 +43,9 @@ def short_text(r, days, by):
         ago = plain.count(c["daysOverdue"], "day")
         # The supplier is named in the next step (short_next_step), the date in the table.
         if c["kind"] == "shipment":
-            out += f" Chase {ship_ref(c)}, {ago} overdue."
+            out += f" Chase {ship_ref(c)}, {ago} late."
         else:
-            out += f" Chase {c['supplier']} on {ship_ref(c)}, {ago} overdue."
+            out += f" Chase {c['supplier']} on {ship_ref(c)}, {ago} late."
     return out
 
 
@@ -106,14 +107,14 @@ PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, 
 def covered_text(r, by, called=()):
     """The plan's info line for a part short on the shelf that this week's arrivals cover:
     not a card, since nothing needs ordering; its overdue arrival is chased on the call."""
-    out = f"{plain.num(r['gap'])} {r['name']} short on the shelf, covered by arrivals due by {plain.day(by)}."
+    out = f"{plain.num(r['gap'])} {r['name']} short now, covered by deliveries due by {plain.day(by)}."
     if r.get("coverPlan"):
-        out = f"{plain.num(r['gap'])} {r['name']} short on the shelf: {cover.text(r['coverPlan'])}."
+        out = f"{plain.num(r['gap'])} {r['name']} short now; {cover.text(r['coverPlan'])}."
     late = next((c for c in r["cover"] if c["overdue"]), None)
     if late:
         # The PO and tracking numbers are in the table and on the supplier sheet, not here.
         where = "ask on that call" if late.get("supplierId") in called else "chase it"
-        out += (f" One arrival from {late['supplier']} is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
+        out += (f" Separately, one shipment from {late['supplier']} is {plain.count(late['daysOverdue'], 'day')} late: {where}.")
     return out
 
 
@@ -150,9 +151,10 @@ def plan_cards(items, ctx):
         elif k == "late":
             late = ctx["late"]
             verb = "is" if late["count"] == 1 else "are"
-            card["headline"] = (f"{plain.count(late['count'], 'store order')} {verb} late: "
-                                f"{plain.money(late['unshipped'])} still to ship.")
-            card["details"] = card["details"] + ["Late: past the committed ship date with units still to ship (list on Orders)."]
+            # One number on the face; the money is under Details.
+            card["headline"] = f"{plain.count(late['count'], 'store order')} {verb} late."
+            card["details"] = card["details"] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
+                                                 "committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
             n = len(ctx["writeOff"])
@@ -161,18 +163,19 @@ def plan_cards(items, ctx):
         elif k == "expiring":
             e = ctx["expiring"]
             m = e.get("summary") or {}
-            card["headline"] = split_first(ctx["expiringText"])[0]
+            card["headline"] = markdown_headline(e)
             first = basket_step(e)
-            card["nextStep"] = first or markdown_first_step(m) or expiring_next_step(e["markdown"])
-            card["details"] = ([markdown_first_step(m)] if first and m.get("weeks") else []) + markdown_details(m) + [
+            # The face names the first job; its counts are the first lines under Details.
+            card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
+            card["details"] = [d for d in (first, markdown_first_step(m)) if d] + markdown_details(m) + [
                 ctx["expiringWhy"], "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
-            card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
-                                f"up to {sp['peak']}% humidity inside.")
+            card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
-            card["details"] = [f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]]
+            card["details"] = [f"Up to {sp['peak']}% humidity inside.",
+                               f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")

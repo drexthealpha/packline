@@ -100,13 +100,13 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     b = board.monday_board(data, "2026-12-11")
     r = b["week"]["atRisk"][0]
     text = board.short_text(r, 7, board.to_date("2026-12-18"))
-    assert text == ("104 Candy Canes (12 ct) short on the shelf: due today, Fri 11 Dec, 91% likely to arrive. "
-                    "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue.")
+    assert text == ("104 Candy Canes (12 ct) short now; 91% likely in today, Fri 11 Dec. "
+                    "Chase PO 2f68421d (FedEx d9882c88), 2 days late.")
     assert board.short_next_step(r).startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
     assert "5b2b1e26" not in text and "this week:" not in text
     # Covered by what is due this week: not a card to act on, an info line, and its overdue
     # shipment is asked about on the first supplier call.
-    assert not any(a["kind"] == "short" for a in b["actionItems"]) and "from Cocoa Ridge Chocolatiers is 2 days overdue: ask on that call" in b["covered"][0]
+    assert not any(a["kind"] == "short" for a in b["actionItems"]) and "one shipment from Cocoa Ridge Chocolatiers is 2 days late: ask on that call" in b["covered"][0]
     sup = next(c for c in b["cards"] if c["kind"] == "suppliers")
     assert sup["nextStep"] == ("Ask Cocoa Ridge Chocolatiers for a firm date and tracking number on "
                                "the overdue FedEx shipment due Wed 9 Dec.")
@@ -118,7 +118,7 @@ def test_card_orders_when_nothing_covers_in_time():
     from packline import board
     r = {"name": "Bows", "need": 50, "shippable": 10, "gap": 40, "arriving": 15, "inTransit": 0,
          "shortfall": 25, "cover": [{"kind": "po", "overdue": False, "quantity": 15}]}
-    assert "40 Bows short on the shelf; 25 not covered by what is due by Fri 18 Dec: order now." == board.short_text(r, 7, date(2026, 12, 18))
+    assert "40 Bows short now; 25 not covered by what is due by Fri 18 Dec: order now." == board.short_text(r, 7, date(2026, 12, 18))
 
 
 def test_need_matches_a_plain_count(data):

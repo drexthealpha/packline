@@ -57,7 +57,7 @@ def test_candy_canes_on_real_data(data):
     assert (p["gap"], p["substitutes"], p["inBy"], p["chance"], p["order"]) == (104, [], "2026-12-11", 91, 0)
     assert p["supplier"]["name"] == "North Pole Confections"
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) due today, Fri 11 Dec, 91% likely to arrive."
+    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) are 91% likely in today, Fri 11 Dec."
 
 
 def test_a_date_from_a_call_replaces_the_po_date():
@@ -77,13 +77,14 @@ def test_cards_and_table_give_one_date(data):
     b = board.monday_board(data, "2026-12-11")
     r = {x["productId"]: x for x in b["week"]["short"]}["PART001"]
     when = r["when"]
-    assert when == "due today, Fri 11 Dec, 91% likely to arrive"
+    assert when == "91% likely in today, Fri 11 Dec"
     late = next(c for c in b["cards"] if c["kind"] == "late")
     assert when in late["details"][0]
     assert when in b["covered"][0] and when in r["coverText"]
-    # The table cell shows the row's coverText (the same clause as the info line).
+    # The table's "When it is in" cell shows the row's when (the same phrase as the cards), and
+    # the late deliveries to chase have their own column, so "in today" never sits beside "overdue".
     ui = open(os.path.join(os.path.dirname(__file__), "..", "src", "ui", "src", "pages", "monday.tsx"),
               encoding="utf-8").read()
-    assert "{r.coverText ??" in ui and "covered by {by}, but" not in ui
+    assert "{r.when ??" in ui and "Late deliveries to chase" in ui and "day\")} overdue" not in ui
     every = " ".join([late["details"][0], b["covered"][0], r["coverText"]])
     assert "Fri 18 Dec" not in every and "sure" not in every

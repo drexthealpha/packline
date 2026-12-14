@@ -409,70 +409,75 @@ function ShortThisWeek({ b }: { b: Board }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Part</TableHead>
-                <TableHead className="text-right">Need</TableHead>
-                <TableHead className="text-right">Shippable</TableHead>
-                <TableHead className="text-right">Arriving</TableHead>
-                <TableHead className="text-right">Short</TableHead>
-                <TableHead>What covers the gap</TableHead>
+                <TableHead>Short now</TableHead>
+                <TableHead>On the way</TableHead>
+                <TableHead>When it is in</TableHead>
+                <TableHead>Late deliveries to chase</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {b.week.short.map((r) => (
-                <TableRow key={r.productId}>
-                  <TableCell className="whitespace-normal">
-                    <Link to={`/lots/${r.productId}`} className="inline-flex min-h-12 items-center font-medium underline underline-offset-4">
-                      {r.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-right">{units(r.need)}</TableCell>
-                  <TableCell className="text-right">{units(r.shippable)}</TableCell>
-                  <TableCell className="text-right">
-                    {units(r.arriving)}
-                    <span className="text-muted-foreground block text-xs">{units(r.inTransit)} on the way</span>
-                  </TableCell>
-                  <TableCell className="min-w-36 text-right whitespace-normal">
-                    {/* One truth with card 1 (the shortfall maths): what is due this week
-                        covers the gap, or leaves a shortfall to order. */}
-                    {r.shortfall ? (
-                      <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> {units(r.shortfall)} short by {by}: order now
-                      </Badge>
-                    ) : (
-                      // The same phrase as the cards (cover.when): one rule, one date.
-                      <Tone level="warn">
-                        {units(r.gap)} short on the shelf; {r.coverText ?? `covered by ${by}`}
-                        {r.cover.some((c) => c.overdue) ? `. One arrival is ${count(r.cover.find((c) => c.overdue)!.daysOverdue, "day")} overdue.` : ""}
+              {b.week.short.map((r) => {
+                // Each cell is one plain fact, so a row reads once, left to right.
+                const late = r.cover.filter((c) => c.overdue)
+                return (
+                  <TableRow key={r.productId} data-short-row>
+                    <TableCell className="whitespace-normal">
+                      <Link to={`/lots/${r.productId}`} className="inline-flex min-h-12 items-center font-medium underline underline-offset-4">
+                        {r.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      <Tone level="bad" className="font-medium">
+                        {units(r.gap)} short now
                       </Tone>
-                    )}
-                  </TableCell>
-                  {/* Every text cell wraps (one cover per line), so the table stays in the card at 1280. */}
-                  <TableCell className="whitespace-normal sm:min-w-64">
-                    {r.cover.length ? (
-                      r.cover.map((c) => (
-                        <Tooltip key={(c.shipmentId ?? "") + c.poId + c.date}>
-                          <TooltipTrigger asChild>
-                            <Link to={`/suppliers/${c.supplierId}`} className="flex min-h-12 items-center gap-1.5 py-1 underline underline-offset-4">
-                              <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
-                              {c.kind === "shipment"
-                                ? `${shipRef(c)}: ${units(c.quantity)} due ${day(c.date)}`
-                                : `${c.supplier} ${shipRef(c)}: ${units(c.quantity)} due ${day(c.date)}`}
-                              {c.overdue ? ` (${count(c.daysOverdue, "day")} overdue)` : ""}
-                            </Link>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {c.kind === "shipment" ? `In transit from ${c.supplier}: chase the carrier` : "Still to ship: chase the supplier"}
-                          </TooltipContent>
-                        </Tooltip>
-                      ))
-                    ) : (
-                      <Badge variant="destructive" data-status>
-                        <PackageX aria-hidden /> Nothing arrives in time: order now
-                      </Badge>
-                    )}
-                    {r.reorder && <Fallback r={r} />}
-                  </TableCell>
-                </TableRow>
-              ))}
+                      <span className="text-muted-foreground block text-xs">
+                        needs {units(r.need)}, has {units(r.shippable)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">{units(r.arriving)} on the way</TableCell>
+                    <TableCell className="min-w-36 whitespace-normal">
+                      {/* One truth with card 1 (the shortfall maths): what is due this week
+                          covers the gap, or leaves a shortfall to order. */}
+                      {r.shortfall ? (
+                        <Badge variant="destructive" data-status>
+                          <PackageX aria-hidden /> {units(r.shortfall)} will not come by {by}: order now
+                        </Badge>
+                      ) : (
+                        // The same phrase as the cards (cover.when): one rule, one date.
+                        <Tone level="warn">{r.when ?? `in by ${by}`}</Tone>
+                      )}
+                    </TableCell>
+                    {/* Every text cell wraps (one delivery per line), so the table stays in the card at 1280. */}
+                    <TableCell className="whitespace-normal sm:min-w-64">
+                      {late.length
+                        ? late.map((c) => (
+                            <Tooltip key={(c.shipmentId ?? "") + c.poId + c.date}>
+                              <TooltipTrigger asChild>
+                                <Link
+                                  to={`/suppliers/${c.supplierId}`}
+                                  aria-label={`Chase ${shipRef(c)}: ${units(c.quantity)} from ${c.supplier}, ${count(c.daysOverdue, "day")} late`}
+                                  className="flex min-h-12 items-center gap-1.5 py-1 underline underline-offset-4"
+                                >
+                                  <Truck className="text-muted-foreground size-5 shrink-0" aria-hidden />
+                                  {`${units(c.quantity)} from ${c.supplier}, ${count(c.daysOverdue, "day")} late`}
+                                </Link>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                {c.kind === "shipment" ? `${shipRef(c)}: in transit, chase the carrier` : `${shipRef(c)}: still to ship, chase the supplier`}
+                              </TooltipContent>
+                            </Tooltip>
+                          ))
+                        : r.cover.length === 0 && (
+                            <Badge variant="destructive" data-status>
+                              <PackageX aria-hidden /> Nothing arrives in time: order now
+                            </Badge>
+                          )}
+                      {late.length === 0 && r.cover.length > 0 && <span className="text-muted-foreground">None</span>}
+                      {r.reorder && <Fallback r={r} />}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         )}

@@ -121,6 +121,28 @@ def markdown_details(m):
     return out
 
 
+def markdown_headline(expiring):
+    """The mark-down card's face: 'Mark down 53% of stock ($344,561 at cost).' The units,
+    weeks and lots are under Details."""
+    b = expiring.get("baskets") or {}
+    m = expiring.get("summary") or {}
+    value = b.get("markdownValue", expiring["valueExpiring"])
+    share = f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits") else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit")
+    return f"Mark down {share} ({plain.money0(value)} at cost)."
+
+
+def markdown_face_step(expiring):
+    """The mark-down card's next step, no counts: 'Start with the lots that expire by Fri 18
+    Dec.', after this week's baskets when they may take near-dated lots. None when no lot."""
+    m = expiring.get("summary") or {}
+    if not m.get("weeks"):
+        return None
+    by = plain.day(m["weeks"][0]["to"])
+    if (expiring.get("baskets") or {}).get("units"):
+        return f"First pack this week's baskets from these lots, soonest first; then mark down the lots that expire by {by}."
+    return f"Start with the lots that expire by {by}."
+
+
 def basket_step(expiring):
     """'First pack 4,983 into this week's 1,044 baskets: lots with over 14 days left.' or None."""
     b = expiring.get("baskets") or {}
