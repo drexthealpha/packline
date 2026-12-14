@@ -26,7 +26,7 @@ import {
 import { Link } from "react-router"
 import { toast } from "sonner"
 
-import { Tone, thresholdLevel, type Level } from "@/components/badges"
+import { SeverityBadge, Tone, thresholdLevel, type Level } from "@/components/badges"
 import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -144,6 +144,8 @@ function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, previe
               <span className="inline-flex items-center gap-1" data-owner>
                 <UserRound className="size-5" aria-hidden /> {card.owner}
               </span>
+              {/* High severity (as its SCO issue): the mark-down at SCO's warning level, an order that cannot wait. */}
+              {!done && card.severity <= 1 && <SeverityBadge severity={card.severity} />}
               {done && (
                 <Badge variant="secondary" data-status>
                   <Check aria-hidden /> Done

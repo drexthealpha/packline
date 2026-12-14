@@ -85,8 +85,8 @@ def test_expiring_card_is_one_line_with_a_value(data):
     b = board.monday_board(data, "2026-12-11")
     line = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]
     card = line["text"]
-    assert card == ("Mark down 59,586 units ($318,734 at cost), too close to expiry for stores. "
-                    "Pack 4,983 more into this week's baskets first.")
+    assert card == ("Mark down 48% of stock: 59,586 units, $318,734 at cost (46% of its value). "
+                    "Pack 4,983 into baskets first.")
     assert len(card) <= 128 and "lot " not in card
     assert "Stores take only lots with more than 21 days left. Baskets ship within 7 days" in line["nextStep"]
     e = b["expiring"]

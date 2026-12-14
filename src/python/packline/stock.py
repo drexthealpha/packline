@@ -1,5 +1,6 @@
 """Stock: lots that expire, the mark-down and its next step, what is still to come of an item."""
 from collections import defaultdict
+from datetime import timedelta
 
 from . import lots, packweek, plain
 from .dates import to_date, to_number
@@ -58,6 +59,68 @@ def expiring_next_step(markdown):
             f"(expiry {plain.day(first['expirationDate'])}); {plain.count(len(rows) - 1, 'lot')} follow.")
 
 
+# SCO's warning threshold on KPI StockExpiringRate (kpi/StockExpiringRate.json): at or above
+# it, the mark-down is no routine task but a decision for the manager.
+MARKDOWN_WARN_PCT = 25
+
+
+def markdown_summary(expiring, inventory, po_lines, asof):
+    """The mark-down as a decision, not a list: its share of all stock on hand by units and by
+    value at cost (PO unit cost, lots.unit_costs), whether it is at SCO's warning level, and
+    what to do first: the units by expiry week (soonest first) and the biggest lots by value.
+    Counts the units left to mark down once this week's baskets have taken theirs (markDown)."""
+    asof = to_date(asof)
+    cost = lots.unit_costs(po_lines)
+    on_hand = sum(to_number(_g(r, "Quantity")) * cost.get(_g(r, "ProductId"), 0)
+                  for r in inventory if to_number(_g(r, "Quantity")) > 0)
+    rows = [l for l in expiring.get("markdown") or [] if l.get("markDown", l["quantity"]) > 0]
+    weeks = {}
+    for l in rows:
+        n = l.get("markDown", l["quantity"])
+        w = weeks.setdefault(l["week"], {"days": l["week"], "units": 0.0, "value": 0.0, "lots": 0,
+                                         "to": (asof + timedelta(days=int(l["week"].split("-")[1]))).isoformat()})
+        w["units"] += n
+        w["value"] += n * (l.get("unitCost") or 0)
+        w["lots"] += 1
+    for w in weeks.values():
+        w["value"] = round(w["value"], 2)
+    big = sorted(rows, key=lambda l: (-(l.get("markDown", l["quantity"]) * (l.get("unitCost") or 0)), l["lotId"] or ""))[:2]
+    units = sum(w["units"] for w in weeks.values())
+    value = round(sum(w["value"] for w in weeks.values()), 2)
+    total = expiring.get("unitsOnHand") or 0
+    return {"units": units, "value": value, "valueOnHand": round(on_hand, 2),
+            "pctUnits": round(100.0 * units / total, 1) if total else 0.0,
+            "pctValue": round(100.0 * value / on_hand, 1) if on_hand else 0.0,
+            "severe": expiring.get("pctExpiring", 0) >= MARKDOWN_WARN_PCT, "warnPct": MARKDOWN_WARN_PCT,
+            "weeks": sorted(weeks.values(), key=lambda w: w["to"]),
+            "biggest": [{"lotId": l["lotId"], "name": l["name"], "units": l.get("markDown", l["quantity"]),
+                         "value": round(l.get("markDown", l["quantity"]) * (l.get("unitCost") or 0), 2),
+                         "expirationDate": l["expirationDate"]} for l in big]}
+
+
+def markdown_first_step(m):
+    """'Start with the 21,721 units that expire by Fri 18 Dec ($100,981).' or None."""
+    if not m.get("weeks"):
+        return None
+    w = m["weeks"][0]
+    return (f"Start with the {plain.num(w['units'])} units that expire by {plain.day(w['to'])} "
+            f"({plain.money0(w['value'])}).")
+
+
+def markdown_details(m):
+    """The rest of the decision, one line each: the later weeks, the biggest lots, the warning."""
+    out = []
+    if len(m.get("weeks") or []) > 1:
+        out.append("Then " + "; then ".join(f"{plain.num(w['units'])} by {plain.day(w['to'])} ({plain.money0(w['value'])})"
+                                             for w in m["weeks"][1:]) + ".")
+    if m.get("biggest"):
+        out.append("Biggest lots: " + "; ".join(f"{l['name']}, {plain.num(l['units'])} units ({plain.money0(l['value'])}), "
+                                                 f"expires {plain.day(l['expirationDate'])}" for l in m["biggest"]) + ".")
+    if m.get("severe"):
+        out.append(f"That is over SCO's warning level of {m['warnPct']}% of stock: a manager should sign off.")
+    return out
+
+
 def basket_step(expiring):
     """'First pack 4,983 into this week's 1,044 baskets: lots with over 14 days left.' or None."""
     b = expiring.get("baskets") or {}
@@ -70,17 +133,20 @@ def basket_step(expiring):
 def expiring_text(expiring, week):
     """The mark-down line, as a decision Sam can defend: (card text, why). Stores take a lot
     only while it has more than 21 days left (task 2's rule), so none of these lots ships as
-    stock. Before marking them down, this week's baskets take what they can (markdown.py:
-    open store orders and the demand plan, through the bill of materials, from lots still in
-    date a week after the baskets ship); only the rest is marked down."""
+    stock. The card text gives the share of all stock by units and by value at cost
+    (markdown_summary), so its size is plain. If this week's baskets may take near-dated lots
+    (markdown.py), they take theirs first and only the rest is marked down. The text fits
+    SCO's 128-character issue description."""
     w = expiring["windowDays"]
     b = expiring.get("baskets") or {}
+    m = expiring.get("summary") or {}
     md_units = b.get("markdownUnits", expiring["unitsExpiring"])
     md_value = b.get("markdownValue", expiring["valueExpiring"])
-    text = (f"Mark down {plain.count(md_units, 'unit')} ({plain.money0(md_value)} at cost), too close to expiry "
-            f"for stores.")
+    share = f"{round(m['pctUnits'])}% of stock: " if m.get("pctUnits") else ""
+    of_value = f" ({round(m['pctValue'])}% of its value)" if m.get("pctValue") else ""
+    text = f"Mark down {share}{plain.count(md_units, 'unit')}, {plain.money0(md_value)} at cost{of_value}."
     if b.get("units"):
-        text += f" Pack {plain.num(b['units'])} more into this week's baskets first."
+        text += f" Pack {plain.num(b['units'])} into baskets first."
     why = f"Stores take only lots with more than {w} days left."
     if b.get("units"):
         why += (f" Baskets ship within 7 days, so lots with over {b['minDays']} days left still go in: "

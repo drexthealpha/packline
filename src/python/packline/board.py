@@ -17,7 +17,7 @@ from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_is
 from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, revenue_by_product,  # noqa: F401
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
-                    expiring_text, next_lot)
+                    expiring_text, markdown_details, markdown_first_step, markdown_summary, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -160,13 +160,12 @@ def plan_cards(items, ctx):
             card["details"] = [f"{plain.count(n, 'lot')}, {e['pctExpired']}% of stock on hand."]
         elif k == "expiring":
             e = ctx["expiring"]
-            b = e.get("baskets") or {}
-            card["headline"] = (f"Mark down {plain.count(b.get('markdownUnits', e['unitsExpiring']), 'unit')} "
-                                f"({plain.money0(b.get('markdownValue', e['valueExpiring']))} at cost).")
+            m = e.get("summary") or {}
+            card["headline"] = split_first(ctx["expiringText"])[0]
             first = basket_step(e)
-            card["nextStep"] = first or expiring_next_step(e["markdown"])
-            card["details"] = [ctx["expiringWhy"]] + ([expiring_next_step(e["markdown"])] if first else []) + [
-                "Each lot is its own SCO issue, listed on Issues in mark-down order."]
+            card["nextStep"] = first or markdown_first_step(m) or expiring_next_step(e["markdown"])
+            card["details"] = ([markdown_first_step(m)] if first and m.get("weeks") else []) + markdown_details(m) + [
+                ctx["expiringWhy"], "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
@@ -262,6 +261,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     for l in expiring["markdown"]:
         l["toBaskets"] = expiring["baskets"]["lots"].get(l["lotId"], 0.0)
         l["markDown"] = l["quantity"] - l["toBaskets"]
+    expiring["summary"] = markdown_summary(expiring, data["productInventory"], data["purchaseOrderLines"], asof)
     expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
     late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()),
@@ -355,7 +355,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, humidity)
-        step = (" ".join(x for x in (basket_step(expiring), expiring_next_step(expiring["markdown"]),
+        step = (" ".join(x for x in (basket_step(expiring), markdown_first_step(expiring["summary"]),
                                      expiring_text(expiring, week)[1]) if x) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
                 else chase_card[2] if k == "chase"
@@ -365,12 +365,15 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0] if uids else None, "uids": uids,
                              "owner": OWNER[k], "nextStep": step,
                              # A short part that what is due this week covers is less severe.
-                             "severity": 2 if k == "short" and not short_rows[r]["shortfall"] else SEVERITY[k]})
+                             "severity": 2 if k == "short" and not short_rows[r]["shortfall"]
+                             # A mark-down at SCO's warning level is a manager's decision: high.
+                             else 1 if k == "expiring" and expiring["summary"]["severe"] else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]
     by_name = {s["supplierId"]: s for s in suppliers}
     cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
+                                      "expiringText": expiring_text(expiring, week)[0],
                                       "suppliers": by_name, "chase": chase_card, "by": by})
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call})
                for r in week["atRisk"] if not r["shortfall"]]

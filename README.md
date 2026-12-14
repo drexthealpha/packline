@@ -123,7 +123,7 @@ weather fails (or with `--offline`), and is safe to run again.
 Python 3 and pytest (tested 3.13, 9.1); screen checks need Node.js 20.19 or later.
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 134 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 135 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page

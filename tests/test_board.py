@@ -205,14 +205,34 @@ def test_supplier_owes_part_shipped_balances_too(data):
 
 
 def test_expiring_line_has_a_next_step(data):
-    """The expiring line's next step: this week's baskets first, then the first lot of the
-    mark-down order (one of the 54 lots goes into baskets whole)."""
+    """The expiring line's next step: this week's baskets first, then the soonest expiry week
+    of the mark-down (markdown_summary)."""
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
-    first = b["expiring"]["markdown"][0]
     assert line["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
-    assert f" Then mark down {first['quantity']:,.0f} {first['name']} first" in line["nextStep"]
-    assert "52 lots follow" in line["nextStep"] and "Issues page" not in line["nextStep"]
+    assert " Start with the 21,721 units that expire by Fri 18 Dec ($100,981)." in line["nextStep"]
+    assert "Issues page" not in line["nextStep"]
+
+
+def test_markdown_is_a_decision_with_its_size_and_first_step(data):
+    """The mark-down is half the stock, so the card says so: its share of units and of value
+    at cost, SCO's warning level (25% on StockExpiringRate) makes it high severity, and it is
+    split into what Sam does first: by expiry week, soonest first, and the biggest lots."""
+    import json
+    import os
+    b = board.monday_board(data, "2026-12-11")
+    m = b["expiring"]["summary"]
+    kpi = json.load(open(os.path.join(os.path.dirname(__file__), "..", "kpi", "StockExpiringRate.json")))
+    assert m["warnPct"] == kpi["warningThreshold"] and m["severe"]
+    assert sum(w["units"] for w in m["weeks"]) == m["units"] == b["expiring"]["baskets"]["markdownUnits"]
+    assert round(sum(w["value"] for w in m["weeks"]), 2) == m["value"] == b["expiring"]["baskets"]["markdownValue"]
+    card = next(c for c in b["cards"] if c["kind"] == "expiring")
+    line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
+    assert line["severity"] == 1 and card["severity"] == 1
+    assert card["headline"].startswith(f"Mark down {round(m['pctUnits'])}% of stock: ")
+    assert f"({round(m['pctValue'])}% of its value)" in card["headline"]
+    assert any(d.startswith("Biggest lots: ") for d in card["details"])
+    assert any("warning level of 25% of stock" in d for d in card["details"])
 
 
 def test_supplier_detail_agrees_with_the_scorecard(data):
