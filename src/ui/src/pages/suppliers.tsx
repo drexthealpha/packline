@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { logged, money, num1, pct } from "@/lib/format"
+import { logged, money, num1, pct, units } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -62,9 +62,10 @@ export default function SuppliersPage() {
   const navigate = useNavigate()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
-  // The same rule as Monday's call lines: called today. Calls are for today, not in a preview.
+  // The plan's call list (board.CALL_RULE, callRank), in its order, less those called today.
+  // Calls are for today, not in a preview.
   const preview = useAsOf()
-  const toCall = preview ? undefined : b?.suppliers.find((s) => s.openPOsDueSoon && s.standing !== "Reliable" && !s.called)
+  const toCall = preview ? undefined : b?.suppliers.filter((s) => s.callRank && !s.called).sort((a, c) => a.callRank! - c.callRank!)[0]
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -76,6 +77,11 @@ export default function SuppliersPage() {
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">{row.original.name}</span>
+            {row.original.callWhy && !row.original.called && (
+              <span className="text-warning flex w-full items-start gap-1 text-sm" data-call-why data-user-content>
+                <PhoneOutgoing className="mt-0.5 size-4 shrink-0" aria-hidden /> Call today: {row.original.callWhy}
+              </span>
+            )}
             {row.original.called && row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -131,8 +137,8 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "Due in 7 days", className: "text-right" },
-        header: ({ column }) => <SortHeader column={column} title="Due in 7 days" align="right" />,
+        meta: { label: "POs owed", className: "text-right" },
+        header: ({ column }) => <SortHeader column={column} title="POs owed" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (
             <Tooltip>
@@ -141,7 +147,10 @@ export default function SuppliersPage() {
                   <CalendarClock aria-hidden /> {row.original.openPOsDueSoon}
                 </Badge>
               </TooltipTrigger>
-              <TooltipContent>{money(row.original.openPOValueDueSoon)} not shipped yet</TooltipContent>
+              <TooltipContent>
+                {units(row.original.unitsOwedSoon ?? 0)} units, {money(row.original.openPOValueDueSoon)} still to ship
+                {row.original.partShippedDueSoon ? `; ${row.original.partShippedDueSoon} part-shipped` : ""}
+              </TooltipContent>
             </Tooltip>
           ) : (
             <span className="text-muted-foreground">0</span>
@@ -188,8 +197,8 @@ export default function SuppliersPage() {
             />
           }
         >
-          {/* The numbers are data; the button names the supplier. */}
-          <span data-user-content>{toCall.openPOsDueSoon}</span> of <span data-user-content>{b?.suppliers.reduce((t, s) => t + s.openPOsDueSoon, 0) ?? 0}</span> POs due within 7 days.
+          {/* Why, from the board's one call rule; the button names the supplier. */}
+          Call this supplier first. Why: <span data-user-content>{toCall.callWhy}</span>.
         </NextStep>
       )}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -202,6 +211,7 @@ export default function SuppliersPage() {
               <CardTitle>Scores</CardTitle>
               <CardDescription data-user-content>
                 {b.standingRule ?? "Score: on time and in full, recent weeks first."}
+                {b.callRule ? ` ${b.callRule}` : ""}
                 {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
               </CardDescription>
             </CardHeader>

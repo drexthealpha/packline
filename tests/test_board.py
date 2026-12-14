@@ -130,7 +130,7 @@ def test_revenue_shipped_and_booked(data):
 def test_board_names_the_suppliers_to_call(data):
     b = board.monday_board(data, "2026-12-11")
     calls = [a for a in b["actions"] if a.startswith("Call ")]
-    assert calls and "Prairie Crunch Snacks" in calls[0]
+    assert calls and "Cocoa Ridge Chocolatiers" in calls[0] and "Prairie Crunch Snacks" in calls[1]
     assert len(b["nextLots"]) == 16
 
 
@@ -145,16 +145,58 @@ def test_action_items_match_the_sentences(data):
     assert calls and all(r.startswith("SUP-") for r in calls)
 
 
-def test_only_red_standings_get_a_monday_call(data):
-    """A call line is for a supplier in the red bands of the standing (Very poor, Poor);
-    Cocoa Ridge, Watch at 89.5% on time, stays on the Suppliers page."""
+def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
+    """Call today (board.CALL_RULE): a supplier holding an overdue arrival a short item waits
+    on (Cocoa Ridge, Watch at 89.5% on time vs the PO date, holds the Candy Canes shipment
+    d9882c88, 2 days past its committed date), then the Poor and Very poor suppliers that owe
+    POs this week. Every page reads the same callWhy and callRank."""
     b = board.monday_board(data, "2026-12-11")
-    standing = {s["supplierId"]: s for s in b["suppliers"]}
+    by_id = {s["supplierId"]: s for s in b["suppliers"]}
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
-    assert calls == ["SUP-0005", "SUP-0002"]
-    assert all(standing[r]["standing"] in ("Very poor", "Poor") for r in calls)
-    cocoa = next(s for s in b["suppliers"] if s["name"].startswith("Cocoa Ridge"))
-    assert cocoa["standing"] == "Watch" and cocoa["supplierId"] not in calls
+    assert calls == ["SUP-0003", "SUP-0005", "SUP-0002"]
+    assert [by_id[r]["callRank"] for r in calls] == [1, 2, 3]
+    assert all(by_id[r]["callWhy"] for r in calls)
+    assert not any(s["callWhy"] or s["callRank"] for s in b["suppliers"] if s["supplierId"] not in calls)
+    cocoa = by_id["SUP-0003"]
+    assert cocoa["standing"] == "Watch" and cocoa["overdueInTransit"] == 8
+    assert cocoa["callWhy"] == "holds the overdue Candy Canes (12 ct) shipment"
+    card = next(a for a in b["actionItems"] if a["ref"] == "SUP-0003")
+    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): short Candy Canes (12 ct) wait on its PO 2f68421d, 2 days overdue.")
+    assert "8 shipments past the committed date; 10 POs owe 2,410 units by Fri 18 Dec (7 part-shipped)." in card["text"]
+    assert card["nextStep"].startswith("Start with PO 2f68421d (FedEx d9882c88)")
+    prairie = next(a for a in b["actionItems"] if a["ref"] == "SUP-0005")
+    assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs owe 3,203 units by Fri 18 Dec (8 part-shipped).")
+    chase = next(a for a in b["actionItems"] if a["kind"] == "chase")
+    assert chase["nextStep"].endswith("Ask Cocoa Ridge Chocolatiers, Prairie Crunch Snacks and Golden Oven Bakery on their calls below.")
+
+
+def test_supplier_owes_part_shipped_balances_too(data):
+    """The supplier sheet and the call cover every PO the supplier still owes this week, the
+    part-shipped balances included, with the units the shortage maths counts as incoming
+    (packweek.incoming_supply). SQL on SC_Data gives the same: 50 part-shipped POs owe
+    10,655 units by Fri 18 Dec (Prairie 8 owe 1,253); Prairie in all: 11 POs, 3,203 units."""
+    from collections import defaultdict
+    from packline import packweek
+    b = board.monday_board(data, "2026-12-11")
+    by_id = {s["supplierId"]: s for s in b["suppliers"]}
+    sup = packweek.incoming_supply(data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
+                                   data["supplyShipmentLines"], (), "2026-12-11")
+    incoming = defaultdict(float)
+    for rows in sup.values():
+        for r in rows:
+            if r["kind"] == "po" and r["date"] <= "2026-12-18":
+                incoming[r["supplierId"]] += r["quantity"]
+    part = [0, 0.0]
+    for sid, s in by_id.items():
+        d = board.supplier_detail(data, sid, "2026-12-11")
+        due = [p for p in d["openPOs"] if p["dueSoon"]]
+        assert len(due) == s["openPOsDueSoon"] and sum(p["unitsLeft"] for p in due) == s["unitsOwedSoon"] == incoming[sid]
+        part[0] += sum(p["partShipped"] for p in due)
+        part[1] += sum(p["unitsLeft"] for p in due if p["partShipped"])
+    assert part == [50, 10655.0]
+    assert (by_id["SUP-0005"]["openPOsDueSoon"], by_id["SUP-0005"]["partShippedDueSoon"], by_id["SUP-0005"]["unitsOwedSoon"]) == (11, 8, 3203.0)
+    po = next(p for p in board.supplier_detail(data, "SUP-0005", "2026-12-11")["openPOs"] if p["poId"].startswith("140ed512"))
+    assert po["partShipped"] and (po["unitsOrdered"], po["unitsLeft"]) == (640.0, 380.0)
 
 
 def test_expiring_line_has_a_next_step(data):
@@ -343,14 +385,12 @@ def test_every_overdue_shipment_is_on_the_plan(data, dataset):
         d = board.supplier_detail(data, l["supplierId"], "2026-12-11")["overdueInTransit"]
         assert l["count"] == by_id[l["supplierId"]]["overdueInTransit"] == len(d)
         assert [r["daysLate"] for r in d] == sorted((r["daysLate"] for r in d), reverse=True)
-        # oldest first, each by its PO and carrier, in the sheet's order
-        assert l["text"].split(": ", 1)[1].startswith(board.ship_ref(d[0]))
-        assert l["text"].index(d[-1]["shipmentId"][:8]) >= l["text"].index(d[0]["shipmentId"][:8])
+        # scannable: the count and the oldest; the shipments by PO and carrier are on the sheet
+        assert l["oldest"] == d[0]["daysLate"] and not any(r["shipmentId"][:8] in l["text"] for r in d)
     cocoa = next(l for l in line["lines"] if l["supplierId"] == "SUP-0003")
-    assert cocoa["text"].startswith("Cocoa Ridge Chocolatiers, 8: PO 34369205 (FedEx 7e2e1d68) 8 days,")
-    assert "PO 2f68421d (FedEx d9882c88) 2 days" in cocoa["text"]
+    assert cocoa["text"] == "Cocoa Ridge Chocolatiers: 8 shipments, oldest 8 days late"
     hollow = line["lines"][0]
-    assert hollow["text"].startswith("Harvest Hollow Nut Co., 4: PO b2bded6f (DHL b78908ef) 9 days,")
+    assert hollow["text"] == "Harvest Hollow Nut Co.: 4 shipments, oldest 9 days late"
     assert "tracking number (SCO has none)" in line["nextStep"]
 
 
@@ -374,6 +414,20 @@ def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
         h = dict(hum, source=source, issuedAt="2026-12-10T11:05:04+00:00")
         texts[source] = next(a["text"] for a in board.monday_board(data, "2026-12-11", h)["actionItems"] if a["kind"] == "damp")
         assert "real" not in texts[source].lower()
-    assert "(live forecast):" in texts["nws"]
-    assert "(forecast recorded Thu 10 Dec, replayed):" in texts["mock"]
+    assert "(live forecast, actual dates):" in texts["nws"]
+    assert "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec):" in texts["mock"]
     assert "(forecast):" in texts[None]
+
+
+def test_late_orders_say_what_holds_them_up(data):
+    """Each late store order names its basket and the part of it short on the shelf this week
+    (bill of materials against stock with more than 21 days left, packweek): 31 of the 82 wait
+    on Candy Canes, the only short part; the other 51 have every part on the shelf."""
+    b = board.monday_board(data, "2026-12-11")
+    late = b["lateSalesOrders"]
+    assert (late["count"], late["heldByStock"]) == (82, 31)
+    assert all(o["baskets"] for o in late["orders"])
+    assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
+    line = next(a for a in b["actionItems"] if a["kind"] == "late")
+    assert line["nextStep"] == ("Ship the 51 with every part on the shelf first, oldest first; 31 wait on "
+                                "Candy Canes (12 ct), short on the shelf. Tell the stores the new date.")

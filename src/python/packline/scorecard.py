@@ -27,8 +27,9 @@ STANDINGS = [
     (80, "Watch", "Chase open POs due within 7 days."),
     (90, "Reliable", "No action."),
 ]
-RULE = ("Standing comes from the lower of the score (on time and in full, recent weeks first) and the on-time "
-        "figure: under 60 Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green).")
+RULE = ("Standing comes from the lower of the score (on time and in full, recent weeks first) and on time against "
+        "the PO date: under 60 Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green). "
+        "Overdue counts from the carrier's committed date, so any standing can have overdue shipments.")
 
 
 def _get(row, key):

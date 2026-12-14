@@ -360,7 +360,7 @@ OWNER = {"short": "Purchasing", "chase": "Purchasing", "call": "Sam", "pull": "W
 NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due within 7 days does not cover the gap, order now.",
     "chase": "Ask each supplier or carrier for a new date; log what they say with Call on the supplier.",
-    "call": "Call the supplier, confirm ship dates of the POs due within 7 days, log the call.",
+    "call": "Call the supplier, confirm ship dates of the POs due this week, part-shipped balances too; log the call.",
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
@@ -370,6 +370,58 @@ NEXT_STEP = {
 
 
 CALL_STANDINGS = ("Very poor", "Poor")
+CALL_RULE = ("Call today: a supplier that holds an overdue arrival a short item waits on, or a Poor or "
+             "Very poor one that still owes POs this week.")
+
+
+def call_why(s):
+    """Why Sam calls this supplier today, in a few words, or None: the one rule (CALL_RULE) the
+    plan's call cards, Suppliers and the supplier sheet use. Overdue counts from the carrier's
+    committed arrival (packweek.days_overdue), standing from the PO date, so a Watch or
+    Reliable supplier can still hold the shipment a short item waits on."""
+    why = []
+    if s.get("chase"):
+        c = s["chase"][0]
+        why.append(f"holds the overdue {c['part']} shipment" if c["kind"] == "shipment" else f"owes the overdue {c['part']} PO")
+    if s["standing"] in CALL_STANDINGS and s["openPOsDueSoon"]:
+        why.append(f"{s['standing']}, owes {plain.count(s['openPOsDueSoon'], 'PO')} this week")
+    return "; ".join(why) or None
+
+
+def call_step(s, by):
+    """The call card's next step: the overdue arrival a short item waits on first, then a date
+    for every PO still owed by `by` (part-shipped balances too) and each overdue shipment."""
+    out = ""
+    if s.get("chase"):
+        c = s["chase"][0]
+        out = f"Start with {ship_ref(c)}: a firm date{'' if c.get('tracking') else ' and the tracking number'}. "
+    return out + (f"Confirm a ship date for each PO due by {plain.day(by)}, part-shipped balances too, and a new "
+                  f"date for each shipment past its committed date; log the call.")
+
+
+def owed_text(s, by):
+    """'11 POs owe 3,203 units by Fri 18 Dec (8 part-shipped)'."""
+    part = f" ({s['partShippedDueSoon']} part-shipped)" if s.get("partShippedDueSoon") else ""
+    return (f"{plain.count(s['openPOsDueSoon'], 'PO')} {'owes' if s['openPOsDueSoon'] == 1 else 'owe'} "
+            f"{plain.count(s['unitsOwedSoon'], 'unit')} by {plain.day(by)}{part}")
+
+
+def call_text(s, by):
+    """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
+    characters keep), then the record and what Sam holds them to on the phone: the shipments
+    past the committed date and what is owed by `by`, part-shipped balances included."""
+    rest = [f"On time {s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}"]
+    if s.get("chase"):
+        c = s["chase"][0]
+        po = f"PO {c['poId'][:8]}" if c.get("poId") else ship_ref(c)
+        why = f"short {c['part']} wait on its {po}, {plain.count(c['daysOverdue'], 'day')} overdue"
+    else:
+        why = owed_text(s, by)
+    if s["overdueInTransit"]:
+        rest.append(f"{plain.count(s['overdueInTransit'], 'shipment')} past the committed date")
+    if s.get("chase") and s["openPOsDueSoon"]:
+        rest.append(owed_text(s, by))
+    return f"Call {s['name']} ({s['standing']}): {why}. " + "; ".join(rest) + "."
 
 
 def expiring_next_step(markdown):
@@ -649,15 +701,20 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     chase_card = chase_overdue(overdue, {s["supplierId"]: s["name"] for s in suppliers})
     if chase_card:
         todo.append(("chase", None, chase_card[0]))
-    # A call line only for a supplier in the red bands of the standing (Very poor, Poor) with
-    # POs due this week. Watch (amber) suppliers stay on the Suppliers page, not on Monday's
-    # list; an overdue shipment that blocks a part is chased on its "short" line.
+    # One call rule (call_why): the supplier holding an overdue arrival a short item waits on
+    # first, then the Poor and Very poor ones that owe POs this week, worst on time first.
+    by = to_date(asof) + timedelta(days=week["days"])
+    to_call = sorted((s for s in suppliers if call_why(s)), key=lambda s: not s.get("chase"))
     for s in suppliers:
-        if s["standing"] in CALL_STANDINGS and s["openPOsDueSoon"]:
-            todo.append(("call", s["supplierId"],
-                f"Call {s['name']} ({s['standing']}, score {plain.num(s['score'], 1)}): on time "
-                f"{s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}; "
-                f"{plain.count(s['openPOsDueSoon'], 'unshipped PO')} due within 7 days."))
+        s["callWhy"] = call_why(s)
+        s["callRank"] = to_call.index(s) + 1 if s in to_call else None
+    for s in to_call:
+        todo.append(("call", s["supplierId"], call_text(s, by)))
+    if chase_card and to_call:
+        called = [s["name"] for s in to_call if s["overdueInTransit"]]
+        if called:
+            chase_card = (chase_card[0], chase_card[1], chase_card[2] + " Ask " + (", ".join(called[:-1]) + " and "
+                          if len(called) > 1 else "") + called[-1] + " on " + ("their calls" if len(called) > 1 else "its call") + " below.")
     if writeoff:
         todo.append(("pull", None,
                      f"Pull {plain.count(expiring['unitsExpired'], 'expired unit')} in "
@@ -688,6 +745,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         step = (expiring_text(expiring, week)[1] + " " + expiring_next_step(expiring["markdown"]) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
                 else chase_card[2] if k == "chase"
+                else call_step(by_sup[r], by) if k == "call"
+                else late_step(late) if k == "late"
                 else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0] if uids else None, "uids": uids,
                              "owner": OWNER[k], "nextStep": step,
@@ -696,9 +755,12 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
-            "suppliers": suppliers, "standingRule": scorecard.RULE,
+            "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
-            "week": week, "nextLots": pick, "humidity": humidity}
+            "week": week, "nextLots": pick, "humidity": humidity,
+            # Where the stock is: the site of each inventory row, by name (no bins in the data).
+            "sites": {_g(l, "uid"): _g(l, "Name") for l in data.get("locations", ())
+                      if _g(l, "uid") in {_g(r, "siteLocationId") for r in data["productInventory"]}}}
 
 
 # ---------------------------------------------------------------- overdue shipments
