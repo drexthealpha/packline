@@ -231,7 +231,7 @@ Method TestCoverPlanMatchesSQL()
         continue:(rs.due = "")||(rs.due > by)
         set n = n + 1, units = $get(units) + rs.q
         if '$data(f(rs.sid)) set f(rs.sid) = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson(rs.sid, "2026-12-11")).forecast
-        set a(n) = $lb(rs.q, rs.due, f(rs.sid).chanceLate / 100, $select(f(rs.sid).daysWhenLate < 1.5: 1, 1: (f(rs.sid).daysWhenLate + 0.5) \ 1), f(rs.sid).record)
+        set a(n) = $lb(rs.q, rs.due, f(rs.sid).chanceLate / 100, $select(f(rs.sid).daysWhenLate < 1.5: 1, 1: (f(rs.sid).daysWhenLate + 0.5) \ 1), f(rs.sid).record.%ToJSON())
     }
     set it = p.arrivals.%GetIterator(), pn = 0, pu = 0
     while it.%GetNext(, .x) { set pn = pn + 1, pu = pu + x.quantity }
@@ -241,7 +241,7 @@ Method TestCoverPlanMatchesSQL()
     for i = 1:1:n {
         set $lb(q, due, late, days, rec) = a(i)
         if due < asof {
-            set over = asof - due, all = 0, inby = 0, ri = rec.%GetIterator()
+            set over = asof - due, all = 0, inby = 0, ri = ##class(%DynamicArray).%FromJSON(rec).%GetIterator()
             while ri.%GetNext(, .x) { if x >= over { set all = all + 1 set:(x - over)<=(day - asof) inby = inby + 1 } }
             set c = $select(all: inby / all, 1: 0)
         }
