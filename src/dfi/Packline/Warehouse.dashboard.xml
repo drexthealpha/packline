@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-Warehouse.dashboard.DFI">
-<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Warehouse" folderName="Packline" title="CrunchCo warehouse, Fri 11 Dec" shared="true" public="true" locked="false" snapTo="true" snapGrid="true" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Warehouse" folderName="Packline" title="CrunchCo warehouse, Fri 11 Dec" shared="true" public="true" locked="false" backgroundImage="" snapTo="true" snapGrid="true" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
   <widget name="Today" type="scoreCardWidget" subtype="regular" title="Warehouse today" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="0" colSpanL="10" rowSpanL="2" showToolbar="false">
     <dataProperty name="" label="% expiring, 21 d" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpiring"/>
     <dataProperty name="" label="% expired" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpired"/>
@@ -11,7 +11,7 @@
     <dataProperty name="" label="Booked $" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="Revenue"/>
     <dataProperty name="" label="Shipped $" width="" align="" subtype="" style="" display="value" format="$#,#" valueColumn="false" dataValue="RevenueShipped"/>
   </widget>
-  <widget name="Suppliers" type="pivot" subtype="pivot" title="Supplier PO lines due by Fri 11 Dec: Yes on time in full, No missed (the KPIs SupplierOTIF and LatePOLines; filter: supplier)" dataSource="Packline/SupplierOnTime.pivot" homeRowL="2" homeColL="0" colSpanL="5" rowSpanL="4" showToolbar="true">
+  <widget name="Suppliers" type="pivot" subtype="pivot" title="PO lines due: Yes on time in full, No missed" dataSource="Packline/SupplierOnTime.pivot" homeRowL="2" homeColL="0" colSpanL="5" rowSpanL="4" showToolbar="true">
     <control name="SupplierFilter" action="applyFilter" target="Suppliers" targetProperty="[supplier].[H1].[name]" location="widget" type="auto" controlClass="" label="Supplier" title="Filters this table only: one supplier's PO lines. The other widgets cover every supplier." value="" text="" readOnly="false" valueList="" displayList="" activeWhen=""></control>
   </widget>
   <widget name="Revenue" type="pivot" subtype="pivot" title="Revenue booked by basket" dataSource="Packline/Revenue.kpi" homeRowL="2" homeColL="5" colSpanL="5" rowSpanL="4" showToolbar="true"/>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-SupplierOnTime.pivot.DFI">
-<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="PO lines due: on time in full or missed" cubeName="PacklineSupplierOTIF" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="true" columnTotals="true" measureLocation="columns" hideMeasures="1">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="PO lines due: on time in full or missed" cubeName="PacklineSupplierOTIF" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="true" columnTotals="true" measureLocation="columns" hideMeasures="1" cellWidth="80">
   <rowLevel spec="[supplier].[H1].[name].Members" text="Supplier"/>
   <columnLevel spec="{[otif].[H1].[flag].&amp;[Yes],[otif].[H1].[flag].&amp;[No]}" text="PO lines due"/>
   <measure spec="[Measures].[%COUNT]" text="PO lines"/>
