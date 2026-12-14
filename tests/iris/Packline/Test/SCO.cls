@@ -1,6 +1,6 @@
 /// What Packline reads from and writes to SCO goes through SCO's own API classes, and
 /// agrees with Packline's own Python rules. Run with scripts/test-iris.sh.
-Class Packline.Test.SCO Extends %UnitTest.TestCase
+Class Packline.Test.SCO Extends Packline.Test.Case
 {
 
 /// The on-time numbers the screens show come from SCO's SupplierOnTimeRate KPI; they must
@@ -110,6 +110,11 @@ Method TestCallsAreKept()
 /// 14 Dec shows neither.
 Method TestCallCountsForToday()
 {
+    // The start this test needs: today's call line still open. A reviewer may have logged
+    // the call already; the base class closes it again after the test.
+    set uid = "DO-"_$get(^Packline("AsOf"), "2026-12-11")_"-call-SUP-0005"
+    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
+    if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), "call line opened for the test")
     set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call logged")
     do $$$AssertEquals(out.uid, "DO-2026-12-11-call-SUP-0005", "it closes today's call line")
@@ -123,8 +128,6 @@ Method TestCallCountsForToday()
         do $$$AssertEquals(+s.called, day = "2026-12-11", day_": Suppliers counts the call today only")
         if $isobject(line) do $$$AssertEquals(line.status = "closed", day = "2026-12-11", day_": Monday's call line agrees")
     }
-    set uid = out.uid
-    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
 }
 
 /// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own

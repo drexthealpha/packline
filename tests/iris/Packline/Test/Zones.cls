@@ -1,6 +1,6 @@
 /// Packline's own dataset in SCO's data model (Packline.Zones, docs/DATASET.md), through
 /// the REST API. Run with scripts/test-iris.sh.
-Class Packline.Test.Zones Extends %UnitTest.TestCase
+Class Packline.Test.Zones Extends Packline.Test.Case
 {
 
 /// Setup defined the custom object and loaded the 672 readings; a second load adds none.

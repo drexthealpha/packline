@@ -1,5 +1,5 @@
 /// The board answers on the loaded data, and the numbers match the CSV-based tests.
-Class Packline.Test.Board Extends %UnitTest.TestCase
+Class Packline.Test.Board Extends Packline.Test.Case
 {
 
 Method TestBoardNumbers()

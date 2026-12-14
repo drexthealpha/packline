@@ -2,7 +2,7 @@
 /// UrlMap) with a request built in the process: 400 for a bad body or argument, and then
 /// nothing is changed in SCO; 404 for an unknown supplier, issue, item or route; 405 for a
 /// method the route does not take. Run with scripts/test-iris.sh.
-Class Packline.Test.API Extends %UnitTest.TestCase
+Class Packline.Test.API Extends Packline.Test.Case
 {
 
 /// A malformed body is a 400 and logs no call; a body that is not an object, or a note

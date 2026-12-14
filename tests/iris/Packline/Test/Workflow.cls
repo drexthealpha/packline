@@ -4,7 +4,7 @@
 /// service picks up work every 30 s). Each test works on its own rows (location
 /// LOC-PACKLINE-TEST, issue HUM-LOC-PACKLINE-TEST-...) and deletes them again by id, so the
 /// warehouse's rows in SCO are never touched. Run with scripts/test-iris.sh.
-Class Packline.Test.Workflow Extends %UnitTest.TestCase
+Class Packline.Test.Workflow Extends Packline.Test.Case
 {
 
 Parameter LOC = "LOC-PACKLINE-TEST";

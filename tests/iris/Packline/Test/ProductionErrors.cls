@@ -1,6 +1,6 @@
 /// The production's error stats (Packline.ProductionErrors, InterSystems Ideas DPI-I-772),
 /// through the REST API. Run with scripts/test-iris.sh.
-Class Packline.Test.ProductionErrors Extends %UnitTest.TestCase
+Class Packline.Test.ProductionErrors Extends Packline.Test.Case
 {
 
 /// A failed forecast fetch from the button is logged under the hourly service and counted

@@ -1,6 +1,6 @@
 /// The SQL lot rules (Packline.Lots) and the Python ones (packline.lots) must agree on
 /// every item of the loaded data. Run with scripts/test-iris.sh.
-Class Packline.Test.Lots Extends %UnitTest.TestCase
+Class Packline.Test.Lots Extends Packline.Test.Case
 {
 
 Method TestSameNextLotAsPython()

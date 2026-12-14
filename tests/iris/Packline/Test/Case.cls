@@ -1,0 +1,86 @@
+/// The base of every Packline test. The tests run in the live SC namespace, beside what a
+/// reviewer has done on the pages (a call logged, a card ticked off, a setting changed), so
+/// each test puts back what it found:
+///   before each test, the Packline settings (^Packline) and the state of every Packline
+///   issue in SCO (DO-, CALL-, HUM-, HUMO-, and the lot issues SCO's KPIs raise) are noted;
+///   after it, the settings are set back, a DO- or CALL- issue the test made is deleted, and
+///   every noted issue the test changed gets its old status, note and text back.
+/// A test that needs a starting state (a call line still open) sets it itself, and this
+/// puts the reviewer's state back after.
+Class Packline.Test.Case Extends %UnitTest.TestCase
+{
+
+/// The settings a test may change.
+Parameter SETTINGS = "WeatherBase,OutdoorIssue,HumidityThreshold,WarehouseTempC,Day21Ships,AsOf";
+
+/// The issue columns a test may change, put back as they were.
+Parameter COLUMNS = "status,resolutionNote,resolutionType,resolutionUser,closeTime,lastUpdatedTime,description,severity,issueData";
+
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    kill ^||PacklineTest
+    for i = 1:1:$length(..#SETTINGS, ",") {
+        set g = $piece(..#SETTINGS, ",", i)
+        if $data(^Packline(g)) # 10 set ^||PacklineTest("set", g) = ^Packline(g)
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue WHERE "_..Where())
+    while rs.%Next() {
+        set row = ""
+        for i = 1:1:$length(..#COLUMNS, ",") set row = row_$lb(rs.%GetData(i + 1))
+        set ^||PacklineTest("issue", rs.uid) = row
+    }
+    quit $$$OK
+}
+
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    for i = 1:1:$length(..#SETTINGS, ",") {
+        set g = $piece(..#SETTINGS, ",", i)
+        if $data(^||PacklineTest("set", g)) { set ^Packline(g) = ^||PacklineTest("set", g) } else { kill ^Packline(g) }
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue WHERE "_..Where())
+    while rs.%Next() {
+        set uid = rs.uid
+        if '$data(^||PacklineTest("issue", uid), was) {
+            // Made by the test: a "Do first" line or a call. (Other new issues, such as the
+            // hourly check's, are not the test's to delete.)
+            if ($extract(uid, 1, 3) = "DO-") || ($extract(uid, 1, 5) = "CALL-") set gone(uid) = ""
+            continue
+        }
+        set now = ""
+        for c = 1:1:$length(..#COLUMNS, ",") set now = now_$lb(rs.%GetData(c + 1))
+        if now '= was set back(uid) = was
+    }
+    set uid = ""
+    for { set uid = $order(gone(uid)) quit:uid=""  &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid) }
+    set sets = ""
+    for c = 1:1:$length(..#COLUMNS, ",") set sets = sets_$select(c > 1: ", ", 1: "")_$piece(..#COLUMNS, ",", c)_" = ?"
+    set st = ##class(%SQL.Statement).%New()
+    $$$QuitOnError(st.%Prepare("UPDATE SC_Data.Issue SET "_sets_" WHERE uid = ?"))
+    set uid = ""
+    for {
+        set uid = $order(back(uid), 1, was) quit:uid=""
+        set args = $listlength(was) + 1
+        for c = 1:1:$listlength(was) set args(c) = $listget(was, c)
+        set args(args) = uid
+        set res = st.%Execute(args...)
+        if res.%SQLCODE < 0 do $$$AssertTrue(0, "could not put back "_uid_": "_res.%Message)
+    }
+    // What the reviewer did on the pages reads as before the test.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status FROM SC_Data.Issue WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'")
+    while rs.%Next() {
+        if '$data(^||PacklineTest("issue", rs.uid), was) { do $$$AssertFailure(testname_" left "_rs.uid_" behind") continue }
+        if $listget(was, 1) '= rs.status do $$$AssertTrue(0, testname_" left "_rs.uid_" "_rs.status_", was "_$listget(was, 1))
+    }
+    kill ^||PacklineTest
+    quit $$$OK
+}
+
+/// The issues the tests can touch.
+ClassMethod Where() As %String
+{
+    quit "uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'"
+        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst'))"
+}
+
+}
