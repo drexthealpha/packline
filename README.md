@@ -23,8 +23,8 @@ cd packline
 ```
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo` (demo values,
-set in `packline.env`). Setup makes this user with a role that can use Packline and nothing else
-in IRIS. The image's admin, `superuser`/`SYS`, stays for the IRIS BI dashboard and SCO's own pages.
+set in `packline.env`). Setup makes this user with a role that can use Packline and view its IRIS BI
+dashboard, and nothing else in IRIS. SCO's admin pages need the image's admin, `superuser`/`SYS`.
 
 ![The plan page, served by SCO](docs/monday.png)
 
@@ -67,7 +67,7 @@ After a fresh `./setup.sh`:
    for 150 takes three lots and skips the lot with exactly 21 days left.
 7. **Weather** (recorded forecast): damp air from Tuesday morning. On **Issues**, the damp-air issue
    lists three responses written by SCO's workflow.
-8. **IRIS BI dashboard** (menu; sign in as `superuser`): on-time and late deliveries per supplier.
+8. **IRIS BI dashboard** (menu; sign in as `sam` again): on-time and late deliveries per supplier.
 
 ## How it works
 
@@ -85,7 +85,7 @@ An hourly service loads the forecast into SCO. The rules are one Python package,
 | 1 Supplier on-time KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u sam:packline-demo localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`, then `curl -u sam:packline-demo localhost:52773/api/SC/scdata/v1/issues` |
-| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; the pages; IRIS BI dashboard (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
+| 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; the pages; IRIS BI dashboard (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How the numbers are worked out:
 

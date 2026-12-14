@@ -1,6 +1,7 @@
 /// Packline's own sign-in user (packline.env, made by Packline.Setup.Users): it is not a
 /// superuser, its role holds only what Packline needs, and through the web gateway it can
-/// use Packline's pages and API but not the rest of IRIS. superuser still works.
+/// use Packline's pages and API and view the IRIS BI dashboard, but not the rest of IRIS.
+/// superuser still works.
 /// Run with scripts/test-iris.sh.
 Class Packline.Test.SignIn Extends Packline.Test.Case
 {
@@ -37,6 +38,35 @@ Method TestUserThroughTheGateway()
     do $$$AssertNotEquals(..Get("/api/atelier/v1/SC/docnames/CLS", user, pw), 200, "no access to the code for "_user)
     do $$$AssertEquals(..Get("/api/atelier/v1/SC/docnames/CLS", "superuser", "SYS"), 200, "which superuser has")
     do $$$AssertEquals(..Get("/packline/board", "superuser", "SYS"), 200, "superuser still works")
+}
+
+/// The same user opens the IRIS BI dashboard (its own web application, which asks for
+/// %DeepSee_Portal:U), view only; SCO's Interoperability pages (/csp/sc) stay closed to it.
+Method TestUserOpensTheBIDashboard()
+{
+    do ..Env(.user, .pw)
+    set path = "/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+    do $$$AssertEquals(..Page("/csp/packline-bi"_path, user, pw), "Dashboard Viewer", user_" opens the dashboard")
+    do $$$AssertEquals(..Page("/csp/packline-bi"_path), "Login IRIS", "no sign-in: the login page")
+    do $$$AssertEquals(..Page("/csp/sc"_path, user, pw), "Login IRIS", "SCO's own pages are not "_user_"'s")
+    new $namespace
+    set $namespace = "%SYS"
+    do ##class(Security.Roles).Get("PacklineUser", .r)
+    do $$$AssertTrue((","_r("Resources")_",") [ ",%DeepSee_Portal:U,", "PacklineUser views dashboards")
+    do $$$AssertNotTrue((","_r("Resources")_",") [ ",%DeepSee_PortalEdit:", "and does not edit them")
+}
+
+/// The title of a page through the web gateway, with Basic auth when user is given.
+ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %String
+{
+    set req = ##class(%Net.HttpRequest).%New()
+    set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80), req.Timeout = 30
+    if user '= "" set req.Username = user, req.Password = pw
+    quit:$$$ISERR(req.Get(path)) ""
+    set text = ""
+    if $isobject(req.HttpResponse.Data) { while 'req.HttpResponse.Data.AtEnd { set text = text_req.HttpResponse.Data.Read(32000) } }
+    else { set text = req.HttpResponse.Data }
+    quit $zstrip($piece($piece(text, "<title>", 2), "</title>"), "<>W")
 }
 
 /// Both write actions over curl with Basic auth as the user from packline.env, as the

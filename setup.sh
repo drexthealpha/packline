@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 # The contest dataset, pinned to the commit the task was published at.
 DATA_URL=https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset
 DATA_DIR=data/dataset
-USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}    # the image's admin: KPI definitions, BI and SCO pages
+USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}    # the image's admin: KPI definitions and SCO's admin pages
 # Packline's own sign-in (made inside IRIS by Packline.Setup.Users from the same file).
 PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
 # shellcheck source=packline.env
@@ -217,6 +217,7 @@ OS
 say "Done"
 echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, from packline.env)"
 echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"
-echo "IRIS BI board:   $BASE/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+echo "IRIS BI board:   $BASE/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+echo "                 (user $PACKLINE_USER, password $PACKLINE_PASSWORD, view only)"
 echo "SCO portal:      $BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=SC"
-echo "                 (the BI board and SCO portal: user ${USER_PW%%:*}, password ${USER_PW#*:})"
+echo "                 (SCO's admin pages: user ${USER_PW%%:*}, password ${USER_PW#*:})"

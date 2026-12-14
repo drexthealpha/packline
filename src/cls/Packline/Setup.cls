@@ -176,7 +176,10 @@ ClassMethod Weather() As %Status
     quit sc
 }
 
-/// /packline for the API and screen; IRIS BI switched on for the namespace's own web
+/// The web application of the IRIS BI dashboard (WebApps).
+Parameter BIAPP = "/csp/packline-bi";
+
+/// /packline for the API and screen; /csp/packline-bi for the IRIS BI dashboard; IRIS BI switched on for the namespace's own web
 /// application, which the SCO image ships with BI off (its pages answer 403 otherwise).
 ClassMethod WebApps(ns As %String) As %Status
 {
@@ -199,6 +202,19 @@ ClassMethod WebApps(ns As %String) As %Status
     } else {
         $$$QuitOnError(##class(Security.Applications).Create("/packline", .props))
     }
+    // The IRIS BI dashboard for Packline's user: SCO's own /csp/sc asks for %Ens_Portal (the
+    // Interoperability portal), so the dashboard has a web application of its own, open to
+    // whoever holds %DeepSee_Portal:U, which lets a user view dashboards but not edit them.
+    kill props
+    set props("NameSpace") = ns, props("Description") = "Packline's IRIS BI dashboard (view only)"
+    set props("AutheEnabled") = 32, props("Resource") = "%DeepSee_Portal", props("DeepSeeEnabled") = 1
+    set props("CSPZENEnabled") = 1, props("CSRFToken") = 1, props("Recurse") = 1, props("ServeFiles") = 1
+    set props("Path") = $system.Util.InstallDirectory()_"csp/"_ns_"/"
+    if ##class(Security.Applications).Exists(..#BIAPP) {
+        $$$QuitOnError(##class(Security.Applications).Modify(..#BIAPP, .props))
+    } else {
+        $$$QuitOnError(##class(Security.Applications).Create(..#BIAPP, .props))
+    }
     set app = "/csp/"_$zconvert(ns, "L")
     if ##class(Security.Applications).Exists(app) {
         kill props
@@ -211,10 +227,11 @@ ClassMethod WebApps(ns As %String) As %Status
 /// The resources Packline's own role holds: the SC database (the data and Packline's code
 /// both live there), IRIS's temporary database, and SCO's data and BI APIs. SC_BI_API needs
 /// W because SCO's POST /closeissue/:uid checks SC_BI_API:WRITE (Done and a logged call both
-/// close an issue); R reads KPI values, U runs the damp-air issue analysis. No portal, no
-/// development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
+/// close an issue); R reads KPI values, U runs the damp-air issue analysis. %DeepSee_Portal:U
+/// opens the IRIS BI dashboard to view (WebApps, BIAPP), not to edit. No management portal,
+/// no development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
 /// KPIs, and SQL rights on SC_Data and Packline.
-Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RWU";
+Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RWU,%DeepSee_Portal:U";
 
 /// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
 /// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new
@@ -263,7 +280,7 @@ ClassMethod Users(envFile As %String) As %Status
         if r.%SQLCODE < 0 quit
     }
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, sql_": "_r.%Message)
-    write "Sign-in user for Packline: ", user, " (role ", role, ": the SC data and SCO's data and KPI APIs only)", !
+    write "Sign-in user for Packline: ", user, " (role ", role, ": the SC data, SCO's data and KPI APIs, and viewing the IRIS BI dashboard)", !
     quit $$$OK
 }
 

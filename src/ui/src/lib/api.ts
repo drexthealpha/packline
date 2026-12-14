@@ -516,7 +516,7 @@ export function useBoard(): Resource<Board> {
 
 /** The IRIS BI dashboard (src/dfi), with its filters: supplier, delivery month, day. A Zen
  * page made for a wide screen: the menu marks it as a desktop view on phones. */
-export const BI_DASHBOARD = "/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+export const BI_DASHBOARD = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
 
 // ---------------------------------------------------------------- lines ticked this visit
 // Shared by the Monday page and the menu, so the "Monday" count drops as lines are ticked
