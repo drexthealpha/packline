@@ -104,7 +104,7 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     assert re.sub(r"\s+", " ", quoted) == card["headline"]
     share = re.search(r"([\d.]+)% of stock can't go to stores", text).group(1)
     assert f"{share}% of stock can't go to stores" in card["details"][1]
-    lots = re.search(r"Sam prices those (\d+) lots down", text).group(1)
+    lots = re.search(r'Fri 18 Dec\." \((\d+) lots\)', text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
 
 
@@ -130,4 +130,4 @@ def test_setup_turns_journalling_back_on():
     off = re.search(r'set:db.GlobalJournalState\'=2 \^\|"SC"\|Packline\("JournalWas"\) = db.GlobalJournalState set db.GlobalJournalState = 2', setup)
     on = re.search(r'db.GlobalJournalState = \$get\(\^\|"SC"\|Packline\("JournalWas"\), 3\)', setup)
     assert off and on and off.start() < setup.index("Installing Packline") < on.start()
-    assert "Setup turns journalling off for the SC database while it loads the data, then on again." in README
+    assert "Setup loads the data unjournaled, then turns journalling back on" in README

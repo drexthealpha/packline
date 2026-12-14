@@ -9,8 +9,10 @@ supplier calls, damp air and stock to sell off. Each task is an SCO issue; ticki
 You need:
 
 - Docker with Compose v2, git, bash and curl, on Linux or macOS (Windows WSL2 untested).
-- **An amd64 (Intel or AMD) machine.** SCO's arm64 image has no working Embedded Python;
-  Docker Desktop's Rosetta emulation on Apple silicon is untested.
+- **An amd64 (Intel or AMD) machine.** SCO's arm64 image has no working Embedded Python.
+- **On a Mac with Apple silicon**, turn on Docker Desktop's "Use Rosetta for x86_64/amd64
+  emulation" (Settings, General); `docker-compose.yml` already asks for amd64. Untested: every run
+  so far was Linux amd64.
 - **About 6 GB of free disk**, 2 GB of RAM for Docker, free ports 52773 and 1972, internet on the first run. No sudo.
 - **No Node.js**: the pages are built in `src/web`.
 
@@ -35,8 +37,8 @@ The data stops on Fri 11 Dec 2026, so "today" is that Friday. **Plan** shows car
 the order to act on them: what to do, who does it and **Next**, the first step. **Details** holds
 the numbers. **Done** closes its SCO issue. A red **High** badge: a manager decides.
 
-**The mark-down card leads with this week:** "Mark down the 21,721 units that expire by
-Fri 18 Dec." Sam prices those 17 lots down. Its Details give the whole: 52.6% of stock can't go to stores.
+**The mark-down card** reads "Mark down the 21,721 units that expire by Fri 18 Dec." (17 lots);
+its Details add that 52.6% of stock can't go to stores.
 
 ## A 5-minute walk for reviewers
 
@@ -73,10 +75,8 @@ After a fresh `./setup.sh`:
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-SCO's KPI engine raises an issue per lot from two Business KPIs (IRIS BI cubes) and one per damp
-spell from a third; Packline raises one per card and call. A BPL analyses each damp-air
-issue; an hourly service loads the forecast.
-The rules are one Embedded Python package, `src/python/packline`. IRIS serves the React pages (`src/ui`).
+SCO's KPI engine raises an issue per lot and per damp spell; Packline raises one per card and call.
+A BPL analyses each damp-air issue. The rules are one Embedded Python package, `src/python/packline`.
 
 ## The four tasks
 
@@ -92,18 +92,20 @@ How the numbers are worked out:
 - **OTIF** (on time in full, KPI `SupplierOTIF`) counts PO lines due before Fri 11 Dec: a line is on time
   when deliveries by its PO's requested date carried its whole quantity. 1,989 of 2,455 did (81.0%); the
   KPI `LatePOLines` and the BI table count the other 466 (419 late, 47 not in yet). **Overdue** counts
-  from the same date. Every share shows one decimal; SCO's own KPI value is rounded (82).
-- **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
+  from the same date. The KPI's own value in SCO is that share, 81.0, so SCO and the pages agree.
+- **Who to call**: a supplier holding an overdue delivery of a short item, or a poor one owing orders this week.
 - **Short on the shelf**: store orders due in 7 days against the stock that can ship.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store, nor into gift baskets.
   **Settings** can let this week's baskets take lots with over 14 days left.
 - **When a short part arrives** (`cover.py`): each delivery due counts as often as its supplier's last
-  20 deliveries came on time (an overdue one, as often as theirs that late got in). Pages show the first
-  day the gap is 90% likely covered.
+  20 deliveries came on time. Pages show the first day the gap is 90% likely covered.
 - **Damp air** means three hours in a row at 60% humidity or more inside. Hours ahead come from the
-  forecast, outdoor air warmed to 15 °C; past and current hours use a zone's sensor reading where it
+  forecast, outdoor air warmed to 15 °C (a setting); past and current hours use a zone's sensor reading where it
   has one (sample data standing in for real sensors). SCO's KPI `WarehouseHumidityHigh` raises one
   issue per spell: the forecast's Tuesday spell and the candy aisle's on 9 Dec.
+- **Weather in SCO**: each warehouse in SCO's location data gets its forecast at its own coordinates,
+  bulk-uploaded into SCO's `WeatherReading`; the rules read SCO's copy. A failed upload prints a
+  setup line and raises an SCO issue.
 
 ## Design decisions
 
@@ -121,26 +123,22 @@ box counts the production's errors by kind, so Sam sees why a weather check fail
 
 ## More on setup
 
-`setup.sh` checks the CSV files against `scripts/dataset.sha256` and is safe to rerun. `--offline`
-forces the recorded forecast.
+`setup.sh` checksums the CSV files and is safe to rerun; `--offline` forces the recorded forecast.
 
-`./setup.sh --ipm` installs Packline with IPM from the repo folder (`module.xml`); the
-install fetches and checks the dataset itself. To check it, run
+`./setup.sh --ipm` installs Packline with IPM from the repo folder (`module.xml`). To check it, run
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC`, which lists `packline 1.0.0`.
 
-Setup turns journalling off for the SC database while it loads the data, then on again. The walk
-then writes about 1 MB of journal and `scripts/test-iris.sh` about 9 MB; IRIS compresses each day's
-file and deletes it after 2 days.
+Setup loads the data unjournaled, then turns journalling back on; IRIS deletes journal files after 2 days.
 
-`docker compose --profile offline down` stops Packline, `./setup.sh` starts it again, and
-`./setup.sh --reset` deletes the IRIS data in `external/`.
+`./setup.sh --reset` stops Packline and deletes the IRIS data in `external/`.
 
 ## Tests
 
-The tests need Python 3 and pytest; screen checks also need Node.js 20.19+,
-`cd src/ui && npm ci` and `npx playwright install --only-shell chromium` (about 550 MB).
+The tests need Python 3; screen checks also need Node.js 20.19+. One line installs the rest
+(pytest, about 260 MB of node modules, and Playwright's browser: a 120 MB download, 290 MB unpacked):
 
 ```bash
+python3 -m pip install pytest && (cd src/ui && npm ci && npx playwright install --only-shell chromium)
 ./setup.sh --data-only && python3 -m pytest -q tests      # 150 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript tests in the container
 ./scripts/test-all.sh                                     # both, plus screen checks
