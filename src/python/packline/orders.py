@@ -82,16 +82,23 @@ def hold_ups(late, data, week):
     return late
 
 
-def late_step(late):
+def late_step(late, short_rows=None):
     """The late-orders card's next step, from hold_ups: ship the orders whose parts are all on
-    the shelf, oldest first; the others wait on the parts short on the shelf."""
+    the shelf, oldest first; the others wait on the parts short on the shelf, and the stores
+    are told the day the part is likely in (short_rows: packweek rows with a coverPlan)."""
     held = [o for o in late["orders"] if o.get("short")]
     if not held:
         return NEXT_STEP["late"]
     parts = sorted({p["name"] for o in held for p in o["short"]})
     free = late["count"] - len(held)
     out = (f"Ship the {plain.num(free)} with every part on the shelf first; " if free else "")
-    return out + (f"{plain.num(len(held))} wait on {', '.join(parts)}. Tell the stores the new date.")
+    out += f"{plain.num(len(held))} wait on {', '.join(parts)}."
+    days = [(r["name"], r["coverPlan"]) for r in (short_rows or {}).values()
+            if r.get("coverPlan", {}).get("inBy") and r["name"] in parts]
+    if days:
+        return out + " Tell those stores: " + "; ".join(
+            f"{n} {p['chance']}% sure in by {plain.day(p['inBy'])}" for n, p in days) + "."
+    return out + " Tell the stores the new date."
 
 
 def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipment_lines=()):

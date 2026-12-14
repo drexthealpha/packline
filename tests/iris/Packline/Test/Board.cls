@@ -154,6 +154,48 @@ Method TestLateOrdersHeldUp()
     do $$$AssertEquals(rs.n, 31)
 }
 
+/// The Candy Canes recommendation (cover.plan) on SQL's own numbers: the arrivals of PART001
+/// due by Fri 18 Dec (shipments on their way, by the committed arrival or a date from a call;
+/// PO balances, by the PO date or a date from a call), each counted with its supplier's
+/// lateness forecast, give the same chance that the 104 short are in on the plan's day.
+Method TestCoverPlanMatchesSQL()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set it = b.week.atRisk.%GetIterator(), p = ""
+    while it.%GetNext(, .r) { if r.productId = "PART001" set p = r.coverPlan }
+    do $$$AssertTrue($isobject(p), "Candy Canes have a recommendation")
+    quit:'$isobject(p)
+    set asof = $zdateh("2026-12-11", 3), by = asof + 7, gap = p.gap, n = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.uid AS ref, s.supplierId AS sid, CAST(COALESCE(s.updatedEta, s.committedTimeOfArrival, s.estimatedTimeOfArrival) AS DATE) AS due, SUM(l.quantityShipped) AS q"
+        _" FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId JOIN SC_Data.PurchaseOrderLine pl ON pl.uid = l.purchaseOrderLineId"
+        _" WHERE pl.productId = 'PART001' AND %EXACT(s.status) = 'Shipped' AND s.deliveredDateTime IS NULL GROUP BY s.uid"
+        _" UNION ALL SELECT po.uid, po.supplierId, CAST(COALESCE(po.committedDeliveryDate, po.requestedDeliveryDate) AS DATE), SUM(l.quantity - COALESCE((SELECT SUM(x.quantityShipped) FROM SC_Data.SupplyShipmentLine x WHERE x.purchaseOrderLineId = l.uid), 0))"
+        _" FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder po ON po.uid = l.purchaseOrderId"
+        _" WHERE l.productId = 'PART001' AND %EXACT(po.orderStatus) IN ('Open', 'PartialShip') AND l.quantity > COALESCE((SELECT SUM(x.quantityShipped) FROM SC_Data.SupplyShipmentLine x WHERE x.purchaseOrderLineId = l.uid), 0) GROUP BY po.uid")
+    while rs.%Next() {
+        continue:(rs.due = "")||(rs.due > by)
+        set n = n + 1, units = $get(units) + rs.q
+        if '$data(f(rs.sid)) set f(rs.sid) = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson(rs.sid, "2026-12-11")).forecast
+        set a(n) = $lb(rs.q, rs.due, f(rs.sid).chanceLate / 100, $select(f(rs.sid).daysWhenLate < 1.5: 1, 1: (f(rs.sid).daysWhenLate + 0.5) \ 1))
+    }
+    set it = p.arrivals.%GetIterator(), pn = 0, pu = 0
+    while it.%GetNext(, .x) { set pn = pn + 1, pu = pu + x.quantity }
+    do $$$AssertEquals(pn_"/"_pu, n_"/"_units, "arrivals by Fri 18 Dec: SQL's count and units")
+    // The chance that what is in by the plan's day covers the gap: every way the arrivals can go.
+    set day = $zdateh(p.inBy, 3), dist(0) = 1
+    for i = 1:1:n {
+        set $lb(q, due, late, days) = a(i)
+        if due < asof { set e = due + $select(asof - due > days: asof - due, 1: days), c = (e <= day) }
+        else { set c = $select(day < due: 0, day < (due + days): 1 - late, 1: 1) }
+        continue:'c
+        kill new set got = ""
+        for { set got = $order(dist(got), 1, w) quit:got=""  set new(got) = $get(new(got)) + (w * (1 - c)), to = $select(got + q > gap: gap, 1: got + q), new(to) = $get(new(to)) + (w * c) }
+        kill dist merge dist = new
+    }
+    do $$$AssertEquals(p.chance, $get(dist(gap)) * 100 + 0.000000001 \ 1, "chance the 104 are in by "_p.inBy)
+    do $$$AssertEquals(p.chance_"/"_p.inBy_"/"_p.order, "91/2026-12-11/0", "91% sure on Fri 11 Dec, no extra order")
+}
+
 /// A short pick plan names what to chase, by PO, earliest first (lots/next arrivals).
 Method TestShortPickNamesThePO()
 {

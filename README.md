@@ -77,16 +77,13 @@ see it counted under **Hourly checks**, then `... start weather-mock`.
 How the numbers are worked out:
 
 - **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
-- **Supplier standing**: on time and complete, weekly, recent weeks counting more: under 60 Very poor, 60 to 80 Poor, 80 to 90 Watch.
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
 - **Late store order**: past the promised ship date with units still to ship.
 - **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
 - **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets ship within 7 days, so they take lots with over 14 days left first; the rest is marked down.
 - **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
+- **Short part** (`cover.py`): a BOM alternate if any (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% sure covered (Candy Canes: 91% on Fri 11 Dec, no order); else an order from the supplier likeliest to deliver by Friday.
 - **Damp air**: outdoor air judged as it would be inside at 15 °C. Three hours at 60% humidity or more make one SCO issue.
-
-**Settings** (menu, or `POST /packline/settings`): warehouse temperature, damp level, outdoor watch issue,
-21-day reading (`day21Ships`). Saving updates the SCO issues at once.
 
 ## Design decisions
 
@@ -94,7 +91,7 @@ How the numbers are worked out:
   15 °C, so an outdoor threshold raises alarms nobody can act on.
 - **The 21-day boundary is a setting.** The task skips lots "expiring within the next 3 weeks" without saying
   if exactly 21 days counts (asked, not answered). By default a lot ships only with more than 21 days left;
-  switching it changes every count, including SCO's KPI and lot issues (54 lots and 64,569 units become 51 and 61,189).
+  switching it in **Settings** changes every count, including SCO's KPI and lot issues (54 lots and 64,569 units become 51 and 61,189).
 - **SCO raises the lot issues itself.** The two stock KPIs are issue KPIs: SCO's own task opens and closes one
   issue per lot.
 - **One rule set, two places.** The same Python runs in IRIS and in the tests on the CSV files;
@@ -125,7 +122,7 @@ weather fails (or with `--offline`), and is safe to run again.
 Python 3 and pytest (tested 3.13, 9.1); screen checks need Node.js 20.19 or later.
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 127 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 132 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci in src/ui)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page

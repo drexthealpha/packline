@@ -7,7 +7,7 @@ rows read from SC_Data inside IRIS (Packline.Board, Embedded Python).
 """
 from datetime import timedelta
 
-from . import lots, markdown, packweek, plain, scorecard
+from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
 from .common import (NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
@@ -105,11 +105,13 @@ def covered_text(r, by, called=()):
     """The plan's info line for a part short on the shelf that this week's arrivals cover:
     not a card, since nothing needs ordering; its overdue arrival is chased on the call."""
     out = f"{plain.num(r['gap'])} {r['name']} short on the shelf, covered by arrivals due by {plain.day(by)}."
+    if r.get("coverPlan"):
+        out = f"{plain.num(r['gap'])} {r['name']} short on the shelf: {cover.text(r['coverPlan'])}."
     late = next((c for c in r["cover"] if c["overdue"]), None)
     if late:
         where = (f"on the {late['supplier']} call" if late.get("supplierId") in called
                  else f"chase {late['supplier']}")
-        out += (f" One of them, {ship_ref(late)}, is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
+        out += (f" One arrival, {ship_ref(late)}, is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
     return out
 
 
@@ -351,7 +353,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                 else short_next_step(short_rows[r]) if k == "short"
                 else chase_card[2] if k == "chase"
                 else call_step(by_sup[r], by) if k == "call"
-                else late_step(late) if k == "late"
+                else late_step(late, short_rows) if k == "late"
                 else NEXT_STEP[k])
         action_items.append({"kind": k, "ref": r, "text": t, "uid": uids[0] if uids else None, "uids": uids,
                              "owner": OWNER[k], "nextStep": step,

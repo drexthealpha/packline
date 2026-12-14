@@ -133,8 +133,9 @@ def test_need_matches_a_plain_count(data):
 def test_reorder_on_real_data(data):
     """Candy Canes on 11 Dec: if the overdue Cocoa Ridge shipment does not come, Golden Oven's
     430 committed for that day is not counted on (Poor), but Harvest Hollow (Reliable) has
-    210 committed for that day too, before a backup from Ribbon & Box could arrive (16 Dec):
-    no backup order. No other arrival of the part is past its committed date."""
+    210 committed for that day too: no backup order. Should one be needed, it goes to North
+    Pole, the supplier most likely to deliver by Fri 18 Dec (cover.plan: 0% late in its last
+    20 deliveries, 6 days for this part). No other arrival of the part is past its committed date."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     r = {x["productId"]: x for x in b["week"]["atRisk"]}["PART001"]
@@ -142,7 +143,7 @@ def test_reorder_on_real_data(data):
     assert ro["quantity"] == 0
     assert [(c["supplierId"], c["quantity"], c["date"]) for c in ro["covers"]] == [("SUP-0004", 210, "2026-12-11")]
     assert (ro["skipped"]["supplierId"], ro["skipped"]["quantity"]) == ("SUP-0002", 430)
-    assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0006", 33, 100.0, 5, "2026-12-16")
+    assert (ro["supplierId"], ro["deliveries"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("SUP-0001", 30, 90.0, 6, "2026-12-17")
     step = board.short_next_step(r)
     assert step == ("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none). If it fails, 210 from Harvest Hollow Nut Co. due Fri 11 Dec "
                     "cover it: no extra order needed.")
