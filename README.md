@@ -63,7 +63,7 @@ After a fresh `./setup.sh`:
    ```
 
    Both show `committedDeliveryDate` as the date you gave.
-6. **Lots**: pick Gingerbread Cookies (PART004). The next lot to ship expires 4 Jan. **Pick plan**
+6. **Lots** opens on Gingerbread Cookies (PART004). The next lot to ship expires 4 Jan. **Pick plan**
    for 150 takes three lots and skips the lot with exactly 21 days left. The data has no lot
    numbers, so the plan says to find each lot by item, expiry date and quantity.
 7. **Weather** (recorded forecast): damp air from Tuesday morning. On **Issues**, the damp-air issue

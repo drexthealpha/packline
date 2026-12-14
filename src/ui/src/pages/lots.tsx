@@ -489,11 +489,15 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
   )
 }
 
+/** The item the page opens on: its next lot and pick plan show the 21-day rule at work
+ *  (the README walk uses it too). */
+const EXAMPLE = "PART004"
+
 export default function LotsPage() {
   const { data: b, error, loading, reload } = useBoard()
   const { item: param } = useParams()
   const navigate = useNavigate()
-  const item = param ?? b?.week.short[0]?.productId ?? b?.nextLots[0]?.productId
+  const item = param ?? (b?.nextLots.some((p) => p.productId === EXAMPLE) ? EXAMPLE : b?.nextLots[0]?.productId)
   const pick = (id: string) => {
     navigate(`/lots/${id}`)
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
