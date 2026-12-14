@@ -271,8 +271,8 @@ def late_step(late):
         return NEXT_STEP["late"]
     parts = sorted({p["name"] for o in held for p in o["short"]})
     free = late["count"] - len(held)
-    out = (f"Ship the {plain.num(free)} with every part on the shelf first, oldest first; " if free else "")
-    return out + (f"{plain.num(len(held))} wait on {', '.join(parts)}, short on the shelf. Tell the stores the new date.")
+    out = (f"Ship the {plain.num(free)} with every part on the shelf first; " if free else "")
+    return out + (f"{plain.num(len(held))} wait on {', '.join(parts)}. Tell the stores the new date.")
 
 
 def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipment_lines=()):
@@ -401,11 +401,11 @@ NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due within 7 days does not cover the gap, order now.",
     "chase": "Ask each supplier or carrier for a new date; log what they say with Call on the supplier.",
     "call": "Call the supplier, confirm ship dates of the POs due this week, part-shipped balances too; log the call.",
-    "pull": "Pull the expired lots on the pull list and book them as write-off.",
+    "pull": "Use the pull list on Lots; book the lots as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
     "damp": "Cover candy and cookies, move soft goods off the outer wall, and bring each delivery in from the dock at once.",
-    "zone": "Open the cases put away in that zone during the spell; move damp ones to a dry zone and book what is spoiled.",
+    "zone": "Open the cases put away then; move damp ones to a dry zone, book what is spoiled.",
 }
 
 
@@ -422,9 +422,9 @@ def call_why(s):
     why = []
     if s.get("chase"):
         c = s["chase"][0]
-        why.append(f"holds the overdue {c['part']} shipment" if c["kind"] == "shipment" else f"owes the overdue {c['part']} PO")
+        why.append(f"overdue {c['part']} {'shipment' if c['kind'] == 'shipment' else 'PO'}")
     if s["standing"] in CALL_STANDINGS and s["openPOsDueSoon"]:
-        why.append(f"{s['standing']}, owes {plain.count(s['openPOsDueSoon'], 'PO')} this week")
+        why.append(f"{s['standing']}, {plain.count(s['openPOsDueSoon'], 'PO')} due this week")
     return "; ".join(why) or None
 
 
@@ -441,24 +441,23 @@ def call_step(s, by):
 
 def owed_text(s, by):
     """'11 POs owe 3,203 units by Fri 18 Dec (8 part-shipped)'."""
-    part = f" ({s['partShippedDueSoon']} part-shipped)" if s.get("partShippedDueSoon") else ""
-    return (f"{plain.count(s['openPOsDueSoon'], 'PO')} {'owes' if s['openPOsDueSoon'] == 1 else 'owe'} "
-            f"{plain.count(s['unitsOwedSoon'], 'unit')} by {plain.day(by)}{part}")
+    part = f", {s['partShippedDueSoon']} part-shipped" if s.get("partShippedDueSoon") else ""
+    return f"{plain.count(s['openPOsDueSoon'], 'PO')} ({plain.num(s['unitsOwedSoon'])} units) due by {plain.day(by)}{part}"
 
 
 def call_text(s, by):
     """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
     characters keep), then the record and what Sam holds them to on the phone: the shipments
     past the committed date and what is owed by `by`, part-shipped balances included."""
-    rest = [f"On time {s['onTimePct']}% of {plain.count(s['delivered'], 'delivery')}"]
+    rest = [f"{s['onTimePct']}% on time"]
     if s.get("chase"):
         c = s["chase"][0]
         po = f"PO {c['poId'][:8]}" if c.get("poId") else ship_ref(c)
-        why = f"short {c['part']} wait on its {po}, {plain.count(c['daysOverdue'], 'day')} overdue"
+        why = f"{po} for short {c['part']} is {plain.count(c['daysOverdue'], 'day')} overdue"
     else:
         why = owed_text(s, by)
     if s["overdueInTransit"]:
-        rest.append(f"{plain.count(s['overdueInTransit'], 'shipment')} past the committed date")
+        rest.append(f"{plain.count(s['overdueInTransit'], 'shipment')} overdue")
     if s.get("chase") and s["openPOsDueSoon"]:
         rest.append(owed_text(s, by))
     return f"Call {s['name']} ({s['standing']}): {why}. " + "; ".join(rest) + "."
@@ -500,10 +499,9 @@ def expiring_text(expiring, week):
         text += f" Pack {plain.num(b['units'])} more into this week's baskets first."
     why = f"Stores take only lots with more than {w} days left."
     if b.get("units"):
-        why += (f" A basket packed this week ships within 7 days and needs a week on the shelf, so lots with "
-                f"over {b['minDays']} days left still go in: {plain.num(b['units'])} units "
-                f"({plain.money0(b['value'])}) of {plain.count(len(b['parts']), 'item')}, for "
-                f"{plain.num(b['basketCount'])} baskets (store orders and the demand plan).")
+        why += (f" Baskets packed this week ship within 7 days and need a week on the shelf, so lots with over "
+                f"{b['minDays']} days left still go in: {plain.num(b['units'])} units ({plain.money0(b['value'])}) "
+                f"of {plain.count(len(b['parts']), 'item')}.")
     return text, why
 
 
@@ -538,10 +536,10 @@ def chase_advice(chase, overdue_in_transit=0):
     the committed arrival (all listed on its sheet and on the plan's overdue line)."""
     more = len(chase) - 1
     others = overdue_in_transit - sum(1 for c in chase if c["kind"] == "shipment")
-    out = chase_line(chase[0]) + (f" And {more} more to chase below." if more else "")
+    c = chase[0]
+    out = f"Chase {ship_ref(c)}, {plain.count(c['daysOverdue'], 'day')} overdue." + (f" {more} more below." if more else "")
     if others > 0:
-        out += (f" {'Also' if not more else 'Plus'} {plain.count(others, 'other shipment')} past "
-                f"{'its' if others == 1 else 'their'} committed arrival date.")
+        out += f" Also {plain.count(others, 'other overdue shipment')}."
     return out
 
 
@@ -614,7 +612,7 @@ def plan_cards(items, ctx):
                                      "text": f"{s['name']}: {s['callWhy']}"})
                 sup["details"].append(a["text"])
             else:
-                sup["details"].append(a["text"] + " Purchasing asks each supplier or carrier for a new date.")
+                sup["details"].append(a["text"])
                 sup["chaseLines"] = a.get("lines") or []
             continue
         if k == "short":
@@ -625,14 +623,12 @@ def plan_cards(items, ctx):
             verb = "is" if late["count"] == 1 else "are"
             card["headline"] = (f"{plain.count(late['count'], 'store order')} {verb} late: "
                                 f"{plain.money(late['unshipped'])} still to ship.")
-            card["details"] = card["details"] + ["Late: open or part-shipped, past the committed ship date, "
-                                                 "with units still to ship. The list is on the Orders page."]
+            card["details"] = card["details"] + ["Late: past the committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
             n = len(ctx["writeOff"])
             card["headline"] = f"Pull {plain.count(e['unitsExpired'], 'expired unit')} off the shelf."
-            card["details"] = [f"{plain.count(n, 'lot')}, {e['pctExpired']}% of stock on hand. "
-                               f"The pull list is on the Lots page."]
+            card["details"] = [f"{plain.count(n, 'lot')}, {e['pctExpired']}% of stock on hand."]
         elif k == "expiring":
             e = ctx["expiring"]
             b = e.get("baskets") or {}
@@ -647,7 +643,8 @@ def plan_cards(items, ctx):
             card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
                                 f"up to {sp['peak']}% humidity inside.")
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
-            card["details"] = [split_first(a["text"])[0], a["nextStep"]]
+            dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
+            card["details"] = [f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -658,11 +655,11 @@ def plan_cards(items, ctx):
                                else f"Call {s['name']} today.")
             if s.get("chase"):
                 c = s["chase"][0]
-                sup["nextStep"] = (f"Ask {s['name']} for a firm date{'' if c.get('tracking') else ' and the tracking number'} "
-                                   f"on {ship_ref(c)}, which the short {c['part']} wait on.")
+                sup["nextStep"] = (f"Ask {s['name']} for a firm date{'' if c.get('tracking') else ' and tracking number'} "
+                                   f"on {ship_ref(c)}.")
             else:
                 sup["nextStep"] = f"Ask {s['name']} for a ship date for each PO due by {plain.day(ctx['by'])}."
-            sup["details"].append("Log each call with Call on the supplier: it closes that supplier's issue in SCO.")
+            sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]
             sup.update(kind="chase", owner="Purchasing", headline=split_first(ch[0])[0],
@@ -838,8 +835,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
             s["advice"] = chase_advice(s["chase"], s["overdueInTransit"])
         elif s["overdueInTransit"] and s["advice"] == scorecard.STANDINGS[-1][2]:
             n = s["overdueInTransit"]
-            s["advice"] = (f"Chase the {plain.count(n, 'shipment')} past {'its' if n == 1 else 'their'} "
-                           f"committed arrival date.")
+            s["advice"] = f"Chase {plain.count(n, 'overdue shipment')}."
     parts = sorted({_g(r, "ProductId") for r in data["productInventory"]})
     names = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pick = []

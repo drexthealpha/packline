@@ -88,7 +88,7 @@ def test_expiring_card_is_one_line_with_a_value(data):
     assert card == ("Mark down 59,586 units ($318,734 at cost), too close to expiry for stores. "
                     "Pack 4,983 more into this week's baskets first.")
     assert len(card) <= 128 and "lot " not in card
-    assert "Stores take only lots with more than 21 days left. A basket packed this week" in line["nextStep"]
+    assert "Stores take only lots with more than 21 days left. Baskets packed this week" in line["nextStep"]
     e = b["expiring"]
     assert e["unitsExpiring"] == 64569 and e["valueExpiring"] == 344561.0
     assert e["baskets"]["units"] + e["baskets"]["markdownUnits"] == e["unitsExpiring"]

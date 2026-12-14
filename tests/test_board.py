@@ -163,13 +163,13 @@ def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
     assert not any(s["callWhy"] or s["callRank"] for s in b["suppliers"] if s["supplierId"] not in calls)
     cocoa = by_id["SUP-0003"]
     assert cocoa["standing"] == "Watch" and cocoa["overdueInTransit"] == 8
-    assert cocoa["callWhy"] == "holds the overdue Candy Canes (12 ct) shipment"
+    assert cocoa["callWhy"] == "overdue Candy Canes (12 ct) shipment"
     card = next(a for a in b["actionItems"] if a["ref"] == "SUP-0003")
-    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): short Candy Canes (12 ct) wait on its PO 2f68421d, 2 days overdue.")
-    assert "8 shipments past the committed date; 10 POs owe 2,410 units by Fri 18 Dec (7 part-shipped)." in card["text"]
+    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): PO 2f68421d for short Candy Canes (12 ct) is 2 days overdue.")
+    assert "8 shipments overdue; 10 POs (2,410 units) due by Fri 18 Dec, 7 part-shipped." in card["text"]
     assert card["nextStep"].startswith("Start with PO 2f68421d (FedEx d9882c88)")
     prairie = next(a for a in b["actionItems"] if a["ref"] == "SUP-0005")
-    assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs owe 3,203 units by Fri 18 Dec (8 part-shipped).")
+    assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs (3,203 units) due by Fri 18 Dec, 8 part-shipped.")
     chase = next(a for a in b["actionItems"] if a["kind"] == "chase")
     assert chase["nextStep"].endswith("Ask Cocoa Ridge Chocolatiers, Prairie Crunch Snacks and Golden Oven Bakery when you call them.")
 
@@ -352,8 +352,7 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
             named.discard(c["shipmentId"][:8])
     assert not named
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
-    assert by_id["SUP-0003"]["advice"] == ("Chase PO 2f68421d (FedEx d9882c88): 440 Candy Canes (12 ct), due Wed 9 Dec, "
-                                          "2 days overdue. Also 7 other shipments past their committed arrival date.")
+    assert by_id["SUP-0003"]["advice"] == "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue. Also 7 other overdue shipments."
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
 
@@ -446,8 +445,8 @@ def test_late_orders_say_what_holds_them_up(data):
     assert all(o["baskets"] for o in late["orders"])
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
-    assert line["nextStep"] == ("Ship the 51 with every part on the shelf first, oldest first; 31 wait on "
-                                "Candy Canes (12 ct), short on the shelf. Tell the stores the new date.")
+    assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
+                                "Candy Canes (12 ct). Tell the stores the new date.")
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
