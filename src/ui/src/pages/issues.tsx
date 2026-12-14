@@ -308,10 +308,11 @@ export default function IssuesPage() {
             <CardDescription>
               <span data-user-content>{all.filter((i) => i.status !== "closed").length}</span> open, in <span data-user-content>{rows.length}</span> rows.{" "}
               <span data-lot-why>
-                Why so many: <span data-user-content>{all.filter((i) => i.kind === "kpi" || i.kind === "packFirst").length}</span> are SCO&apos;s own,
-                one per lot, from the KPIs StockExpiringRate and StockPackFirst. An SCO KPI issue belongs to one stock record, so SCO
-                closes each by itself once its lot is gone. Here they are grouped by expiry week.
+                Why so many: SCO&apos;s stock KPIs raise one issue per lot (
+                <span data-user-content>{all.filter((i) => i.kind === "kpi" || i.kind === "packFirst").length}</span>): each belongs to one stock
+                record.
               </span>
+              <span className="max-sm:hidden"> They are grouped here by expiry week.</span>
               <span className="max-sm:hidden">{preview ? "" : " Close one here to close it in SCO."}</span>
             </CardDescription>
           </CardHeader>
