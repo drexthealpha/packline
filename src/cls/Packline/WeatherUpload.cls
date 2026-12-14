@@ -36,8 +36,10 @@ ClassMethod Define() As %Status
 }
 
 /// Sends the readings (JSON rows: time, rh, tempC, dewC, rainPct) through SCO's bulk upload.
-/// Returns SCO's upload id; SCO's production loads the file within seconds.
-ClassMethod Send(rowsJson As %String, location As %String, source As %String, Output uploadId As %String) As %Status
+/// Returns SCO's upload id; SCO's production picks the file up within half a minute (its
+/// queue service polls every 30 s) and loads it (see Wait). record=0 (the unit test) leaves
+/// the warehouse's last upload, which LastStatus reports, as it was.
+ClassMethod Send(rowsJson As %String, location As %String, source As %String, Output uploadId As %String, record As %Boolean = 1) As %Status
 {
     set uploadId = ""
     $$$QuitOnError(..Define())
@@ -72,19 +74,36 @@ ClassMethod Send(rowsJson As %String, location As %String, source As %String, Ou
     if '$isobject(res) set res = ##class(%DynamicObject).%FromJSON(res)
     set uploadId = res.uploadId
     if res.Status '= "Succeeded" quit $$$ERROR($$$GeneralError, "SCO bulk upload refused the forecast: "_res.Message)
-    set ^Packline("WeatherUpload") = uploadId
+    set:record ^Packline("WeatherUpload") = uploadId
     quit $$$OK
 }
 
-/// The state of the last upload as SCO reports it (GET /bulkupload/:id), or "".
-ClassMethod LastStatus() As %DynamicObject
+/// The state of an upload as SCO reports it (GET /bulkupload/:id), by default the last one
+/// Send recorded, or "". SCO's status goes Received, then "in progress", then complete
+/// (or failed, partial).
+ClassMethod LastStatus(id As %String = {$get(^Packline("WeatherUpload"))}) As %DynamicObject
 {
-    set id = $get(^Packline("WeatherUpload"))
     quit:id="" ""
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.Data.BulkUploadApiImpl).GetUploadStatus(id)
     quit $select($isobject(res): res, 1: ##class(%DynamicObject).%FromJSON(res))
+}
+
+/// Waits until SCO's production has finished with an upload (status complete, failed or
+/// partial, in any case), up to `seconds`, and returns SCO's last answer for it. A file waits
+/// for the next run of SCO's queue service (every 30 s), then loads in well under a second.
+ClassMethod Wait(id As %String, seconds As %Integer = 90) As %DynamicObject
+{
+    set end = $zh + seconds
+    for {
+        set st = ..LastStatus(id)
+        set s = $select($isobject(st): $zconvert(st.status, "L"), 1: "")
+        quit:$listfind($lb("complete", "failed", "partial"), s)
+        quit:$zh>end
+        hang 1
+    }
+    quit st
 }
 
 }

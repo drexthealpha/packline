@@ -104,6 +104,7 @@ Method TestWeatherDownIs502()
 Method TestSettings()
 {
     for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" set was(g) = $get(^Packline(g), "<none>")
+    &sql(SELECT MAX(ID) INTO :lastAnalysis FROM SC_Core_Data_Internal.IssueAnalysis)
     try {
         set out = ..Call("GET", "/settings", "", .status)
         do $$$AssertEquals(status, 200, "GET /settings")
@@ -139,8 +140,10 @@ Method TestSettings()
     for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" {
         if was(g) = "<none>" { kill ^Packline(g) } else { set ^Packline(g) = was(g) }
     }
-    // and the issues back to the settings as they were
+    // and the issues back to the settings as they were, without the SOP runs the test's
+    // settings set off on them
     do ##class(Packline.Humidity).Recheck()
+    do ##class(Packline.Test.Workflow).DeleteAnalysesAfter(+$get(lastAnalysis))
 }
 
 /// Bad arguments are 400; a method the route does not take is 405 with an Allow header.

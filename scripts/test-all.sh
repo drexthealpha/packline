@@ -39,9 +39,9 @@ python3 -m pytest -q tests
 
 echo "== 2 ObjectScript tests in SCO"
 if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
-  out=$(./scripts/test-iris.sh)
+  rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
   echo "$out" | grep -E "^(All PASSED|Some tests FAILED|.*FAILED)" || true
-  echo "$out" | grep -q "All PASSED" || { echo "$out" | tail -40; echo "ObjectScript tests FAILED"; exit 1; }
+  [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED"; exit 1; }
 else
   echo "skipped: SCO is not running (./setup.sh starts it)"
 fi
