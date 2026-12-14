@@ -11,7 +11,7 @@ export type ActionItem = {
   ref: string | null
   text: string
   uid?: string
-  /** Every SCO issue the line stands for (a damp spell's issue, the pack-first issues). */
+  /** Every SCO issue the line stands for (a damp spell's issue, the mark-down lot issues). */
   uids?: string[]
   owner?: string
   nextStep?: string
