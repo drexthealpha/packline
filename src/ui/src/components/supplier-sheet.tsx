@@ -2,7 +2,7 @@ import { CalendarClock, ClockAlert, FileText, PackageCheck, PhoneOutgoing, Truck
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
 import { StandingBadge, Tone, onTimeLevel, type Level } from "@/components/badges"
-import { CallDialog, ChaseList } from "@/components/call-dialog"
+import { CallDialog, ChaseList, poLines } from "@/components/call-dialog"
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,8 +11,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useApi, useAsOf, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { count, day, money, num1, pct, shipRef, shortId, units } from "@/lib/format"
+import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
+import { CONTEST_TODAY, count, day, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
 
 const weekly = {
   score: { label: "Score", color: "var(--chart-1)" },
@@ -36,7 +36,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
     <Tabs defaultValue="pos" className="gap-3">
       <TabsList className="w-full">
         <TabsTrigger value="pos">
-          <FileText aria-hidden /> Open POs <Badge variant="secondary" data-user-content>{d.openPOs.length}</Badge>
+          <FileText aria-hidden /> POs owed <Badge variant="secondary" data-user-content>{d.openPOs.length}</Badge>
         </TabsTrigger>
         <TabsTrigger value="late">
           <ClockAlert aria-hidden /> Late <Badge variant="secondary" data-user-content>{d.late.length}</Badge>
@@ -62,11 +62,11 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
           </div>
         )}
         {d.openPOs.length === 0 ? (
-          <EmptyState icon={PackageCheck} title="No open POs">
+          <EmptyState icon={PackageCheck} title="No POs owed">
             Everything ordered from {s.name} has shipped.
           </EmptyState>
         ) : (
-          <ul className="grid gap-2" aria-label="Open purchase orders, earliest due first" data-user-content>
+          <ul className="grid gap-2" aria-label="Purchase orders still owed, earliest due first" data-user-content>
             {d.openPOs.map((p) => (
               <li key={p.poId} className="grid gap-1 rounded-lg border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -81,9 +81,10 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                   )}
                   <span className="font-medium">{money(p.value)}</span>
                 </div>
-                <div>{p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")}</div>
-                <div className="text-muted-foreground flex items-center gap-1.5">
+                <div>{poLines(p)}</div>
+                <div className="text-muted-foreground flex flex-wrap items-center gap-1.5">
                   <FileText className="size-4" aria-hidden /> PO <span className="font-mono">{shortId(p.poId)}</span>
+                  {p.partShipped && p.unitsOrdered != null && p.unitsLeft != null && <span>· part-shipped: {units(p.unitsLeft)} of {units(p.unitsOrdered)} units still to ship</span>}
                 </div>
               </li>
             ))}
@@ -144,6 +145,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
 
 export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | undefined; onClose: () => void }) {
   const asof = useAsOf()
+  const { data: b } = useBoard()
   const detail = useApi<SupplierDetail>(supplier ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
   const d = detail.data?.supplierId === supplier?.supplierId ? detail.data : undefined
   return (
@@ -159,6 +161,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                 {/* The standing and the advice are the board's, per supplier: data. */}
                 <div data-user-content>
                 <StandingBadge standing={supplier.standing} /> {supplier.advice}
+                {supplier.callWhy && <span className="text-warning w-full" data-call-why>Call today: {supplier.callWhy}.</span>}
                 </div>
               </SheetDescription>
             </SheetHeader>
@@ -168,7 +171,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                   <Stat label="Score" value={num1(supplier.score)} />
                   <Stat label="On time" value={pct(supplier.onTimePct)} level={onTimeLevel(supplier.onTimePct)} />
                   <Stat label="vs committed" value={pct(supplier.onTimeVsCommittedPct)} />
-                  <Stat label="POs due in 7 days" value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
+                  <Stat label={`POs owed by ${weekEnd(b?.asof ?? CONTEST_TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>
                 {detail.error && <ErrorState error={detail.error} onRetry={detail.reload} />}
                 {!d && !detail.error && <TableSkeleton rows={6} what={`${supplier.name}'s POs`} />}

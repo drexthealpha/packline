@@ -18,7 +18,7 @@ def render(b):
     for s in b["suppliers"]:
         out.append(f"  {s['name']:28} {s['score']:5} {s['standing']:9} {s['onTimePct']:5}% / {s['onTimeVsCommittedPct']:5}%  "
                    f"{s['lateDeliveries']:3} late, avg {s['avgDaysLate']} d late, "
-                   f"{s['inTransit']} in transit, {s['openPOsDueSoon']} open PO due <=7 d")
+                   f"{s['inTransit']} in transit, {s['openPOsDueSoon']} POs owed <=7 d")
     e = b["expiring"]
     out += ["", f"Stock: {e['unitsOnHand']:.0f} units, {e['pctExpired']}% expired, "
                 f"{e['pctExpiring']}% expiring within {e['windowDays']} days"]

@@ -131,7 +131,8 @@ def incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, carrie
         due = to_date(_get(p, "requestedDeliveryDate"))
         out[_get(line, "ProductId")].append({
             "kind": "po", "poId": _get(p, "uid"), "poStatus": _get(p, "orderStatus"),
-            "supplierId": _get(p, "SupplierId"),
+            "supplierId": _get(p, "SupplierId"), "lineId": _get(line, "uid"),
+            "ordered": to_number(_get(line, "Quantity")), "lineValue": to_number(_get(line, "Value")),
             "date": due.isoformat() if due else None, "quantity": left})
     for part, rows in out.items():
         for r in rows:

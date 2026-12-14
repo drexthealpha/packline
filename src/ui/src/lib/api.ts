@@ -17,8 +17,8 @@ export type ActionItem = {
   nextStep?: string
   status?: string | null
   note?: string | null
-  /** The overdue-shipments line: one line per supplier, its shipments oldest first. */
-  lines?: { supplierId: string; name: string; count: number; text: string }[]
+  /** The overdue-shipments line: one line per supplier, its count and its oldest (days late). */
+  lines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
 }
 
 export type Period = {
@@ -40,8 +40,17 @@ export type Supplier = {
   avgDaysLate: number
   inTransit: number
   overdueInTransit: number
+  /** POs it still owes units on, due within the week (overdue ones too): not shipped yet, or part-shipped. */
   openPOsDueSoon: number
+  /** Of those, the part-shipped ones (a balance still to ship). */
+  partShippedDueSoon?: number
+  /** Units still owed on them: the units the shortage maths counts as incoming. */
+  unitsOwedSoon?: number
+  /** What is still owed on them, in money. */
   openPOValueDueSoon: number
+  /** Why Sam calls it today (board.CALL_RULE), or null; callRank: its place on the plan's call list. */
+  callWhy?: string | null
+  callRank?: number | null
   score: number | null
   standing: Standing | null
   advice: string | null
@@ -135,6 +144,9 @@ export type LateOrder = {
   value: number
   /** What is still to ship of it: units not shipped x unit price (board.unshipped_value). */
   unshipped: number
+  /** Its baskets with units still to ship, and the parts of them short on the shelf this week (board.hold_ups). */
+  baskets?: { productId: string; name: string; units: number }[]
+  short?: { productId: string; name: string }[]
 }
 
 /** peak: humidity inside at the warehouse temperature; dewC: outdoor dew point. */
@@ -175,10 +187,14 @@ export type Board = {
   }
   writeOff: Lot[]
   /** Late: committed ship date passed, units still to ship. shippedInFull: past the date, every unit shipped, status never updated (not late). */
-  lateSalesOrders: { count: number; value: number; unshipped: number; shippedInFull?: number; orders: LateOrder[] }
+  lateSalesOrders: { count: number; value: number; unshipped: number; shippedInFull?: number; heldByStock?: number; orders: LateOrder[] }
   /** total and revenue: booked (order line value, open orders too); shipped: units shipped x unit price. */
   revenue: { total: number; shipped: number; source?: string; products: { productId: string; name: string; revenue: number; shipped: number; units: number }[] }
   standingRule?: string
+  /** Who Sam calls today, in one sentence (board.CALL_RULE). */
+  callRule?: string
+  /** The inventory sites by name (SC_Data.Location): the data has no bins or lot numbers. */
+  sites?: Record<string, string>
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
@@ -195,13 +211,19 @@ export type SupplierDetail = {
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
   /** On the way, past the committed arrival date (packweek.days_overdue), daysLate past it. */
   overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number }[]
+  /** Every PO it still owes units on (board.owed_pos), part-shipped balances included. value:
+   * what is still owed; lines: quantity still to ship of ordered. */
   openPOs: {
     poId: string
+    status?: string
+    partShipped?: boolean
     requestedDeliveryDate: string | null
     daysToDue: number | null
     dueSoon: boolean
     value: number
-    lines: { productId: string; name: string; quantity: number }[]
+    unitsLeft?: number
+    unitsOrdered?: number
+    lines: { productId: string; name: string; quantity: number; ordered?: number }[]
   }[]
 }
 
@@ -211,7 +233,7 @@ export type NextLot = {
   minDays: number
   lot: Lot | null
   skipped: Lot[]
-  plan?: { lotId: string; expirationDate: string; take: number; packFirst: boolean }[]
+  plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean }[]
   picked?: number
   shortfall?: number
   /** Short: what is still to come of the item, earliest first, until it covers the shortfall. */

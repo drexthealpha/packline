@@ -17,26 +17,34 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
-import { count, day, logged, money, num1, pct, shipRef, shortId, units } from "@/lib/format"
+import { CONTEST_TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
 /** What Sam says on the phone, at most four points (UX law U3 R2: about four things held in
  * mind): the record, the POs due this week (listed in full below the points), and what is
  * on the way but already late. */
-function talkingPoints(s: Supplier, due: OpenPO[] | undefined, d?: SupplierDetail): string[] {
+function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: SupplierDetail): string[] {
   const lines = [
     `On time ${pct(s.onTimePct)} of ${count(s.delivered, "delivery", "deliveries")} against the PO date; ${count(s.lateDeliveries, "late delivery", "late deliveries")}, ${num1(s.avgDaysLate)} days late on average.`,
   ]
+  // Everything it still owes by the end of the week, part-shipped balances too (board.owed_pos).
   const n = due?.length ?? s.openPOsDueSoon
-  if (n) lines.push(`Confirm the ship date of ${n === 1 ? "the PO" : `each of the ${n} open POs`} due within 7 days, not shipped yet.`)
+  const left = due ? due.reduce((t, p) => t + (p.unitsLeft ?? 0), 0) : s.unitsOwedSoon ?? 0
+  const part = due ? due.filter((p) => p.partShipped).length : s.partShippedDueSoon ?? 0
+  if (n) lines.push(`Confirm a ship date for ${n === 1 ? "the PO" : `each of the ${n} POs`} owed by ${by}: ${count(left, "unit")} still to ship${part ? `, ${part} of them part-shipped balances` : ""}.`)
   // Oldest first, by PO and carrier (as the plan's overdue line names them): what they know it by.
   if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date: ${d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.`)
   return lines
 }
 
-const poLine = (p: OpenPO) => `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${money(p.value)}`
-const poItems = (p: OpenPO) => p.lines.map((l) => `${units(l.quantity)} × ${l.name}`).join(", ")
+/** "380 × Gingerbread House Kit, 63 of 180 × Candy Canes (12 ct)": what is still to ship. */
+export const poLines = (p: OpenPO) =>
+  p.lines.map((l) => `${l.ordered != null && l.ordered > l.quantity ? `${units(l.quantity)} of ${units(l.ordered)}` : units(l.quantity)} × ${l.name}`).join(", ")
+const poItems = poLines
+
+const poLine = (p: OpenPO) =>
+  `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${p.partShipped && p.unitsOrdered != null ? `part-shipped: ${units(p.unitsLeft ?? 0)} of ${units(p.unitsOrdered)} units still to ship` : "not shipped yet"}, ${money(p.value)}`
 
 /** What this supplier owes for this week's short parts and is overdue (carrier, shipment
  * id, part, due date): the same list as Monday's card 1, the thing to chase on the call. */
@@ -58,14 +66,15 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
 }
 
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
-  const { reload } = useBoard()
+  const { reload, data: b } = useBoard()
+  const by = weekEnd(b?.asof ?? CONTEST_TODAY)
   const preview = useAsOf()
   const [open, setOpen] = React.useState(false)
   // Opened from the scorecard there is no detail yet: fetch the POs when the dialog opens.
   const fetched = useApi<SupplierDetail>(open && !detail ? `suppliers/${encodeURIComponent(supplier.supplierId)}` : null)
   const d = detail ?? (fetched.data?.supplierId === supplier.supplierId ? fetched.data : undefined)
   const due = d?.openPOs.filter((p) => p.dueSoon)
-  const points = talkingPoints(supplier, due, d)
+  const points = talkingPoints(supplier, due, by, d)
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   // A double click fires twice before the button re-renders disabled: one call at a time.
@@ -108,7 +117,10 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
           <DialogTitle className="flex items-center gap-2 pr-28">
             <PhoneCall className="size-5" aria-hidden /> Call <span data-user-content>{supplier.name}</span>
           </DialogTitle>
-          <DialogDescription data-user-content>{supplier.advice}</DialogDescription>
+          <DialogDescription data-user-content>
+            {supplier.callWhy ? `Call today: ${supplier.callWhy}. ` : ""}
+            {supplier.advice}
+          </DialogDescription>
         </DialogHeader>
         {/* Called already: said first, so a second call is a choice, not a slip. */}
         {supplier.called && supplier.lastCall && (
@@ -128,7 +140,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
         {supplier.openPOsDueSoon > 0 && (
           <section aria-labelledby={`${id}-pos`} className="grid gap-2">
             <h3 id={`${id}-pos`} className="flex items-center gap-2 font-semibold">
-              <FileText className="size-5" aria-hidden /> POs due within 7 days
+              <FileText className="size-5" aria-hidden /> POs owed by {by}
             </h3>
             {due ? (
               <ul className="grid gap-2" data-user-content>

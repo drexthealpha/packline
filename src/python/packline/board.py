@@ -29,8 +29,50 @@ def _g(row, key):
 
 
 # ---------------------------------------------------------------- task 1
+def owed_pos(purchase_orders, po_lines, shipments, shipment_lines, asof=SNAPSHOT, window_days=7, products=()):
+    """Per supplier, every PO it still owes units on, earliest due first: the Open and
+    PartialShip PO lines with units left to ship that packweek.incoming_supply counts as
+    incoming supply (ordered minus every shipment line against it), so the supplier sheet,
+    the call and the shortage maths name the same units. A PO is due soon when its requested
+    date is within window_days of asof (overdue ones included); value is what is still owed
+    (line value / quantity x units left)."""
+    asof = to_date(asof)
+    horizon = asof + timedelta(days=window_days)
+    names = {_g(p, "uid"): _g(p, "Name") for p in products}
+    supply = packweek.incoming_supply(purchase_orders, po_lines, shipments, shipment_lines, (), asof)
+    pos = {}
+    for part, rows in supply.items():
+        for r in rows:
+            if r["kind"] != "po":
+                continue
+            due = to_date(r["date"])
+            po = pos.setdefault(r["poId"], {
+                "poId": r["poId"], "supplierId": r["supplierId"], "status": r["poStatus"],
+                "partShipped": r["poStatus"] == "PartialShip",
+                "requestedDeliveryDate": r["date"], "daysToDue": (due - asof).days if due else None,
+                "dueSoon": bool(due and due <= horizon), "daysOverdue": r["daysOverdue"],
+                "value": 0.0, "unitsLeft": 0.0, "lines": []})
+            po["unitsLeft"] += r["quantity"]
+            po["value"] += r["lineValue"] / r["ordered"] * r["quantity"] if r["ordered"] else 0.0
+            po["lines"].append({"productId": part, "name": names.get(part, part),
+                                "ordered": r["ordered"], "quantity": r["quantity"]})
+    ordered = defaultdict(float)
+    for line in po_lines:
+        if _g(line, "purchaseOrderId") in pos:
+            ordered[_g(line, "purchaseOrderId")] += to_number(_g(line, "Quantity"))
+    out = defaultdict(list)
+    for po in pos.values():
+        po["value"] = round(po["value"], 2)
+        po["unitsOrdered"] = ordered[po["poId"]]
+        po["lines"].sort(key=lambda l: l["productId"])
+        out[po["supplierId"]].append(po)
+    for rows in out.values():
+        rows.sort(key=lambda r: (r["requestedDeliveryDate"] or "9999", r["poId"]))
+    return dict(out)
+
+
 def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, asof=SNAPSHOT,
-                       call_window_days=7):
+                       call_window_days=7, po_lines=()):
     """On-time delivery per supplier.
 
     onTimePct   : vs the purchase order's requested delivery date, found through the
@@ -44,25 +86,21 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
     names = {_g(s, "uid"): _g(s, "Name") for s in suppliers}
     po_by_id = {_g(p, "uid"): p for p in purchase_orders}
     po_requested = defaultdict(list)
-    shipped_pos = set()
     for line in shipment_lines:
         po = po_by_id.get(_g(line, "purchaseOrderId"))
-        shipped_pos.add(_g(line, "purchaseOrderId"))
         if po is not None:
             d = to_date(_g(po, "requestedDeliveryDate"))
             if d:
                 po_requested[_g(line, "supplyShipmentId")].append(d)
 
-    stats = {sid: {"supplierId": sid, "name": name, "delivered": 0, "onTimePromised": 0,
-                   "onTimeRequested": 0, "daysLate": 0, "inTransit": 0,
-                   "overdueInTransit": 0, "openPOsDueSoon": 0, "openPOValueDueSoon": 0.0}
-             for sid, name in names.items()}
+    blank = {"delivered": 0, "onTimePromised": 0, "onTimeRequested": 0, "daysLate": 0, "inTransit": 0,
+             "overdueInTransit": 0, "openPOsDueSoon": 0, "partShippedDueSoon": 0, "unitsOwedSoon": 0.0,
+             "openPOValueDueSoon": 0.0}
+    stats = {sid: dict(blank, supplierId=sid, name=name) for sid, name in names.items()}
 
     for s in shipments:
-        st = stats.setdefault(_g(s, "SupplierId"), {
-            "supplierId": _g(s, "SupplierId"), "name": _g(s, "SupplierId"), "delivered": 0,
-            "onTimePromised": 0, "onTimeRequested": 0, "daysLate": 0, "inTransit": 0,
-            "overdueInTransit": 0, "openPOsDueSoon": 0, "openPOValueDueSoon": 0.0})
+        st = stats.setdefault(_g(s, "SupplierId"), dict(blank, supplierId=_g(s, "SupplierId"),
+                                                         name=_g(s, "SupplierId")))
         delivered = to_date(_g(s, "deliveredDateTime"))
         promised = to_date(_g(s, "committedTimeOfArrival"))
         reqs = po_requested.get(_g(s, "uid"))
@@ -80,15 +118,17 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
             if packweek.days_overdue(packweek.shipment_due(s), delivered, asof):
                 st["overdueInTransit"] += 1
 
-    horizon = asof + timedelta(days=call_window_days)
-    for p in purchase_orders:
-        if _g(p, "orderStatus") != "Open" or _g(p, "uid") in shipped_pos:
-            continue
-        due = to_date(_g(p, "requestedDeliveryDate"))
-        st = stats.get(_g(p, "SupplierId"))
-        if st is not None and due and due <= horizon:
-            st["openPOsDueSoon"] += 1
-            st["openPOValueDueSoon"] += to_number(_g(p, "OrderValue"))
+    # What each supplier still owes this week: not shipped yet, or the balance of a part-shipped
+    # PO (owed_pos, the units the shortage maths counts as incoming).
+    for sid, rows in owed_pos(purchase_orders, po_lines, shipments, shipment_lines, asof,
+                              call_window_days).items():
+        st = stats.get(sid)
+        for p in rows if st is not None else ():
+            if p["dueSoon"]:
+                st["openPOsDueSoon"] += 1
+                st["partShippedDueSoon"] += p["partShipped"]
+                st["unitsOwedSoon"] += p["unitsLeft"]
+                st["openPOValueDueSoon"] += p["value"]
 
     out = []
     for st in stats.values():
@@ -545,7 +585,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
     zones: zones.summary() of the zone sensors (Packline's own dataset), for the zone line."""
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
-                                   data["supplyShipmentLines"], data["purchaseOrders"], asof)
+                                   data["supplyShipmentLines"], data["purchaseOrders"], asof,
+                                   po_lines=data["purchaseOrderLines"])
     for s in suppliers:
         s["onTimeSource"] = "Packline (CSV files)"
     if on_time:
@@ -741,16 +782,13 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     """What Sam needs on the phone with one supplier: its late deliveries (latest first,
     against the PO requested date, as in the scorecard), shipments still on the way that
     are overdue (packweek.days_overdue: committed arrival passed, not delivered, Monday's card 1 rule),
-    and its open POs not yet shipped (earliest due first)."""
+    and every PO it still owes units on, part-shipped ones included (owed_pos, earliest due first)."""
     asof_d = to_date(asof)
     names = {_g(s, "uid"): _g(s, "Name") for s in data["suppliers"]}
-    products = {_g(p, "uid"): _g(p, "Name") for p in data["products"]}
     pos = {_g(p, "uid"): p for p in data["purchaseOrders"]}
     po_ids = defaultdict(set)
-    shipped_pos = set()
     for line in data["supplyShipmentLines"]:
         po_ids[_g(line, "supplyShipmentId")].add(_g(line, "purchaseOrderId"))
-        shipped_pos.add(_g(line, "purchaseOrderId"))
     late = []
     for s in data["supplyShipments"]:
         if _g(s, "SupplierId") != supplier_id:
@@ -770,24 +808,8 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     late.sort(key=lambda r: (r["deliveredDate"], r["shipmentId"]), reverse=True)
     # On the way and overdue: the plan's list (overdue_shipments), oldest first.
     overdue = overdue_shipments(data, asof_d).get(supplier_id, [])
-    lines = defaultdict(list)
-    for line in data["purchaseOrderLines"]:
-        lines[_g(line, "purchaseOrderId")].append(line)
-    horizon = asof_d + timedelta(days=window_days)
-    open_pos = []
-    for p in data["purchaseOrders"]:
-        if (_g(p, "SupplierId") != supplier_id or _g(p, "orderStatus") != "Open"
-                or _g(p, "uid") in shipped_pos):
-            continue
-        due = to_date(_g(p, "requestedDeliveryDate"))
-        open_pos.append({
-            "poId": _g(p, "uid"), "requestedDeliveryDate": due.isoformat() if due else None,
-            "daysToDue": (due - asof_d).days if due else None,
-            "dueSoon": bool(due and due <= horizon),
-            "value": round(to_number(_g(p, "OrderValue")), 2),
-            "lines": [{"productId": _g(l, "ProductId"),
-                       "name": products.get(_g(l, "ProductId"), _g(l, "ProductId")),
-                       "quantity": to_number(_g(l, "Quantity"))} for l in lines[_g(p, "uid")]]})
-    open_pos.sort(key=lambda r: (r["requestedDeliveryDate"] or "9999", r["poId"]))
+    # Everything it still owes, part-shipped balances included (owed_pos: the shortage maths' units).
+    open_pos = owed_pos(data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
+                        data["supplyShipmentLines"], asof_d, window_days, data["products"]).get(supplier_id, [])
     return {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
             "late": late, "overdueInTransit": overdue, "openPOs": open_pos}

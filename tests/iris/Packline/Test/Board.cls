@@ -34,6 +34,60 @@ Method TestOverdueLineMatchesSQL()
     do $$$AssertTrue(line.text [ "22 supplier shipments", line.text)
 }
 
+/// The supplier sheet and the call cover every PO the supplier still owes by Fri 18 Dec,
+/// part-shipped balances included, with SQL's units: PO lines of Open and PartialShip POs,
+/// ordered minus every supply shipment line against them (the shortage maths' incoming).
+Method TestOwedPOsMatchSQL()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT po.supplierId AS sid, COUNT(DISTINCT po.uid) AS pos, SUM(l.quantity - COALESCE(s.shipped, 0)) AS owed, "
+        _"COUNT(DISTINCT CASE WHEN %EXACT(po.orderStatus) = 'PartialShip' THEN po.uid END) AS part "
+        _"FROM SC_Data.PurchaseOrder po JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId = po.uid "
+        _"LEFT JOIN (SELECT purchaseOrderLineId, SUM(quantityShipped) AS shipped FROM SC_Data.SupplyShipmentLine GROUP BY purchaseOrderLineId) s ON s.purchaseOrderLineId = l.uid "
+        _"WHERE %EXACT(po.orderStatus) IN ('Open', 'PartialShip') AND po.requestedDeliveryDate < '2026-12-19' AND l.quantity > COALESCE(s.shipped, 0) GROUP BY po.supplierId")
+    while rs.%Next() { set sql(rs.sid) = $lb(rs.pos, +rs.owed, rs.part) }
+    set it = b.suppliers.%GetIterator(), part = 0
+    while it.%GetNext(, .s) {
+        set want = $get(sql(s.supplierId), $lb(0, 0, 0))
+        do $$$AssertEquals(s.openPOsDueSoon, $lg(want, 1), s.name_": POs owed by Fri 18 Dec")
+        do $$$AssertEquals(s.unitsOwedSoon, $lg(want, 2), s.name_": units owed")
+        do $$$AssertEquals(s.partShippedDueSoon, $lg(want, 3), s.name_": part-shipped POs")
+        set part = part + s.partShippedDueSoon
+        set d = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson(s.supplierId, "2026-12-11"))
+        set pi = d.openPOs.%GetIterator(), n = 0, u = 0
+        while pi.%GetNext(, .p) { if p.dueSoon set n = n + 1, u = u + p.unitsLeft }
+        do $$$AssertEquals(n_"/"_u, $lg(want, 1)_"/"_$lg(want, 2), s.name_": the sheet lists the same POs and units")
+    }
+    do $$$AssertEquals(part, 50, "50 part-shipped POs owe units by Fri 18 Dec")
+    do $$$AssertEquals($lg(sql("SUP-0005"), 2), 3203, "Prairie owes 3,203 units")
+}
+
+/// One call rule: Cocoa Ridge (Watch) holds the overdue Candy Canes shipment and is called
+/// first; then the Poor and Very poor suppliers that owe POs this week.
+Method TestCallRule()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set it = b.actionItems.%GetIterator(), calls = ""
+    while it.%GetNext(, .a) { if a.kind = "call" set calls = calls_$lb(a.ref) }
+    do $$$AssertEquals($listtostring(calls), "SUP-0003,SUP-0005,SUP-0002", "who Sam calls, in order")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId FROM SC_Data.SupplyShipment WHERE uid %STARTSWITH 'd9882c88' AND deliveredDateTime IS NULL AND committedTimeOfArrival < '2026-12-11'")
+    do $$$AssertTrue(rs.%Next() && (rs.supplierId = "SUP-0003"), "the overdue Candy Canes shipment is Cocoa Ridge's")
+}
+
+/// Each late store order names what holds it up: SQL finds 31 of the 82 with a basket that
+/// needs Candy Canes (the only part short on the shelf this week).
+Method TestLateOrdersHeldUp()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(DISTINCT o.uid) AS n FROM SC_Data.SalesOrder o JOIN SC_Data.SalesOrderLine l ON l.salesOrderId = o.uid "
+        _"LEFT JOIN (SELECT salesOrderLineId, SUM(quantityShipped) AS shipped FROM SC_Data.SalesShipmentLine GROUP BY salesOrderLineId) s ON s.salesOrderLineId = l.uid "
+        _"JOIN SC_Data.BOM m ON m.productId = l.productId AND m.itemId = 'PART001' AND (m.isAlternate IS NULL OR m.isAlternate NOT IN ('1', 'YES', 'Yes', 'true')) "
+        _"WHERE %EXACT(o.orderStatus) IN ('Open', 'PartialShip') AND o.committedShipDate < '2026-12-11' AND l.quantity > COALESCE(s.shipped, 0)")
+    do rs.%Next()
+    do $$$AssertEquals(b.lateSalesOrders.heldByStock, rs.n, "late orders waiting on Candy Canes")
+    do $$$AssertEquals(rs.n, 31)
+}
+
 /// A short pick plan names what to chase, by PO, earliest first (lots/next arrivals).
 Method TestShortPickNamesThePO()
 {
