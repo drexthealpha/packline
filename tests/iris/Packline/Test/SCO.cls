@@ -31,7 +31,9 @@ Method TestOneOnTimeNumber()
 Method TestDoneRoundTrip()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
-    set uid = b.actionItems.%Get(b.actionItems.%Size() - 1).uid
+    // The last line with an issue of its own ("DO-"), whichever kind that is.
+    set uid = ""
+    for i = 0:1:b.actionItems.%Size() - 1 { if $extract(b.actionItems.%Get(i).uid, 1, 3) = "DO-" set uid = b.actionItems.%Get(i).uid }
     do $$$AssertStatusOK(##class(Packline.Actions).Done(uid, "unit test"))
     set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
     do $$$AssertEquals(st.status, "closed")
