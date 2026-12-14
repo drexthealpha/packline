@@ -91,6 +91,34 @@ Method TestSignInPage()
     do $$$AssertStatusOK(##class(Security.Users).Delete(user), "test user removed")
 }
 
+/// A page address typed in a browser, through the web gateway: /packline/suppliers and
+/// /packline/lots/PART004 (and /packline/issues, also an API route) send the browser on to
+/// the page's hash route, before any sign-in. The same paths from a script, and an API
+/// route or an unknown path asked for as JSON, keep their JSON answers (404 for the unknown).
+Method TestTypedPageAddress()
+{
+    for path = "/suppliers", "/lots/PART004", "/issues", "/weather/", "/nothere" {
+        set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
+        set http.FollowRedirect = 0
+        do http.SetHeader("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+        do http.Get("/packline"_path)
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 302, "a browser opening /packline"_path_" is sent on")
+        do $$$AssertEquals(http.HttpResponse.GetHeader("Location"), "/packline/#"_$zstrip(path, ">", "/"), "to the page's hash route")
+    }
+    set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
+    set http.FollowRedirect = 0
+    do http.SetHeader("Accept", "text/html")
+    do http.Get("/packline/info")
+    do $$$AssertEquals(http.HttpResponse.StatusCode, 401, "an API route that is no page keeps its answer, even in a browser")
+    for path = "/suppliers", "/nothere" {
+        set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
+        set http.FollowRedirect = 0
+        do http.Get("/packline"_path)
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 404, "from a script /packline"_path_" is still a JSON 404")
+        do $$$AssertTrue(http.HttpResponse.ContentType [ "application/json", "in JSON")
+    }
+}
+
 /// Unknown ids are 404 with a message; known ones are 200.
 Method TestUnknownIdsAre404()
 {

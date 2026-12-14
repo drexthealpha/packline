@@ -1,5 +1,6 @@
 /// Packline REST API, web application /packline (namespace SC).
 ///   GET  /                                   the screens (src/web/index.html, built from src/ui)
+///   GET  /suppliers, /lots/PART004, ...      from a browser: sent on to /#/suppliers, the page (ToPage)
 ///   GET  /assets/<file>                      their script and style files (src/web/assets)
 ///   POST /signin {"user", "password"}        sign the browser's session in (the page's own form); POST /signout
 ///   GET  /me                                 who is signed in
@@ -73,7 +74,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 /// with Basic auth (curl -u); such a request's session ends with it.
 ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
 {
-    if ..NoRoute(pUrl, pMethod) {
+    if ..ToPage(pUrl, pMethod) {
+        set pContinue = 0
+    } elseif ..NoRoute(pUrl, pMethod) {
         set pContinue = 0
     } elseif ($username = "UnknownUser") && '((pUrl = "/") || ($extract(pUrl, 1, 8) = "/assets/") || (pUrl = "/signin")) {
         set pContinue = 0
@@ -120,11 +123,30 @@ ClassMethod Me() As %Status
 
 /// Not called Page: that name is the REST base class entry point for every request.
 /// The screens are one page with hash routes (#/suppliers, #/lots/PART004, ...), so this
-/// one file and its assets are all IRIS serves: no rewrite rules.
+/// one file and its assets are all IRIS serves: no rewrite rules (a typed page address is
+/// sent on to its hash route: ToPage).
 ClassMethod Screen() As %Status
 {
     do %response.SetHeader("Cache-Control", "no-cache")
     quit ..SendFile("index.html", "text/html")
+}
+
+/// A page address typed or bookmarked in a browser, such as /packline/suppliers or
+/// /packline/lots/PART004: the browser is sent on to /packline/#/suppliers, where the
+/// screens answer it. Only for a GET that asks for HTML (a browser opening an address, not
+/// the page's own fetches or curl), on a page's path or a path with no route; any other
+/// path keeps its JSON answer, and an unknown one is still a JSON 404.
+ClassMethod ToPage(url As %String, method As %String) As %Boolean
+{
+    quit:((method '= "GET") || (url = "/") || ($extract(url, 1, 8) = "/assets/")) 0
+    quit:($get(%request.CgiEnvs("HTTP_ACCEPT")) '[ "text/html") 0
+    set path = $zstrip(url, ">", "/")
+    if '$listfind($listbuild("suppliers", "lots", "weather", "orders", "issues"), $piece(path, "/", 2)) {
+        quit:(..DispatchMap(url, method, .verbs, .args) '= "") 0
+    }
+    set %response.Status = "302 Found"
+    do %response.SetHeader("Location", %request.Application_"#"_path)
+    quit 1
 }
 
 /// Built file names carry a content hash, so they can be cached for good.
