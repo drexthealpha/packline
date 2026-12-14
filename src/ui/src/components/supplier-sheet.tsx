@@ -49,6 +49,18 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
         {/* First: what this supplier owes for this week's short parts, overdue (Monday's
             card 1 opens this sheet to chase it). */}
         <ChaseList supplierId={s.supplierId} />
+        {d.overdueInTransit.length > 0 && (
+          // Every one, oldest first, by PO and carrier: the plan's overdue line for this supplier,
+          // before the open POs (they are late now).
+          <div className="text-warning mb-3 grid gap-1" data-overdue>
+            <p className="flex items-center gap-2">
+              <Truck className="size-5 shrink-0" aria-hidden /> Past the committed arrival date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
+            </p>
+            <p className="pl-7" data-user-content>
+              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.
+            </p>
+          </div>
+        )}
         {d.openPOs.length === 0 ? (
           <EmptyState icon={PackageCheck} title="No open POs">
             Everything ordered from {s.name} has shipped.
@@ -76,17 +88,6 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
               </li>
             ))}
           </ul>
-        )}
-        {d.overdueInTransit.length > 0 && (
-          // Every one, oldest first, by PO and carrier: the plan's overdue line for this supplier.
-          <div className="text-warning mt-3 grid gap-1" data-overdue>
-            <p className="flex items-center gap-2">
-              <Truck className="size-5 shrink-0" aria-hidden /> Past the committed arrival date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
-            </p>
-            <p className="pl-7" data-user-content>
-              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.
-            </p>
-          </div>
         )}
       </TabsContent>
       <TabsContent value="late">
