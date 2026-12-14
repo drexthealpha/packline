@@ -105,6 +105,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     if $$$ISERR(sc) write "  ", $system.Status.GetErrorText(sc), !
     do ..NewJournal()
     $$$QuitOnError(..WebApps(ns))
+    $$$QuitOnError(..Users(appDir_"packline.env"))
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
     write "Adding the custom object WeatherReading to SCO's data model, for SCO's bulk upload", !
@@ -184,7 +185,13 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("DispatchClass") = "Packline.API"
     set props("NameSpace") = ns
     set props("AutheEnabled") = 96          // password, or none: Packline.API then asks for one
-    set props("MatchRoles") = ":%All"
+    // Whoever opens it gets only PacklineSignIn: read access to the SC database, enough to
+    // serve the page, its files and the sign-in (all Packline.API serves before a sign-in).
+    // After it a user has what their own roles give (PacklineUser for sam, %All for superuser).
+    if '##class(Security.Roles).Exists("PacklineSignIn") {
+        $$$QuitOnError(##class(Security.Roles).Create("PacklineSignIn", "Packline's page before sign-in", "%DB_SC:R"))
+    }
+    set props("MatchRoles") = ":PacklineSignIn"
     set props("Recurse") = 1
     set props("Description") = "Packline REST API and screen"
     if ##class(Security.Applications).Exists("/packline") {
@@ -198,6 +205,63 @@ ClassMethod WebApps(ns As %String) As %Status
         set props("DeepSeeEnabled") = 1
         $$$QuitOnError(##class(Security.Applications).Modify(app, .props))
     }
+    quit $$$OK
+}
+
+/// The resources Packline's own role holds: the SC database (the data and Packline's code
+/// both live there), IRIS's temporary database, and SCO's data and BI APIs (issues, purchase
+/// orders, KPI values, close issue). No portal, no development, no other namespace. Users()
+/// adds SCO's two SQL roles for its dictionary and KPIs, and SQL rights on SC_Data and Packline.
+Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RU";
+
+/// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
+/// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new
+/// password in packline.env takes effect. The image's superuser is left as it is.
+ClassMethod Users(envFile As %String) As %Status
+{
+    set user = "sam", pw = "packline-demo"
+    if ##class(%File).Exists(envFile) {
+        set f = ##class(%Stream.FileCharacter).%New()
+        $$$QuitOnError(f.LinkToFile(envFile))
+        while 'f.AtEnd {
+            set line = $zstrip(f.ReadLine(), "<>W")
+            continue:(line = "")||($extract(line) = "#")
+            set key = $piece(line, "="), val = $piece(line, "=", 2, *)
+            if key = "PACKLINE_USER" set user = val
+            if key = "PACKLINE_PASSWORD" set pw = val
+        }
+    }
+    new $namespace
+    set $namespace = "%SYS"
+    set role = "PacklineUser", res = ..#USERRESOURCES
+    // SCO's own SQL roles for its data dictionary and KPI tables, which its API classes read.
+    set granted = "SC_SC_Dictionary_All,SC_SC_KPI_Select"
+    if ##class(Security.Roles).Exists(role) {
+        kill p set p("Resources") = res, p("GrantedRoles") = granted, p("Description") = "Uses Packline (/packline) and nothing else"
+        $$$QuitOnError(##class(Security.Roles).Modify(role, .p))
+    } else {
+        $$$QuitOnError(##class(Security.Roles).Create(role, "Uses Packline (/packline) and nothing else", res, granted))
+    }
+    kill p
+    set p("Roles") = role, p("Password") = pw, p("NameSpace") = "SC", p("FullName") = "Packline user"
+    set p("ChangePassword") = 0, p("PasswordNeverExpires") = 1, p("Enabled") = 1
+    if ##class(Security.Users).Exists(user) {
+        $$$QuitOnError(##class(Security.Users).Modify(user, .p))
+    } else {
+        $$$QuitOnError(##class(Security.Users).Create(user, role, pw, "Packline user", "SC", , , 0, 1, "Made by Packline's setup"))
+        $$$QuitOnError(##class(Security.Users).Modify(user, .p))
+    }
+    // SQL rights in SC: SCO's tables (SC_Data) and Packline's own; read only, the production's
+    // log and message headers (the Weather page's hourly checks). No other table.
+    set $namespace = "SC"
+    for sql = "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA SC_Data TO "_role,
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA Packline TO "_role,
+              "GRANT SELECT ON Ens_Util.Log, Ens.MessageHeader TO "_role {
+        set r = ##class(%SQL.Statement).%ExecDirect(, sql)
+        if r.%SQLCODE < 0 quit
+    }
+    if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, sql_": "_r.%Message)
+    write "Sign-in user for Packline: ", user, " (role ", role, ": the SC data and SCO's data and KPI APIs only)", !
     quit $$$OK
 }
 

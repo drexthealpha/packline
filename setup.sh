@@ -11,7 +11,11 @@ cd "$(dirname "$0")"
 # The contest dataset, pinned to the commit the task was published at.
 DATA_URL=https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset
 DATA_DIR=data/dataset
-USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}
+USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}    # the image's admin: KPI definitions, BI and SCO pages
+# Packline's own sign-in (made inside IRIS by Packline.Setup.Users from the same file).
+PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
+# shellcheck source=packline.env
+[ -f packline.env ] && . ./packline.env
 # --ipm: the IPM release tested with Packline, from the registry's versioned installer
 # (pm.community.intersystems.com/packages/zpm/0.10.11/installer, in the %SYS step below).
 IPM_VERSION=0.10.11
@@ -185,7 +189,7 @@ for f in $([ "$IPM" = 1 ] || echo kpi/*.json); do
   fi
   [ "${code:0:1}" = 2 ] || fail "SCO did not accept the KPI $name (HTTP $code)." "Look at: docker compose logs sco"
 done
-echo "  values: curl -u $USER_PW $BASE/packline/kpis"
+echo "  values: curl -u $PACKLINE_USER:$PACKLINE_PASSWORD $BASE/packline/kpis"
 
 # StockExpiringRate and StockPackFirst have issueKpi: SCO's own task (every minute) raises one
 # issue per lot in the KPI and closes it when the lot leaves. Run once now so the issues are
@@ -211,7 +215,8 @@ halt
 OS
 
 say "Done"
-echo "Monday screen:   $BASE/packline/        (user ${USER_PW%%:*}, password ${USER_PW#*:})"
-echo "Next lot API:    curl -u $USER_PW '$BASE/packline/lots/next?item=PART004'"
+echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, from packline.env)"
+echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"
 echo "IRIS BI board:   $BASE/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
 echo "SCO portal:      $BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=SC"
+echo "                 (the BI board and SCO portal: user ${USER_PW%%:*}, password ${USER_PW#*:})"

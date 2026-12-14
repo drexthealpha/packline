@@ -67,3 +67,14 @@ def test_new_date_check_names_a_real_po(dataset):
     assert f"uid %%STARTSWITH '{uid[:8]}'" in README
     rows = [r for r in csv.DictReader(open(os.path.join(dataset, "purchaseOrders.csv"))) if r["ID"] == uid]
     assert len(rows) == 1 and rows[0]["SupplierId"] == "SUP-0005" and rows[0]["Status"] in ("Open", "PartialShip")
+
+
+def test_sign_in_user_comes_from_packline_env():
+    """The README's sign-in is the user packline.env names, which setup reads; the admin
+    login is kept for the BI and SCO pages only."""
+    env = dict(l.split("=", 1) for l in open(os.path.join(ROOT, "packline.env")).read().splitlines()
+               if l and not l.startswith("#"))
+    assert env["PACKLINE_USER"] == "sam" and env["PACKLINE_PASSWORD"]
+    assert f"`{env['PACKLINE_USER']}`, password `{env['PACKLINE_PASSWORD']}`" in README
+    assert "packline.env" in open(os.path.join(ROOT, "setup.sh")).read()
+    assert '"packline.env"' in open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()

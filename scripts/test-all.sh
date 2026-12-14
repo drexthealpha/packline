@@ -17,8 +17,10 @@ if [ "${1:-}" = "--quick" ]; then
   python3 -m pytest -q tests
   echo "== 2 one API call per page"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
+    [ -f packline.env ] && . ./packline.env       # Packline's own sign-in, not the admin
     for route in "/" board suppliers/SUP-0005 "lots/next?item=PART004&qty=150" humidity zones production/errors issues kpis settings; do
-      out=$(curl -s -u superuser:SYS -o /dev/null -w "%{http_code} %{content_type}" "http://localhost:52773/packline/${route#/}")
+      out=$(curl -s -u "$PACKLINE_USER:$PACKLINE_PASSWORD" -o /dev/null -w "%{http_code} %{content_type}" "http://localhost:52773/packline/${route#/}")
       case "$route:$out" in
         /:200\ text/html*|*:200\ application/json*) echo "ok   $route" ;;
         *) echo "FAIL $route: $out"; exit 1 ;;

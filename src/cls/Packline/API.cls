@@ -91,7 +91,7 @@ ClassMethod SignIn() As %Status
     if $isobject(%request.Content) { do %request.Content.Rewind() while '%request.Content.AtEnd { set text = text_%request.Content.Read(32000) } }
     try { set obj = ##class(%DynamicObject).%FromJSON(text) } catch { set obj = "" }
     if '$isobject(obj) || (obj.user = "") {
-        do ..Fail(..#HTTP400BADREQUEST, "send JSON like {""user"": ""superuser"", ""password"": ""SYS""}")
+        do ..Fail(..#HTTP400BADREQUEST, "send JSON like {""user"": ""sam"", ""password"": ""packline-demo""}")
         quit $$$OK
     }
     set sc = %session.Login(obj.user, obj.password)

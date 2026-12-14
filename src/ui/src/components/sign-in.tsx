@@ -39,7 +39,7 @@ export function SignIn() {
           <CardTitle className="flex items-center gap-2 text-xl">
             <Warehouse className="size-6" aria-hidden /> Packline
           </CardTitle>
-          <CardDescription>Sign in with your SCO user to see today's plan.</CardDescription>
+          <CardDescription>Sign in with your Packline user to see today's plan.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={(e) => void submit(e)} data-sign-in>

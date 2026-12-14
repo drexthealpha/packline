@@ -19,7 +19,9 @@ cd packline
 ./setup.sh          # about 2 minutes once the images are pulled
 ```
 
-Open **http://localhost:52773/packline/** and sign in on Packline's page as `superuser`, password `SYS`.
+Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo` (demo values,
+set in `packline.env`). Setup makes this user with a role that can use Packline and nothing else
+in IRIS. The image's admin, `superuser`/`SYS`, stays for the IRIS BI dashboard and SCO's own pages.
 
 ![The plan page, served by SCO](docs/monday.png)
 
@@ -52,7 +54,7 @@ After a fresh `./setup.sh`:
    `%STARTSWITH` in SQL (`uid = '9c2e279b'` finds nothing):
 
    ```bash
-   curl -s -u superuser:SYS localhost:52773/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4
+   curl -s -u sam:packline-demo localhost:52773/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4
    printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid %%STARTSWITH '9c2e279b'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
    ```
 
@@ -61,17 +63,14 @@ After a fresh `./setup.sh`:
    Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
 7. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
    responses from SCO's workflow.
-8. **IRIS BI dashboard** (menu, desktop): Golden Oven Bakery has 186 deliveries on time, 106 late.
-
-A failed weather check: `docker compose --profile offline stop weather-mock`, tap **Check the
-forecast now**, see **Hourly checks**, then `... start weather-mock`.
+8. **IRIS BI dashboard** (menu, desktop; sign in as `superuser`): Golden Oven Bakery has 186 deliveries on time, 106 late.
 
 ## How it works
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-Six IRIS BI cubes back eight Business KPIs in SCO. SCO's KPI task raises one issue per lot; Packline
-raises one per card, call and damp spell, and a BPL analyses the damp-air issue. An hourly business
+Six IRIS BI cubes back eight Business KPIs in SCO. SCO raises one issue per lot; Packline
+raises one per card, call and damp spell; a BPL analyses the damp-air issue. An hourly business
 service bulk-uploads the forecast into the custom object `WeatherReading`. The rules are one Python
 package, `src/python/packline`, run as Embedded Python; the pages are React (`src/ui`), served by IRIS.
 
@@ -79,9 +78,9 @@ package, `src/python/packline`, run as Embedded Python; the pages are React (`sr
 
 | Task | Where | Try it |
 |---|---|---|
-| 1 Supplier on-time KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u superuser:SYS localhost:52773/packline/kpis` |
-| 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u superuser:SYS 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
-| 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u superuser:SYS -X POST localhost:52773/packline/humidity/check`, then `curl -u superuser:SYS localhost:52773/api/SC/scdata/v1/issues` |
+| 1 Supplier on-time KPI | cube `PacklineSupplierDelivery`, KPIs `kpi/SupplierOnTimeRate.json`, `kpi/LateSupplierDeliveries.json` | `curl -u sam:packline-demo localhost:52773/packline/kpis` |
+| 2 Next-expiring lot API | `Packline.Lots` (SQL) behind `GET /packline/lots/next` | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
+| 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`, then `curl -u sam:packline-demo localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; the pages; IRIS BI dashboard (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How the numbers are worked out:
@@ -105,7 +104,7 @@ How the numbers are worked out:
   15 °C, so an outdoor threshold raises alarms nobody can act on.
 - **The 21-day boundary is a setting.** The task does not say if exactly 21 days left counts as
   "within 3 weeks" (asked, not answered). By default such a lot does not ship; **Settings** can change
-  that, and every count follows (54 lots and 64,569 units become 51 and 61,189).
+  that, and every count follows.
 - **One today.** A live forecast is moved to Fri 11 Dec by whole days and says its real date.
 - **No AI model.** Every number can be recounted.
 
@@ -137,7 +136,7 @@ install: `cd src/ui && npm ci` (about 260 MB) and `npx playwright install --only
 (about 290 MB).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 137 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 138 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after their install)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
