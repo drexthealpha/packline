@@ -192,7 +192,10 @@ Method TestReviewerCheckFindsTheNewDate()
         set line = file.ReadLine()
         if line [ "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder" set sql = "SELECT"_$piece($piece(line, "SELECT", 2), "'", 1, 2)_"'" quit
     }
-    do $$$AssertTrue(sql [ "%STARTSWITH '9c2e279b'", "README has the SQL: "_sql)
+    // The full id, as the call's answer gives it ready to paste (savedInSco.sql).
+    do $$$AssertTrue(sql [ ("uid = '"_s.uid_"'"), "README has the SQL: "_sql)
+    do $$$AssertEquals(s.sql, sql, "the call's answer gives the README's SQL")
+    do $$$AssertEquals(s.api, "/api/SC/scdata/v1/purchaseorders/"_s.uid, "and SCO's API path")
     quit:sql=""
     set rs = ##class(%SQL.Statement).%ExecDirect(, $replace(sql, "%%", "%"))
     do $$$AssertTrue(rs.%Next(), "the README's SQL finds the PO")

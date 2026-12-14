@@ -238,8 +238,9 @@ ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
 /// or "shipment d9882c88". The PO's requested date and the carrier's committed arrival stay
 /// as they were, so the on-time KPI still judges against the first promise.
 /// saved: what SCO now keeps, read back from SCO's own data API after the write (GET
-/// /purchaseorders/:uid or /supplyshipments/:uid), as {object, uid, field, value}, where uid is
-/// the full id (the pages show its first 8 characters) and value the date as 2026-12-15.
+/// /purchaseorders/:uid or /supplyshipments/:uid), as {object, uid, field, value, sql, api}, where
+/// uid is the full id (the pages show its first 8 characters), value the date as 2026-12-15,
+/// and sql and api read it back with that full id, ready to paste.
 ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Output what As %String, Output saved As %DynamicObject) As %Status
 {
     set what = "", uid = "", kind = "", saved = ""
@@ -269,7 +270,11 @@ ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Outpu
     quit:$$$ISERR(sc) sc
     set field = $select(kind = "PO": "committedDeliveryDate", 1: "updatedEta")
     set value = $extract(..Record(kind, uid).%Get(field), 1, 10)
-    set saved = {"object":($select(kind = "PO": "PurchaseOrder", 1: "SupplyShipment")), "uid":(uid), "field":(field), "value":(value)}
+    set obj = $select(kind = "PO": "PurchaseOrder", 1: "SupplyShipment")
+    // With the full id, ready to paste: the SQL and SCO's own API path that read the date back.
+    set saved = {"object":(obj), "uid":(uid), "field":(field), "value":(value),
+                 "sql":("SELECT uid, "_field_" FROM SC_Data."_obj_" WHERE uid = '"_uid_"'"),
+                 "api":("/api/SC/scdata/v1/"_$select(kind = "PO": "purchaseorders/", 1: "supplyshipments/")_uid)}
     if value '= date quit $$$ERROR($$$GeneralError, "SCO kept "_field_" = "_value_" for "_what_", not "_date)
     quit $$$OK
 }
