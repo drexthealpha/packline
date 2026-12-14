@@ -306,9 +306,13 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> <span data-user-content>{res.data.count}</span> {res.data.count === 1 ? "issue" : "issues"}
             </CardTitle>
             <CardDescription>
-              <span data-user-content>{all.filter((i) => i.status !== "closed").length}</span> open, in <span data-user-content>{rows.length}</span> rows
-              <span className="max-sm:hidden">: lot issues are grouped by expiry week.{preview ? "" : " Close one here to close it in SCO."}</span>
-              <span className="sm:hidden">.</span>
+              <span data-user-content>{all.filter((i) => i.status !== "closed").length}</span> open, in <span data-user-content>{rows.length}</span> rows.{" "}
+              <span data-lot-why>
+                Why so many: <span data-user-content>{all.filter((i) => i.kind === "kpi" || i.kind === "packFirst").length}</span> are SCO&apos;s own,
+                one per lot, from the KPIs StockExpiringRate and StockPackFirst. An SCO KPI issue belongs to one stock record, so SCO
+                closes each by itself once its lot is gone. Here they are grouped by expiry week.
+              </span>
+              <span className="max-sm:hidden">{preview ? "" : " Close one here to close it in SCO."}</span>
             </CardDescription>
           </CardHeader>
           <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} readOnly={offline || !!preview} />}</CardContent>

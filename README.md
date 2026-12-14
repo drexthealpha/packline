@@ -14,7 +14,7 @@ You need:
   Desktop's Rosetta emulation for amd64 (Settings, General); setup then runs emulated and slower.
   Not tested.
 - **About 6 GB of free disk**, 2 GB of RAM for Docker, ports 52773 and 1972 free, internet on the first run. No sudo.
-- **No Node.js**: the built web pages are committed in `src/web`. Node is needed only to change the UI.
+- **No Node.js**: the built pages are committed in `src/web`.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -50,7 +50,9 @@ After a fresh `./setup.sh`:
    "104 short now", "4,380 on the way", "91% likely in today".
 2. On card 2 (pull expired stock), tap **Done**. Reload: it stays done, because SCO closed its issue.
    By curl: `curl -u sam:packline-demo -X POST localhost:52773/packline/issues/DO-2026-12-11-pull/done`
-3. **Issues**: it is closed there. SCO also raised one issue per lot to mark down or pick first.
+3. **Issues**: it is closed there. Of the 71 issues, 64 are SCO's own, one per lot to mark down or
+   pick first: an SCO KPI issue belongs to one stock record, and SCO closes each when its lot is gone.
+   The page groups them by expiry week.
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**. Give PO 9c2e279b a new date and tap
    **Log the call**: the row says "Called". By curl:
    `curl -u sam:packline-demo -d '{"ref":"9c2e279b","date":"2026-12-17"}' -H 'Content-Type: application/json' localhost:52773/packline/suppliers/SUP-0005/call`
@@ -92,9 +94,8 @@ How the numbers are worked out:
 - **On time**: arrived by the date on the purchase order (KPI `SupplierOnTimeRate`).
 - **Who to call**: an overdue delivery of a short item, or a Poor or Very poor supplier owing orders this week.
 - **Short on the shelf**: store orders due in 7 days against stock that can ship.
-- **Mark-down**: a lot with 21 days or fewer left cannot go to a store. Baskets go to stores too, so
-  by default they follow the same rule; the data gives no other. **Settings** can let this week's
-  baskets take lots with over 14 days left first.
+- **Mark-down**: a lot with 21 days or fewer left cannot go to a store, baskets included (the data
+  gives no other rule). **Settings** can let this week's baskets take lots with over 14 days left.
 - **Lateness forecast**: from each supplier's last 20 deliveries.
 - **When a short part arrives** (`cover.py`): each delivery due this week counts with its supplier's
   chance of being on time. Pages show the first day the gap is 90% likely covered; if there is
@@ -123,7 +124,7 @@ box counts the production's errors by kind, so Sam sees why a weather check fail
 ## More on setup
 
 `setup.sh` checks the CSV files against `scripts/dataset.sha256`, uses the recorded forecast if
-live weather fails (or with `--offline`), and is safe to run again.
+live weather fails (or with `--offline`), and can be run again.
 
 `./setup.sh --ipm` installs Packline with IPM from the repo folder (`module.xml`). To check:
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
@@ -138,13 +139,11 @@ Python 3 and pytest. The screen checks need Node.js 20.19 or later, `cd src/ui &
 `npx playwright install --only-shell chromium` (about 550 MB together).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 139 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 140 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after their install)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
 ```
-
-The ObjectScript tests put back what they touch.
 
 ## Bonus Table
 

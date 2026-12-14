@@ -78,3 +78,13 @@ def test_sign_in_user_comes_from_packline_env():
     assert f"`{env['PACKLINE_USER']}`, password `{env['PACKLINE_PASSWORD']}`" in README
     assert "packline.env" in open(os.path.join(ROOT, "setup.sh")).read()
     assert '"packline.env"' in open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
+
+
+def test_issue_count_on_day_one_is_current():
+    """The README's count of SCO issues on day one, and of SCO's own lot issues among them, is
+    what the screen fixtures hold (test_ui keeps those equal to the rules on the contest data)."""
+    import json
+    issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
+    total, lots = map(int, re.search(r"Of the (\d+) issues, (\d+) are SCO's own", README).groups())
+    assert total == issues["count"]
+    assert lots == sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
