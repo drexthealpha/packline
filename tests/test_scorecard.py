@@ -75,3 +75,27 @@ def test_standing_and_on_time_colour_share_bands(data):
             assert s["standing"] != "Reliable" or s["score"] >= 90, s
     cocoa = [s for s in board.monday_board(data, "2026-12-11")["suppliers"] if s["name"].startswith("Cocoa")][0]
     assert cocoa["standing"] == "Watch"
+
+
+def test_no_in_full_measure_the_receipt_data_cannot_tell(dataset):
+    """Why the on-time KPI has no in-full measure beside it: the data has no received
+    quantity, only what each shipment line carried, and on every line of the 1,250 closed POs
+    the delivered shipments carried exactly the ordered quantity, so in full would read 100%
+    for every supplier. Counted on the CSV files as they come."""
+    import csv
+    import os
+    from collections import defaultdict
+
+    def rows(name):
+        return list(csv.DictReader(open(os.path.join(dataset, name), encoding="utf-8-sig")))
+    pos = {p["ID"]: p for p in rows("purchaseOrders.csv")}
+    ships = {s["ID"]: s for s in rows("supplyShipments.csv")}
+    lines = rows("supplyShipmentLines.csv")
+    assert not any("receiv" in k.lower() for k in list(lines[0]) + list(next(iter(ships.values()))))
+    got = defaultdict(float)
+    for l in lines:
+        if ships[l["ShipmentId"]]["DeliveryDate"]:
+            got[l["OrderLineId"]] += float(l["Quantity"])
+    closed = [l for l in rows("purchaseOrderLines.csv") if pos[l["OrderId"]]["Status"] == "Closed"]
+    assert len({l["OrderId"] for l in closed}) == 1250
+    assert all(got[l["ID"]] == float(l["Quantity"]) for l in closed)

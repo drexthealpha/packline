@@ -61,12 +61,16 @@ def test_bonus_table_points_only_at_files_that_exist():
 
 def test_new_date_check_names_a_real_po(dataset):
     """The README's check for a call's new date reads a PO that is in the contest data, is
-    Prairie Crunch's and still open, by its full id in the curl and by %STARTSWITH in SQL."""
+    Prairie Crunch's and still open, by its full id in both the curl and the SQL (the call's
+    reply gives that full id, so no prefix search is needed)."""
     import csv
     uid = re.search(r"scdata/v1/purchaseorders/([0-9a-f-]{36})", README).group(1)
-    assert f"uid %%STARTSWITH '{uid[:8]}'" in README
+    assert f"WHERE uid = '{uid}'" in README and "%STARTSWITH" not in README
     rows = [r for r in csv.DictReader(open(os.path.join(dataset, "purchaseOrders.csv"))) if r["ID"] == uid]
     assert len(rows) == 1 and rows[0]["SupplierId"] == "SUP-0005" and rows[0]["Status"] in ("Open", "PartialShip")
+    # The call's reply carries the full id with the SQL and API path that read the date back.
+    sco = open(os.path.join(ROOT, "src", "cls", "Packline", "SCO.cls")).read()
+    assert '"sql":("SELECT uid, "_field_" FROM SC_Data."_obj_" WHERE uid = \'"_uid_"\'")' in sco
 
 
 def test_sign_in_user_comes_from_packline_env():
@@ -91,8 +95,28 @@ def test_issue_count_on_day_one_is_current():
 
 
 def test_markdown_first_line_in_readme_is_the_cards(data):
-    """The mark-down card's first line, as the README quotes it, is what the plan shows."""
+    """The mark-down card's first line, as the README quotes it, is what the plan shows, and
+    the share the README gives second is the card's context line."""
     from packline import board
-    quoted = re.search(r'"(21-day rule: [^"]+)"', README.replace("\n", " ")).group(1)
+    text = README.replace("\n", " ")
+    quoted = re.search(r'"(Mark down the [^"]+)"', text).group(1)
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     assert re.sub(r"\s+", " ", quoted) == card["headline"]
+    share = re.search(r"(\d+)% of stock can't go to stores", text).group(1)
+    assert f"{share}% of stock can't go to stores" in card["rule"]
+    lots = re.search(r"Sam prices those (\d+) lots down", text).group(1)
+    assert f"Price these {lots} lots down today" in card["nextStep"]
+
+
+def test_walk_step_1_numbers_are_the_boards(data):
+    """Step 1 of the walk: the numbers it promises are the board's on the contest data."""
+    from packline import board, plain
+    b = board.monday_board(data, "2026-12-11")
+    text = README.replace("\n   ", " ")
+    late = next(c for c in b["cards"] if c["kind"] == "late")
+    assert f'card 1 reads "{late["headline"][:-1]}"' in text
+    r = b["week"]["short"][0]
+    assert f'"{plain.num(r["gap"])} short now"' in text and f'"{plain.num(r["arriving"])} on the way"' in text
+    assert f'"{r["when"]}"' in text
+    cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
+    assert f"Cocoa Ridge shipment at only {cocoa['chance']}% by Saturday" in text and cocoa["expected"] == "2026-12-12"

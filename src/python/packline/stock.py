@@ -99,10 +99,14 @@ def markdown_summary(expiring, inventory, po_lines, asof):
 
 
 def markdown_first_step(m):
-    """'Start with the 21,721 units that expire by Fri 18 Dec ($100,981).' or None."""
+    """'This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.' (else
+    the first week that has lots: 'Start with the ... units that expire by ...') or None."""
     if not m.get("weeks"):
         return None
     w = m["weeks"][0]
+    if w["days"] == "1-7":
+        return (f"This week: {plain.count(w['lots'], 'lot')}, {plain.num(w['units'])} units with 7 days or fewer "
+                f"left, {plain.money0(w['value'])} at cost.")
     return (f"Start with the {plain.num(w['units'])} units that expire by {plain.day(w['to'])} "
             f"({plain.money0(w['value'])}).")
 
@@ -121,10 +125,27 @@ def markdown_details(m):
     return out
 
 
+def this_week(m):
+    """The mark-down's first expiry week, the lots with 1 to 7 days left (expiring by the end
+    of the week), or None: what Sam can act on this week."""
+    w = (m.get("weeks") or [None])[0]
+    return w if w and w["days"] == "1-7" else None
+
+
 def markdown_headline(expiring):
-    """The mark-down card's face, in the order a manager checks it: the rule and the share of
-    stock it catches: '21-day rule: 53% of stock can't go to stores.' What expires first,
-    the value at cost, the later weeks and the lots are under Details."""
+    """The mark-down card's face leads with this week's job: 'Mark down the 21,721 units that
+    expire by Fri 18 Dec.' (the lots with 7 days or fewer left). The share of all stock the
+    rule catches comes second, as context (markdown_context). With no lot expiring this week,
+    the face is that share: '21-day rule: 53% of stock can't go to stores.'"""
+    m = expiring.get("summary") or {}
+    w = this_week(m)
+    if w:
+        return f"Mark down the {plain.num(w['units'])} units that expire by {plain.day(w['to'])}."
+    return markdown_share(expiring)
+
+
+def markdown_share(expiring):
+    """'21-day rule: 53% of stock can't go to stores.'"""
     m = expiring.get("summary") or {}
     b = expiring.get("baskets") or {}
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
@@ -132,6 +153,23 @@ def markdown_headline(expiring):
              else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
     where = "fits no store or basket" if b.get("units") else "can't go to stores"
     return f"{w}-day rule: {share} {where}."
+
+
+def markdown_context(expiring):
+    """The card's second line, context for the week's job: the share of all stock the rule
+    catches and, when that is large because the stock is near-dated, why (markdown_why):
+    'Context: under the 21-day rule, 53% of stock can't go to stores in all. Why so high: ...'.
+    Only the why when the face already is that share."""
+    if not this_week(expiring.get("summary") or {}):
+        return markdown_why(expiring)
+    why = markdown_why(expiring)
+    m = expiring.get("summary") or {}
+    b = expiring.get("baskets") or {}
+    w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
+    share = (f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits")
+             else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
+    where = "fits no store or basket" if b.get("units") else "can't go to stores"
+    return f"Context: under the {w}-day rule, {share} {where} in all." + (f" {why}" if why else "")
 
 
 def markdown_why(expiring):
@@ -155,21 +193,26 @@ def markdown_within(m, days):
 
 
 def markdown_value_line(m):
-    """'$344,561 at cost, 50% of the stock's value.' or None."""
+    """'The whole mark-down: $344,561 at cost, 50% of the stock's value.' or None."""
     if not m.get("value"):
         return None
-    return f"{plain.money0(m['value'])} at cost, {round(m['pctValue'])}% of the stock's value."
+    return f"The whole mark-down: {plain.money0(m['value'])} at cost, {round(m['pctValue'])}% of the stock's value."
 
 
 def markdown_face_step(expiring):
-    """The mark-down card's next step, no counts: soonest expiry first, after this week's
-    baskets when they may take near-dated lots. None when no lot."""
+    """The mark-down card's next step: what to do with this week's lots and who does it
+    (the card's owner, Sam, prices them; the floor sets them apart), after this week's baskets
+    when they may take near-dated lots. None when no lot."""
     m = expiring.get("summary") or {}
     if not m.get("weeks"):
         return None
+    w = this_week(m)
+    lots_ = f"these {plain.count(w['lots'], 'lot')}" if w else "them"
     if (expiring.get("baskets") or {}).get("units"):
-        return "First pack this week's baskets from these lots, soonest first; then mark down the rest, soonest expiry first."
-    return "Mark them down soonest expiry first, in the order on Issues."
+        return (f"First pack this week's baskets from the near-dated lots; then price {lots_} down today "
+                f"and have the floor set them apart for local sale, soonest expiry first (list on Issues).")
+    return (f"Price {lots_} down today and have the floor set them apart for local sale, soonest expiry "
+            f"first (list on Issues).")
 
 
 def markdown_rule(expiring):
@@ -221,7 +264,14 @@ def expiring_text(expiring, week):
     md_value = b.get("markdownValue", expiring["valueExpiring"])
     share = f"{round(m['pctUnits'])}% of stock: " if m.get("pctUnits") else ""
     of_value = f" ({round(m['pctValue'])}% of its value)" if m.get("pctValue") else ""
-    text = f"Mark down {share}{plain.count(md_units, 'unit')}, {plain.money0(md_value)} at cost{of_value}."
+    wk = this_week(m)
+    if wk:
+        # This week's job first; the size of the whole mark-down after it, as context.
+        text = (f"This week: mark down {plain.count(wk['units'], 'unit')} that expire by {plain.day(wk['to'])}. "
+                f"In all, {share.rstrip(': ') + ' (' if share else ''}{plain.count(md_units, 'unit')}"
+                f"{')' if share else ''} {'fit no store or basket' if b.get('units') else 'can' + chr(39) + 't go to stores'}.")
+    else:
+        text = f"Mark down {share}{plain.count(md_units, 'unit')}, {plain.money0(md_value)} at cost{of_value}."
     if b.get("units"):
         text += f" Pack {plain.num(b['units'])} into baskets first."
     why = f"Stores take only lots with more than {w} days left."

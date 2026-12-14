@@ -6,7 +6,9 @@ Small decision maths, every step one Sam could redo:
   2 when        each arrival due by the end of the week counts as its supplier's own record says
                 (forecast.supplier_forecast: late in X% of its last 20 deliveries, by D days
                 on average). An arrival due on day d is in by d with chance 1 - X%, and by d + D
-                for sure; one already overdue is expected at its forecast date (forecast.po_forecast).
+                for sure. One already N days overdue is never sure (forecast.overdue_odds): of
+                the supplier's last 20 deliveries, take those N or more days late; it is in by
+                N + k days late as often as they were, and not counted on if none was that late.
                 A date the supplier gave on a call (saved in SCO) replaces the PO or carrier date.
                 Adding up every way the arrivals can go gives, for each day, the chance that what
                 has come by then covers the gap. The first day that chance reaches SURE % is the
@@ -42,8 +44,8 @@ def arrival_chances(r, f, asof):
         return []
     late_by = max(1, forecast._whole(f["daysWhenLate"]))
     if r.get("overdue"):
-        days = max(r.get("daysOverdue") or 0, late_by)
-        return [(max(asof, due + timedelta(days=days)), 1.0)]
+        # Never certain: as often as the supplier's own deliveries that were this late got in.
+        return list(forecast.overdue_odds(f, r.get("daysOverdue"), asof)["steps"])
     on_time = 1 - f["chanceLate"] / 100
     steps = [(max(asof, due), on_time)]
     if on_time < 1:
@@ -120,12 +122,20 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
             one[key] = r
     arrivals, used = [], []
     for r in one.values():
-        steps = arrival_chances(r, forecasts.get(r["supplierId"]), asof)
+        f = forecasts.get(r["supplierId"])
+        steps = arrival_chances(r, f, asof)
+        u = {"supplier": sup_names.get(r["supplierId"], r["supplierId"]), "supplierId": r["supplierId"],
+             "quantity": r["quantity"], "date": r["date"], "kind": r["kind"], "poId": r.get("poId"),
+             "shipmentId": r.get("shipmentId"), "carrier": r.get("carrier"), "tracking": r.get("tracking"),
+             "ref": r.get("shipmentId") or r["poId"]}
+        if r.get("overdue") and f:
+            # The words the supplier's sheet shows for the same arrival (forecast.overdue_odds).
+            u.update(daysOverdue=r["daysOverdue"], odds=forecast.overdue_odds(f, r["daysOverdue"], asof)["text"])
         if steps:
             arrivals.append((r["quantity"], steps))
-            used.append({"supplier": sup_names.get(r["supplierId"], r["supplierId"]), "quantity": r["quantity"],
-                         "date": r["date"], "expected": steps[0][0].isoformat(), "chance": pct(steps[0][1]),
-                         "ref": r.get("shipmentId") or r["poId"]})
+            used.append(dict(u, expected=steps[0][0].isoformat(), chance=pct(steps[0][1])))
+        elif u.get("odds"):
+            used.append(dict(u, expected=None, chance=0))     # overdue, not counted on: still named
     out["arrivals"] = used
     # The first day the arrivals cover the gap SURE times in 100, and the chance that day.
     out["inBy"], out["chance"] = None, 0
@@ -162,8 +172,8 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
 
 def when(p):
     """The one phrase for when a short part is likely in, used on every card, line and table:
-    "91% likely in today, Fri 11 Dec" when the first day it is SURE % likely is the plan's own
-    day, else "91% likely in by Mon 14 Dec". None when it is not that likely by the end of
+    "93% likely in today, Fri 11 Dec" when the first day it is SURE % likely is the plan's own
+    day, else "94% likely in by Sat 12 Dec". None when it is not that likely by the end of
     the week (then text() says what to order)."""
     from . import plain
     if not p.get("inBy"):
@@ -173,8 +183,31 @@ def when(p):
     return f"{p['chance']}% likely in by {plain.day(p['inBy'])}"
 
 
+def basis(p):
+    """What the "likely in" chance counts, in one or two plain sentences, so the plan's card
+    agrees with the supplier sheets: the arrivals in by that day as often as their suppliers
+    are on time, and each overdue one with its own odds (forecast.overdue_odds, the words the
+    supplier's sheet shows). None when nothing is likely in this week."""
+    from . import plain
+    from .common import ship_ref
+    if not p.get("inBy"):
+        return None
+    due = [a for a in p["arrivals"] if not a.get("odds") and a.get("expected") and a["expected"] <= p["inBy"]]
+    late = [a for a in p["arrivals"] if a.get("odds")]
+    out = []
+    if due:
+        said = [f"{plain.num(a['quantity'])} from {a['supplier']} due {'today' if a['date'] == p['today'] else plain.day(a['date'])}"
+                for a in due[:3]]
+        more = f" and {plain.count(len(due) - 3, 'more arrival')}" if len(due) > 3 else ""
+        out.append(f"That {p['chance']}% counts {', '.join(said[:-1]) + ' and ' if len(said) > 1 else ''}{said[-1]}{more}, "
+                   f"each as often as its supplier is on time.")
+    for a in late[:2]:
+        out.append(f"The {plain.num(a['quantity'])} from {a['supplier']} on {ship_ref(a)} is {a['odds']}")
+    return " ".join(out) or None
+
+
 def text(p):
-    """The recommendation as one plain clause: "91% likely in today, Fri 11 Dec, so
+    """The recommendation as one plain clause: "94% likely in by Sat 12 Dec, so
     no extra order" or "only 40 are 90% likely by Fri 18 Dec: order 64 from ...". A substitute
     comes first."""
     from . import plain

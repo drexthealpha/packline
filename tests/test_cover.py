@@ -33,11 +33,34 @@ def test_order_what_cannot_be_counted_on():
     assert cover.text(p) == "only 0 are 90% likely by Tue 15 Dec: order 80 from Cee (0% late, about 4 days)"
 
 
-def test_an_overdue_arrival_counts_from_its_forecast_date():
-    """2 days overdue, its supplier usually 4 days late: expected 2 days from now."""
+def test_an_overdue_arrival_is_never_certain():
+    """2 days overdue. Of the supplier's last 20 deliveries, 5 were late: by 2, 2, 4, 6 and 6
+    days. All 5 were 2 or more days late, so this one counts as often as they got in: 2 of 5
+    on day 2 (today), 3 of 5 by day 4, 5 of 5 by day 6. Never 1.0 at once."""
+    f = {"deliveries": 20, "chanceLate": 25, "daysWhenLate": 4.0, "record": [0] * 15 + [2, 2, 4, 6, 6]}
     r = {"date": "2026-12-09", "overdue": True, "daysOverdue": 2}
-    assert [(d.isoformat(), c) for d, c in cover.arrival_chances(r, {"chanceLate": 25, "daysWhenLate": 4.0},
-                                                                   cover.to_date("2026-12-11"))] == [("2026-12-13", 1.0)]
+    got = [(d.isoformat(), c) for d, c in cover.arrival_chances(r, f, cover.to_date("2026-12-11"))]
+    assert got == [("2026-12-11", 0.4), ("2026-12-13", 0.6), ("2026-12-15", 1.0)]
+    # 7 days overdue: none of the 20 was that late, so it is not counted on at all.
+    assert cover.arrival_chances(dict(r, daysOverdue=7), f, cover.to_date("2026-12-11")) == []
+
+
+def test_an_overdue_arrival_lowers_the_chance():
+    """A gap of 100 that only one shipment covers: on time it would count as its supplier's
+    record says; 2 days overdue it counts only as often as that supplier's deliveries that
+    were 2 or more days late got in, so the chance today is 40%, not certain."""
+    f = {"Z": {"deliveries": 20, "chanceLate": 25, "daysWhenLate": 4.0, "record": [0] * 15 + [2, 2, 4, 6, 6]}}
+    supply = [{"kind": "shipment", "shipmentId": "s1", "poId": "p1", "supplierId": "Z", "date": "2026-12-09",
+               "quantity": 150, "overdue": True, "daysOverdue": 2}]
+    p = cover.plan(_row(100), supply, f, {}, {"Z": "Zed"}, "2026-12-11", "2026-12-18")
+    assert (p["inBy"], p["chance"], p["chanceByEnd"]) == ("2026-12-15", 100, 100)
+    a = p["arrivals"][0]
+    assert (a["chance"], a["daysOverdue"]) == (40, 2)
+    assert a["odds"] == ("2 days overdue. Of its last 20 deliveries, 5 were that late or more, so it counts as "
+                         "40% likely in today, 60% likely by Sun 13 Dec, 100% likely by Tue 15 Dec.")
+    assert cover.basis(p) == ("The 150 from Zed on PO p1 (carrier s1) is 2 days overdue. Of its last 20 deliveries, "
+                              "5 were that late or more, so it counts as 40% likely in today, 60% likely by Sun 13 Dec, "
+                              "100% likely by Tue 15 Dec.")
 
 
 def test_a_bom_alternate_with_stock_comes_first():
@@ -49,15 +72,30 @@ def test_a_bom_alternate_with_stock_comes_first():
 
 
 def test_candy_canes_on_real_data(data):
-    """The contest data has no BOM alternate. The 104 Candy Canes short are 91% sure to be in
-    on 11 Dec (Golden Oven's 430 and Harvest Hollow's 210 are due that day): no extra order,
-    and the plan tells the stores waiting on them that day."""
+    """The contest data has no BOM alternate. The 104 Candy Canes short: Harvest Hollow's 210
+    is due today (85% on time) and Golden Oven's 430 tomorrow (40%); Cocoa Ridge's 440, 1 day
+    past its PO date of Thu 10 Dec, counts only as its own record allows: of its last 20
+    deliveries, 5 were 1 day late or more (by 2, 2, 4, 6, 6), so 2 of 5 by Sat 12 Dec. Today
+    only Harvest Hollow can come: 85%, under 90. By Sat 12 Dec the gap stays open only if all
+    three fail: 0.15 x 0.6 x 0.6 = 5.4%, so 94%. No extra order; the stores are told Sat 12
+    Dec, and the card says what that counts, in the words the supplier sheet uses."""
     b = board.monday_board(data, "2026-12-11")
     p = {r["productId"]: r for r in b["week"]["atRisk"]}["PART001"]["coverPlan"]
-    assert (p["gap"], p["substitutes"], p["inBy"], p["chance"], p["order"]) == (104, [], "2026-12-11", 91, 0)
+    assert (p["gap"], p["substitutes"], p["inBy"], p["chance"], p["order"]) == (104, [], "2026-12-12", 94, 0)
     assert p["supplier"]["name"] == "North Pole Confections"
+    cocoa = next(a for a in p["arrivals"] if a["ref"].startswith("d9882c88"))
+    assert (cocoa["chance"], cocoa["expected"], cocoa["daysOverdue"]) == (40, "2026-12-12", 1)
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) are 91% likely in today, Fri 11 Dec."
+    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
+    assert late["details"][1] == (
+        "That 94% counts 210 from Harvest Hollow Nut Co. due today and 430 from Golden Oven Bakery due Sat 12 Dec, "
+        "each as often as its supplier is on time. The 440 from Cocoa Ridge Chocolatiers on PO 2f68421d (FedEx d9882c88) "
+        "is 1 day overdue. Of its last 20 deliveries, 5 were that late or more, so it counts as 40% likely by Sat 12 Dec, "
+        "60% likely by Mon 14 Dec, 100% likely by Wed 16 Dec.")
+    # The supplier sheet says the same of the same shipment.
+    sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]
+    assert next(t for t in sheet if t["shipmentId"].startswith("d9882c88"))["odds"] == cocoa["odds"]
+    assert cocoa["odds"] in late["details"][1]
 
 
 def test_a_date_from_a_call_replaces_the_po_date():
@@ -77,7 +115,7 @@ def test_cards_and_table_give_one_date(data):
     b = board.monday_board(data, "2026-12-11")
     r = {x["productId"]: x for x in b["week"]["short"]}["PART001"]
     when = r["when"]
-    assert when == "91% likely in today, Fri 11 Dec"
+    assert when == "94% likely in by Sat 12 Dec"
     late = next(c for c in b["cards"] if c["kind"] == "late")
     assert when in late["details"][0]
     assert when in b["covered"][0] and when in r["coverText"]

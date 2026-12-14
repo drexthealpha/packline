@@ -18,7 +18,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
-                    markdown_rule, markdown_summary, markdown_value_line, markdown_why, next_lot)
+                    markdown_context, markdown_rule, markdown_summary, markdown_value_line, markdown_why, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -137,7 +137,7 @@ def plan_cards(items, ctx):
             sup["severity"] = min(sup["severity"], a["severity"])
             if k == "call":
                 s = ctx["suppliers"][a["ref"]]
-                sup["calls"].append(s)
+                sup["calls"].append(dict(s, member=i))
                 # One short line per supplier; the full reasons are on its call sheet.
                 sup["lines"].append({"supplierId": s["supplierId"], "name": s["name"],
                                      "text": f"{s['name']}: {s['callWhy']}"})
@@ -153,7 +153,10 @@ def plan_cards(items, ctx):
             verb = "is" if late["count"] == 1 else "are"
             # One number on the face; the money is under Details.
             card["headline"] = f"{plain.count(late['count'], 'store order')} {verb} late."
-            card["details"] = card["details"] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
+            # What the "likely in" chance counts, overdue arrivals with their own odds (cover.basis).
+            told = card["details"][:1]
+            basis = [x for x in ctx.get("coverBasis", ()) if x and told and x["name"] in told[0]]
+            card["details"] = told + [x["text"] for x in basis] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
                                                  "committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
@@ -169,8 +172,8 @@ def plan_cards(items, ctx):
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
             # On the face: why the share is so large, when the stock is near-dated. The rule it
             # counts by and the size under the other setting lead the details.
-            card["rule"] = markdown_why(e)
-            card["details"] = [d for d in (markdown_rule(e), markdown_value_line(m), first, markdown_first_step(m)) if d] + markdown_details(m) + [
+            card["rule"] = markdown_context(e)
+            card["details"] = [d for d in (markdown_first_step(m), markdown_rule(e), markdown_value_line(m), first) if d] + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
@@ -183,20 +186,15 @@ def plan_cards(items, ctx):
     if sup is not None:
         calls = sup.pop("calls")
         if calls:
-            s = calls[0]
-            n = len(calls)
-            sup["headline"] = (f"Call {plain.count(n, 'supplier')} today, {s['name']} first." if n > 1
-                               else f"Call {s['name']} today.")
-            if s.get("chase"):
-                c = s["chase"][0]
-                # The card face says what to ask; the PO and tracking numbers are under Details.
-                what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
-                # The headline names the supplier, so the step does not.
-                sup["nextStep"] = (f"Ask for a firm date{'' if c.get('tracking') else ' and tracking number'} "
-                                   f"on the {what} due {plain.day(c['date'])}.")
-                sup["details"].insert(0, f"The shipment: {ship_ref(c)}.")
-            else:
-                sup["nextStep"] = f"Ask for a ship date for each PO due by {plain.day(ctx['by'])}."
+            # One entry per call, in call order: the page counts the open ones (the same count
+            # as the menu's Suppliers badge, lib/api.ts openCalls) and words the face from the
+            # first open one as call_face does, so a logged call moves the card on at once.
+            sup["calls"] = [{k: v for k, v in call_face([c], ctx["by"]).items() if k != "headline"}
+                            | {"supplierId": c["supplierId"], "name": c["name"], "member": c["member"]} for c in calls]
+            face = call_face(calls, ctx["by"])
+            sup.update(headline=face["headline"], nextStep=face["nextStep"])
+            if face.get("shipment"):
+                sup["details"].insert(0, face["shipment"])
             sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]
@@ -204,6 +202,25 @@ def plan_cards(items, ctx):
                        nextStep=split_first(ch[2])[0], details=[], lines=sup.pop("chaseLines", []))
         sup["details"] = [d for d in sup["details"] if d]
     return cards
+
+
+def call_face(calls, by):
+    """The supplier card's face for the calls still to make (in call order): "Call 3
+    suppliers today, Cocoa Ridge Chocolatiers first." and what to ask the first one."""
+    s, n = calls[0], len(calls)
+    out = {"headline": (f"Call {plain.count(n, 'supplier')} today, {s['name']} first." if n > 1
+                        else f"Call {s['name']} today.")}
+    if s.get("chase"):
+        c = s["chase"][0]
+        # The card face says what to ask; the PO and tracking numbers are under Details.
+        what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
+        # The headline names the supplier, so the step does not.
+        out["nextStep"] = (f"Ask for a firm date{'' if c.get('tracking') else ' and tracking number'} "
+                           f"on the {what} due {plain.day(c['date'])}.")
+        out["shipment"] = f"The shipment: {ship_ref(c)}."
+    else:
+        out["nextStep"] = f"Ask for a ship date for each PO due by {plain.day(by)}."
+    return out
 
 
 def forecast_words(humidity):
@@ -308,7 +325,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     # its overdue arrival is on the supplier call (call_why).
     for r in [r for r in week["atRisk"] if r["shortfall"]][:3]:
         todo.append(("short", r["productId"], short_text(r, week["days"], to_date(asof) + timedelta(days=week["days"]))))
-    # Every shipment past its committed arrival, whatever part or supplier: one line, one
+    # Every shipment past its PO date, whatever part or supplier: one line, one
     # chase entry per supplier, so a call to Cocoa Ridge about card 1's shipment is no surprise.
     overdue = overdue_shipments(data, asof)
     chase_card = chase_overdue(overdue, {s["supplierId"]: s["name"] for s in suppliers})
@@ -375,7 +392,9 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
                                       "expiringText": expiring_text(expiring, week)[0],
-                                      "suppliers": by_name, "chase": chase_card, "by": by})
+                                      "suppliers": by_name, "chase": chase_card, "by": by,
+                                      "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"])}
+                                                     for r in week["atRisk"] if r.get("coverPlan")]})
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call})
                for r in week["atRisk"] if not r["shortfall"]]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,

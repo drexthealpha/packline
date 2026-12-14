@@ -14,9 +14,9 @@ from . import board, csvdata, lots, remap, scdata, weather, zones
 def render(b):
     out = [f"Packline board, as of {b['asof']}", "", "Do first:"]
     out += [f"  {i}. {a}" for i, a in enumerate(b["actions"], 1)] or ["  nothing urgent"]
-    out += ["", "Suppliers, worst first: score and standing; on time vs PO requested date / vs committed date:"]
+    out += ["", "Suppliers, worst first: score and standing; on time vs PO requested date:"]
     for s in b["suppliers"]:
-        out.append(f"  {s['name']:28} {s['score']:5} {s['standing']:9} {s['onTimePct']:5}% / {s['onTimeVsCommittedPct']:5}%  "
+        out.append(f"  {s['name']:28} {s['score']:5} {s['standing']:9} {s['onTimePct']:5}%  "
                    f"{s['lateDeliveries']:3} late, avg {s['avgDaysLate']} d late, "
                    f"{s['inTransit']} in transit, {s['openPOsDueSoon']} POs owed <=7 d")
     e = b["expiring"]

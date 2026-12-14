@@ -75,7 +75,7 @@ Method TestMarkDownSummaryMatchesSQL()
         set c = $get(cost(rs.productId)), all = all + rs.q, allv = allv + (rs.q * c)
         continue:(rs.d = "")||(rs.d < 1)||(rs.d > win)
         set w = (rs.d - 1) \ 7, units = units + rs.q, value = value + (rs.q * c)
-        set wk(w) = $get(wk(w)) + rs.q, wv(w) = $get(wv(w)) + (rs.q * c)
+        set wk(w) = $get(wk(w)) + rs.q, wv(w) = $get(wv(w)) + (rs.q * c), wn(w) = $get(wn(w)) + 1
     }
     do $$$AssertEquals(b.expiring.baskets.units, 0, "baskets follow the stores' rule by default")
     do $$$AssertEquals(m.units, units, "units to mark down: "_units)
@@ -93,10 +93,15 @@ Method TestMarkDownSummaryMatchesSQL()
     // the units that expire within 7 days (1 to 7 days left).
     set it = b.cards.%GetIterator(), card = ""
     while it.%GetNext(, .c) { if c.kind = "expiring" set card = c }
-    do $$$AssertEquals(card.headline, win_"-day rule: "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores.")
-    set found = 0, it = card.details.%GetIterator()
-    while it.%GetNext(, .d) { if d [ ("Start with the "_$fnumber(wk(0), ",", 0)_" units") set found = 1 }
-    do $$$AssertTrue(found, "the 7-day units are under Details")
+    // The face leads with this week's job: the lots with 1 to 7 days left (expiring by Fri 18
+    // Dec), counted again here; the share of all stock is the second line, as context.
+    set wunits = wk(0), wlots = wn(0)
+    do $$$AssertEquals(wunits_"/"_wlots, "21721/17", "21,721 units in 17 lots with 1 to 7 days left")
+    do $$$AssertEquals(card.headline, "Mark down the "_$fnumber(wunits, ",", 0)_" units that expire by Fri 18 Dec.")
+    do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
+    do $$$AssertEquals(card.owner, "Sam", "who does it")
+    do $$$AssertTrue(card.rule [ ("Context: under the "_win_"-day rule, "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores"), card.rule)
+    do $$$AssertEquals(card.details.%Get(0), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }
 }
@@ -126,7 +131,8 @@ Method TestLatenessForecastMatchesSQL()
 }
 
 /// The plan's overdue line counts, supplier by supplier, what SQL counts in SC_Data: supply
-/// shipments on their way (not delivered) past the carrier's committed arrival.
+/// shipments on their way (not delivered) past their PO date, the date on-time counts from
+/// too (the shipment's requested arrival, the same date as its PO's).
 Method TestOverdueLineMatchesSQL()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
@@ -134,17 +140,17 @@ Method TestOverdueLineMatchesSQL()
     while it.%GetNext(, .a) { if a.kind = "chase" set line = a }
     do $$$AssertTrue($isobject(line), "the plan has the overdue-shipments line")
     quit:'$isobject(line)
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId, COUNT(*) AS n FROM SC_Data.SupplyShipment WHERE deliveredDateTime IS NULL AND committedTimeOfArrival < '2026-12-11' GROUP BY supplierId")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId, COUNT(*) AS n FROM SC_Data.SupplyShipment WHERE deliveredDateTime IS NULL AND requestedTimeOfArrival < '2026-12-11' GROUP BY supplierId")
     set total = 0
     while rs.%Next() { set sql(rs.supplierId) = rs.n, total = total + rs.n }
-    do $$$AssertEquals(total, 22, "22 overdue shipments in SC_Data")
+    do $$$AssertEquals(total, 23, "23 overdue shipments in SC_Data")
     set it = line.lines.%GetIterator(), n = 0
     while it.%GetNext(, .l) {
         do $$$AssertEquals(l.count, $get(sql(l.supplierId)), l.name_": the line's count is SQL's")
         set n = n + l.count
     }
     do $$$AssertEquals(n, total, "every overdue shipment is on the line")
-    do $$$AssertTrue(line.text [ "22 supplier shipments", line.text)
+    do $$$AssertTrue(line.text [ "23 supplier shipments", line.text)
 }
 
 /// The supplier sheet and the call cover every PO the supplier still owes by Fri 18 Dec,
@@ -183,7 +189,7 @@ Method TestCallRule()
     set it = b.actionItems.%GetIterator(), calls = ""
     while it.%GetNext(, .a) { if a.kind = "call" set calls = calls_$lb(a.ref) }
     do $$$AssertEquals($listtostring(calls), "SUP-0003,SUP-0005,SUP-0002", "who Sam calls, in order")
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId FROM SC_Data.SupplyShipment WHERE uid %STARTSWITH 'd9882c88' AND deliveredDateTime IS NULL AND committedTimeOfArrival < '2026-12-11'")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId FROM SC_Data.SupplyShipment WHERE uid %STARTSWITH 'd9882c88' AND deliveredDateTime IS NULL AND requestedTimeOfArrival < '2026-12-11'")
     do $$$AssertTrue(rs.%Next() && (rs.supplierId = "SUP-0003"), "the overdue Candy Canes shipment is Cocoa Ridge's")
 }
 
@@ -202,9 +208,11 @@ Method TestLateOrdersHeldUp()
 }
 
 /// The Candy Canes recommendation (cover.plan) on SQL's own numbers: the arrivals of PART001
-/// due by Fri 18 Dec (shipments on their way, by the committed arrival or a date from a call;
-/// PO balances, by the PO date or a date from a call), each counted with its supplier's
-/// lateness forecast, give the same chance that the 104 short are in on the plan's day.
+/// due by Fri 18 Dec (shipments on their way and PO balances, by the PO date or a date from a
+/// call), each counted with its supplier's lateness forecast, give the same chance that the
+/// 104 short are in on the plan's day. An overdue one is never certain: N days overdue, it is
+/// in by day d as often as the supplier's last 20 deliveries that were N or more days late
+/// had come by N + (d - today) days late.
 Method TestCoverPlanMatchesSQL()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
@@ -213,7 +221,7 @@ Method TestCoverPlanMatchesSQL()
     do $$$AssertTrue($isobject(p), "Candy Canes have a recommendation")
     quit:'$isobject(p)
     set asof = $zdateh("2026-12-11", 3), by = asof + 7, gap = p.gap, n = 0
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.uid AS ref, s.supplierId AS sid, CAST(COALESCE(s.updatedEta, s.committedTimeOfArrival, s.estimatedTimeOfArrival) AS DATE) AS due, SUM(l.quantityShipped) AS q"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.uid AS ref, s.supplierId AS sid, CAST(COALESCE(s.updatedEta, s.requestedTimeOfArrival, s.committedTimeOfArrival, s.estimatedTimeOfArrival) AS DATE) AS due, SUM(l.quantityShipped) AS q"
         _" FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId JOIN SC_Data.PurchaseOrderLine pl ON pl.uid = l.purchaseOrderLineId"
         _" WHERE pl.productId = 'PART001' AND %EXACT(s.status) = 'Shipped' AND s.deliveredDateTime IS NULL GROUP BY s.uid"
         _" UNION ALL SELECT po.uid, po.supplierId, CAST(COALESCE(po.committedDeliveryDate, po.requestedDeliveryDate) AS DATE), SUM(l.quantity - COALESCE((SELECT SUM(x.quantityShipped) FROM SC_Data.SupplyShipmentLine x WHERE x.purchaseOrderLineId = l.uid), 0))"
@@ -223,7 +231,7 @@ Method TestCoverPlanMatchesSQL()
         continue:(rs.due = "")||(rs.due > by)
         set n = n + 1, units = $get(units) + rs.q
         if '$data(f(rs.sid)) set f(rs.sid) = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).SupplierJson(rs.sid, "2026-12-11")).forecast
-        set a(n) = $lb(rs.q, rs.due, f(rs.sid).chanceLate / 100, $select(f(rs.sid).daysWhenLate < 1.5: 1, 1: (f(rs.sid).daysWhenLate + 0.5) \ 1))
+        set a(n) = $lb(rs.q, rs.due, f(rs.sid).chanceLate / 100, $select(f(rs.sid).daysWhenLate < 1.5: 1, 1: (f(rs.sid).daysWhenLate + 0.5) \ 1), f(rs.sid).record)
     }
     set it = p.arrivals.%GetIterator(), pn = 0, pu = 0
     while it.%GetNext(, .x) { set pn = pn + 1, pu = pu + x.quantity }
@@ -231,8 +239,12 @@ Method TestCoverPlanMatchesSQL()
     // The chance that what is in by the plan's day covers the gap: every way the arrivals can go.
     set day = $zdateh(p.inBy, 3), dist(0) = 1
     for i = 1:1:n {
-        set $lb(q, due, late, days) = a(i)
-        if due < asof { set e = due + $select(asof - due > days: asof - due, 1: days), c = (e <= day) }
+        set $lb(q, due, late, days, rec) = a(i)
+        if due < asof {
+            set over = asof - due, all = 0, inby = 0, ri = rec.%GetIterator()
+            while ri.%GetNext(, .x) { if x >= over { set all = all + 1 set:(x - over)<=(day - asof) inby = inby + 1 } }
+            set c = $select(all: inby / all, 1: 0)
+        }
         else { set c = $select(day < due: 0, day < (due + days): 1 - late, 1: 1) }
         continue:'c
         kill new set got = ""
@@ -240,7 +252,7 @@ Method TestCoverPlanMatchesSQL()
         kill dist merge dist = new
     }
     do $$$AssertEquals(p.chance, $get(dist(gap)) * 100 + 0.000000001 \ 1, "chance the 104 are in by "_p.inBy)
-    do $$$AssertEquals(p.chance_"/"_p.inBy_"/"_p.order, "91/2026-12-11/0", "91% sure on Fri 11 Dec, no extra order")
+    do $$$AssertEquals(p.chance_"/"_p.inBy_"/"_p.order, "94/2026-12-12/0", "94% likely by Sat 12 Dec, no extra order")
 }
 
 /// A short pick plan names what to chase, by PO, earliest first (lots/next arrivals).
@@ -251,7 +263,7 @@ Method TestShortPickNamesThePO()
     do $$$AssertEquals(out.shortfall, 767)
     do $$$AssertTrue($isobject(out.arrivals) && (out.arrivals.%Size() > 0), "arrivals to chase")
     if $isobject(out.arrivals) && out.arrivals.%Size() {
-        do $$$AssertEquals(out.arrivals.%Get(0).ref, "PO e12842a2 (FedEx c7ebaac4)", "the first, by PO and carrier")
+        do $$$AssertEquals(out.arrivals.%Get(0).ref, "PO 88f3e10f (FedEx 4cd3e766)", "the first, by PO and carrier (two due Fri 11 Dec, by shipment id)")
     }
 }
 

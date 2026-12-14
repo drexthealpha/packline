@@ -115,3 +115,24 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
         # SCO keeps 128 characters; a longer "Do first" line is shown whole from issueData.
         assert issue["kind"] == "doFirst" or len(issue["description"]) <= 128
         assert not re.search(r"\d{4}-\d\d-\d\d", issue["description"]) and "…" not in issue["description"]
+
+
+def test_supplier_card_and_menu_share_one_call_count(data):
+    """Card 3 and the menu's Suppliers count come from one count of the calls still open
+    (lib/api.ts openCalls), and the card words its face from the first open call as
+    board.call_face does, so both drop together after a logged call (ux/nav.mjs clicks it)."""
+    from packline import board
+    api = open(os.path.join(UI, "src", "lib", "api.ts"), encoding="utf-8").read()
+    side = open(os.path.join(UI, "src", "components", "app-sidebar.tsx"), encoding="utf-8").read()
+    plan = open(os.path.join(UI, "src", "pages", "monday.tsx"), encoding="utf-8").read()
+    assert '"/suppliers": openCalls(b, ticks).length' in side
+    assert "callFace(given, b, ticks)" in plan
+    assert "`Call ${left.length} suppliers today, ${first.name} first.`" in api and "`Call ${first.name} today.`" in api
+    b = board.monday_board(data, "2026-12-11")
+    card = next(c for c in b["cards"] if c["kind"] == "suppliers")
+    calls = [b["suppliers"][[s["supplierId"] for s in b["suppliers"]].index(c["supplierId"])] for c in card["calls"]]
+    assert [c["member"] for c in card["calls"]] == [i for i in card["members"] if b["actionItems"][i]["kind"] == "call"]
+    # Prairie called: the face the page shows is call_face of the two left.
+    left = [s for s in calls if s["supplierId"] != "SUP-0005"]
+    assert board.call_face(left, board.to_date("2026-12-18"))["headline"] == "Call 2 suppliers today, Cocoa Ridge Chocolatiers first."
+    assert card["calls"][0]["nextStep"] == card["nextStep"]

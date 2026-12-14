@@ -144,8 +144,8 @@ def test_action_items_match_the_sentences(data):
     # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
     # arrivals cover is an info line, not a line to act on.
     assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
-    assert b["covered"] == ["104 Candy Canes (12 ct) short now; 91% likely in today, Fri 11 Dec, so no extra order. "
-                            "Separately, one shipment from Cocoa Ridge Chocolatiers is 2 days late: ask on that call."]
+    assert b["covered"] == ["104 Candy Canes (12 ct) short now; 94% likely in by Sat 12 Dec, so no extra order. "
+                            "Separately, one shipment from Cocoa Ridge Chocolatiers is 1 day late: ask on that call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
 
@@ -153,7 +153,7 @@ def test_action_items_match_the_sentences(data):
 def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
     """Call today (board.CALL_RULE): a supplier holding an overdue arrival a short item waits
     on (Cocoa Ridge, Watch at 89.5% on time vs the PO date, holds the Candy Canes shipment
-    d9882c88, 2 days past its committed date), then the Poor and Very poor suppliers that owe
+    d9882c88, 1 day past its PO date), then the Poor and Very poor suppliers that owe
     POs this week. Every page reads the same callWhy and callRank."""
     b = board.monday_board(data, "2026-12-11")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
@@ -163,11 +163,11 @@ def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
     assert all(by_id[r]["callWhy"] for r in calls)
     assert not any(s["callWhy"] or s["callRank"] for s in b["suppliers"] if s["supplierId"] not in calls)
     cocoa = by_id["SUP-0003"]
-    assert cocoa["standing"] == "Watch" and cocoa["overdueInTransit"] == 8
+    assert cocoa["standing"] == "Watch" and cocoa["overdueInTransit"] == 7
     assert cocoa["callWhy"] == "overdue Candy Canes (12 ct) shipment"
     card = next(a for a in b["actionItems"] if a["ref"] == "SUP-0003")
-    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): PO 2f68421d for short Candy Canes (12 ct) is 2 days overdue.")
-    assert "8 shipments overdue; 10 POs (2,410 units) due by Fri 18 Dec, 7 part-shipped." in card["text"]
+    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): PO 2f68421d for short Candy Canes (12 ct) is 1 day overdue.")
+    assert "7 shipments overdue; 10 POs (2,410 units) due by Fri 18 Dec, 7 part-shipped." in card["text"]
     assert card["nextStep"].startswith("Start with PO 2f68421d (FedEx d9882c88)")
     prairie = next(a for a in b["actionItems"] if a["ref"] == "SUP-0005")
     assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs (3,203 units) due by Fri 18 Dec, 8 part-shipped.")
@@ -209,11 +209,11 @@ def test_expiring_line_has_a_next_step(data):
     of the mark-down (markdown_summary)."""
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
-    assert line["nextStep"].startswith("Start with the 21,721 units that expire by Fri 18 Dec ($100,981).")
+    assert line["nextStep"].startswith("This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.")
     b = board.monday_board(data, "2026-12-11", basket_near_dated=True)
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     assert line["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
-    assert " Start with the 21,721 units that expire by Fri 18 Dec ($100,981)." in line["nextStep"]
+    assert " This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost." in line["nextStep"]
     assert "Issues page" not in line["nextStep"]
 
 
@@ -234,17 +234,22 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     assert line["severity"] == 1 and card["severity"] == 1
-    # The face: the rule and the share it catches; what expires within 7 days (week 1-7) is
-    # the first step under Details.
-    assert card["headline"] == f"21-day rule: {round(m['pctUnits'])}% of stock can't go to stores."
-    # And why it is so large: 122,713 of the 122,783 units on hand expire within 90 days.
-    assert card["rule"] == "Why so high: nearly all stock in the data expires within 90 days."
+    # The face leads with this week's job: the lots with 7 days or fewer left (week 1-7), what
+    # to do and who does it; the share the rule catches is second, as context.
+    w = m["weeks"][0]
+    assert (w["days"], w["units"], w["lots"], w["value"]) == ("1-7", 21721, 17, 100981.0)
+    assert card["headline"] == "Mark down the 21,721 units that expire by Fri 18 Dec."
+    assert card["owner"] == "Sam"
+    assert card["nextStep"] == ("Price these 17 lots down today and have the floor set them apart for local sale, "
+                                "soonest expiry first (list on Issues).")
+    # And why the whole is so large: 122,713 of the 122,783 units on hand expire within 90 days.
+    assert card["rule"] == (f"Context: under the 21-day rule, {round(m['pctUnits'])}% of stock can't go to stores in all. "
+                            "Why so high: nearly all stock in the data expires within 90 days.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
-    assert card["nextStep"] == "Mark them down soonest expiry first, in the order on Issues."
-    assert card["details"][0].startswith("Rule used: ")
-    assert card["details"][1] == "$344,561 at cost, 50% of the stock's value."
-    assert card["details"][2] == "Start with the 21,721 units that expire by Fri 18 Dec ($100,981)."
+    assert card["details"][0] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
+    assert card["details"][1].startswith("Rule used: ")
+    assert card["details"][2] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
     assert any("warning level of 25% of stock" in d for d in card["details"])
 
@@ -358,7 +363,7 @@ def test_plan_has_no_card_from_sample_zone_data(data):
 
 
 def test_card_1_chase_list_is_in_every_supplier_sheet(data):
-    """One overdue rule (packweek.days_overdue: committed arrival passed, not delivered): every shipment
+    """One overdue rule (packweek.days_overdue: PO date passed, not delivered): every shipment
     Monday's card 1 says to chase is in that supplier's chase list and its overdue shipments
     (sheet and call dialog), and that supplier never reads "No action."."""
     import re
@@ -381,7 +386,7 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
             named.discard(c["shipmentId"][:8])
     assert not named
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
-    assert by_id["SUP-0003"]["advice"] == "Chase PO 2f68421d (FedEx d9882c88), 2 days overdue. Also 7 other overdue shipments."
+    assert by_id["SUP-0003"]["advice"] == "Chase PO 2f68421d (FedEx d9882c88), 1 day overdue. Also 6 other overdue shipments."
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
 
@@ -409,20 +414,20 @@ def test_sco_descriptions_read_whole(data):
 
 
 def test_every_overdue_shipment_is_on_the_plan(data, dataset):
-    """The plan's overdue line names every supply shipment past the carrier's committed arrival
-    (22 on Fri 11 Dec, as a plain count of the CSV file gives), supplier by supplier, oldest
+    """The plan's overdue line names every supply shipment past its PO date, the date on-time
+    counts from too (23 on Fri 11 Dec, as a plain count of the CSV file gives), supplier by supplier, oldest
     first, by PO and carrier; each supplier's count is its scorecard and sheet count, and card
     1's shipment is in Cocoa Ridge's line under the same name."""
     import csv
     import os
     from collections import Counter
     raw = list(csv.DictReader(open(os.path.join(dataset, "supplyShipments.csv"), encoding="utf-8-sig")))
-    plain_count = Counter(r["SupplierId"] for r in raw if not r["DeliveryDate"] and r["CommittedDeliveryDate"][:10] < "2026-12-11")
-    assert sum(plain_count.values()) == 22
+    plain_count = Counter(r["SupplierId"] for r in raw if not r["DeliveryDate"] and r["RequestedDeliveryDate"][:10] < "2026-12-11")
+    assert sum(plain_count.values()) == 23
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "chase")
-    assert line["text"] == ("22 supplier shipments from 6 suppliers are past the committed arrival date; "
-                            "the oldest is 9 days late (Harvest Hollow Nut Co.).")
+    assert line["text"] == ("23 supplier shipments from 6 suppliers are past the PO date; "
+                            "the oldest is 9 days late (Cocoa Ridge Chocolatiers).")
     assert line["uid"] == "DO-2026-12-11-chase" and line["owner"] == "Purchasing"
     assert {l["supplierId"]: l["count"] for l in line["lines"]} == plain_count
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
@@ -432,10 +437,10 @@ def test_every_overdue_shipment_is_on_the_plan(data, dataset):
         assert [r["daysLate"] for r in d] == sorted((r["daysLate"] for r in d), reverse=True)
         # scannable: the count and the oldest; the shipments by PO and carrier are on the sheet
         assert l["oldest"] == d[0]["daysLate"] and not any(r["shipmentId"][:8] in l["text"] for r in d)
-    cocoa = next(l for l in line["lines"] if l["supplierId"] == "SUP-0003")
-    assert cocoa["text"] == "Cocoa Ridge Chocolatiers: 8 shipments, oldest 8 days late"
-    hollow = line["lines"][0]
-    assert hollow["text"] == "Harvest Hollow Nut Co.: 4 shipments, oldest 9 days late"
+    cocoa = line["lines"][0]
+    assert cocoa["text"] == "Cocoa Ridge Chocolatiers: 7 shipments, oldest 9 days late"
+    hollow = next(l for l in line["lines"] if l["supplierId"] == "SUP-0004")
+    assert hollow["text"] == "Harvest Hollow Nut Co.: 5 shipments, oldest 6 days late"
     assert "tracking number (SCO has none)" in line["nextStep"]
 
 
@@ -480,7 +485,7 @@ def test_late_orders_say_what_holds_them_up(data):
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
-                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) are 91% likely in today, Fri 11 Dec.")
+                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec.")
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
@@ -513,8 +518,10 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
 def test_lateness_forecast_from_each_suppliers_own_record(data):
     """forecast.py on the contest data: Golden Oven's last 20 deliveries (by 11 Dec) had 12
     late, by 3.2 days on average, so a PO due later is 60% likely late, expected 2 days late
-    (0.6 x 3.2); North Pole's had none, so its POs are expected on time; an overdue PO is late
-    for sure, by its days overdue or the usual days late, whichever is more."""
+    (0.6 x 3.2); North Pole's had none, so its POs are expected on time. An overdue PO is never
+    in for sure: 3 days overdue, it counts as often as Golden Oven's 8 deliveries that were 3
+    or more days late got in (late by 3, 3, 3, 3, 5, 5, 5, 6): 4 of 8 that day, 7 by 5 days
+    late, all 8 by 6, so it is expected on the first day it is 50% likely."""
     from packline import forecast
     d = board.supplier_detail(data, "SUP-0002", "2026-12-11")
     f = d["forecast"]
@@ -523,8 +530,15 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     po = d["openPOs"][0]
     assert po["forecast"] == {"chanceLate": 60, "daysLate": 2, "arrive": "2026-12-14"} and po["requestedDeliveryDate"] == "2026-12-12"
     assert board.supplier_detail(data, "SUP-0001", "2026-12-11")["forecast"]["line"].endswith("Expect its 28 open POs on time.")
+    assert f["record"] == [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
-        "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11"}
+        "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11",
+        "odds": "3 days overdue. Of its last 20 deliveries, 8 were that late or more, so it counts as 50% likely "
+                "in today, 87% likely by Sun 13 Dec, 100% likely by Mon 14 Dec."}
+    # Later than any of its last 20: not counted on, and no day given.
+    assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
+        "chanceLate": 100, "daysLate": 10, "arrive": None,
+        "odds": "10 days overdue, and none of its last 20 deliveries was that late, so it is not counted on."}
     assert forecast.supplier_forecast([("2026-12-01", 0)] * 4) is None
 
 
@@ -546,11 +560,11 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["headline"] == "21-day rule: 53% of stock can't go to stores."
-    assert on["headline"] == "21-day rule: 48% of stock fits no store or basket."
-    assert off["details"][1] == "$344,561 at cost, 50% of the stock's value."
-    assert on["details"][1] == "$318,734 at cost, 46% of the stock's value."
-    assert off["details"][0] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
+    assert off["rule"].startswith("Context: under the 21-day rule, 53% of stock can't go to stores in all.")
+    assert on["rule"].startswith("Context: under the 21-day rule, 48% of stock fits no store or basket in all.")
+    assert off["details"][2] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
+    assert on["details"][2] == "The whole mark-down: $318,734 at cost, 46% of the stock's value."
+    assert off["details"][1] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
                            "If baskets may take lots with over 14 days left: 48% of stock ($318,734).")
-    assert on["details"][0] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
+    assert on["details"][1] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
                           "14 days left. If baskets follow the stores' rule: 53% of stock ($344,561).")

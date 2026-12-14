@@ -4,9 +4,10 @@ No model: a count anyone can redo. For each supplier, its last LOOKBACK deliveri
 they arrived, up to asof), each judged against the PO's requested date as the on-time KPI is:
   chance late   the share of them that came after that date
   days late     how many days late those late ones were, on average
-An open PO not due yet is expected that chance x days late; one already overdue is late for
-sure, by its days overdue or the supplier's usual days late, whichever is more. A supplier with
-fewer than MIN_DELIVERIES deliveries gets no forecast.
+An open PO not due yet is expected that chance x days late. One already overdue is never
+counted as certain (overdue_odds): it counts only as often as the supplier's own deliveries
+that were at least that late got in. A supplier with fewer than MIN_DELIVERIES deliveries
+gets no forecast.
 """
 from collections import defaultdict
 from datetime import timedelta
@@ -64,7 +65,37 @@ def supplier_forecast(rows):
     days = round(sum(late) / len(late), 1) if late else 0.0
     text = (f"Last {len(rows)} deliveries: {len(late)} late ({chance}%)"
             + (f", by {plain.num(days, 1)} days on average." if late else "."))
-    return {"deliveries": len(rows), "late": len(late), "chanceLate": chance, "daysWhenLate": days, "text": text}
+    return {"deliveries": len(rows), "late": len(late), "chanceLate": chance, "daysWhenLate": days, "text": text,
+            "record": sorted(d for _, d in rows)}
+
+
+def overdue_odds(f, days_overdue, asof):
+    """When a delivery already `days_overdue` days past its date is likely in, from the
+    supplier's own record (f: supplier_forecast). The plain rule: look at its last deliveries
+    that were at least that late; the chance it is in by a day is the share of them that had
+    come by as many days late. None of them that late: it is not counted on.
+    {"steps": [(day, chance)], "atLeast": how many were that late, "text"}, or None without
+    a forecast. The same words on the plan's cards and on the supplier's sheet."""
+    if not f or "record" not in f:
+        return None
+    n = max(1, int(days_overdue or 0))
+    asof = to_date(asof)
+    later = [d for d in f["record"] if d >= n]
+    if not later:
+        return {"steps": [], "atLeast": 0,
+                "text": (f"{plain.count(n, 'day')} overdue, and none of its last "
+                         f"{plain.count(f['deliveries'], 'delivery')} was that late, so it is not counted on.")}
+    steps = []
+    for d in sorted(set(later)):
+        steps.append((asof + timedelta(days=d - n), sum(1 for x in later if x <= d) / len(later)))
+    said = []
+    for day, c in (steps if len(steps) <= 3 else steps[:2] + steps[-1:]):
+        when = "in today" if day == asof else f"by {plain.day(day)}"
+        said.append(f"{int(100 * c + 1e-9)}% likely {when}")
+    return {"steps": steps, "atLeast": len(later),
+            "text": (f"{plain.count(n, 'day')} overdue. Of its last {plain.count(f['deliveries'], 'delivery')}, "
+                     f"{len(later)} {'was' if len(later) == 1 else 'were'} that late or more, so it counts as "
+                     f"{', '.join(said)}.")}
 
 
 def po_forecast(po, f, asof):
@@ -75,7 +106,11 @@ def po_forecast(po, f, asof):
         return None
     overdue = po.get("daysOverdue") or 0
     if overdue:
-        chance, days = 100, max(overdue, _whole(f["daysWhenLate"]))
+        # Late already: when it is likely in follows overdue_odds, the first day it is 50% likely.
+        odds = overdue_odds(f, overdue, asof)
+        half = next((d for d, c in odds["steps"] if c >= 0.5), None) if odds else None
+        return {"chanceLate": 100, "daysLate": (half - due).days if half else overdue,
+                "arrive": half.isoformat() if half else None, "odds": odds["text"] if odds else None}
     else:
         chance, days = f["chanceLate"], _whole(f["chanceLate"] / 100 * f["daysWhenLate"])
     return {"chanceLate": chance, "daysLate": days, "arrive": (due + timedelta(days=days)).isoformat()}

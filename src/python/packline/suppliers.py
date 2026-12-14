@@ -56,10 +56,11 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
 
     onTimePct   : vs the purchase order's requested delivery date, found through the
                   shipment lines (task 1: "using purchase orders and supply shipments").
-                  This is the headline: it is the date Sam ordered for.
-    onTimeVsCommittedPct : vs the shipment's committed arrival date, shown beside it.
+                  The one date rule (packweek.shipment_due): the overdue counts use it too.
     A delivery is on time when it arrives on or before that date (by calendar day).
-    Only deliveries made by `asof` count.
+    Only deliveries made by `asof` count. No in-full measure: the data has no received
+    quantity, and what the delivered shipments carried equals the ordered quantity on every
+    line of the 1,250 closed POs (tests/test_scorecard.py checks it), so it would read 100%.
     """
     asof = to_date(asof)
     names = {_g(s, "uid"): _g(s, "Name") for s in suppliers}
@@ -72,7 +73,7 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
             if d:
                 po_requested[_g(line, "supplyShipmentId")].append(d)
 
-    blank = {"delivered": 0, "onTimePromised": 0, "onTimeRequested": 0, "daysLate": 0, "inTransit": 0,
+    blank = {"delivered": 0, "onTimeRequested": 0, "daysLate": 0, "inTransit": 0,
              "overdueInTransit": 0, "openPOsDueSoon": 0, "partShippedDueSoon": 0, "unitsOwedSoon": 0.0,
              "openPOValueDueSoon": 0.0}
     stats = {sid: dict(blank, supplierId=sid, name=name) for sid, name in names.items()}
@@ -81,13 +82,10 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
         st = stats.setdefault(_g(s, "SupplierId"), dict(blank, supplierId=_g(s, "SupplierId"),
                                                          name=_g(s, "SupplierId")))
         delivered = to_date(_g(s, "deliveredDateTime"))
-        promised = to_date(_g(s, "committedTimeOfArrival"))
         reqs = po_requested.get(_g(s, "uid"))
         requested = min(reqs) if reqs else to_date(_g(s, "requestedTimeOfArrival"))
         if delivered and delivered <= asof:
             st["delivered"] += 1
-            if promised is None or delivered <= promised:
-                st["onTimePromised"] += 1
             if requested is None or delivered <= requested:
                 st["onTimeRequested"] += 1
             else:
@@ -114,7 +112,6 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
         n = st["delivered"]
         late = n - st["onTimeRequested"]
         st["onTimePct"] = round(100.0 * st["onTimeRequested"] / n, 1) if n else None
-        st["onTimeVsCommittedPct"] = round(100.0 * st["onTimePromised"] / n, 1) if n else None
         st["lateDeliveries"] = late
         st["avgDaysLate"] = round(st.pop("daysLate") / late, 1) if late else 0.0
         st["openPOValueDueSoon"] = round(st["openPOValueDueSoon"], 2)
@@ -132,9 +129,9 @@ CALL_RULE = ("Call today: a supplier that holds an overdue arrival a short item 
 
 def call_why(s):
     """Why Sam calls this supplier today, in a few words, or None: the one rule (CALL_RULE) the
-    plan's call cards, Suppliers and the supplier sheet use. Overdue counts from the carrier's
-    committed arrival (packweek.days_overdue), standing from the PO date, so a Watch or
-    Reliable supplier can still hold the shipment a short item waits on."""
+    plan's call cards, Suppliers and the supplier sheet use. Overdue and standing both count
+    from the PO's requested date (packweek.shipment_due), so a Watch or Reliable supplier can
+    still hold the shipment a short item waits on."""
     why = []
     if s.get("chase"):
         c = s["chase"][0]
@@ -152,7 +149,7 @@ def call_step(s, by):
         c = s["chase"][0]
         out = f"Start with {ship_ref(c)}: a firm date{'' if c.get('tracking') else ' and the tracking number'}. "
     return out + (f"Confirm a ship date for each PO due by {plain.day(by)}, part-shipped balances too, and a new "
-                  f"date for each shipment past its committed date; log the call.")
+                  f"date for each shipment past its PO date; log the call.")
 
 
 def owed_text(s, by):
@@ -164,7 +161,7 @@ def owed_text(s, by):
 def call_text(s, by):
     """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
     characters keep), then the record and what Sam holds them to on the phone: the shipments
-    past the committed date and what is owed by `by`, part-shipped balances included."""
+    past the PO date and what is owed by `by`, part-shipped balances included."""
     rest = [f"{s['onTimePct']}% on time"]
     if s.get("chase"):
         c = s["chase"][0]
@@ -199,7 +196,7 @@ def chase_by_supplier(week):
 
 
 def chase_line(c):
-    """'Chase PO 2f68421d (FedEx d9882c88): 440 Candy Canes (12 ct), due Wed 9 Dec, 2 days overdue.'"""
+    """'Chase PO 2f68421d (FedEx d9882c88): 440 Candy Canes (12 ct), due Thu 10 Dec, 1 day overdue.'"""
     late = f"{plain.day(c['date'])}, {plain.count(c['daysOverdue'], 'day')} overdue"
     return f"Chase {ship_ref(c)}: {plain.num(c['quantity'])} {c['part']}, due {late}."
 
@@ -207,7 +204,7 @@ def chase_line(c):
 def chase_advice(chase, overdue_in_transit=0):
     """A supplier with something to chase starts with it, never with "No action.". Then how
     many more there are: card 1's other arrivals, and the supplier's other shipments past
-    the committed arrival (all listed on its sheet and on the plan's overdue line)."""
+    the PO date (all listed on its sheet and on the plan's overdue line)."""
     more = len(chase) - 1
     others = overdue_in_transit - sum(1 for c in chase if c["kind"] == "shipment")
     c = chase[0]
@@ -235,7 +232,7 @@ def apply_on_time(suppliers, on_time, source):
 
 
 def overdue_shipments(data, asof=SNAPSHOT):
-    """Every supply shipment on its way and past the arrival the carrier committed to
+    """Every supply shipment on its way and past its PO's requested date
     (packweek.days_overdue on packweek.shipment_due, the rule card 1 and the scorecard's
     overdueInTransit use), per supplier, oldest first: shipment id, its POs, carrier,
     tracking number (None when SCO has none), committed and PO requested dates, days late."""
@@ -246,6 +243,9 @@ def overdue_shipments(data, asof=SNAPSHOT):
     for line in data["supplyShipmentLines"]:
         po_ids[_g(line, "supplyShipmentId")].add(_g(line, "purchaseOrderId"))
     out = defaultdict(list)
+    # Each with when it is likely in, from its supplier's own record (forecast.overdue_odds):
+    # the words the plan's card 1 uses for the same shipment.
+    fc = {sid: forecast.supplier_forecast(rows) for sid, rows in forecast.records(data, asof_d).items()}
     for s in data["supplyShipments"]:
         late = packweek.days_overdue(packweek.shipment_due(s), _g(s, "deliveredDateTime"), asof_d)
         if not late:
@@ -260,7 +260,8 @@ def overdue_shipments(data, asof=SNAPSHOT):
             "tracking": packweek.tracking(s),
             "requestedDate": requested.isoformat() if requested else None,
             "committedDate": committed.isoformat() if committed else None, "daysLate": late,
-            "promised": packweek.promised(s)})
+            "promised": packweek.promised(s),
+            "odds": (forecast.overdue_odds(fc.get(_g(s, "SupplierId")), late, asof_d) or {}).get("text")})
     for rows in out.values():
         rows.sort(key=lambda r: (-r["daysLate"], r["shipmentId"]))
     return dict(out)
@@ -276,7 +277,7 @@ def chase_overdue(overdue, names):
     total = sum(len(v) for v in overdue.values())
     first = overdue[sups[0]][0]
     text = (f"{plain.count(total, 'supplier shipment')} from {plain.count(len(sups), 'supplier')} "
-            f"{'is' if total == 1 else 'are'} past the committed arrival date; the oldest is "
+            f"{'is' if total == 1 else 'are'} past the PO date; the oldest is "
             f"{plain.count(first['daysLate'], 'day')} late ({names.get(sups[0], sups[0])}).")
     lines = []
     for sid in sups:
@@ -295,7 +296,7 @@ def chase_overdue(overdue, names):
 def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     """What Sam needs on the phone with one supplier: its late deliveries (latest first,
     against the PO requested date, as in the scorecard), shipments still on the way that
-    are overdue (packweek.days_overdue: committed arrival passed, not delivered, Monday's card 1 rule),
+    are overdue (packweek.days_overdue: PO date passed, not delivered, Monday's card 1 rule),
     and every PO it still owes units on, part-shipped ones included (owed_pos, earliest due first)."""
     asof_d = to_date(asof)
     names = {_g(s, "uid"): _g(s, "Name") for s in data["suppliers"]}
