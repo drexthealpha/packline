@@ -202,7 +202,7 @@ def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TE
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. Keep dock doors shut, cover candy.")
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. One dock door only, shut between trucks.")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell
@@ -316,10 +316,11 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
         "recommendation": f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock.",
         "options": [
             {"n": "1", "name": "Seal the dock", "recommended": 1, "feasibility": 9, "hours": 1,
-             "description": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall."},
+             "description": "Keep dock doors shut; while receiving, use one door and shut it between trucks. Cover candy and cookies, move soft goods off the outer wall."},
             {"n": "2", "name": f"Warm the air to {WARM_C} °C", "recommended": 0, "feasibility": 6, "hours": 0,
              "description": (f"Raise the heating to {WARM_C} °C for the spell: humidity inside falls to about "
-                             f"{warm}%." if warm is not None else f"Raise the heating to {WARM_C} °C for the spell.")},
+                             f"{warm}%" + (", still damp: only with option 1, not instead." if warm >= threshold else ".")
+                             if warm is not None else f"Raise the heating to {WARM_C} °C for the spell.")},
             {"n": "3", "name": "Escalate to facilities", "recommended": 0, "feasibility": 7, "hours": 4,
              "description": "Ask the facilities lead for a dehumidifier at the dock if the spell peaks at 80% or more."},
         ],

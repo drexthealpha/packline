@@ -364,7 +364,7 @@ NEXT_STEP = {
     "pull": "Pull the expired lots on the pull list and book them as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
-    "damp": "Keep dock doors shut, cover candy and cookies, move soft goods off the outer wall.",
+    "damp": "Cover candy and cookies, move soft goods off the outer wall, and bring each delivery in from the dock at once.",
     "zone": "Open the cases put away in that zone during the spell; move damp ones to a dry zone and book what is spoiled.",
 }
 
@@ -735,8 +735,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut "
-                     f"and cover the candy and cookies."))
+                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut; "
+                     f"while receiving, use one door and shut it between trucks."))
     zl = zone_line(zones, asof)
     if zl:
         todo.append(("zone", zl[0], zl[1]))

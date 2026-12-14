@@ -162,7 +162,7 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
             raise RuntimeError(status.GetErrorText(sc))
 
     def step(s):
-        return "Before " + weather.plain.at(s["start"]) + ": shut the dock doors, cover candy and cookies."
+        return "Before " + weather.plain.at(s["start"]) + ": shut the dock doors; while receiving, use one door and shut it between trucks; cover candy and cookies."
 
     def window(s):
         return {"start": s["start"], "end": s["end"], "peak": s["peak"]}
