@@ -39,7 +39,6 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -134,13 +133,12 @@ const planSchema = z.object({
     .regex(/^\d+$/, "Whole units only.")
     .refine((v) => Number(v) >= 1, "At least 1 unit.")
     .refine((v) => Number(v) <= 1_000_000, "At most 1,000,000 units."),
-  minDays: z.enum(["14", "21", "28"]),
 })
 type PlanForm = z.infer<typeof planSchema>
 
 function PickPlan({ item }: { item: string }) {
   const asof = useAsOf()
-  const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "", minDays: "21" } })
+  const form = useForm<PlanForm>({ resolver: zodResolver(planSchema), defaultValues: { qty: "" } })
   const [plan, setPlan] = React.useState<NextLot | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState<string | null>(null)
@@ -150,7 +148,8 @@ function PickPlan({ item }: { item: string }) {
     setBusy(true)
     setFailed(null)
     try {
-      setPlan(await api<NextLot>(withAsOf(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=${v.minDays}`, asof)))
+      // One rule for stores, as on the plan and in the shelf numbers: more than 21 days left.
+      setPlan(await api<NextLot>(withAsOf(`lots/next?item=${encodeURIComponent(item)}&qty=${Number(v.qty)}&minDays=21`, asof)))
     } catch (e) {
       setPlan(null)
       setFailed((e as Error).message)
@@ -182,33 +181,12 @@ function PickPlan({ item }: { item: string }) {
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="minDays"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Days left</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="14">14 days</SelectItem>
-                    <SelectItem value="21">21 days (stores)</SelectItem>
-                    <SelectItem value="28">28 days</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
           <Button type="submit" disabled={busy || offline} className="sm:mt-9">
             {busy ? <Spinner /> : <ListOrdered aria-hidden />} {busy ? "Planning…" : "Plan the pick"}
           </Button>
         </form>
       </Form>
+      <p className="text-muted-foreground">Only lots with more than 21 days left: stores take no others.</p>
       {offline && <p className="text-muted-foreground">Pick plans need the running stack.</p>}
       {failed && (
         <Alert variant="destructive" role="alert">

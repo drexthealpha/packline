@@ -77,12 +77,25 @@ def test_markdown_order_values_and_ranks_the_expiring_lots(data):
 
 
 def test_expiring_card_is_one_line_with_a_value(data):
-    """The card is one short line; the lots in mark-down order are on the Issues page."""
+    """The card is one short line; why it is the right call is its next step: the one rule
+    (stores take a lot only with more than 21 days left, as lots/next and the pick plan), and
+    that this week's store orders lose nothing, their need of these items (1,686 units of
+    15 items, the shippable stock of each covering it) coming from fresher lots. The lots in
+    mark-down order are on the Issues page."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
-    card = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]["text"]
-    assert card == "64,569 units ($344,561 at cost) expire within 21 days: too late for stores, mark down."
-    assert len(card.split()) <= 15 and "lot " not in card
+    line = [a for a in b["actionItems"] if a["kind"] == "expiring"][0]
+    card = line["text"]
+    assert card == "64,569 units ($344,561 at cost) have 21 days or less left, too few for stores: mark them down."
+    assert len(card.split()) <= 18 and "lot " not in card
+    assert line["nextStep"].startswith(
+        "Stores take only lots with more than 21 days left, so this week's orders cannot use these. "
+        "They lose nothing: fresher lots cover the 1,686 units they need of these 15 items. Mark down 2,190 ")
+    md = {l["productId"] for l in b["expiring"]["markdown"]}
+    rows = [r for r in b["week"]["parts"] if r["productId"] in md]
+    assert len(md) == 15 and sum(r["need"] for r in rows) == 1686 and all(r["shippable"] >= r["need"] for r in rows)
+    # The pick plan's rule is the same: a lot with 21 days left is skipped.
+    assert lots.pick_plan(data["productInventory"], "PART004", 1000, "2026-12-11")["picked"] == 233
 
 
 def test_last_day_to_ship_is_the_last_day_next_lot_offers_the_lot(data):

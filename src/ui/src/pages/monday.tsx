@@ -234,7 +234,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
       icon: Hourglass,
       to: "/lots",
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
-      sub: (k) => `${units(k.raw ?? 0)} units within 21 days: too late for stores, mark down`,
+      sub: (k) => `${units(k.raw ?? 0)} units with 21 days or less left: too few for stores, mark down`,
     },
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date, units still to ship" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped. By basket on Orders` },

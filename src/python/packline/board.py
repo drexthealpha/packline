@@ -343,6 +343,31 @@ def expiring_next_step(markdown):
             f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow, soonest expiry first.")
 
 
+def expiring_text(expiring, week):
+    """The mark-down line, as a decision Sam can defend: (card text, why). One rule, task 2's:
+    stores take a lot only while it has more than 21 days left (lots/next, the pick plan, the
+    shelf numbers). So none of these units can go into a store order, this week's included;
+    what this week's store orders need of the same items comes from the lots with more than
+    21 days left (packweek's shippable stock), and the why says how much of it they cover."""
+    md = {l["productId"] for l in expiring.get("markdown") or []}
+    rows = [r for r in week["parts"] if r["productId"] in md]
+    need = sum(r["need"] for r in rows)
+    covered = sum(min(r["need"], r["shippable"]) for r in rows)
+    w = expiring["windowDays"]
+    text = (f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} at cost) "
+            f"have {w} days or less left, too few for stores: mark them down.")
+    why = f"Stores take only lots with more than {w} days left, so this week's orders cannot use these."
+    if not need:
+        why += " They need none of these items."
+    elif covered >= need:
+        why += (f" They lose nothing: fresher lots cover the {plain.num(need)} units they need of these "
+                f"{plain.count(len(md), 'item')}.")
+    else:
+        why += (f" Fresher lots cover {plain.num(covered)} of the {plain.num(need)} units they need of these items; "
+                f"the rest is short either way.")
+    return text, why
+
+
 def chase_by_supplier(week):
     """Everything Monday's card 1 says to chase for this week's short parts (the overdue
     arrival it names first and the others under "Also chase"), per supplier, most overdue
@@ -599,9 +624,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
                      f"({expiring['pctExpired']}% of stock on hand)."))
     if expiring["unitsExpiring"]:
         # One line: the lots, in mark-down order, are one press away (Issues page).
-        todo.append(("expiring", None,
-                     f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} "
-                     f"at cost) expire within {plain.count(expiring['windowDays'], 'day')}: too late for stores, mark down."))
+        todo.append(("expiring", None, expiring_text(expiring, week)[0]))
     if late["count"]:
         verb = "is" if late["count"] == 1 else "are"
         todo.append(("late", None, f"{plain.count(late['count'], 'store order')} {verb} past the committed "
@@ -621,7 +644,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, humidity)
-        step = (expiring_next_step(expiring["markdown"]) if k == "expiring"
+        step = (expiring_text(expiring, week)[1] + " " + expiring_next_step(expiring["markdown"]) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
                 else chase_card[2] if k == "chase"
                 else NEXT_STEP[k])
