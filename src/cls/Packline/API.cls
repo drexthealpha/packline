@@ -16,6 +16,7 @@
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note", "ref", "date"}   log a call: closes the supplier's "Call" line
 ///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
+///                                            and read back from it (savedInSco: object, full uid, field, value)
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
@@ -329,7 +330,7 @@ ClassMethod SupplierCall(id As %String) As %Status
             do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_..#SNAPSHOT_" to 90 days later, like 2026-12-15")
             quit $$$OK
         }
-        set sc = ##class(Packline.SCO).Redate(id, body.ref, body.date, .what)
+        set sc = ##class(Packline.SCO).Redate(id, body.ref, body.date, .what, .saved)
         if $$$ISERR(sc) {
             set text = $system.Status.GetErrorText(sc)
             if text [ "no open PO" { do ..Fail(..#HTTP400BADREQUEST, $piece(text, ": ", 2, *)) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the new date: "_text) }
@@ -339,7 +340,8 @@ ClassMethod SupplierCall(id As %String) As %Status
     }
     // Always for today: it closes today's Monday call line.
     set sc = ##class(Packline.Actions).LogCall(id, note, .uid)
-    quit ..Reply(sc, $get(uid), "closed")
+    // savedInSco: the new date as SCO's data API now returns it, with the record's full uid.
+    quit ..Reply(sc, $get(uid), "closed", $get(saved))
 }
 
 ClassMethod Kpis() As %Status
@@ -578,7 +580,7 @@ ClassMethod NoRoute(url As %String, method As %String) As %Boolean
 
 /// The issue as SCO now has it, or the error SCO gave (the request itself was checked
 /// already, so that is a 500).
-ClassMethod Reply(sc As %Status, uid As %String, want As %String) As %Status [ Private ]
+ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %DynamicObject = "") As %Status [ Private ]
 {
     if $$$ISERR(sc) {
         do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the change: "_$system.Status.GetErrorText(sc))
@@ -588,7 +590,9 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String) As %Status [ P
     set status = want, note = ""
     &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
     if SQLCODE set status = want, note = ""
-    write {"uid":(uid), "status":(status), "note":(note)}.%ToJSON()
+    set out = {"uid":(uid), "status":(status), "note":(note)}
+    if $isobject(saved) set out.savedInSco = saved
+    write out.%ToJSON()
     quit $$$OK
 }
 

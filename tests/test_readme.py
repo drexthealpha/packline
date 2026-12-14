@@ -57,3 +57,13 @@ def test_bonus_table_points_only_at_files_that_exist():
     for path in re.findall(r"`([^`]+\.(?:cls|yml|sh|py|xml|json))`", table):
         name = path if "/" in path else os.path.join("src", "cls", "Packline", path)
         assert os.path.exists(os.path.join(ROOT, name)) or os.path.exists(os.path.join(ROOT, path)), path
+
+
+def test_new_date_check_names_a_real_po(dataset):
+    """The README's check for a call's new date reads a PO that is in the contest data, is
+    Prairie Crunch's and still open, by its full id in the curl and by %STARTSWITH in SQL."""
+    import csv
+    uid = re.search(r"scdata/v1/purchaseorders/([0-9a-f-]{36})", README).group(1)
+    assert f"uid %%STARTSWITH '{uid[:8]}'" in README
+    rows = [r for r in csv.DictReader(open(os.path.join(dataset, "purchaseOrders.csv"))) if r["ID"] == uid]
+    assert len(rows) == 1 and rows[0]["SupplierId"] == "SUP-0005" and rows[0]["Status"] in ("Open", "PartialShip")

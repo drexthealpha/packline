@@ -167,6 +167,37 @@ Method TestCallNewDateGoesIntoSCO()
     do $$$AssertEquals(##class(Packline.Test.API).Calls("SUP-0005"), before, "no call logged for a bad date")
 }
 
+/// The README's check for a call's new date finds it in SCO's own store: the call's answer
+/// names the record's full uid and the date SCO's data API returns, and the README's SQL
+/// (run as written, from README.md) and SCO's GET /purchaseorders/:uid both show that date.
+/// A lookup by the 8-character id the pages show (uid = '9c2e279b') finds no row; the
+/// README says to use %STARTSWITH.
+Method TestReviewerCheckFindsTheNewDate()
+{
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""ref"":""9c2e279b"",""date"":""2026-12-17""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "call with a new date logged")
+    set s = out.savedInSco
+    do $$$AssertTrue($isobject(s), "the answer says what SCO kept")
+    quit:'$isobject(s)
+    do $$$AssertEquals(s.object_"."_s.field_" = "_s.value, "PurchaseOrder.committedDeliveryDate = 2026-12-17")
+    do $$$AssertEquals(s.uid, "9c2e279b-358d-4d10-88ce-0f309e8a6ee4", "the full uid")
+    // SCO's data API, as the README's curl reads it.
+    do $$$AssertEquals($extract(##class(Packline.SCO).Record("PO", s.uid).committedDeliveryDate, 1, 10), "2026-12-17", "GET /purchaseorders/:uid")
+    // The README's SQL, as written there.
+    set file = ##class(%Stream.FileCharacter).%New(), sql = ""
+    do file.LinkToFile("/opt/packline/README.md")
+    while 'file.AtEnd {
+        set line = file.ReadLine()
+        if line [ "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder" set sql = "SELECT"_$piece($piece(line, "SELECT", 2), "'", 1, 2)_"'" quit
+    }
+    do $$$AssertTrue(sql [ "%STARTSWITH '9c2e279b'", "README has the SQL: "_sql)
+    quit:sql=""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, $replace(sql, "%%", "%"))
+    do $$$AssertTrue(rs.%Next(), "the README's SQL finds the PO")
+    do $$$AssertEquals($extract(rs.committedDeliveryDate, 1, 10), "2026-12-17", "and its new date")
+    do $$$AssertNotTrue(rs.%Next(), "one row")
+}
+
 /// The task 4 numbers are SCO Business KPIs too, and SCO gives the numbers Packline's own
 /// rules give: % stock expiring within 21 days, late store orders, revenue by basket.
 Method TestTask4Kpis()

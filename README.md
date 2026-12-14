@@ -33,8 +33,6 @@ the number, who acts, and **Next**: the one thing to do first. **Details** holds
 record numbers. **Done** closes the card's SCO issue. A red **High** badge means a
 manager should decide.
 
-On a phone, the tables and KPIs below the cards are folded; tap to open.
-
 **The mark-down card is large on purpose.** In this data, 53% of the stock on hand (64,569 units,
 $344,561 at cost) has 21 days or fewer left, so no store will take it. That is over SCO's warning
 level for the KPI (25%), so the card is High. It starts with the 21,721 units that expire by
@@ -48,15 +46,24 @@ After a fresh `./setup.sh`:
 2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done (closed in SCO).
 3. **Issues**: it is closed; SCO raised one issue per lot to mark down (54) and to pick first (10).
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders (3,203 units) owed by Fri 18 Dec.
-   Give PO 9c2e279b a new date, tap **Log the call**: the row says "Called"; SCO's PO has the new date.
-5. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 Jan; it ships until
-   Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
-6. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
-   responses from SCO's workflow.
-7. **IRIS BI dashboard** (menu, desktop): Golden Oven Bakery has 186 deliveries on time, 106 late.
+   Give PO 9c2e279b a new date, tap **Log the call**: the row says "Called".
+5. **Check that date in SCO.** Pages show an id's first 8 characters; use the full id, or
+   `%STARTSWITH` in SQL (`uid = '9c2e279b'` finds nothing):
 
-To see a failed weather check: `docker compose --profile offline stop weather-mock`, tap **Check the
-forecast now**, see it under **Hourly checks**, then `... start weather-mock`.
+   ```bash
+   curl -s -u superuser:SYS localhost:52773/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4
+   printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid %%STARTSWITH '9c2e279b'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
+   ```
+
+   Both show `committedDeliveryDate` as the date you gave. (A shipment's new date is its `updatedEta`.)
+6. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 Jan; it ships until
+   Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
+7. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
+   responses from SCO's workflow.
+8. **IRIS BI dashboard** (menu, desktop): Golden Oven Bakery has 186 deliveries on time, 106 late.
+
+A failed weather check: `docker compose --profile offline stop weather-mock`, tap **Check the
+forecast now**, see **Hourly checks**, then `... start weather-mock`.
 
 ## How it works
 
@@ -79,20 +86,17 @@ package, `src/python/packline`, run as Embedded Python; the pages are React (`sr
 How the numbers are worked out:
 
 - **On time**: a delivery that arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
-- **Who to call**: a supplier with an overdue delivery of a short item, or a Poor or Very poor one
-  owing orders this week.
+- **Who to call**: an overdue delivery of a short item, or a Poor or Very poor supplier owing orders this week.
 - **Short on the shelf**: what store orders due in the next 7 days need, against stock that can ship
   and deliveries due.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store. Baskets go to stores too, so
   by default they follow the same rule: the data has no shorter one, and its store deliveries take
   2 to 4 days. **Settings** can let this week's 1,044 baskets take lots with over 14 days left first
   (4,983 units).
-- **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late,
-  and by how many days.
+- **Lateness forecast**: from each supplier's last 20 deliveries.
 - **When a short part arrives** (`cover.py`): each delivery due this week counts with its supplier's
   chance of being on time. The first day the gap is 90% likely covered is the date every page shows.
-  Candy Canes: "due today, Fri 11 Dec, 91% likely to arrive", so no extra order. Else it says what to order
-  and from whom.
+  If none is, it says what to order and from whom.
 - **Damp air**: three hours at 60% humidity or more, as the air would be inside at 15 °C.
 
 ## Design decisions
@@ -103,7 +107,7 @@ How the numbers are worked out:
   "within 3 weeks" (asked, not answered). By default such a lot does not ship; **Settings** can change
   that, and every count follows (54 lots and 64,569 units become 51 and 61,189).
 - **One today.** A live forecast is moved to Fri 11 Dec by whole days and says its real date.
-- **No AI model.** Every number is a count anyone can redo.
+- **No AI model.** Every number can be recounted.
 
 ## Own dataset and Community Idea
 
@@ -121,9 +125,9 @@ forecast if live weather fails (or with `--offline`), and is safe to run again.
 `./setup.sh --ipm` installs Packline as an IPM module instead: IPM 0.10.11 loads it from the repo
 folder (`zpm "load /opt/packline"` reads `module.xml`). To check:
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC` lists `packline 1.0.0`.
-Publishing it to the IPM registry, so that `zpm "install packline"` works, is a separate step.
+It is not yet in the IPM registry.
 
-`docker compose --profile offline down` stops Packline; `./setup.sh` restarts it, data kept.
+`docker compose --profile offline down` stops Packline; `./setup.sh` restarts it.
 `./setup.sh --reset` deletes the IRIS data in `external/`.
 
 ## Tests
@@ -133,9 +137,9 @@ install: `cd src/ui && npm ci` (about 260 MB) and `npx playwright install --only
 (about 290 MB).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 136 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 137 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
-./scripts/test-all.sh                                     # both, plus screen checks (after their install, above)
+./scripts/test-all.sh                                     # both, plus screen checks (after their install)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
 ```
 

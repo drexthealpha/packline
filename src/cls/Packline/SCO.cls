@@ -237,9 +237,12 @@ ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
 /// supplier's, open (PO) or not delivered (shipment). date: 2026-12-15. what: "PO 9c2e279b"
 /// or "shipment d9882c88". The PO's requested date and the carrier's committed arrival stay
 /// as they were, so the on-time KPI still judges against the first promise.
-ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Output what As %String) As %Status
+/// saved: what SCO now keeps, read back from SCO's own data API after the write (GET
+/// /purchaseorders/:uid or /supplyshipments/:uid), as {object, uid, field, value}, where uid is
+/// the full id (the pages show its first 8 characters) and value the date as 2026-12-15.
+ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Output what As %String, Output saved As %DynamicObject) As %Status
 {
-    set what = "", uid = "", kind = ""
+    set what = "", uid = "", kind = "", saved = ""
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.PurchaseOrder WHERE supplierId = ? AND %EXACT(orderStatus) IN ('Open', 'PartialShip') AND (uid = ? OR uid %STARTSWITH ?)", supplierId, ref, ref_"-")
     if rs.%Next() { set uid = rs.uid, kind = "PO" }
     else {
@@ -253,13 +256,45 @@ ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Outpu
     } else {
         set body = {"updatedEta":(when)}, path = "scdata/v1/supplyshipments/"_$zconvert(uid, "O", "URL")
     }
-    if ..Rest("PATCH", path, body, .code, .res) quit ..RestStatus(code, res)
+    if ..Rest("PATCH", path, body, .code, .res) {
+        set sc = ..RestStatus(code, res)
+    } else {
+        do ..InProcess()
+        new %request, %response
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).UpdatePurchaseOrder(uid, body) }
+        else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).UpdateSupplyShipment(uid, body) }
+        set sc = ..Status(res)
+    }
+    quit:$$$ISERR(sc) sc
+    set field = $select(kind = "PO": "committedDeliveryDate", 1: "updatedEta")
+    set value = $extract(..Record(kind, uid).%Get(field), 1, 10)
+    set saved = {"object":($select(kind = "PO": "PurchaseOrder", 1: "SupplyShipment")), "uid":(uid), "field":(field), "value":(value)}
+    if value '= date quit $$$ERROR($$$GeneralError, "SCO kept "_field_" = "_value_" for "_what_", not "_date)
+    quit $$$OK
+}
+
+/// One purchase order (kind "PO") or supply shipment as SCO's data API returns it
+/// (GET /purchaseorders/:uid, /supplyshipments/:uid), or an empty object.
+ClassMethod Record(kind As %String, uid As %String) As %DynamicObject
+{
+    set path = "scdata/v1/"_$select(kind = "PO": "purchaseorders/", 1: "supplyshipments/")_$zconvert(uid, "O", "URL")
+    if ..Rest("GET", path, , .code, .res) && $isobject(res) && (code < 300) quit res
     do ..InProcess()
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
-    if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).UpdatePurchaseOrder(uid, body) }
-    else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).UpdateSupplyShipment(uid, body) }
-    quit ..Status(res)
+    // This release prints a milestone lookup while it reads: sent to the null device, so it
+    // cannot end up in Packline's own answer.
+    set io = $io, null = ##class(%Device).GetNullDevice(), res = ""
+    open null use null
+    try {
+        if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).GetPurchaseOrderById(uid) }
+        else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).GetSupplyShipmentById(uid) }
+    } catch ex { }
+    use io close null
+    if $isobject($get(ex)) throw ex
+    if '$isobject(res) { try { set res = ##class(%DynamicObject).%FromJSON(res) } catch { set res = {} } }
+    quit res
 }
 
 /// Opens a closed issue again (a "Done" pressed by mistake).
