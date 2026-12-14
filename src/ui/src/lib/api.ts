@@ -44,6 +44,9 @@ export type PlanCard = {
   /** The supplier card's calls still open, counted by the server (board.calls_logged): the
    * headline, next step and lines above already leave out the calls logged in SCO. */
   callsLeft?: number
+  /** A card for something still ahead (the damp spell): its first day. Until then the card
+   * cannot be ticked Done, like an alert that is pending, not firing yet. */
+  startsOn?: string
 }
 
 /** OTIF for the PO lines due in one week (week 0: the 7 days before today). */
@@ -73,6 +76,8 @@ export type Supplier = {
   linesDue: number | null
   linesOtif: number | null
   otifPct: number | null
+  /** OTIF of the same lines judged by the date the supplier committed to (the default is the PO's requested date). */
+  otifCommittedPct?: number | null
   missedLate: number | null
   missedShort: number | null
   weeks: OtifWeek[]

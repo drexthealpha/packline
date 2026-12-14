@@ -84,6 +84,21 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
   return out
 }
 
+/** A record id that may wrap only at its hyphens ("CANDY" / "-2026120910"), never inside a
+ * part: a hyphen before a digit is no break point by itself, so each gets a <wbr>. */
+function IdBreaks({ id }: { id: string }) {
+  return (
+    <>
+      {id.split("-").map((p, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && <wbr />}
+          {i > 0 ? `-${p}` : p}
+        </React.Fragment>
+      ))}
+    </>
+  )
+}
+
 /** Close or open one issue in SCO, from this page. */
 function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false)
@@ -156,7 +171,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
               <Check aria-hidden /> Closed {logged(row.original.closed)}
             </Badge>
           ) : (
-            <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
+            <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning whitespace-normal">
               <TriangleAlert aria-hidden /> {row.original.lots ? `${row.original.lots.filter((i) => i.status !== "closed").length} of ${count(row.original.lots.length, "lot")} open` : "Open"}
             </Badge>
           ),
@@ -229,8 +244,8 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
               {row.original.objectId}
             </Link>
           ) : (
-            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-flex min-h-12 items-center break-all underline underline-offset-4">
-              {row.original.objectId}
+            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-block min-h-12 py-3 [overflow-wrap:normal] underline underline-offset-4">
+              <IdBreaks id={row.original.objectId} />
             </Link>
           ),
       },

@@ -144,8 +144,7 @@ def call_step(s, by):
     if s.get("chase"):
         c = s["chase"][0]
         out = f"Start with {ship_ref(c)}: a firm date{'' if c.get('tracking') else ' and the tracking number'}. "
-    return out + (f"Confirm a ship date for each PO due by {plain.day(by)}, part-shipped balances too, and a new "
-                  f"date for each shipment past its PO date; log the call.")
+    return out + f"Then a date for each PO due by {plain.day(by)} and each overdue shipment."
 
 
 def owed_text(s, by):
@@ -270,8 +269,8 @@ def chase_overdue(overdue, names):
     total = sum(len(v) for v in overdue.values())
     first = overdue[sups[0]][0]
     text = (f"{plain.count(total, 'supplier shipment')} from {plain.count(len(sups), 'supplier')} "
-            f"{'is' if total == 1 else 'are'} past the PO date; the oldest is "
-            f"{plain.count(first['daysLate'], 'day')} late ({names.get(sups[0], sups[0])}).")
+            f"{'is' if total == 1 else 'are'} overdue; oldest {plain.count(first['daysLate'], 'day')} "
+            f"({names.get(sups[0], sups[0])}).")
     lines = []
     for sid in sups:
         rows = overdue[sid]
@@ -281,8 +280,8 @@ def chase_overdue(overdue, names):
                       "text": f"{names.get(sid, sid)}: {plain.count(len(rows), 'shipment')}, oldest "
                               f"{plain.count(rows[0]['daysLate'], 'day')} late"})
     tracked = any(r["tracking"] for v in overdue.values() for r in v)
-    step = ("Ask each supplier or carrier for a new date" + ("" if tracked else " and the tracking number (SCO has none)")
-            + "; log what they say with Call on the supplier.")
+    step = ("Ask each supplier for a new date" + ("" if tracked else " and tracking number")
+            + "; log it with Call.")
     return text, lines, step
 
 

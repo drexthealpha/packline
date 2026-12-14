@@ -83,15 +83,20 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(weather_payload)
-    rows = weather.readings(recorded)
+    # Each hour at the coolest storage zone's fitted temperature, as Packline.Humidity.Rows.
+    from packline import fit, zones
+    fits = fit.zone_fits(zones.generate())
+    inside = fit.typical_c(fits, weather.WAREHOUSE_TEMP_C)
+    rows = fit.apply(weather.readings(recorded), fits, weather.WAREHOUSE_TEMP_C)
     now = weather.CONTEST_NOW
-    hum = weather.summary(rows, since=now[:11] + "00:00")
+    hum = weather.summary(rows, since=now[:11] + "00:00", inside_c=inside)
     hum["state"] = alerts.state_at(rows, now, weather.DEFAULT_THRESHOLD)
     hum["now"] = now
     hum.update(source="mock", issuedAt=recorded["properties"]["generatedAt"])
-    from packline import zones
     view = zones.recorded_view(rows, now)
-    hum.update(spells=view["spells"], measured=view["measured"], basis=view["basis"])
+    hum.update(spells=view["spells"], measured=view["measured"], basis=weather.basis_line(inside, True),
+               fit={"zones": fits, "fitted": True, "settingC": weather.WAREHOUSE_TEMP_C,
+                    "lines": fit.lines(fits, weather.WAREHOUSE_TEMP_C)})
     fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
     got = json.loads(json.dumps(routes["board"]))

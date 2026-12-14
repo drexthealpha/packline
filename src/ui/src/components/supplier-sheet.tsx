@@ -183,7 +183,8 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
             <ScrollArea className="min-h-0 flex-1">
               <div className="grid grid-cols-1 gap-4 p-4">
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2" data-user-content>
-                  <Stat label="OTIF" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
+                  <Stat label="OTIF, requested date" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
+                  {supplier.otifCommittedPct != null && <Stat label="OTIF, committed date" value={pct(supplier.otifCommittedPct)} />}
                   <Stat label="PO lines due" value={supplier.linesDue != null ? `${supplier.linesOtif} of ${supplier.linesDue} in` : "none"} />
                   <Stat label={`POs owed by ${weekEnd(b?.asof ?? CONTEST_TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>

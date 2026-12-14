@@ -82,7 +82,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               <Label htmlFor="set-temp">Warehouse air temperature (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. Outdoor air is judged as it would be at this temperature.
+                0 to 30. Used for a storage zone without enough sensor hours to fit its own temperature.
               </p>
             </div>
             <div className="grid gap-2">

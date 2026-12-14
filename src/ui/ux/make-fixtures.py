@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, lots, plain, remap, weather, zones, errstats  # noqa: E402
+from packline import alerts, board, csvdata, fit, lots, plain, remap, weather, zones, errstats  # noqa: E402
 
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
@@ -82,12 +82,17 @@ def main():
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(mock.load(mock.HOURLY))      # what the offline mock answers
-    rows = weather.readings(recorded)
+    # Packline.Humidity.Rows: each hour at the coolest storage zone's fitted temperature.
+    setting = weather.WAREHOUSE_TEMP_C
+    fits = fit.zone_fits(zones.generate())
+    inside = fit.typical_c(fits, setting)
+    rows = fit.apply(weather.readings(recorded), fits, setting)
     issued = recorded["properties"].get("generatedAt")
     t = weather.DEFAULT_THRESHOLD
     since = NOW[:11] + "00:00"
+    fit_view = {"zones": fits, "fitted": fit.any_fitted(fits), "settingC": setting, "lines": fit.lines(fits, setting)}
 
-    hum = weather.summary(rows, t, since=since)
+    hum = weather.summary(rows, t, since=since, inside_c=inside)
     hum["state"] = alerts.state_at(rows, NOW, t)
     hum["now"] = NOW
     hum.update(source="mock", issuedAt=issued)
@@ -95,7 +100,8 @@ def main():
     # issue per damp spell, on the record of its first hour; the zone sensors' spells too.
     view = zones.recorded_view(rows, NOW, t)
     keys, damp_uid = view["keys"], view["uids"]
-    hum.update(spells=view["spells"], measured=view["measured"], basis=view["basis"])
+    hum.update(spells=view["spells"], measured=view["measured"], basis=weather.basis_line(inside, fit_view["fitted"]),
+               fit=fit_view)
     b = board.monday_board(data, ASOF, hum)
     sco_view(b)
     out = {"board": b}
@@ -108,7 +114,7 @@ def main():
             a["status"] = "closed"
     out["board@closed:DO-2026-12-11-call-SUP-0005"] = board.calls_logged(called)
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
-                       "rule": weather.rule(t), "source": "mock", "issuedAt": issued,
+                       "rule": weather.rule(t, inside), "source": "mock", "issuedAt": issued, "fit": fit_view,
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "basis": hum["basis"], "spells": hum["spells"], "measured": hum["measured"]}
@@ -137,7 +143,7 @@ def main():
                        "objectId": body["impactedObjectId"], "trigger": "PacklineDoFirst", "status": "open",
                        "note": "", "closed": "", "owner": a["owner"], "nextStep": a["nextStep"]})
     for k in reversed(keys):
-        w = zones.spell_issue(k)
+        w = zones.spell_issue(k, inside)
         d = json.loads(w["issueData"])
         issues.append({"uid": damp_uid[k["key"]], "kind": "damp", "description": w["description"],
                        "severity": w["severity"], "objectType": "InsideHumidity", "objectId": k["key"],

@@ -179,6 +179,7 @@ def plan_cards(items, ctx):
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
+            card["startsOn"] = sp["start"][:10]     # not Done before its day (the page)
             # One plain sentence on the face, so the hours of high outdoor humidity outside the
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
@@ -187,11 +188,14 @@ def plan_cards(items, ctx):
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
-            card["details"] = [d for d in (rule_line(ctx["humidity"]),
-                                           setting_line(inside) if inside is not None else None,
+            # Each zone's fitted inside temperature (fit.py), then the setting the others keep.
+            fit = ctx["humidity"].get("fit") or {}
+            setting = fit.get("settingC", inside)
+            card["details"] = [d for d in (rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
+                                           setting_line(setting, fit.get("fitted")) if setting is not None else None,
                                            ctx["humidity"].get("basis")) if d] + [
-                f"Up to {sp['peak']}% humidity inside.",
-                f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]] + measured_lines(ctx["humidity"])
+                f"Up to {sp['peak']}% humidity inside{dew}; {forecast_words(ctx['humidity'])}.",
+                a["nextStep"]] + measured_lines(ctx["humidity"])
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -204,7 +208,7 @@ def plan_cards(items, ctx):
             sup.update(headline=face["headline"], nextStep=face["nextStep"], callsLeft=len(calls))
             if face.get("shipment"):
                 sup["details"].insert(0, face["shipment"])
-            sup["details"].append("Log each call with Call and the answer for each order (a new date, or on time): the supplier's SCO issue closes once every order has one.")
+            sup["details"].append("Log each call with Call: a new date or on time per order. Its SCO issue closes when all have one.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]
             sup.update(kind="chase", owner="Purchasing", headline=split_first(ch[0])[0],
@@ -312,10 +316,17 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     by_id = {c["supplierId"]: c for c in scorecard.otif(
         data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"], data["purchaseOrders"],
         data["purchaseOrderLines"], asof)}
+    # The second basis, side by side on the supplier sheet: the same lines judged by the date the
+    # supplier committed to (scorecard.BASES). The default stays the requested date, SCO's KPI.
+    by_commit = {c["supplierId"]: c for c in scorecard.otif(
+        data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"], data["purchaseOrders"],
+        data["purchaseOrderLines"], asof, basis="committed")}
     for s in suppliers:
         c = by_id.get(s["supplierId"], {})
         s.update({k: c.get(k) for k in ("linesDue", "linesOtif", "otifPct", "missedLate", "missedShort")},
                  weeks=c.get("weeks", []), otifSource="Packline (CSV files)")
+        k = by_commit.get(s["supplierId"], {})
+        s.update(otifCommittedPct=k.get("otifPct"), linesOtifCommitted=k.get("linesOtif"))
     if otif:
         apply_otif(suppliers, otif, otif_source)
     for s in suppliers:

@@ -126,7 +126,7 @@ function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go:
 
 /** One plan card: what to do (headline), who does it, the one next step, and the rest behind
  * "Details": the reasons, the supplier list, the SCO KPI behind it. */
-function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link, preview, note }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null }) {
+function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link, preview, note, asof }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null; asof?: string }) {
   // The supplier card comes from the server as it is: GET /board already counts only the
   // calls still open (board.calls_logged), so the page recounts nothing.
   const card = given
@@ -136,6 +136,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
   const more = card.details.length > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
   // The details are drawn only while open, so a closed card holds no hidden links.
   const [open, setOpen] = React.useState(false)
+  // A card for an event still ahead is not done before its day (it can be opened again if it was).
+  const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
     <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind}>
       <CardHeader className="px-4">
@@ -227,9 +229,15 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
           </Link>
         </Button>
         {!preview && (
+          later ? (
+            <Button variant="outline" size="sm" disabled data-later title="It can be ticked off once it has started">
+              <Check /> Done from {day(card.startsOn)}
+            </Button>
+          ) : (
           <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the card's issues in SCO"}>
             {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
           </Button>
+          )
         )}
       </CardContent>
     </Card>
@@ -568,7 +576,7 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.cards.map((c, i) => (
-                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} />
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>
             )}

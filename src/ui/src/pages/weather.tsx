@@ -64,6 +64,10 @@ export default function WeatherPage() {
   const rule = h?.rule ?? board.data?.humidity?.rule
   const damp = issues.data?.issues.filter((i) => i.kind === "damp") ?? []
   const openDamp = damp.filter((i) => i.status !== "closed")
+  // The forecast's spells are records of the whole warehouse (ALL-...); the others are past
+  // spells a zone sensor measured, so the card names both kinds instead of "one per spell ahead".
+  const aheadN = openDamp.filter((i) => /(^|-)ALL-/.test(i.objectId)).length
+  const sensedN = openDamp.length - aheadN
 
   const check = async () => {
     setChecking(true)
@@ -151,7 +155,7 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">open, one per spell ahead</CardContent>
+            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? `open: ${aheadN} for spells ahead, ${sensedN} for past sensor spells` : "open"}</CardContent>
           </Card>
           {!offline && (
             <Card className="gap-2 py-4">

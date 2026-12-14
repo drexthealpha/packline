@@ -419,8 +419,7 @@ def test_every_overdue_shipment_is_on_the_plan(data, dataset):
     assert sum(plain_count.values()) == 23
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "chase")
-    assert line["text"] == ("23 supplier shipments from 6 suppliers are past the PO date; "
-                            "the oldest is 9 days late (Cocoa Ridge Chocolatiers).")
+    assert line["text"] == "23 supplier shipments from 6 suppliers are overdue; oldest 9 days (Cocoa Ridge Chocolatiers)."
     assert line["uid"] == "DO-2026-12-11-chase" and line["owner"] == "Purchasing"
     assert {l["supplierId"]: l["count"] for l in line["lines"]} == plain_count
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
@@ -434,7 +433,7 @@ def test_every_overdue_shipment_is_on_the_plan(data, dataset):
     assert cocoa["text"] == "Cocoa Ridge Chocolatiers: 7 shipments, oldest 9 days late"
     hollow = next(l for l in line["lines"] if l["supplierId"] == "SUP-0004")
     assert hollow["text"] == "Harvest Hollow Nut Co.: 5 shipments, oldest 6 days late"
-    assert "tracking number (SCO has none)" in line["nextStep"]
+    assert line["nextStep"].startswith("Ask each supplier for a new date and tracking number; log it with Call.")
 
 
 def test_chase_names_po_and_tracking_number():
@@ -526,8 +525,8 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     assert f["record"] == [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11",
-        "odds": "3 days overdue. Of its last 20 deliveries, 8 were that late or more, so it counts as 50% likely "
-                "in today, 87% likely by Sun 13 Dec, 100% likely by Mon 14 Dec."}
+        "odds": "3 days overdue. Of its last 20 deliveries, 8 were 3 days late or more; going by when those 8 came "
+                "in, it is 50% likely in today (4 of 8), 87% by Sun 13 Dec (7 of 8), 100% by Mon 14 Dec (8 of 8)."}
     # Later than any of its last 20: not counted on, and no day given.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 10, "arrive": None,

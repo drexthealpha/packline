@@ -88,14 +88,18 @@ def overdue_odds(f, days_overdue, asof):
     steps = []
     for d in sorted(set(later)):
         steps.append((asof + timedelta(days=d - n), sum(1 for x in later if x <= d) / len(later)))
-    said = []
-    for day, c in (steps if len(steps) <= 3 else steps[:2] + steps[-1:]):
+    # Said as a share of the deliveries that ran this late, with the count behind each share,
+    # so it does not read as "5 of 20".
+    said, total = [], len(later)
+    for i, (day, c) in enumerate(steps if len(steps) <= 3 else steps[:2] + steps[-1:]):
         when = "in today" if day == asof else f"by {plain.day(day)}"
-        said.append(f"{int(100 * c + 1e-9)}% likely {when}")
+        said.append(f"{int(100 * c + 1e-9)}%{' likely' if i == 0 else ''} {when} "
+                    f"({round(c * total)} of {total})")
+    ran = f"{total} were" if total > 1 else "1 was"
     return {"steps": steps, "atLeast": len(later),
             "text": (f"{plain.count(n, 'day')} overdue. Of its last {plain.count(f['deliveries'], 'delivery')}, "
-                     f"{len(later)} {'was' if len(later) == 1 else 'were'} that late or more, so it counts as "
-                     f"{', '.join(said)}.")}
+                     f"{ran} {plain.count(n, 'day')} late or more; going by when "
+                     f"{f'those {total}' if total > 1 else 'it'} came in, it is {', '.join(said)}.")}
 
 
 def po_forecast(po, f, asof):

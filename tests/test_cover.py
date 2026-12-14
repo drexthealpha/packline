@@ -56,11 +56,9 @@ def test_an_overdue_arrival_lowers_the_chance():
     assert (p["inBy"], p["chance"], p["chanceByEnd"]) == ("2026-12-15", 100, 100)
     a = p["arrivals"][0]
     assert (a["chance"], a["daysOverdue"]) == (40, 2)
-    assert a["odds"] == ("2 days overdue. Of its last 20 deliveries, 5 were that late or more, so it counts as "
-                         "40% likely in today, 60% likely by Sun 13 Dec, 100% likely by Tue 15 Dec.")
-    assert cover.basis(p) == ("The 150 from Zed on PO p1 (carrier s1) is 2 days overdue. Of its last 20 deliveries, "
-                              "5 were that late or more, so it counts as 40% likely in today, 60% likely by Sun 13 Dec, "
-                              "100% likely by Tue 15 Dec.")
+    assert a["odds"] == ("2 days overdue. Of its last 20 deliveries, 5 were 2 days late or more; going by when those "
+                         "5 came in, it is 40% likely in today (2 of 5), 60% by Sun 13 Dec (3 of 5), 100% by Tue 15 Dec (5 of 5).")
+    assert cover.basis(p) == ("The 150 from Zed on PO p1 (carrier s1) is " + a["odds"])
 
 
 def test_a_bom_alternate_with_stock_comes_first():
@@ -90,8 +88,8 @@ def test_candy_canes_on_real_data(data):
     assert late["details"][1] == (
         "That 94% counts 210 from Harvest Hollow Nut Co. due today and 430 from Golden Oven Bakery due Sat 12 Dec, "
         "each as often as its supplier is on time. The 440 from Cocoa Ridge Chocolatiers on PO 2f68421d (FedEx d9882c88) "
-        "is 1 day overdue. Of its last 20 deliveries, 5 were that late or more, so it counts as 40% likely by Sat 12 Dec, "
-        "60% likely by Mon 14 Dec, 100% likely by Wed 16 Dec.")
+        "is 1 day overdue. Of its last 20 deliveries, 5 were 1 day late or more; going by when those 5 came in, it is "
+        "40% likely by Sat 12 Dec (2 of 5), 60% by Mon 14 Dec (3 of 5), 100% by Wed 16 Dec (5 of 5).")
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]
     assert next(t for t in sheet if t["shipmentId"].startswith("d9882c88"))["odds"] == cocoa["odds"]
