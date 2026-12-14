@@ -67,8 +67,10 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           <SheetDescription>When the air in the warehouse counts as damp.</SheetDescription>
         </SheetHeader>
         {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the settings" />}
-        {!res.data && !res.error && <TableSkeleton rows={3} what="the settings" />}
-        {res.data && (
+        {/* Opened again, the form waits for the stored values: the last answer may be old, and
+            a value typed before the fresh one arrived would be overwritten by it. */}
+        {(res.loading || !res.data) && !res.error && <TableSkeleton rows={3} what="the settings" />}
+        {res.data && !res.loading && (
           <form onSubmit={(e) => void save(e)} className="grid gap-5 overflow-y-auto p-4" noValidate data-settings>
             <div className="grid gap-2">
               <Label htmlFor="set-temp">Warehouse air temperature (°C)</Label>
