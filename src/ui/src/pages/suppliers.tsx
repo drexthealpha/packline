@@ -209,11 +209,17 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>Scores</CardTitle>
-              <CardDescription data-user-content>
-                {b.standingRule ?? "Score: on time and in full, recent weeks first."}
-                {b.callRule ? ` ${b.callRule}` : ""}
-                {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
+              <CardDescription className="max-sm:hidden">
+                Worst first.{b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
               </CardDescription>
+              {/* The standing and call rules in full, folded: the table says the result. */}
+              <details className="text-muted-foreground" data-score-rule>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How scores work</summary>
+                <p className="max-w-[75ch]" data-user-content>
+                  {b.standingRule ?? "Score: on time and in full, recent weeks first."}
+                  {b.callRule ? ` ${b.callRule}` : ""}
+                </p>
+              </details>
             </CardHeader>
             <CardContent>
               <DataTable

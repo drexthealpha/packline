@@ -93,7 +93,7 @@ export default function WeatherPage() {
       <PageHeader
         icon={CloudRain}
         title="Weather"
-        description={`Forecast, sample zone sensors (a check only: no plan card), checks. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
+        description={`Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C for ${rule?.minHours ?? 3} hours.`}
       />
       {!offline && !preview && (
         <NextStep

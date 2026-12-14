@@ -145,7 +145,7 @@ type PlanForm = z.infer<typeof planSchema>
 function ShipRule({ b }: { b: Board }) {
   return (
     <p className="text-muted-foreground max-w-[75ch]" data-ship-rule data-user-content>
-      {b.shipRule.text} The organisers have not confirmed this reading; Settings switches it.
+      {b.shipRule.text} Settings can change this.
     </p>
   )
 }

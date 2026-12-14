@@ -285,31 +285,31 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
 /** Packline's Business KPIs, as SCO's KPI API reports them, coloured by SCO's own two
  * thresholds (watching: amber, warning: red). A KPI whose card is on the list above shows
  * its value on that card; only the others are tiles here, so each number is on the page once. */
-function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number; window: number }) {
+function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: Set<string>; revenueShipped: number }) {
   const show: Record<string, { icon: LucideIcon; to: string; sub: (k: ScoKpi) => string; value: (k: ScoKpi) => string }> = {
     SupplierOnTimeRate: {
       icon: Truck,
       to: "/suppliers",
       value: (k) => pct(k.value),
-      sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} deliveries on time, all suppliers` : "all suppliers"),
+      sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} deliveries` : "all suppliers"),
     },
-    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date, all suppliers" },
+    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date" },
     StockExpiringRate: {
       icon: Hourglass,
       to: "/lots",
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
-      sub: (k) => `${units(k.raw ?? 0)} units with ${window} days or less left: too few for stores, mark down`,
+      sub: (k) => `${units(k.raw ?? 0)} units to mark down`,
     },
     StockPackFirst: {
       icon: PackageCheck,
       to: "/issues",
       value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
-      sub: (k) => `${units(k.raw ?? 0)} units within 30 days of expiry that can still ship: pick them first`,
+      sub: (k) => `${units(k.raw ?? 0)} units to pick first`,
     },
-    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past the promised ship date, units still to ship" },
-    RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped. By basket on Orders` },
-    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours in the forecast; one issue per spell" },
-    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours at 85% or more outdoors (watch); damp air inside is the alert" },
+    LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past their ship date" },
+    RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped` },
+    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours ahead" },
+    OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours at 85% or more outdoors" },
   }
   const rest = kpis.filter((k) => show[k.name] && !onCards.has(k.name))
   return (
@@ -319,7 +319,7 @@ function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; on
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
-          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The others are under Details on their cards above.</p>}
+          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The rest are on the cards above.</p>}
         </div>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
@@ -521,7 +521,7 @@ export default function MondayPage() {
                 {preview ? "." : ": the contest's today."}
               </span>
               <span className="max-sm:hidden">
-                {" "}What to act on today comes first.{preview ? "" : " The menu previews another day."} Weather: {forecastFrom(b.humidity)}.
+                {" "}Weather: {forecastFrom(b.humidity)}.
               </span>
             </>
           ) : (
@@ -572,7 +572,7 @@ export default function MondayPage() {
           </PhoneFold>
           {b.kpis && b.kpis.length > 0 ? (
             <PhoneFold title="SCO KPIs">
-              <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
+              <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
             </PhoneFold>
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.

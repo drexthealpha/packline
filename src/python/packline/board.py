@@ -167,9 +167,8 @@ def plan_cards(items, ctx):
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
-            # On the face too: the rule it counts by and the size under the other setting.
-            card["rule"] = markdown_rule(e)
-            card["details"] = [d for d in (markdown_value_line(m), first, markdown_first_step(m)) if d] + markdown_details(m) + [
+            # The rule it counts by and the size under the other setting lead the details.
+            card["details"] = [d for d in (markdown_rule(e), markdown_value_line(m), first, markdown_first_step(m)) if d] + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
@@ -190,11 +189,12 @@ def plan_cards(items, ctx):
                 c = s["chase"][0]
                 # The card face says what to ask; the PO and tracking numbers are under Details.
                 what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
-                sup["nextStep"] = (f"Ask {s['name']} for a firm date{'' if c.get('tracking') else ' and tracking number'} "
+                # The headline names the supplier, so the step does not.
+                sup["nextStep"] = (f"Ask for a firm date{'' if c.get('tracking') else ' and tracking number'} "
                                    f"on the {what} due {plain.day(c['date'])}.")
                 sup["details"].insert(0, f"The shipment: {ship_ref(c)}.")
             else:
-                sup["nextStep"] = f"Ask {s['name']} for a ship date for each PO due by {plain.day(ctx['by'])}."
+                sup["nextStep"] = f"Ask for a ship date for each PO due by {plain.day(ctx['by'])}."
             sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]

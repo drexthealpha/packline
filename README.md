@@ -36,9 +36,9 @@ The contest data stops on Fri 11 Dec 2026, so "today" on every page is that Frid
 the one thing to do first. **Details** holds the reasons and the numbers. **Done** closes the
 card's SCO issue. A red **High** badge means a manager should decide.
 
-**The mark-down card is large on purpose.** Its first line names the rule, then the size, then
-what expires within 7 days: "21-day rule: 53% of stock can't go to stores; 21,721 units expire
-within 7 days." Beside it: 48% if gift baskets may take lots with over 14 days left.
+**The mark-down card is large on purpose.** Its first line names the rule and the share of stock
+it catches: "21-day rule: 53% of stock can't go to stores." Under **Details**, it shows how many
+units expire within 7 days (21,721) and the share if gift baskets may take lots with over 14 days left (48%).
 
 ## A 5-minute walk for reviewers
 

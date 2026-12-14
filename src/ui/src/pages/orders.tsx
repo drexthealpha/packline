@@ -100,13 +100,12 @@ export default function OrdersPage() {
                 {customer === "all" ? "" : <> for <span data-user-content>{customer}</span></>}, <span data-user-content>{money(shown.reduce((t, o) => t + o.unshipped, 0))}</span> unshipped.
                 {b.lateSalesOrders.heldByStock != null && customer === "all" ? (
                   <span data-held>
-                    {" "}<span data-user-content>{b.lateSalesOrders.heldByStock}</span> wait on a part short on the shelf<span className="max-sm:hidden">; the rest have every part</span>.
+                    {" "}<span data-user-content>{b.lateSalesOrders.heldByStock}</span> wait on a short part.
                   </span>
                 ) : null}
-                <span className="max-sm:hidden"> Most overdue first.</span>
                 {b.lateSalesOrders.shippedInFull ? (
                   <span data-shipped-in-full>
-                    {" "}Not counted: <span data-user-content>{b.lateSalesOrders.shippedInFull}</span> shipped in full<span className="max-sm:hidden">, status not updated</span>.
+                    {" "}Not counted: <span data-user-content>{b.lateSalesOrders.shippedInFull}</span> shipped in full.
                   </span>
                 ) : null}
               </CardDescription>

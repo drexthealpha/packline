@@ -122,19 +122,17 @@ def markdown_details(m):
 
 
 def markdown_headline(expiring):
-    """The mark-down card's face, in the order a manager checks it: the rule, the share of
-    stock it catches, and how much of that expires within 7 days:
-    '21-day rule: 53% of stock can't go to stores; 21,721 units expire within 7 days.'
-    The value at cost, the later weeks and the lots are under Details."""
+    """The mark-down card's face, in the order a manager checks it: the rule and the share of
+    stock it catches: '21-day rule: 53% of stock can't go to stores.' What expires first,
+    the value at cost, the later weeks and the lots are under Details."""
     m = expiring.get("summary") or {}
     b = expiring.get("baskets") or {}
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
     share = (f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits")
              else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
     where = "fits no store or basket" if b.get("units") else "can't go to stores"
-    soon = markdown_within(m, 7)
-    soon = f"{plain.num(soon)} units expire within 7 days" if soon else "none expires within 7 days"
-    return f"{w}-day rule: {share} {where}; {soon}."
+    return f"{w}-day rule: {share} {where}."
+
 
 
 def markdown_within(m, days):
