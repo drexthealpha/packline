@@ -67,6 +67,38 @@ ClassMethod InsideC() As %Numeric
     quit +$get(^Packline("WarehouseTempC"), 15)
 }
 
+/// Each storage zone's inside temperature fitted from its own sensor history against outdoor
+/// temperature (packline.fit), as JSON {zoneId: fit}. Worked out once per location and kept in
+/// ^Packline("Fit", loc); Check and Recheck work it out again.
+ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Language = python ]
+{
+    import iris, json
+    from packline import fit
+    me = iris.cls("Packline.Humidity")
+    loc = loc or me.Home()
+    g = iris.gref("^Packline")
+    if not again and g["Fit", loc]:
+        return g["Fit", loc]
+    sensors = []
+    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3]}
+                   for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
+                                          "FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
+    out = json.dumps(fit.zone_fits(sensors))
+    g["Fit", loc] = out
+    return out
+}
+
+/// The inside temperature sentences name: the coolest storage zone's fitted value, else the
+/// setting (packline.fit.typical_c).
+ClassMethod TempC(loc As %String = "") As %Numeric [ Language = python ]
+{
+    import iris, json
+    from packline import fit
+    me = iris.cls("Packline.Humidity")
+    return fit.typical_c(json.loads(me.Fits(loc)), float(me.InsideC()))
+}
+
 /// Fetch, store, raise. raised returns the number of new issues; changes also counts the
 /// issues updated and closed ({"raised", "updated", "closed"}).
 ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) As %Status
@@ -77,6 +109,7 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) A
         // coordinates), then its damp-air issues from the hours SCO holds.
         set it = ##class(%DynamicArray).%FromJSON(..Warehouses()).%GetIterator()
         while it.%GetNext(, .w) {
+            do ..Fits(w.id, 1)
             do:w.lat'="" ..Ingest(w.id, w.lat, w.lon)
             do ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id)))
         }
@@ -98,7 +131,7 @@ ClassMethod Recheck(Output changes As %DynamicObject) As %Status
     set sc = $$$OK, changes = {"raised":0, "updated":0, "closed":0}
     try {
         set it = ##class(%DynamicArray).%FromJSON(..Warehouses()).%GetIterator()
-        while it.%GetNext(, .w) { do ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id))) }
+        while it.%GetNext(, .w) { do ..Fits(w.id, 1), ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id))) }
     } catch ex {
         set sc = ex.AsStatus()
     }
@@ -212,7 +245,7 @@ ClassMethod MoveWindows(loc As %String, days As %Integer) [ Language = python ]
 ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
 {
     import iris, json
-    from packline import weather
+    from packline import fit, weather
     me = iris.cls("Packline.Humidity")
     loc = loc or me.Home()
     if not iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
@@ -227,7 +260,8 @@ ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
             for r in iris.sql.exec(
         "SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, temperatureC, dewPointC, rainPct "
         "FROM SC_Data.WeatherReading WHERE locationId = ? ORDER BY readingTime", loc)]
-    return json.dumps(rows)
+    # Each hour at the coolest storage zone's fitted temperature (zones without a fit: the setting).
+    return json.dumps(fit.apply(rows, json.loads(me.Fits(loc)), inside))
 }
 
 /// Where a warehouse's latest forecast hour in SCO came from: "nws" live, "mock" recorded.
@@ -241,15 +275,17 @@ ClassMethod Source(loc As %String = "") As %String [ Language = python ]
     return (src[0][0] or "") if src else ""
 }
 
-/// Humidity inside at the warehouse's temperature of air with this dew point (the cube
-/// PacklineHumidity, on SCO's WeatherReading).
-ClassMethod InsideRH(dew As %String) As %String [ Language = python ]
+/// Humidity inside of air with this dew point, at the inside temperature for this outdoor
+/// temperature (packline.fit.warehouse_c; the cube PacklineHumidity, on SCO's WeatherReading).
+ClassMethod InsideRH(dew As %String, outdoorC As %String = "") As %String [ Language = python ]
 {
-    import iris
-    from packline import weather
+    import iris, json
+    from packline import fit, weather
     if dew in (None, ""):
         return ""
-    return weather.inside_rh(float(dew), float(iris.cls("Packline.Humidity").InsideC()))
+    me = iris.cls("Packline.Humidity")
+    c = fit.warehouse_c(json.loads(me.Fits()), None if outdoorC in (None, "") else float(outdoorC), float(me.InsideC()))
+    return weather.inside_rh(float(dew), c)
 }
 
 /// The current hour at the warehouse on the contest's calendar, so every page has one today,
@@ -319,7 +355,7 @@ ClassMethod Feed(loc As %String = "", now As %String = "") As %String
 ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = python ]
 {
     import iris, json
-    from packline import zones
+    from packline import weather, zones
     me = iris.cls("Packline.Humidity")
     kpi = me._GetParameter("KPI")
     threshold = int(me.Threshold())
@@ -348,7 +384,7 @@ ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = pyt
             d = json.loads(raw or "{}")
         except ValueError:
             d = {}
-        open_keys[obj] = (d.get("start"), d.get("end"))
+        open_keys[obj] = (d.get("start"), weather.data_end(d))
     return json.dumps(zones.damp_keys(recs, now, threshold, open_keys=open_keys))
 }
 
@@ -371,14 +407,14 @@ ClassMethod RunKpi() As %Status
 ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
 {
     import iris, json
-    from packline import zones
+    from packline import weather, zones
     me = iris.cls("Packline.Humidity")
     api = iris.cls("Packline.SCO")
     status = iris.cls("%SYSTEM.Status")
     loc = loc or me.Home()
     kpi = me._GetParameter("KPI")
     threshold = int(me.Threshold())
-    inside = float(me.InsideC())
+    inside = float(me.TempC(loc))
     spells = {s["key"]: s for s in json.loads(iris.gref("^Packline")["DampKey", loc] or "[]")}
     wf = iris.cls("Packline.Workflow")
     # The SOP runs for the warehouses' issues; the unit test's location (whose issues the
@@ -397,7 +433,7 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
         except ValueError:
             old = {}
         new = "wordedBy" not in old
-        moved = (old.get("start"), old.get("end")) != (s["start"], s["end"])
+        moved = (old.get("start"), weather.data_end(old)) != (s["start"], s["end"])
         if new or w["description"] != desc or w["severity"] != sev or json.loads(w["issueData"]) != old:
             sc = api.UpdateIssue(uid, iris.cls("%DynamicObject")._FromJSON(json.dumps(w)))
             if not status.IsOK(sc):
@@ -423,7 +459,7 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     api = iris.cls("Packline.SCO")
     status = iris.cls("%SYSTEM.Status")
     loc = loc or me.Home()
-    inside = float(me.InsideC())
+    inside = float(me.TempC(loc))
     now = now or me.Now()
 
     def ok(sc):
@@ -448,7 +484,7 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     ostep = "Watch only: check the dock area. Act when a damp-air issue is raised."
 
     def owindow(s):
-        return {"start": s["start"], "end": s["end"], "peak": s["peak"]}
+        return dict(weather.window_data(s), peak=s["peak"])
 
     for s in oplan["create"]:
         ok(me.NewIssue(weather.outdoor_issue_uid(s, loc), weather.outdoor_issue_text(s, inside),
@@ -493,7 +529,7 @@ ClassMethod Issues(loc As %String = "", prefix As %String = "HUM-") As %String [
             except ValueError:
                 data = {}
             start = data.get("start") or (hour or "").replace(" ", "T") or None
-            out.append({"uid": uid, "start": start, "end": data.get("end") or start, "peak": data.get("peak"),
+            out.append({"uid": uid, "start": start, "end": weather.data_end(data) or start, "peak": data.get("peak"),
                         "text": text, "status": "closed" if st == "closed" else "open", "note": note or "",
                         "zoneId": data.get("zoneId") or zone, "source": data.get("source"), "key": key})
         return json.dumps(out)
@@ -540,11 +576,13 @@ ClassMethod NewIssue(uid As %String, description As %String, severity As %Intege
 ClassMethod Json() As %String [ Language = python ]
 {
     import iris, json
-    from packline import alerts, weather, zones
+    from packline import alerts, fit, weather, zones
     me = iris.cls("Packline.Humidity")
     t = int(me.Threshold())
-    inside = float(me.InsideC())
     loc = me.Home()
+    fits = json.loads(me.Fits(loc))
+    fitted = fit.any_fitted(fits)
+    inside = float(me.TempC(loc))
     rows = json.loads(me.Rows(loc))
     now = me.Now()
     source = me.Source(loc) or None
@@ -565,7 +603,9 @@ ClassMethod Json() As %String [ Language = python ]
     g = iris.gref("^Packline")
     return json.dumps({"location": loc, "threshold": t, "now": now,
                        "uploadError": g["WeatherUploadError", loc] or None,
-                       "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside),
+                       "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside, fitted),
+                       "fit": {"zones": fits, "fitted": fitted, "settingC": float(me.InsideC()),
+                               "lines": fit.lines(fits, float(me.InsideC()))},
                        "fetchedAt": g["WeatherFetched"] or None, "issuedAt": g["WeatherIssued"] or None,
                        "realDay": weather.real_day(g["WeatherShift"]) if source == "nws" else None,
                        "outdoor": outdoor,

@@ -76,8 +76,9 @@ ClassMethod Text(issueData As %String) As %String [ Language = python ]
     from packline import weather
     data = json.loads(issueData or "{}")
     hum = iris.cls("Packline.Humidity")
-    inside = float(hum.InsideC())
+    inside = float(hum.TempC())
     zone = data.get("zoneId")
+    data = dict(data, end=weather.data_end(data) or data.get("start"))
     if zone and zone != "ALL":          # a spell a zone's sensor measured
         from packline import zones
         z = {x[0]: x for x in zones.ZONES}.get(zone, (zone, zone, "stock"))

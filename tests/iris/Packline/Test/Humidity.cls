@@ -121,7 +121,9 @@ Method TestCandyAisleSpellOf9Dec()
     quit:SQLCODE
     do $$$AssertEquals(st, "open", "open until the floor has checked the candy")
     set data = {}.%FromJSON(raw)
-    do $$$AssertEquals(data.start_"/"_data.end_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T14:00/65/sensor")
+    // The window as the description says it: the hour the spell is over ("until"), not its last hour.
+    do $$$AssertEquals(data.start_"/"_data.until_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T15:00/65/sensor")
+    do $$$AssertTrue(desc [ "10:00-15:00", desc)
     do $$$AssertTrue(desc [ "candy aisle", desc)
     // The plan's damp-air card says which hours come from where, and lists the measured spell.
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
@@ -131,7 +133,9 @@ Method TestCandyAisleSpellOf9Dec()
     quit:'$isobject(card)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "sample data standing in for real sensors", all)
+    do $$$AssertTrue(all [ "(sample data)", all)
+    do $$$AssertTrue(all [ "Inside temperature fitted on sample sensor data", all)
+    do $$$AssertTrue(all [ "on 6 held-back hours; fitted on 19.", all)
     do $$$AssertTrue(all [ "Measured: Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
 }
 
@@ -179,7 +183,27 @@ Method Clean()
     &sql(DELETE FROM SC_Data.InsideHumidity WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)
     &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUMO-LOC-TEST-HUM-')
-    kill ^Packline("DampKey", loc)
+    kill ^Packline("DampKey", loc), ^Packline("Fit", loc)
+}
+
+/// Each storage zone's inside temperature is fitted from the warehouse's own sensor readings
+/// (sample data) against the recorded outdoor hours they overlap: 19 hours fitted and 6 held
+/// back per zone. The coolest, the chocolate room at 12 C, is what hours ahead are judged at;
+/// each hour SCO holds carries it (inC), and the forecast's damp issue names it.
+Method TestZoneFitFromSensors()
+{
+    set fits = ##class(%DynamicObject).%FromJSON(##class(Packline.Humidity).Fits("LOC-WARE-001", 1))
+    for z = "CANDY", "COOKIE", "CHOC" {
+        set f = fits.%Get(z)
+        do $$$AssertTrue($isobject(f) && (f.hours = 19) && (f.held = 6) && (f.maeC < 0.3), z_" fitted: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
+    }
+    do $$$AssertEquals(##class(Packline.Humidity).TempC("LOC-WARE-001"), 12, "the coolest zone, the chocolate room")
+    set rows = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Rows("LOC-WARE-001"))
+    do $$$AssertTrue(rows.%Size() && (rows.%Get(0).inC < 12.2) && (rows.%Get(0).inC >= 12), "each hour at the fitted temperature")
+    // A location whose zones have too few sensor hours keeps the setting.
+    do ..Clean()
+    do $$$AssertEquals(##class(Packline.Humidity).TempC(..#LOC), ##class(Packline.Humidity).InsideC())
+    do ..Clean()
 }
 
 /// Outdoor humidity at 85% or more (all eight test hours are at 95%). By default it raises no

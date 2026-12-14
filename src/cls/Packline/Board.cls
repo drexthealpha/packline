@@ -21,7 +21,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         rows = json.loads(hum.Rows())
         t = int(hum.Threshold())
         now = hum.Now()
-        humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.InsideC()),
+        humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.TempC()),
                                    outdoor_issue=bool(hum.OutdoorIssue()))
         humidity["state"] = alerts.state_at(rows, now, t)
         humidity["now"] = now
@@ -35,6 +35,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # of SCO's KPI WarehouseHumidityHigh, as the forecast's are): Packline.Humidity.Json.
         h = json.loads(hum.Json())
         humidity["basis"], humidity["measured"] = h.get("basis"), h.get("measured") or []
+        humidity["fit"] = h.get("fit")         # each zone's fitted inside temperature (packline.fit)
         humidity["source"] = hum.Source() or None           # "nws" live, "mock" recorded
         g = iris.gref("^Packline")
         humidity["fetchedAt"] = g["WeatherFetched"] or None  # UTC, when Packline fetched it

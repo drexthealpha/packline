@@ -12,7 +12,7 @@ readings inside the warehouse, so the zone check has something to read. The page
 | Made by | `src/python/packline/zones.py` (`generate`, seed 11); `PYTHONPATH=src/python python3 -m packline zones --out DIR` writes `DIR/zoneReadings.csv` |
 | Checksum | sha256 `8ab48d10200b702ac06cb4376955a3b507480d299a045c06577a388965131a72` (checked by `tests/test_zones.py`) |
 | Loaded by | `setup.sh` and `./setup.sh --ipm` (`Packline.Setup.Run` calls `Packline.Zones.Load`): the custom object `ZoneReading` is defined in SCO's data model, then the file is loaded into `SC_Data.ZoneReading` |
-| Used by | SCO's issue KPI `WarehouseHumidityHigh`: setup copies the storage zones' readings into SCO's custom object `InsideHumidity`, where a reading beats the forecast's estimate for its zone and hour (`packline.zones.damp_keys`); the candy-aisle spell is an SCO issue on record `CANDY-2026120910`. Also `GET /packline/zones` and the Weather page's "Zone sensors" table |
+| Used by | SCO's issue KPI `WarehouseHumidityHigh`: setup copies the storage zones' readings into SCO's custom object `InsideHumidity`, where a reading beats the forecast's estimate for its zone and hour (`packline.zones.damp_keys`); the candy-aisle spell is an SCO issue on record `CANDY-2026120910`. The zones' temperatures also calibrate the damp-air rule (`src/python/packline/fit.py`). Also `GET /packline/zones` and the Weather page's "Zone sensors" table |
 | Licence | Same as the repository (MIT) |
 
 ## Columns

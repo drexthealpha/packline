@@ -247,7 +247,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
         step = (f"Open and check the {stored.get(spell['zoneId'], 'stock')} cases put away in the "
                 f"{spell['zoneName'].lower()} that day for sticky or soft goods; close this issue when done.")
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
-            "zoneId": spell["zoneId"], "source": spell["source"], "start": spell["start"], "end": spell["end"],
+            "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
     return {"description": sco_description("", text), "severity": 1 if spell["peak"] >= 80 else 2,
             "issueData": json.dumps(data)}

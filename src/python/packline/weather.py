@@ -99,7 +99,7 @@ def move_window(data, days):
     forecast's shift changes at midnight, so the issue keeps its spell."""
     from datetime import datetime, timedelta
     out = dict(data)
-    for k in ("start", "end"):
+    for k in ("start", "end", "until"):
         if out.get(k):
             out[k] = (datetime.fromisoformat(out[k]) + timedelta(days=days)).strftime("%Y-%m-%dT%H:00")
     return out
@@ -152,11 +152,17 @@ def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=MIN_HOURS, since=No
         cur = []
     if len(cur) >= min_hours:
         spells.append(cur)
-    return [{"start": s[0]["time"], "end": s[-1]["time"], "hours": len(s),
-             "peak": max(r["inRH"] for r in s),
-             "dewC": max((r["dewC"] for r in s if r.get("dewC") is not None), default=None),
-             "outdoorPeak": max((r["rh"] for r in s if r.get("rh") is not None), default=None)}
-            for s in spells]
+    out = [{"start": s[0]["time"], "end": s[-1]["time"], "hours": len(s),
+            "peak": max(r["inRH"] for r in s),
+            "dewC": max((r["dewC"] for r in s if r.get("dewC") is not None), default=None),
+            "outdoorPeak": max((r["rh"] for r in s if r.get("rh") is not None), default=None)}
+           for s in spells]
+    # The inside temperature the spell was judged at, where the hours carry one (fit.apply).
+    for o, s in zip(out, spells):
+        temps = [r["inC"] for r in s if r.get("inC") is not None]
+        if temps:
+            o["inC"] = min(temps)
+    return out
 
 
 def outdoor_spells(rows, level=OUTDOOR_HIGH, min_hours=MIN_HOURS, since=None):
@@ -248,12 +254,11 @@ def rule_line(humidity):
     r, o = h.get("rule") or {}, h.get("outdoor") or {}
     if not r:
         return None
-    out = (f"Issue rule: {r['threshold']}% humidity or more for {r['minHours']} hours in a row, once outdoor air "
-           f"is warmed to {plain.num(r['insideC'], 1)} °C inside.")
+    out = f"Rule: {r['threshold']}% humidity or more inside for {r['minHours']} hours in a row."
     dry = o.get("dryInside")
     if o.get("hours") and dry:
         n = o["hours"] - o["dampInside"]
-        out += (f" {n} of the {o['hours']} hours at {o['level']}% or more outdoors are colder air, "
+        out += (f" {n} of {o['hours']} hours at {o['level']}% or more outdoors are cold air, "
                 f"{dry[0]} to {dry[1]}% inside: no issue.")
     return out
 
@@ -267,16 +272,20 @@ def rule_face(humidity):
     return "Only this spell is damp inside."
 
 
-def setting_line(inside_c=WAREHOUSE_TEMP_C):
-    """The warehouse temperature the rule assumes, and that it is a setting (Details)."""
+def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
+    """The warehouse temperature the rule assumes, and that it is a setting (Details). With a
+    fit (fit.py) the setting is only the fallback for zones without enough sensor hours."""
+    if fitted:
+        return f"A zone without enough sensor hours uses the {plain.num(inside_c, 1)} °C setting."
     return (f"Inside temperature assumed: {plain.num(inside_c, 1)} °C. Change it under Settings "
             f"(default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
 
 
-def basis_line(inside_c=WAREHOUSE_TEMP_C):
+def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     """Which hours the damp-air rule reads from where, in one plain line (card and README)."""
-    return (f"Hours ahead come from the forecast, outdoor air warmed to {plain.num(inside_c, 1)} °C; past and "
-            f"current hours use a zone's sensor reading where it has one (sample data standing in for real sensors).")
+    warm = f"about {plain.num(inside_c, 1)} °C, fitted" if fitted else f"{plain.num(inside_c, 1)} °C"
+    return (f"Hours ahead: forecast air warmed to {warm}. Past hours: a zone's sensor reading "
+            f"where it has one (sample data).")
 
 
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
@@ -287,6 +296,7 @@ def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TE
 
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
+    inside_c = spell.get("inC", inside_c)
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
             f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. One dock door only, shut between trucks.")
 
@@ -306,12 +316,29 @@ def _hour(uid):
     return stamp[:13] + ":" + stamp[13:15] if len(stamp) == 15 and stamp[10] == "T" else None
 
 
+def data_end(data):
+    """The last damp hour of an issue's window from its issueData. Issues keep "until", the
+    hour the spell is over (the time every page and description shows); issues raised before
+    keep "end", the last damp hour."""
+    data = data or {}
+    if data.get("until"):
+        from datetime import datetime, timedelta
+        return (datetime.fromisoformat(data["until"]) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    return data.get("end")
+
+
+def window_data(spell):
+    """A spell's window as an issue keeps it: {"start", "until"}, until being the hour after
+    the last damp hour, as the pages and the description say it ("to 02:00")."""
+    return {"start": spell["start"], "until": plain.hour_after(spell["end"])}
+
+
 def issue_window(uid, data=None):
     """The (start, end) hours a damp-spell issue stands for: from its issueData, or from
-    the start hour in its uid."""
+    the start hour in its uid. end is the last damp hour."""
     data = data or {}
     start = data.get("start") or _hour(uid)
-    return start, data.get("end") or start
+    return start, data_end(data) or start
 
 
 def overlaps(a_start, a_end, b_start, b_end):

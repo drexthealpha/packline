@@ -15,7 +15,7 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
   </dimension>
   <dimension name="humidityBand" type="data">
     <hierarchy name="H1">
-      <level name="band" sourceExpression="##class(Packline.Humidity).InsideRH(%source.dewPointC)" rangeExpression="(,60):Normal;[60,):High;"/>
+      <level name="band" sourceExpression="##class(Packline.Humidity).InsideRH(%source.dewPointC,%source.temperatureC)" rangeExpression="(,60):Normal;[60,):High;"/>
     </hierarchy>
   </dimension>
   <dimension name="outdoorBand" type="data">
@@ -30,8 +30,8 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
     </hierarchy>
   </dimension>
   <measure name="maxRH" displayName="Peak outdoor humidity %" sourceProperty="relativeHumidity" aggregate="MAX" type="integer"/>
-  <measure name="maxInRH" displayName="Peak humidity inside %" sourceExpression="##class(Packline.Humidity).InsideRH(%source.dewPointC)" aggregate="MAX" type="integer"/>
-  <measure name="dampHours" displayName="Damp hours" sourceExpression="$select(##class(Packline.Humidity).InsideRH(%source.dewPointC)&gt;=60:1,1:0)" aggregate="SUM" type="integer"/>
+  <measure name="maxInRH" displayName="Peak humidity inside %" sourceExpression="##class(Packline.Humidity).InsideRH(%source.dewPointC,%source.temperatureC)" aggregate="MAX" type="integer"/>
+  <measure name="dampHours" displayName="Damp hours" sourceExpression="$select(##class(Packline.Humidity).InsideRH(%source.dewPointC,%source.temperatureC)&gt;=60:1,1:0)" aggregate="SUM" type="integer"/>
   <listing name="Readings" fieldList="locationId,readingTime,relativeHumidity,dewPointC,temperatureC,rainPct,source"/>
 </cube>
 }

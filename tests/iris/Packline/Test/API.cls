@@ -200,10 +200,12 @@ Method TestSettings()
         do $$$AssertEquals(^Packline("OutdoorIssue"), 0)
         do $$$AssertEquals(out.warehouseTempC, 12.5, "the answer shows them")
         do $$$AssertEquals(out.outdoorIssue, 0)
-        // Saving re-ran the damp-air check: each open damp issue already says 12.5 °C.
+        // Saving re-ran the damp-air check. The issues name the inside temperature the hours
+        // were judged at: each zone's fit, the setting only where a zone has too few hours.
         do $$$AssertTrue($isobject(out.issues) && (out.issues.error = ""), "the check ran again on save")
+        set inside = ##class(Packline.Humidity).TempC()
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT description FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUM-LOC-WARE-001-' AND status <> 'closed'")
-        while rs.%Next() { do $$$AssertTrue(rs.description [ "at 12.5 °C", "issue updated at once: "_rs.description) }
+        while rs.%Next() { do $$$AssertTrue(rs.description [ ("at "_inside_" °C"), "issue updated at once: "_rs.description) }
         // 15.55 is kept as 15.6, as every page shows it.
         set out = ..Call("POST", "/settings", "{""warehouseTempC"":15.55}", .status, , "application/json")
         do $$$AssertEquals(out.warehouseTempC, 15.6)
