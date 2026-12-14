@@ -122,25 +122,42 @@ def markdown_details(m):
 
 
 def markdown_headline(expiring):
-    """The mark-down card's face: 'Mark down 53% of stock ($344,561 at cost).' The units,
-    weeks and lots are under Details."""
-    b = expiring.get("baskets") or {}
+    """The mark-down card's face, in the order a manager checks it: the rule, the share of
+    stock it catches, and how much of that expires within 7 days:
+    '21-day rule: 53% of stock can't go to stores; 21,721 units expire within 7 days.'
+    The value at cost, the later weeks and the lots are under Details."""
     m = expiring.get("summary") or {}
-    value = b.get("markdownValue", expiring["valueExpiring"])
-    share = f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits") else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit")
-    return f"Mark down {share} ({plain.money0(value)} at cost)."
+    b = expiring.get("baskets") or {}
+    w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
+    share = (f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits")
+             else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
+    where = "fits no store or basket" if b.get("units") else "can't go to stores"
+    soon = markdown_within(m, 7)
+    soon = f"{plain.num(soon)} units expire within 7 days" if soon else "none expires within 7 days"
+    return f"{w}-day rule: {share} {where}; {soon}."
+
+
+def markdown_within(m, days):
+    """Units of the mark-down that expire within `days` days: the expiry weeks that end by then."""
+    return sum(w["units"] for w in m.get("weeks") or () if int(str(w["days"]).split("-")[1]) <= days)
+
+
+def markdown_value_line(m):
+    """'$344,561 at cost, 50% of the stock's value.' or None."""
+    if not m.get("value"):
+        return None
+    return f"{plain.money0(m['value'])} at cost, {round(m['pctValue'])}% of the stock's value."
 
 
 def markdown_face_step(expiring):
-    """The mark-down card's next step, no counts: 'Start with the lots that expire by Fri 18
-    Dec.', after this week's baskets when they may take near-dated lots. None when no lot."""
+    """The mark-down card's next step, no counts: soonest expiry first, after this week's
+    baskets when they may take near-dated lots. None when no lot."""
     m = expiring.get("summary") or {}
     if not m.get("weeks"):
         return None
-    by = plain.day(m["weeks"][0]["to"])
     if (expiring.get("baskets") or {}).get("units"):
-        return f"First pack this week's baskets from these lots, soonest first; then mark down the lots that expire by {by}."
-    return f"Start with the lots that expire by {by}."
+        return "First pack this week's baskets from these lots, soonest first; then mark down the rest, soonest expiry first."
+    return "Mark them down soonest expiry first, in the order on Issues."
 
 
 def markdown_rule(expiring):

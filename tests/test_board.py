@@ -234,9 +234,11 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     assert line["severity"] == 1 and card["severity"] == 1
-    assert card["headline"] == f"Mark down {round(m['pctUnits'])}% of stock ($344,561 at cost)."
-    assert card["nextStep"] == "Start with the lots that expire by Fri 18 Dec."
-    assert card["details"][0] == "Start with the 21,721 units that expire by Fri 18 Dec ($100,981)."
+    # The face: the rule, the share it catches, and what of it expires within 7 days (week 1-7).
+    assert card["headline"] == f"21-day rule: {round(m['pctUnits'])}% of stock can't go to stores; 21,721 units expire within 7 days."
+    assert card["nextStep"] == "Mark them down soonest expiry first, in the order on Issues."
+    assert card["details"][0] == "$344,561 at cost, 50% of the stock's value."
+    assert card["details"][1] == "Start with the 21,721 units that expire by Fri 18 Dec ($100,981)."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
     assert any("warning level of 25% of stock" in d for d in card["details"])
 
@@ -538,8 +540,10 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["headline"] == "Mark down 53% of stock ($344,561 at cost)."
-    assert on["headline"] == "Mark down 48% of stock ($318,734 at cost)."
+    assert off["headline"] == "21-day rule: 53% of stock can't go to stores; 21,721 units expire within 7 days."
+    assert on["headline"] == "21-day rule: 48% of stock fits no store or basket; 21,721 units expire within 7 days."
+    assert off["details"][0] == "$344,561 at cost, 50% of the stock's value."
+    assert on["details"][0] == "$318,734 at cost, 46% of the stock's value."
     assert off["rule"] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
                            "If baskets may take lots with over 14 days left: 48% of stock ($318,734).")
     assert on["rule"] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "

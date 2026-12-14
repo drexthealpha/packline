@@ -88,3 +88,11 @@ def test_issue_count_on_day_one_is_current():
     total, lots = map(int, re.search(r"Of the (\d+) issues, (\d+) are SCO's own", README).groups())
     assert total == issues["count"]
     assert lots == sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
+
+
+def test_markdown_first_line_in_readme_is_the_cards(data):
+    """The mark-down card's first line, as the README quotes it, is what the plan shows."""
+    from packline import board
+    quoted = re.search(r'"(21-day rule: [^"]+)"', README.replace("\n", " ")).group(1)
+    card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
+    assert re.sub(r"\s+", " ", quoted) == card["headline"]

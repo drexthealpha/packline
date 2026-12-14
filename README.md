@@ -36,10 +36,9 @@ The contest data stops on Fri 11 Dec 2026, so "today" on every page is that Frid
 the one thing to do first. **Details** holds the reasons and the numbers. **Done** closes the
 card's SCO issue. A red **High** badge means a manager should decide.
 
-**The mark-down card is large on purpose.** About half the stock is too close to its expiry date
-for stores to take. The card says which rule it counts by and, beside it, the size under the
-other setting, so a manager sees both: 53% by default, 48% if gift baskets may take lots with
-over 14 days left.
+**The mark-down card is large on purpose.** Its first line names the rule, then the size, then
+what expires within 7 days: "21-day rule: 53% of stock can't go to stores; 21,721 units expire
+within 7 days." Beside it: 48% if gift baskets may take lots with over 14 days left.
 
 ## A 5-minute walk for reviewers
 
@@ -138,7 +137,7 @@ Python 3 and pytest. The screen checks need Node.js 20.19 or later, `cd src/ui &
 `npx playwright install --only-shell chromium` (about 550 MB together).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 140 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 141 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after their install)
 ./scripts/test-all.sh --quick                             # a quick pass: pytest and one API call per page
