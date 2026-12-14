@@ -70,7 +70,7 @@ try {
       console.log(`FAIL  double click on Log the call: ${calls} calls sent`)
     }
   }
-  // After a call is logged, the plan's supplier card and the menu's Suppliers count drop
+  // After a call that answers every order is logged, the plan's supplier card and the menu's Suppliers count drop
   // together (one count, the server's: GET /board's callsLeft), at 1280, 390 and 360 px, with
   // SCO's answer kept as SCO keeps it (the fixture server remembers the closed call issue and
   // answers with the board the server words for it).
@@ -94,6 +94,8 @@ try {
       const before = [await card(), await menuCount()]
       await p2.goto(`${at}#/suppliers`)
       await p2.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
+      // Every order the call asks about answered: the rest on time as planned.
+      await p2.getByRole("button", { name: "The rest on time as planned" }).click()
       await p2.getByRole("button", { name: "Log the call" }).click()
       await p2.waitForTimeout(1000)
       await p2.goto(`${at}#/`)
@@ -200,6 +202,27 @@ try {
     await p.getByRole("button", { name: "Save" }).click()
     const ok = await p.getByText(/Damp air: 70% or more/).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
     console.log(`${ok ? "PASS" : "FAIL"}  after Save in Settings the open Weather page shows 70% without a reload`)
+    if (!ok) failed++
+    await p.close()
+  }
+  // One figure reads the same on every page, one decimal (the rule GET /board, GET /kpis and
+  // the IRIS BI dashboard follow: Packline.Test.Board TestSameFigureOnEveryScreen): SupplierOTIF
+  // is 1,989 of 2,455 = 81.0% on the plan's tile, never SCO's rounded 82; Golden Oven is 61.5%
+  // in the supplier table, on its supplier sheet and in the plan's call line.
+  if (!failed) {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await p.goto(`${base}#/`)
+    await p.locator("[data-kpi=SupplierOTIF]").waitFor({ timeout: 8000 })
+    const tile = (await p.locator("[data-kpi=SupplierOTIF] [data-slot=card-title]").textContent())?.trim()
+    await p.goto(`${base}#/suppliers`)
+    const row = p.locator("tr", { hasText: "Golden Oven Bakery" }).first()
+    await row.waitFor({ timeout: 8000 })
+    const table = (await row.textContent()) ?? ""
+    await p.goto(`${base}#/suppliers/SUP-0002`)
+    await p.locator("[role=dialog]").waitFor({ timeout: 8000 })
+    const sheet = (await p.locator("[role=dialog]").textContent()) ?? ""
+    const ok = !!tile?.startsWith("81.0%") && table.includes("61.5%") && sheet.includes("61.5%") && !/\b62%|\b82%/.test(table + sheet)
+    console.log(`${ok ? "PASS" : "FAIL"}  one figure, one decimal: OTIF tile ${tile}; Golden Oven ${table.includes("61.5%") ? "61.5%" : "?"} in the table and ${sheet.includes("61.5%") ? "61.5%" : "?"} on its sheet`)
     if (!ok) failed++
     await p.close()
   }

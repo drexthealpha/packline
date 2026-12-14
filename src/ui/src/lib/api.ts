@@ -82,8 +82,11 @@ export type Supplier = {
   otifSource?: string
   /** The last call logged in SCO (a closed call issue). */
   lastCall?: { when: string | null; note: string | null } | null
-  /** A call is logged today: Monday's call line for it is closed too. */
+  /** Every order the call asks about has an answer today: Monday's call line for it is closed. */
   called?: boolean
+  /** Orders the call asks about (POs owed this week, shipments past their PO date), and how many have an answer today. */
+  asked?: number
+  answered?: number
   /** What card 1 says to chase from this supplier for this week's short parts (PO date passed). */
   chase?: Chase[]
 }
@@ -241,6 +244,11 @@ export type SupplierDetail = {
   supplierId: string
   name: string | null
   asof: string
+  /** What a call asks about (suppliers.call_asks): each shipment past its PO date, then each PO
+   * owed by the week's end. The call's SCO issue closes once each has an answer. */
+  asks?: { ref: string; kind: "PO" | "shipment"; label: string; poId?: string | null }[]
+  /** Today's answers so far, by full ref: a date ("2026-12-17") or "onTime". */
+  answers?: Record<string, string>
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
   /** On the way, past the PO date (packweek.days_overdue), daysLate past it; odds: when it is
    * likely in, from the supplier's own record (forecast.overdue_odds, card 1's words). */
@@ -344,7 +352,7 @@ export type Issue = {
 // ---------------------------------------------------------------- writing back to SCO
 /** savedInSco: a new date from a call as SCO now keeps it, with the record's full id and the
  * SQL and API path that read it back with that id, ready to paste. */
-export type IssueChange = { uid: string; status: string; note: string; savedInSco?: { object: string; uid: string; field: string; value: string; sql: string; api: string } }
+export type IssueChange = { uid: string; status: string; note: string; savedInSco?: { object: string; uid: string; field: string; value: string; sql: string; api: string }; asked?: number; answered?: number; left?: string[] }
 const post = (path: string, body?: unknown) =>
   api<IssueChange>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
 
@@ -352,10 +360,12 @@ const post = (path: string, body?: unknown) =>
 export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURIComponent(uid)}/done`, { note })
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
-/** Logs a supplier call in SCO, always for today: closes today's "Call" line with the note. */
-/** A call, with a new date the supplier gave for one PO or shipment (ref): saved in SCO. */
-export const logCall = (supplierId: string, note = "", ref = "", date = "") =>
-  post(`suppliers/${encodeURIComponent(supplierId)}/call`, ref && date ? { note, ref, date } : { note })
+/** One answer on a call: a new date for an order, or on time as planned. */
+export type CallAnswer = { ref: string; date?: string; onTime?: boolean }
+/** Logs a call with its answers; rest: every other order it asks about is on time as planned.
+ * The reply says how many of the orders have an answer and which are left. */
+export const logCall = (supplierId: string, note = "", answers: CallAnswer[] = [], rest = false) =>
+  post(`suppliers/${encodeURIComponent(supplierId)}/call`, { note, ...(answers.length ? { answers } : {}), ...(rest ? { rest: "onTime" } : {}) })
 
 // ---------------------------------------------------------------- fetching
 declare global {

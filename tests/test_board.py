@@ -4,7 +4,7 @@ import json
 import os
 from collections import defaultdict
 
-from packline import board
+from packline import board, plain
 
 
 # ---- task 2: next-expiring lot
@@ -235,13 +235,13 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # The face is two lines: no context line on it; why the whole is so large (122,713 of the
     # 122,783 units on hand expire within 90 days) is the second line under Details.
     assert not card.get("rule")
-    assert card["details"][1] == (f"Context: under the 21-day rule, {round(m['pctUnits'])}% of stock can't go to stores in all. "
+    assert card["details"][1] == (f"Context: under the 21-day rule, {plain.pct(m['pctUnits'])} of stock can't go to stores in all. "
                             "Why so high: nearly all stock in the data expires within 90 days.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
     assert card["details"][0] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
     assert card["details"][2].startswith("Rule used: ")
-    assert card["details"][3] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
+    assert card["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
     assert any("warning level of 25% of stock" in d for d in card["details"])
 
@@ -553,14 +553,14 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["details"][1].startswith("Context: under the 21-day rule, 53% of stock can't go to stores in all.")
-    assert on["details"][1].startswith("Context: under the 21-day rule, 48% of stock fits no store or basket in all.")
-    assert off["details"][3] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
-    assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46% of the stock's value."
+    assert off["details"][1].startswith("Context: under the 21-day rule, 52.6% of stock can't go to stores in all.")
+    assert on["details"][1].startswith("Context: under the 21-day rule, 48.5% of stock fits no store or basket in all.")
+    assert off["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
+    assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
     assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
-                           "If baskets may take lots with over 14 days left: 48% of stock ($318,734).")
+                           "If baskets may take lots with over 14 days left: 48.5% of stock ($318,734).")
     assert on["details"][2] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
-                          "14 days left. If baskets follow the stores' rule: 53% of stock ($344,561).")
+                          "14 days left. If baskets follow the stores' rule: 52.6% of stock ($344,561).")
 
 
 def test_board_counts_only_open_calls(data):
@@ -584,3 +584,28 @@ def test_board_counts_only_open_calls(data):
         a["status"] = "closed"
     board.calls_logged(b)
     assert card["headline"] == "Every supplier call is logged." and card["callsLeft"] == 0 and card["lines"] == []
+
+
+def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
+    """Prairie Crunch's call asks about its 11 POs owed by Fri 18 Dec and its 3 shipments past
+    their PO date: as many as the card counts. One answer leaves 13 open; the rest on time
+    answers them all. A shipment is found by its PO, as its label reads."""
+    from packline import suppliers
+    b = board.monday_board(data, "2026-12-11")
+    for s in (x for x in b["suppliers"] if x.get("callRank")):
+        asks = suppliers.supplier_detail(data, s["supplierId"], "2026-12-11")["asks"]
+        assert len(asks) == s["openPOsDueSoon"] + s["overdueInTransit"]
+    asks = suppliers.supplier_detail(data, "SUP-0005", "2026-12-11")["asks"]
+    assert [a["kind"] for a in asks].count("PO") == 11 and [a["kind"] for a in asks].count("shipment") == 3
+    po = suppliers.find_ask(asks, "9c2e279b")
+    assert po["ref"] == "9c2e279b-358d-4d10-88ce-0f309e8a6ee4"
+    ship = suppliers.find_ask(asks, "26af9348")
+    assert ship["kind"] == "shipment" and ship["label"] == "PO 26af9348 (DHL ac0411e8)" and ship["ref"].startswith("ac0411e8")
+    assert suppliers.find_ask(asks, "nope") is None and suppliers.find_ask(asks, "") is None
+    one = suppliers.call_progress(asks, {po["ref"]: "2026-12-17"})
+    assert (one["asked"], one["answered"], len(one["left"])) == (14, 1, 13)
+    assert suppliers.still_to_confirm(one).startswith("1 of 14 answered. Still to confirm: PO 26af9348 (DHL ac0411e8), ")
+    every = {a["ref"]: suppliers.ON_TIME for a in asks}
+    assert suppliers.call_progress(asks, every)["left"] == []
+    given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
+    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for PO 9c2e279b. On time as planned: 13 orders."

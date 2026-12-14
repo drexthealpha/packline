@@ -15,9 +15,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
-import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type Supplier, type SupplierDetail } from "@/lib/api"
+import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
 import { CONTEST_TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
@@ -77,36 +76,48 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
   const due = d?.openPOs.filter((p) => p.dueSoon)
   const points = talkingPoints(supplier, due, by, d)
   const [note, setNote] = React.useState("")
-  // A new date the supplier gives for one PO or shipment: written into SCO with the call.
-  const [ref, setRef] = React.useState("")
-  const [date, setDate] = React.useState("")
-  const dated = [
-    ...(d?.overdueInTransit ?? []).map((t) => ({ id: t.shipmentId, label: `${shipRef(t)} (on its way)` })),
-    ...(due ?? []).map((p) => ({ id: p.poId, label: `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}` })),
+  // The answers given on this call, by order: a new date (saved in SCO's PO or shipment) or
+  // "onTime" (on time as planned); rest: every other order it asks about is on time.
+  const [answers, setAnswers] = React.useState<Record<string, string>>({})
+  const [rest, setRest] = React.useState(false)
+  const asks = d?.asks ?? [
+    ...(d?.overdueInTransit ?? []).map((t) => ({ ref: t.shipmentId, kind: "shipment" as const, label: shipRef(t) })),
+    ...(due ?? []).map((p) => ({ ref: p.poId, kind: "PO" as const, label: `PO ${shortId(p.poId)}` })),
   ]
+  const before = d?.answers ?? {}
+  const open_ = asks.filter((a) => !before[a.ref])
+  const given = Object.entries(answers).filter(([, v]) => v)
   const today = b?.asof ?? CONTEST_TODAY
-  const half = !!ref !== !!date
   const [busy, setBusy] = React.useState(false)
   // A double click fires twice before the button re-renders disabled: one call at a time.
   const sending = React.useRef(false)
   const id = `call-note-${supplier.supplierId}`
-  // The call goes into SCO: the supplier's "Call" line is closed with what was agreed.
+  const set = (ref: string, v: string) => setAnswers((a) => ({ ...a, [ref]: a[ref] === v ? "" : v }))
+  // The call goes into SCO; its line closes once every order it asks about has an answer.
   const log = async () => {
     if (sending.current) return
     sending.current = true
     setBusy(true)
     try {
-      const r = await logCall(supplier.supplierId, note.trim(), date ? ref : "", ref ? date : "")
+      const sent: CallAnswer[] = given.map(([ref, v]) => (v === "onTime" ? { ref, onTime: true } : { ref, date: v }))
+      const r = await logCall(supplier.supplierId, note.trim(), sent, rest)
       setOpen(false)
       setNote("")
-      setRef("")
-      setDate("")
+      setAnswers({})
+      setRest(false)
       reload()
-      toast.success(date && ref ? "Call and new date saved in SCO" : "Call logged in SCO", {
-        // The full id, ready to copy (the pages show its first 8 characters): what SQL needs.
-        description: `${supplier.name}. ${r.note}${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
-        action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
-      })
+      const progress = r.asked ? `${r.answered} of ${count(r.asked, "order")} answered.` : ""
+      if (r.status === "open") {
+        toast.success("Call logged in SCO; the call stays open", {
+          description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
+        })
+      } else {
+        toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", {
+          // The full id, ready to copy (the pages show its first 8 characters): what SQL needs.
+          description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
+          action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
+        })
+      }
     } catch (e) {
       toast.error("SCO did not take the call", { description: `${(e as Error).message} Your note is kept: try again.` })
     } finally {
@@ -179,24 +190,36 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
             <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
           </div>
         )}
-        {!offline && dated.length > 0 && (
-          // Saved on SCO's own PO (committed delivery date) or shipment (updated arrival).
-          <fieldset className="grid gap-2 sm:grid-cols-[1fr_auto]" data-new-date>
-            <legend className="mb-2 font-medium">New date they gave (optional, saved in SCO)</legend>
-            <Select value={ref} onValueChange={setRef}>
-              <SelectTrigger aria-label="Which order" className="min-h-12 w-full">
-                <SelectValue placeholder="Which order" />
-              </SelectTrigger>
-              <SelectContent>
-                {dated.map((o) => (
-                  <SelectItem key={o.id} value={o.id} className="min-h-12">
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input type="date" aria-label="New date" className="min-h-12" value={date} min={today} onChange={(e) => setDate(e.target.value)} />
-            {half && <p className="text-muted-foreground sm:col-span-2">Pick the order and the date, or neither.</p>}
+        {!offline && asks.length > 0 && (
+          // A date is saved on SCO's own PO (committed delivery date) or shipment (updated arrival).
+          <fieldset className="grid gap-3" data-new-date>
+            <legend className="mb-2 font-medium">
+              Answers (saved in SCO): {asks.length - open_.length} of {count(asks.length, "order")} answered so far
+            </legend>
+            <ul className="grid gap-2" data-user-content>
+              {asks.map((a) => (
+                <li key={a.ref} className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-center" data-ask={a.ref}>
+                  <span>
+                    {a.label}
+                    {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? "on time" : day(before[a.ref])}</span>}
+                  </span>
+                  <Input
+                    type="date"
+                    aria-label={`New date for ${a.label}`}
+                    className="min-h-12"
+                    min={today}
+                    value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""}
+                    onChange={(e) => setAnswers((x) => ({ ...x, [a.ref]: e.target.value }))}
+                  />
+                  <Button type="button" variant={answers[a.ref] === "onTime" ? "default" : "outline"} className="min-h-12" aria-pressed={answers[a.ref] === "onTime"} onClick={() => set(a.ref, "onTime")}>
+                    On time
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
+              The rest on time as planned
+            </Button>
           </fieldset>
         )}
         <DialogFooter className="gap-2 max-sm:grid max-sm:grid-cols-2">
@@ -216,7 +239,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
               <Button variant="outline">Close</Button>
             </DialogClose>
           ) : (
-            <Button onClick={() => void log()} disabled={busy || half}>
+            <Button onClick={() => void log()} disabled={busy}>
               {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
             </Button>
           )}

@@ -158,7 +158,7 @@ def call_text(s, by):
     """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
     characters keep), then the record and what Sam holds them to on the phone: the shipments
     past the PO date and what is owed by `by`, part-shipped balances included."""
-    rest = [f"OTIF {plain.num(s['otifPct'])}%" if s.get("otifPct") is not None else "no PO line due yet"]
+    rest = [f"OTIF {plain.pct(s['otifPct'])}" if s.get("otifPct") is not None else "no PO line due yet"]
     if s.get("chase"):
         c = s["chase"][0]
         po = f"PO {c['poId'][:8]}" if c.get("poId") else ship_ref(c)
@@ -323,6 +323,69 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     f = forecast.supplier_forecast(forecast.records(data, asof_d).get(supplier_id, []))
     for p in open_pos:
         p["forecast"] = forecast.po_forecast(p, f, asof_d)
-    return {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
-            "late": late, "overdueInTransit": overdue, "openPOs": open_pos,
-            "forecast": dict(f, line=forecast.summary(open_pos, f)) if f else None}
+    out = {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
+           "late": late, "overdueInTransit": overdue, "openPOs": open_pos,
+           "forecast": dict(f, line=forecast.summary(open_pos, f)) if f else None}
+    # What a call asks about (call_asks): the call's line closes once each has an answer.
+    out["asks"] = call_asks(out)
+    return out
+
+
+# ------------------------------------------------- a call's answers, order by order
+# The call card asks Sam to confirm a date for each PO owed by the week's end and each
+# shipment past its PO date. The call's SCO issue stays open until every one of them has an
+# answer: a new date (saved on SCO's PO or shipment), or "on time as planned". One call can
+# answer several at once; a later call answers the rest.
+ON_TIME = "onTime"
+
+
+def call_asks(detail):
+    """What one supplier's call asks about, from supplier_detail: each shipment on its way past
+    its PO date (oldest first), then each PO owed by the week's end (earliest due first).
+    [{"ref": full uid, "kind": "shipment" | "PO", "label"}]."""
+    out = [{"ref": t["shipmentId"], "kind": "shipment", "label": ship_ref(t), "poId": (t.get("poIds") or [None])[0]}
+           for t in detail["overdueInTransit"]]
+    out += [{"ref": p["poId"], "kind": "PO", "label": f"PO {p['poId'][:8]}"} for p in detail["openPOs"] if p["dueSoon"]]
+    return out
+
+
+def find_ask(asks, ref):
+    """The ask a ref names: its full uid, or its first 8 characters as the pages show it; else
+    the shipment of the PO it names, as its label reads ("PO 26af9348 (DHL ac0411e8)")."""
+    ref = (ref or "").strip()
+    if not ref:
+        return None
+
+    def hit(uid):
+        return bool(uid) and (uid == ref or uid.startswith(ref + "-") or uid[:8] == ref)
+    return next((a for a in asks if hit(a["ref"])), None) or next((a for a in asks if hit(a.get("poId"))), None)
+
+
+def call_progress(asks, answers):
+    """How far the call has got: answers is {full ref: "YYYY-MM-DD" | ON_TIME}. {"asked",
+    "answered", "left": [labels of the asks still open], "leftRefs"}."""
+    left = [a for a in asks if a["ref"] not in answers]
+    return {"asked": len(asks), "answered": len(asks) - len(left),
+            "left": [a["label"] for a in left], "leftRefs": [a["ref"] for a in left]}
+
+
+def answers_note(given, asks):
+    """One call's answers in words for SCO's note: "New date Thu 17 Dec for PO 9c2e279b. On
+    time as planned: 13 orders." given: [(ref, value)] in the order given."""
+    label = {a["ref"]: a["label"] for a in asks}
+    dated = [f"{plain.day(v)} for {label.get(r, r[:8])}" for r, v in given if v != ON_TIME]
+    on_time = [label.get(r, r[:8]) for r, v in given if v == ON_TIME]
+    out = []
+    if dated:
+        out.append("New date " + "; ".join(dated) + ".")
+    if on_time:
+        out.append("On time as planned: " + (", ".join(on_time) if len(on_time) <= 3 else plain.count(len(on_time), "order")) + ".")
+    return " ".join(out)
+
+
+def still_to_confirm(progress):
+    """The call issue's next step while answers are missing (SCO's issueData keeps 512)."""
+    left = progress["left"]
+    names = ", ".join(left[:4]) + (f" and {len(left) - 4} more" if len(left) > 4 else "")
+    return (f"{progress['answered']} of {progress['asked']} answered. Still to confirm: {names}. "
+            f"Log the next call with a date or on time for each.")

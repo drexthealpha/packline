@@ -12,6 +12,46 @@ Method TestBoardNumbers()
     do $$$AssertEquals(b.expiring.unitsExpired, 5091)
 }
 
+/// One figure reads the same on every screen: SCO's KPI SupplierOTIF (GET /kpis, its exact
+/// share beside SCO's rounded value), the board (GET /board: the supplier table, the call
+/// lines), and the IRIS BI tiles (GET /bi), all one decimal; so is the stock share.
+Method TestSameFigureOnEveryScreen()
+{
+    set kpis = ##class(Packline.Test.API).Call("GET", "/kpis", "", .code).kpis
+    do $$$AssertEquals(code, 200)
+    set it = kpis.%GetIterator()
+    while it.%GetNext(, .k) { set kpi(k.name) = k }
+    set o = kpi("SupplierOTIF")
+    do $$$AssertEquals(o.raw_"/"_o.base, "1989/2455", "SCO's counts")
+    do $$$AssertEquals($fnumber(o.exact, "", 1), "81.0", "exact share, one decimal")
+    do $$$AssertEquals(o.value, 82, "SCO's own value is rounded up")
+    do $$$AssertTrue(o.valueIs [ "rounded", "labelled as SCO's rounded value")
+    set b = ##class(Packline.Test.API).Call("GET", "/board", "", .code)
+    set due = 0, otif = 0, it = b.suppliers.%GetIterator(), worst = ""
+    while it.%GetNext(, .s) {
+        continue:s.linesDue=""
+        set due = due + s.linesDue, otif = otif + s.linesOtif, pct(s.name) = s.otifPct
+        set:(worst = "")||(s.otifPct < worst) worst = s.otifPct
+    }
+    do $$$AssertEquals(otif_"/"_due, o.raw_"/"_o.base, "the board counts the KPI's PO lines")
+    do $$$AssertEquals($fnumber(100 * otif / due, "", 1), $fnumber(o.exact, "", 1))
+    do $$$AssertEquals($fnumber(pct("Golden Oven Bakery"), "", 1), "61.5", "Golden Oven in the supplier table")
+    // The call line on the plan says the same figure, one decimal.
+    set it = b.actionItems.%GetIterator(), said = ""
+    while it.%GetNext(, .a) { set:(a.kind = "call")&&(a.ref = "SUP-0002") said = a.text }
+    do $$$AssertTrue(said [ "OTIF 61.5%", said)
+    do $$$AssertNotTrue(said [ "OTIF 62%", said)
+    // The IRIS BI dashboard's tiles: the same numbers.
+    set bi = ##class(Packline.Test.API).Call("GET", "/bi", "", .code)
+    set it = bi.tiles.%GetIterator()
+    while it.%GetNext(, .t) { set tile(t.name) = t }
+    do $$$AssertEquals($fnumber(tile("WorstOTIF").value, "", 1), $fnumber(worst, "", 1), "worst OTIF on the BI dashboard")
+    do $$$AssertEquals(tile("WorstOTIF").format, "#.#", "shown with one decimal")
+    set e = kpi("StockExpiringRate")
+    do $$$AssertEquals($fnumber(tile("PctExpiring").value, "", 1), $fnumber(e.exact, "", 1), "stock too late for stores: BI tile and KPI")
+    do $$$AssertEquals($fnumber(b.expiring.pctExpiring, "", 1), $fnumber(e.exact, "", 1), "and the board")
+}
+
 /// Before the mark-down, this week's baskets take what they can of the stock too late for
 /// stores. SQL on SC_Data gives the same numbers, worked out here on its own: baskets per
 /// product are the larger of open store orders due by Fri 18 Dec and the demand plan's share
@@ -101,7 +141,7 @@ Method TestMarkDownSummaryMatchesSQL()
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
     do $$$AssertEquals(card.rule, "", "the face is the headline and one step: no context line")
-    do $$$AssertTrue(card.details.%Get(1) [ ("Context: under the "_win_"-day rule, "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores"), card.details.%Get(1))
+    do $$$AssertTrue(card.details.%Get(1) [ ("Context: under the "_win_"-day rule, "_$fnumber(100 * units / all, "", 1)_"% of stock can't go to stores"), card.details.%Get(1))
     do $$$AssertEquals(card.details.%Get(0), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }

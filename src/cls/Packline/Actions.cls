@@ -83,21 +83,27 @@ ClassMethod Undo(uid As %String) As %Status
     quit ##class(Packline.SCO).ReopenIssue(uid)
 }
 
-/// A supplier call: closes the supplier's "Call" line of the day with the note. A call with
-/// no open line (the line was closed already, or the supplier has none) is kept as a
-/// closed issue of its own, CALL-<date>-<supplier>-<time>, so every call is in SCO.
-/// Returns the uid used.
-ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %String) As %Status
+/// A supplier call. The call's answers (Answer, recorded first by Packline.API) count against
+/// what the call card asked (Asks): each PO owed by the week's end and each shipment past its
+/// PO date. When every one has an answer, the supplier's "Call" line of the day is closed with
+/// the note. While some are still open, the line stays open, its next step names them, and
+/// the call itself is kept as a closed issue of its own, CALL-<date>-<supplier>-<time>, as is
+/// a call with no open line (closed already, or the supplier has none): every call is in SCO.
+/// Returns the uid of the line (open) or of the issue that holds the call; progress is
+/// {"asked", "answered", "left": [labels]}.
+ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %String, Output progress As %DynamicObject) As %Status
 {
     set asof = $get(^Packline("AsOf"), "2026-12-11")   // a call always counts for today
     set note = $extract("Call logged by "_$username_$select(note = "": ".", 1: ": "_note), 1, 500)
-    set uid = "DO-"_asof_"-call-"_supplierId
-    if ##class(Packline.Humidity).IssueExists(uid) {
-        &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
-        if status '= "closed" quit ..Done(uid, note)
-    } elseif $isobject(..Item(uid)) {
-        quit ..Done(uid, note)
+    set progress = ##class(%DynamicObject).%FromJSON(..Progress(supplierId))
+    set line = "DO-"_asof_"-call-"_supplierId, open = 0
+    if ##class(Packline.Humidity).IssueExists(line) {
+        &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :line)
+        set open = (status '= "closed")
+    } elseif $isobject(..Item(line)) {
+        set open = 1
     }
+    if open && 'progress.left.%Size() set uid = line quit ..Done(line, note)
     &sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :supplierId)
     if SQLCODE quit $$$ERROR($$$GeneralError, "no supplier "_supplierId)
     // Two calls in the same second (a double click, two people) each get their own uid:
@@ -113,12 +119,79 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
             "impactedObjectType":"Supplier", "impactedObjectId":(supplierId),
             "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
         $$$ThrowOnError(##class(Packline.SCO).CreateIssue(body))
-        set sc = ##class(Packline.SCO).CloseIssue(uid, note)
+        $$$ThrowOnError(##class(Packline.SCO).CloseIssue(uid, note))
+        if open {
+            // The line stays open: its next step says what is still to confirm.
+            if '##class(Packline.Humidity).IssueExists(line) $$$ThrowOnError(..Raise(asof))
+            &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
+            set d = ##class(%DynamicObject).%FromJSON($select($get(raw) = "": "{}", 1: raw))
+            set d.nextStep = ..StillToConfirm(progress.%ToJSON())
+            $$$ThrowOnError(##class(Packline.SCO).UpdateIssue(line, {"issueData":(d.%ToJSON())}))
+            set uid = line
+        }
     } catch ex {
         set sc = ex.AsStatus()
     }
     lock -^Packline("Call", supplierId)
     quit sc
+}
+
+ClassMethod StillToConfirm(progress As %String) As %String [ Language = python ]
+{
+    import json
+    from packline import suppliers
+    return suppliers.still_to_confirm(json.loads(progress))
+}
+
+/// What the call card asks one supplier about today (packline.suppliers.call_asks), as JSON.
+ClassMethod Asks(supplierId As %String) As %String [ Language = python ]
+{
+    import iris, json
+    from packline import board, scdata
+    asof = iris.gref("^Packline")["AsOf"] or "2026-12-11"
+    return json.dumps(board.supplier_detail(scdata.load(iris), supplierId, asof)["asks"])
+}
+
+/// The full ref of the order a call asks about that ref names (its uid or first 8 characters), or "".
+ClassMethod Resolve(asks As %String, ref As %String) As %String [ Language = python ]
+{
+    import json
+    from packline import suppliers
+    a = suppliers.find_ask(json.loads(asks or "[]"), ref)
+    return a["ref"] if a else ""
+}
+
+/// One call's answers in words, for SCO's note (packline.suppliers.answers_note).
+ClassMethod Note(given As %String, asks As %String) As %String [ Language = python ]
+{
+    import json
+    from packline import suppliers
+    return suppliers.answers_note([(a["ref"], a["value"]) for a in json.loads(given)], json.loads(asks or "[]"))
+}
+
+/// The answers recorded today for one supplier: {full ref: "YYYY-MM-DD" or "onTime"}.
+ClassMethod Answers(supplierId As %String) As %DynamicObject
+{
+    set asof = $get(^Packline("AsOf"), "2026-12-11"), out = {}, ref = ""
+    for { set ref = $order(^Packline("Answers", asof, supplierId, ref), 1, v) quit:ref=""  do out.%Set(ref, $list(v)) }
+    quit out
+}
+
+/// Records one answer the supplier gave on a call: a date, or "onTime" (on time as planned).
+ClassMethod Answer(supplierId As %String, ref As %String, value As %String)
+{
+    set ^Packline("Answers", $get(^Packline("AsOf"), "2026-12-11"), supplierId, ref) = $lb(value, $username, $zdatetime($ztimestamp, 3))
+}
+
+/// The call's progress: asked, answered, and the labels still open, as JSON.
+ClassMethod Progress(supplierId As %String, asks As %String = "") As %String [ Language = python ]
+{
+    import iris, json
+    from packline import suppliers
+    me = iris.cls("Packline.Actions")
+    asks = json.loads(asks or me.Asks(supplierId))
+    answers = json.loads(me.Answers(supplierId)._ToJSON())
+    return json.dumps(suppliers.call_progress(asks, answers))
 }
 
 /// CALL-<date>-<supplier>-<hhmmssmmm>, with -2, -3, ... when SCO has that uid already.

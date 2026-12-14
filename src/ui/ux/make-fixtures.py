@@ -58,6 +58,10 @@ def sco_view(b):
         {"name": "OutdoorHumidityHigh", "label": "Outdoor humidity 85% or more (hours)",
          "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 169, "valueType": "raw"},
     ]
+    for k in b["kpis"]:      # Packline.SCO.Kpis: the exact share beside SCO's rounded value
+        if k.get("base"):
+            k["exact"] = round(100 * k["raw"] / k["base"], 1)
+            k["valueIs"] = "SCO's rounded value; exact is raw / base to one decimal"
     b["revenue"]["source"] = "SCO KPI RevenueByBasket"
     for s in sup:
         s["otifSource"] = "SCO KPI SupplierOTIF"
@@ -107,7 +111,7 @@ def main():
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "basis": hum["basis"], "spells": hum["spells"], "measured": hum["measured"]}
     for s in b["suppliers"]:
-        out[f"suppliers/{s['supplierId']}"] = board.supplier_detail(data, s["supplierId"], ASOF)
+        out[f"suppliers/{s['supplierId']}"] = dict(board.supplier_detail(data, s["supplierId"], ASOF), answers={})
 
     inv = data["productInventory"]
     for p in b["nextLots"]:

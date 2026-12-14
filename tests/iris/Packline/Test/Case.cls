@@ -23,6 +23,8 @@ Parameter COLUMNS = "status,resolutionNote,resolutionType,resolutionUser,closeTi
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     kill ^||PacklineTest
+    // The answers the reviewer's calls have had (Packline.Actions.Answer).
+    merge ^||PacklineTest("answers") = ^Packline("Answers")
     for i = 1:1:$length(..#SETTINGS, ",") {
         set g = $piece(..#SETTINGS, ",", i)
         if $data(^Packline(g)) # 10 set ^||PacklineTest("set", g) = ^Packline(g)
@@ -44,6 +46,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
 
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    kill ^Packline("Answers")
+    merge ^Packline("Answers") = ^||PacklineTest("answers")
     for i = 1:1:$length(..#SETTINGS, ",") {
         set g = $piece(..#SETTINGS, ",", i)
         if $data(^||PacklineTest("set", g)) { set ^Packline(g) = ^||PacklineTest("set", g) } else { kill ^Packline(g) }
@@ -101,6 +105,8 @@ Method OnAfterOneTest(testname As %String) As %Status
         if $listget(was, 1) '= rs.status do $$$AssertTrue(0, testname_" left "_rs.uid_" "_rs.status_", was "_$listget(was, 1))
     }
     kill ^||PacklineTest
+    // The answers the reviewer's calls have had (Packline.Actions.Answer).
+    merge ^||PacklineTest("answers") = ^Packline("Answers")
     quit $$$OK
 }
 

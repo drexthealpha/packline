@@ -21,7 +21,7 @@ cd packline
 ```
 
 If the container cannot reach api.weather.gov, setup says so and uses a forecast recorded on
-10 Dec (pages show **Weather: recorded**).
+10 Dec.
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo` (from
 `packline.env`), a user with only Packline's rights. SCO's admin pages need `superuser`, password `SYS`.
@@ -38,7 +38,7 @@ the numbers. **Done** closes its SCO issue. A red **High** badge: a manager deci
 
 **The mark-down card leads with this week's job:** "Mark down the 21,721 units that expire by
 Fri 18 Dec." Sam prices those 17 lots down. Its Details
-give the whole: 53% of stock can't go to stores.
+give the whole: 52.6% of stock can't go to stores.
 
 ## A 5-minute walk for reviewers
 
@@ -52,11 +52,12 @@ After a fresh `./setup.sh`:
 3. **Issues**: the pull issue is closed there too. Of the 72 issues, 66 are SCO's own: its KPIs
    raise one per lot to mark down or pick first, and one per damp spell.
 4. **Suppliers**: on Prairie Crunch Snacks, tap **Call**. Give PO 9c2e279b a new date and tap
-   **Log the call**. The row says "Called"; the supplier card, the menu and `GET /packline/board`
-   drop from 3 calls to 2. By curl:
-   `curl -u sam:packline-demo -d '{"ref":"9c2e279b","date":"2026-12-17"}' -H 'Content-Type: application/json' localhost:52773/packline/suppliers/SUP-0005/call`
-5. **Check that date in SCO.** The call's reply (and its pop-up) gives the full id, with the
-   SQL and API path ready to paste:
+   **Log the call**. The call stays open, as the card asked about 11 POs and 3 overdue shipments: the
+   row says "1 of 14 answered". Call again, tap **The rest on time as planned** and log it: the card,
+   the menu and `GET /packline/board` drop from 3 calls to 2. By curl:
+   `curl -u sam:packline-demo -d '{"ref":"9c2e279b","date":"2026-12-17"}' -H 'Content-Type: application/json' localhost:52773/packline/suppliers/SUP-0005/call`,
+   then the same with `-d '{"rest":"onTime"}'`.
+5. **Check that date in SCO.** The call's reply gives the full id, with the SQL and API path:
 
    ```bash
    curl -s -u sam:packline-demo localhost:52773/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4
@@ -65,8 +66,7 @@ After a fresh `./setup.sh`:
 
    Both show `committedDeliveryDate` as the date you gave.
 6. **Lots** opens on Gingerbread Cookies (PART004). Its next lot to ship expires 4 Jan. **Pick plan**
-   for 150 takes three lots and skips the lot with exactly 21 days left. The data has no lot
-   numbers, so each lot is found by item, expiry and quantity.
+   for 150 takes three lots and skips the lot with exactly 21 days left.
 7. **Weather**: the recorded forecast has damp air from Tuesday morning. On **Issues**, the damp-air
    issue lists three responses SCO's workflow wrote.
 8. The **IRIS BI dashboard** in the menu opens without a second sign-in.
@@ -145,7 +145,7 @@ The tests need Python 3 and pytest; screen checks also need Node.js 20.19+,
 `cd src/ui && npm ci` and `npx playwright install --only-shell chromium` (about 550 MB).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 149 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 150 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript tests in the container
 ./scripts/test-all.sh                                     # both, plus screen checks
 ./scripts/test-all.sh --quick                             # pytest and one API call per page

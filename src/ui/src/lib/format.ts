@@ -9,7 +9,10 @@ export const money0 = (v: number) => usd0.format(v)
 export const units = (v: number) => int.format(v)
 /** 59.0 -> "59", 62.94 -> "62.9" */
 export const num1 = (v: number | null | undefined) => (v == null ? "n/a" : one.format(v))
-export const pct = (v: number | null | undefined) => (v == null ? "n/a" : `${one.format(v)}%`)
+const fixed1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+/** A share of a count, the one way every page and the BI dashboard show it: one decimal
+ * (1,989 of 2,455: "81.0%"), as plain.pct does on the server. */
+export const pct = (v: number | null | undefined) => (v == null ? "n/a" : `${fixed1.format(v)}%`)
 
 /** count(3, "open PO") -> "3 open POs"; count(1, "lot") -> "1 lot"; count(2, "delivery", "deliveries"). */
 export function count(n: number, noun: string, plural?: string) {

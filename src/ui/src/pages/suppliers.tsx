@@ -80,6 +80,11 @@ export default function SuppliersPage() {
                 <PhoneOutgoing className="mt-0.5 size-4 shrink-0" aria-hidden /> Call today: {row.original.callWhy}
               </span>
             )}
+            {!row.original.called && !!row.original.answered && (
+              <Badge variant="outline" data-status data-answered>
+                <PhoneCall aria-hidden /> {row.original.answered} of {row.original.asked} answered
+              </Badge>
+            )}
             {row.original.called && row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -109,7 +114,7 @@ export default function SuppliersPage() {
         header: ({ column }) => <SortHeader column={column} title="OTIF" />,
         cell: ({ row }) => (
           <div className="flex min-w-36 items-center gap-2">
-            <Progress value={row.original.otifPct ?? 0} className="h-2" aria-label={`OTIF ${row.original.otifPct}%`} />
+            <Progress value={row.original.otifPct ?? 0} className="h-2" aria-label={`OTIF ${pct(row.original.otifPct)}`} />
             <Tone level={onTimeLevel(row.original.otifPct)} className="w-20 justify-end font-medium">
               {pct(row.original.otifPct)}
             </Tone>

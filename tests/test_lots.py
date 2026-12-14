@@ -88,7 +88,7 @@ def test_expiring_card_is_one_line_with_a_value(data):
     card = line["text"]
     # This week's job first (the lots with 7 days or fewer left), the whole as context.
     assert card == ("This week: mark down 21,721 units that expire by Fri 18 Dec. "
-                    "In all, 53% of stock (64,569 units) can't go to stores.")
+                    "In all, 52.6% of stock (64,569 units) can't go to stores.")
     assert len(card) <= 128 and "lot " not in card
     assert "Baskets go to stores too, so they follow the same rule." in line["nextStep"]
     assert "this week's 1,044 baskets use 4,983 of these units ($25,827)" in line["nextStep"]
@@ -96,7 +96,7 @@ def test_expiring_card_is_one_line_with_a_value(data):
     near = board.monday_board(data, "2026-12-11", basket_near_dated=True)
     nline = [a for a in near["actionItems"] if a["kind"] == "expiring"][0]
     assert nline["text"] == ("This week: mark down 21,721 units that expire by Fri 18 Dec. "
-                             "In all, 48% of stock (59,586 units) fit no store or basket. Pack 4,983 into baskets first.")
+                             "In all, 48.5% of stock (59,586 units) fit no store or basket. Pack 4,983 into baskets first.")
     assert nline["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
     assert "Setting on: baskets ship within 7 days, so lots with over 14 days left go in" in nline["nextStep"]
     b = near

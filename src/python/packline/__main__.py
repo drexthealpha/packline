@@ -8,7 +8,7 @@ import argparse
 import json
 import sys
 
-from . import board, csvdata, lots, remap, scdata, weather, zones
+from . import board, csvdata, lots, plain, remap, scdata, weather, zones
 
 
 def render(b):
@@ -16,12 +16,12 @@ def render(b):
     out += [f"  {i}. {a}" for i, a in enumerate(b["actions"], 1)] or ["  nothing urgent"]
     out += ["", "Suppliers, worst first: OTIF (PO lines on time in full) and standing:"]
     for s in b["suppliers"]:
-        out.append(f"  {s['name']:28} {s['otifPct']:5}% {s['standing']:9} {s['linesOtif']}/{s['linesDue']} lines  "
+        out.append(f"  {s['name']:28} {plain.pct(s['otifPct']) if s['otifPct'] is not None else 'n/a':>6} {s['standing']:9} {s['linesOtif']}/{s['linesDue']} lines  "
                    f"{s['lateDeliveries']:3} late, avg {s['avgDaysLate']} d late, "
                    f"{s['inTransit']} in transit, {s['openPOsDueSoon']} POs owed <=7 d")
     e = b["expiring"]
-    out += ["", f"Stock: {e['unitsOnHand']:.0f} units, {e['pctExpired']}% expired, "
-                f"{e['pctExpiring']}% expiring within {e['windowDays']} days"]
+    out += ["", f"Stock: {e['unitsOnHand']:.0f} units, {plain.pct(e['pctExpired'])} expired, "
+                f"{plain.pct(e['pctExpiring'])} expiring within {e['windowDays']} days"]
     out.append(f"Late store orders: {b['lateSalesOrders']['count']} "
                f"(${b['lateSalesOrders']['unshipped']:,.2f} still unshipped)")
     out += ["", f"Parts short on the shelf for store orders shipping within {b['week']['days']} days:"]

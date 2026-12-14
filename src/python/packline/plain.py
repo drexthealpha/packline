@@ -53,6 +53,12 @@ def num(value, places=0):
     return f"{v:,.{places}f}".rstrip("0").rstrip(".")
 
 
+def pct(value):
+    """A share of a count, the one way every page and the BI dashboard show it: one decimal
+    (1,989 of 2,455 PO lines: "81.0%"). Odds and humidity readings stay whole percents."""
+    return f"{float(value):,.1f}%"
+
+
 def count(n, noun, plural=None):
     """count(1, "lot") -> "1 lot"; count(8, "lot") -> "8 lots"; count(2, "delivery") -> "2 deliveries"."""
     n = round(float(n))

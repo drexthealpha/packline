@@ -36,7 +36,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, forecastFrom, money0, num1, pct, shipRef, units } from "@/lib/format"
+import { count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -88,9 +88,14 @@ function useDone(b: Board | undefined, reload: () => void) {
   return { isDone, set, busy, note }
 }
 
+/** A percentage KPI as every page shows it: its exact share, raw / base to one decimal. SCO's
+ * own value is rounded up to a whole number (1,989 of 2,455: 82); it is shown only when SCO
+ * gives no counts, and then says so. */
+const share = (k: ScoKpi) => (k.base ? pct((100 * (k.raw ?? 0)) / k.base) : `${k.value ?? "n/a"}% (SCO's rounded value)`)
+
 /** The SCO Business KPI behind a card: its value is shown once, on the card. */
 const CARD_KPI: Partial<Record<CardKind, { name: string; value: (k: ScoKpi) => string }>> = {
-  expiring: { name: "StockExpiringRate", value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)) + " of stock" },
+  expiring: { name: "StockExpiringRate", value: (k) => share(k) + " of stock" },
   late: { name: "LateStoreOrders", value: (k) => count(k.value ?? 0, "order") },
   damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "spell") + " open" },
 }
@@ -294,20 +299,20 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
     SupplierOTIF: {
       icon: Truck,
       to: "/suppliers",
-      value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
+      value: (k) => share(k),
       sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} PO lines on time in full` : "all suppliers"),
     },
     LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date" },
     StockExpiringRate: {
       icon: Hourglass,
       to: "/lots",
-      value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
+      value: (k) => share(k),
       sub: (k) => `${units(k.raw ?? 0)} units to mark down`,
     },
     StockPackFirst: {
       icon: PackageCheck,
       to: "/issues",
-      value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)),
+      value: (k) => share(k),
       sub: (k) => `${units(k.raw ?? 0)} units to pick first`,
     },
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past their ship date" },
@@ -347,7 +352,7 @@ function BiTiles() {
   const isPct = (t: BiTile) => t.label.includes("%")
   const label = (t: BiTile) => t.label.replace(/^% |\s%$/g, "").replace(/^./, (c) => c.toUpperCase())
   const value = (t: BiTile) =>
-    t.value == null ? "n/a" : t.format.startsWith("$") ? money0(t.value) : isPct(t) ? `${num1(t.value)}%` : units(t.value)
+    t.value == null ? "n/a" : t.format.startsWith("$") ? money0(t.value) : isPct(t) ? pct(t.value) : units(t.value)
   return (
     // From 640 px up, as the dashboard itself (a desktop view); a phone has the SCO KPIs above.
     <div className="grid gap-2 max-sm:hidden" data-bi-tiles>

@@ -65,7 +65,7 @@ def short_next_step(r):
     if not ro:
         return NEXT_STEP["short"]
     chase = any(c["overdue"] for c in r["cover"])
-    src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time "
+    src = (f"{ro['supplier']} ({plain.pct(ro['onTimePct'])} on time "
            f"{'for this part' if ro.get('onTimeFor') == 'part' else 'overall'}, about "
            f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
     late = next((c for c in r["cover"] if c["overdue"]), None)
@@ -162,7 +162,7 @@ def plan_cards(items, ctx):
             e = ctx["expiring"]
             n = len(ctx["writeOff"])
             card["headline"] = f"Pull {plain.count(e['unitsExpired'], 'expired unit')} off the shelf."
-            card["details"] = [f"{plain.count(n, 'lot')}, {e['pctExpired']}% of stock on hand."]
+            card["details"] = [f"{plain.count(n, 'lot')}, {plain.pct(e['pctExpired'])} of stock on hand."]
         elif k == "expiring":
             e = ctx["expiring"]
             m = e.get("summary") or {}
@@ -200,7 +200,7 @@ def plan_cards(items, ctx):
             sup.update(headline=face["headline"], nextStep=face["nextStep"], callsLeft=len(calls))
             if face.get("shipment"):
                 sup["details"].insert(0, face["shipment"])
-            sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")
+            sup["details"].append("Log each call with Call and the answer for each order (a new date, or on time): the supplier's SCO issue closes once every order has one.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]
             sup.update(kind="chase", owner="Purchasing", headline=split_first(ch[0])[0],
@@ -230,8 +230,8 @@ def call_face(calls, by):
 
 def calls_logged(b):
     """The supplier card once SCO's issue statuses are on b["actionItems"] (Packline.Board):
-    a call line whose issue is closed (the call was logged, or the card ticked off) drops
-    out, so the headline, the next step, the shipment line, the supplier lines and callsLeft
+    a call line whose issue is closed (every order the call asks about has an answer, or the
+    card was ticked off) drops out, a line with some answers says how many, so the headline, the next step, the shipment line, the supplier lines and callsLeft
     (the menu's Suppliers badge) all count the calls still to make. The server says it, so
     every client of GET /board reads the same count."""
     card = next((c for c in b["cards"] if c["kind"] == "suppliers" and c.get("calls")), None)
@@ -239,6 +239,14 @@ def calls_logged(b):
         return b
     open_ = {a["ref"] for a in b["actionItems"] if a["kind"] == "call" and a.get("status") != "closed"}
     left = [c for c in card["calls"] if c["supplierId"] in open_]
+    # A call line stays open until every order it asks about has an answer: the answers so far.
+    got = b.get("callAnswers") or {}
+    asked = {s["supplierId"]: s["openPOsDueSoon"] + s["overdueInTransit"] for s in b.get("suppliers", ())}
+    for c in left:
+        if got.get(c["supplierId"]):
+            c["answered"], c["asked"] = got[c["supplierId"]], asked.get(c["supplierId"])
+            c["nextStep"] = (f"{c['answered']} of {c['asked']} orders answered; get a date or on time for the "
+                             f"rest. " + c["nextStep"])
     details = [d for d in card["details"] if not d.startswith("The shipment: ")]
     if left:
         first = left[0]
@@ -391,7 +399,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         todo.append(("pull", None,
                      f"Pull {plain.count(expiring['unitsExpired'], 'expired unit')} in "
                      f"{plain.count(len(writeoff), 'lot')} off the shelf "
-                     f"({expiring['pctExpired']}% of stock on hand)."))
+                     f"({plain.pct(expiring['pctExpired'])} of stock on hand)."))
     if expiring["unitsExpiring"]:
         # One line: the lots, in mark-down order, are one press away (Issues page).
         todo.append(("expiring", None, expiring_text(expiring, week)[0]))

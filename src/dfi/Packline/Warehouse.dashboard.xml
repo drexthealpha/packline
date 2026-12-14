@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-Warehouse.dashboard.DFI">
-<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Warehouse" folderName="Packline" title="CrunchCo warehouse, Monday" shared="true" public="true" locked="false" snapTo="true" snapGrid="true" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Warehouse" folderName="Packline" title="CrunchCo warehouse, Fri 11 Dec" shared="true" public="true" locked="false" snapTo="true" snapGrid="true" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
   <widget name="Today" type="scoreCardWidget" subtype="regular" title="Warehouse today" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="0" colSpanL="10" rowSpanL="2" showToolbar="false">
     <dataProperty name="" label="% expiring, 21 d" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpiring"/>
     <dataProperty name="" label="% expired" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpired"/>

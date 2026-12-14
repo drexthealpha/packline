@@ -15,7 +15,8 @@
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
 ///   POST /issues/<uid>/undo                  open it again in SCO
-///   POST /suppliers/SUP-0005/call {"note", "ref", "date"}   log a call: closes the supplier's "Call" line
+///   POST /suppliers/SUP-0005/call {"note", "ref", "date"} or {"note", "answers": [...], "rest": "onTime"}
+///                                            log a call and its answers: the "Call" line closes once every order it asks about has one
 ///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
 ///                                            and read back from it (savedInSco: object, full uid, field, value)
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
@@ -341,31 +342,68 @@ ClassMethod IssueUndo(uid As %String) As %Status
     quit ..Reply(##class(Packline.Actions).Undo(uid), uid, "open")
 }
 
-/// A new date the supplier gave (body "ref" and "date") goes into SCO's PO or shipment first
-/// (Packline.SCO.Redate); a bad one is a 400 and no call is logged.
+/// A call and what the supplier answered: body "ref" and "date" (one order), or "answers"
+/// ([{"ref", "date"} or {"ref", "onTime": true}], several at once), and "rest": "onTime" (every
+/// order the call asks about with no answer yet is on time as planned). Each new date goes into
+/// SCO's PO or shipment first (Packline.SCO.Redate); a bad one is a 400 and no call is logged.
+/// The call's line closes only once every order the card asked about has an answer
+/// (Packline.Actions.LogCall); the reply says how many are answered and which are left.
 ClassMethod SupplierCall(id As %String) As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     quit:'..KnownSupplier(id) $$$OK
-    set note = body.note
-    if body.ref '= "" {
-        set d = $zdateh(body.date, 3, , , , , , , "")
-        if (body.date '? 4N1"-"2N1"-"2N) || (d = "") || (d < $zdateh(..#SNAPSHOT, 3)) || (d > ($zdateh(..#SNAPSHOT, 3) + 90)) {
-            do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_..#SNAPSHOT_" to 90 days later, like 2026-12-15")
-            quit $$$OK
+    set note = body.note, given = []
+    if body.ref '= "" do given.%Push({"ref":(body.ref), "value":(body.date)})
+    if $isobject(body.answers) { set it = body.answers.%GetIterator() while it.%GetNext(, .a) { do given.%Push(a) } }
+    set asks = "[]"
+    if given.%Size() || (body.rest '= "") set asks = ##class(Packline.Actions).Asks(id)
+    // Check every answer before anything is written.
+    set it = given.%GetIterator()
+    while it.%GetNext(, .a) {
+        if a.value = "onTime" {
+            set a.ref = ##class(Packline.Actions).Resolve(asks, a.ref)
+            if a.ref = "" { do ..Fail(..#HTTP400BADREQUEST, "on time answers only an order this call asks about: a PO due by the week's end or a shipment past its PO date") return $$$OK }
+            continue
         }
-        set sc = ##class(Packline.SCO).Redate(id, body.ref, body.date, .what, .saved)
+        set d = $zdateh(a.value, 3, , , , , , , "")
+        if (a.value '? 4N1"-"2N1"-"2N) || (d = "") || (d < $zdateh(..#SNAPSHOT, 3)) || (d > ($zdateh(..#SNAPSHOT, 3) + 90)) {
+            do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_..#SNAPSHOT_" to 90 days later, like 2026-12-15")
+            return $$$OK
+        }
+    }
+    if body.rest = "onTime" {
+        set done = ##class(Packline.Actions).Answers(id), mine = {}
+        set it = given.%GetIterator()
+        while it.%GetNext(, .a) { set full = ##class(Packline.Actions).Resolve(asks, a.ref) do:full'="" mine.%Set(full, 1) }
+        set it = ##class(%DynamicArray).%FromJSON(asks).%GetIterator()
+        while it.%GetNext(, .k) { do:(done.%Get(k.ref) = "")&&'mine.%Get(k.ref) given.%Push({"ref":(k.ref), "value":"onTime"}) }
+    }
+    set first = "", failed = 0, it = given.%GetIterator()
+    while it.%GetNext(, .a) {
+        continue:a.value="onTime"
+        // An order the call asks about, by its full uid (a shipment by its PO, as its label reads).
+        set full = ##class(Packline.Actions).Resolve(asks, a.ref)
+        set:full'="" a.ref = full
+        set sc = ##class(Packline.SCO).Redate(id, a.ref, a.value, .what, .saved)
         if $$$ISERR(sc) {
             set text = $system.Status.GetErrorText(sc)
             if text [ "no open PO" { do ..Fail(..#HTTP400BADREQUEST, $piece(text, ": ", 2, *)) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the new date: "_$piece(text, ": ", 2, *)_". No call was logged.") }
-            quit $$$OK
+            set failed = 1
+            quit
         }
-        set note = $zstrip(note_$select(note = "": "", 1: " ")_"New date "_$zdate(d, 11)_" "_$piece($zdate(d, 2), " ", 1, 2)_" for "_what_", saved in SCO.", "<>W")
+        set a.ref = saved.uid
+        set:'$isobject(first) first = saved
     }
-    // Always for today: it closes today's Monday call line.
-    set sc = ##class(Packline.Actions).LogCall(id, note, .uid)
-    // savedInSco: the new date as SCO's data API now returns it, with the record's full uid.
-    quit ..Reply(sc, $get(uid), "closed", $get(saved))
+    quit:failed $$$OK
+    set it = given.%GetIterator()
+    while it.%GetNext(, .a) { do ##class(Packline.Actions).Answer(id, a.ref, a.value) }
+    set said = ##class(Packline.Actions).Note(given.%ToJSON(), asks)
+    set:(note '= "")&&(said '= "")&&(".!?" '[ $extract(note, *)) note = note_"."
+    set note = $zstrip(note_$select((note = "") || (said = ""): "", 1: " ")_said_$select(first = "": "", 1: " New dates saved in SCO."), "<>W")
+    // Always for today: today's Monday call line.
+    set sc = ##class(Packline.Actions).LogCall(id, note, .uid, .progress)
+    // savedInSco: the first new date as SCO's data API now returns it, with the record's full uid.
+    quit ..Reply(sc, $get(uid), $select('$isobject($get(progress)): "closed", progress.left.%Size(): "open", 1: "closed"), first, $get(progress))
 }
 
 ClassMethod Kpis() As %Status
@@ -537,6 +575,27 @@ ClassMethod ParseBody(content, Output body As %DynamicObject, type As %String = 
     }
     quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf("ref")) "ref must be text"
     quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf("date")) "date must be text"
+    // Several answers in one call: [{"ref", "date"} or {"ref", "onTime": true}], and "rest":
+    // "onTime" for every order the call asks about that has no answer yet.
+    set t = obj.%GetTypeOf("answers")
+    quit:'$listfind($listbuild("unassigned", "null", "array"), t) "answers must be a list like [{""ref"": ""9c2e279b"", ""date"": ""2026-12-17""}, {""ref"": ""26af9348"", ""onTime"": true}]"
+    if t = "array" {
+        set it = obj.answers.%GetIterator(), list = []
+        while it.%GetNext(, .a) {
+            if '$isobject(a) || 'a.%IsA("%DynamicObject") return "each answer must be an object with ref, and date or onTime"
+            if a.%GetTypeOf("ref") '= "string" return "each answer needs ref, the PO or shipment, as text"
+            set ontime = (a.%GetTypeOf("onTime") = "boolean") && a.onTime
+            if 'ontime && (a.%GetTypeOf("date") '= "string") return "answer "_a.ref_" needs a date like 2026-12-17, or onTime: true"
+            do list.%Push({"ref":($zstrip(a.ref, "<>WC")), "value":($select(ontime: "onTime", 1: $zstrip(a.date, "<>WC")))})
+        }
+        set body.answers = list
+    }
+    set t = obj.%GetTypeOf("rest")
+    quit:'$listfind($listbuild("unassigned", "null", "string"), t) "rest must be ""onTime"""
+    if t = "string" {
+        quit:obj.rest'="onTime" "rest must be ""onTime"""
+        set body.rest = "onTime"
+    }
     quit ""
 }
 
@@ -604,7 +663,7 @@ ClassMethod NoRoute(url As %String, method As %String) As %Boolean
 
 /// The issue as SCO now has it, or the error SCO gave (the request itself was checked
 /// already, so that is a 500).
-ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %DynamicObject = "") As %Status [ Private ]
+ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %DynamicObject = "", progress As %DynamicObject = "") As %Status [ Private ]
 {
     // What SCO now keeps for the issue, any kind (the mark-down lot issues SCO's KPI raises too),
     // read back after the change, so the answer says what was saved even when a step failed.
@@ -628,6 +687,8 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %Dyna
     if status = "" set status = want
     set out = {"uid":(uid), "status":(status), "note":(note)}
     if $isobject(saved) set out.savedInSco = saved
+    // A call: how many of the orders it asks about have an answer, and which are left.
+    if $isobject(progress) set out.asked = progress.asked, out.answered = progress.answered, out.left = progress.left
     write out.%ToJSON()
     quit $$$OK
 }

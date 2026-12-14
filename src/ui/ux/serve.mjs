@@ -40,13 +40,24 @@ export function serve(port = 0, { keep = false } = {}) {
       const m = path.match(/^issues\/([^/]+)\/(done|undo)$/) ?? path.match(/^suppliers\/([^/]+)\/(call)$/)
       if (m) {
         const uid = m[2] === "call" ? `DO-2026-12-11-call-${decodeURIComponent(m[1])}` : decodeURIComponent(m[1])
-        const answer = () => {
-          if (keep) status.set(uid, m[2] === "undo" ? "open" : "closed")
-          res.writeHead(200, { "Content-Type": "application/json" })
-          res.end(JSON.stringify({ uid, status: m[2] === "undo" ? "open" : "closed", note: m[2] === "call" ? "Call logged by Sam." : "" }))
-        }
-        // A call takes a moment, as SCO does: long enough for a double click to land twice.
-        return m[2] === "call" ? void setTimeout(answer, 300) : answer()
+        let raw = ""
+        req.on("data", (c) => (raw += c))
+        req.on("end", () => {
+          let body = {}
+          try { body = JSON.parse(raw || "{}") } catch { /* answered as an empty body */ }
+          // A call closes its line only once every order it asks about has an answer: here,
+          // when it answers the rest on time (Packline.Actions.LogCall).
+          const to = m[2] === "undo" ? "open" : m[2] === "call" && body.rest !== "onTime" ? "open" : "closed"
+          const answer = () => {
+            if (keep) status.set(uid, to)
+            res.writeHead(200, { "Content-Type": "application/json" })
+            res.end(JSON.stringify({ uid, status: to, note: m[2] === "call" && to === "closed" ? "Call logged by Sam." : "",
+                                     ...(m[2] === "call" ? { asked: 14, answered: to === "closed" ? 14 : (body.answers ?? []).length, left: to === "closed" ? [] : ["PO 714e5d52"] } : {}) }))
+          }
+          // A call takes a moment, as SCO does: long enough for a double click to land twice.
+          return m[2] === "call" ? void setTimeout(answer, 300) : answer()
+        })
+        return
       }
     }
     // Who is signed in: the screens are checked as Sam.

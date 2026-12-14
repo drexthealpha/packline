@@ -199,7 +199,7 @@ def test_fallback_partly_covered_orders_the_rest():
     assert ro["quantity"] == 70 and ro["by"] == "2026-12-17"
     assert (ro["supplierId"], ro["supplier"], ro["onTimePct"], ro["leadDays"], ro["arrives"]) == ("A", "Acme", 90.0, 6, "2026-12-17")
     assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, 30 from Best due Mon 14 Dec cover 30: order a backup "
-                    "of 70 now from Acme (90% on time for this part, about 6 days).")
+                    "of 70 now from Acme (90.0% on time for this part, about 6 days).")
 
 
 def test_fallback_only_poor_arrivals_orders_all():
@@ -212,7 +212,7 @@ def test_fallback_only_poor_arrivals_orders_all():
     assert ro["quantity"] == 100 and ro["covers"] == []
     assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, nothing you can count on arrives by Thu 17 Dec "
                     "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
-                    "from Acme (90% on time for this part, about 6 days). Also chase 40 from Best on PO P9 (carrier S9) (due Wed 9 Dec).")
+                    "from Acme (90.0% on time for this part, about 6 days). Also chase 40 from Best on PO P9 (carrier S9) (due Wed 9 Dec).")
 
 
 def test_best_source_falls_back_to_the_overall_record():
@@ -225,7 +225,7 @@ def test_best_source_falls_back_to_the_overall_record():
     row = {"productId": "X", "gap": 100, "cover": [_LATE]}
     ro = packweek.reorder(row, [_LATE], sources, {"A": "Acme", "B": "Best"}, "2026-12-11", "2026-12-18")
     assert (ro["supplier"], ro["onTimePct"], ro["onTimeFor"]) == ("Best", 90.0, "all")
-    assert "from Best (90% on time overall, about 5 days)" in board.short_next_step(dict(row, reorder=ro))
+    assert "from Best (90.0% on time overall, about 5 days)" in board.short_next_step(dict(row, reorder=ro))
 
 
 def test_part_sources_match_a_plain_count(dataset, data):

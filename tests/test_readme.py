@@ -102,7 +102,7 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     quoted = re.search(r'"(Mark down the [^"]+)"', text).group(1)
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     assert re.sub(r"\s+", " ", quoted) == card["headline"]
-    share = re.search(r"(\d+)% of stock can't go to stores", text).group(1)
+    share = re.search(r"([\d.]+)% of stock can't go to stores", text).group(1)
     assert f"{share}% of stock can't go to stores" in card["details"][1]
     lots = re.search(r"Sam prices those (\d+) lots down", text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]

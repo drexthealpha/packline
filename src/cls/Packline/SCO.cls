@@ -122,7 +122,8 @@ ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
 }
 
 /// The eight KPIs Packline posts, as SCO reports them:
-/// [{"name", "label", "value", "raw", "base", "watching", "warning"}].
+/// [{"name", "label", "value", "raw", "base", "watching", "warning"}], and for a percentage
+/// "exact" (raw / base, one decimal) beside SCO's rounded "value".
 ClassMethod Kpis() As %DynamicArray
 {
     set out = []
@@ -135,6 +136,12 @@ ClassMethod Kpis() As %DynamicArray
             set v = ..KpiValue(name).values.%Get(0)
             set row.value = v.value
             if $isobject(v.details) set row.raw = v.details.rawValue, row.base = v.details.baseValue
+            // A percentage: SCO's value is rounded up to a whole number (1,989 of 2,455: 82).
+            // exact is raw / base to one decimal (81.0), the figure every page shows.
+            if (row.valueType = "percentage") && +row.base {
+                do row.%Set("exact", +$fnumber(100 * row.raw / row.base, "", 1), "number")
+                set row.valueIs = "SCO's rounded value; exact is raw / base to one decimal"
+            }
         } catch ex {
             set row.error = ex.DisplayString()
         }

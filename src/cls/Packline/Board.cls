@@ -86,7 +86,20 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             sts = [status.get(u) or {} for u in a["uids"]]
             a["status"] = "closed" if sts and all(x.get("status") == "closed" for x in sts) else (sts[0].get("status") or None)
             a["note"] = sts[0].get("note") if sts else None
-        # The supplier card counts only the calls still open (a logged call closed its issue).
+        # The answers each call has had so far (Packline.Actions.Answer): a call line stays open
+        # until every order it asks about has one, so the card counts suppliers still to answer.
+        g = iris.gref("^Packline")
+        answered = {}
+        for s in b["suppliers"]:
+            k, n = "", 0
+            while True:
+                k = g.order(["Answers", board.SNAPSHOT, s["supplierId"], k])
+                if k is None:
+                    break
+                n += 1
+            answered[s["supplierId"]] = n
+        b["callAnswers"] = answered
+        # The supplier card counts only the calls still open (a call line closes once answered).
         board.calls_logged(b)
         # The last call logged per supplier, from the closed call lines in SCO.
         for s in b["suppliers"]:
@@ -94,8 +107,13 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
                      and (k.endswith("-call-" + s["supplierId"]) or k.startswith("CALL-") and ("-" + s["supplierId"] + "-") in k)]
             calls.sort(key=lambda c: c.get("closed") or "")
             s["lastCall"] = {"when": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None
-            # One rule for "who to call" on Monday and Suppliers: called today.
-            s["called"] = any(c["uid"].startswith(("DO-" + board.SNAPSHOT + "-", "CALL-" + board.SNAPSHOT + "-")) for c in calls)
+            # One rule for "who to call" on Monday and Suppliers: called today, every order it
+            # asks about answered (its call line closed); a supplier with no call line, called.
+            line = status.get("DO-" + board.SNAPSHOT + "-call-" + s["supplierId"])
+            s["called"] = (line.get("status") == "closed" if line
+                           else any(c["uid"].startswith("CALL-" + board.SNAPSHOT + "-") for c in calls))
+            s["asked"] = s["openPOsDueSoon"] + s["overdueInTransit"]
+            s["answered"] = answered.get(s["supplierId"], 0)
     if errors:
         b["scoErrors"] = errors
     return json.dumps(b)
@@ -119,7 +137,10 @@ ClassMethod SupplierJson(supplierId As %String, asof As %String = "2026-12-11") 
     import iris
     from packline import board, scdata
 
-    return json.dumps(board.supplier_detail(scdata.load(iris), supplierId, asof))
+    d = board.supplier_detail(scdata.load(iris), supplierId, asof)
+    # The answers its calls have had today (a date, or "onTime"), by full ref.
+    d["answers"] = json.loads(iris.cls("Packline.Actions").Answers(supplierId)._ToJSON())
+    return json.dumps(d)
 }
 
 }

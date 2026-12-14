@@ -149,7 +149,7 @@ def markdown_share(expiring):
     m = expiring.get("summary") or {}
     b = expiring.get("baskets") or {}
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    share = (f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits")
+    share = (f"{plain.pct(m['pctUnits'])} of stock" if m.get("pctUnits")
              else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
     where = "fits no store or basket" if b.get("units") else "can't go to stores"
     return f"{w}-day rule: {share} {where}."
@@ -166,7 +166,7 @@ def markdown_context(expiring):
     m = expiring.get("summary") or {}
     b = expiring.get("baskets") or {}
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    share = (f"{round(m['pctUnits'])}% of stock" if m.get("pctUnits")
+    share = (f"{plain.pct(m['pctUnits'])} of stock" if m.get("pctUnits")
              else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
     where = "fits no store or basket" if b.get("units") else "can't go to stores"
     return f"Context: under the {w}-day rule, {share} {where} in all." + (f" {why}" if why else "")
@@ -196,7 +196,7 @@ def markdown_value_line(m):
     """'The whole mark-down: $344,561 at cost, 50% of the stock's value.' or None."""
     if not m.get("value"):
         return None
-    return f"The whole mark-down: {plain.money0(m['value'])} at cost, {round(m['pctValue'])}% of the stock's value."
+    return f"The whole mark-down: {plain.money0(m['value'])} at cost, {plain.pct(m['pctValue'])} of the stock's value."
 
 
 def markdown_face_step(expiring):
@@ -235,7 +235,7 @@ def markdown_rule(expiring):
     else:
         return f"Rule used: {stores}."
     # Rounded as the headline rounds it (markdown_summary's one decimal, then whole).
-    share = f"{round(round(100.0 * units / total, 1))}% of stock" if total else plain.count(units, "unit")
+    share = f"{plain.pct(round(100.0 * units / total, 1))} of stock" if total else plain.count(units, "unit")
     return f"{rule} {other}: {share} ({plain.money0(value)})."
 
 
@@ -260,8 +260,8 @@ def expiring_text(expiring, week):
     m = expiring.get("summary") or {}
     md_units = b.get("markdownUnits", expiring["unitsExpiring"])
     md_value = b.get("markdownValue", expiring["valueExpiring"])
-    share = f"{round(m['pctUnits'])}% of stock: " if m.get("pctUnits") else ""
-    of_value = f" ({round(m['pctValue'])}% of its value)" if m.get("pctValue") else ""
+    share = f"{plain.pct(m['pctUnits'])} of stock: " if m.get("pctUnits") else ""
+    of_value = f" ({plain.pct(m['pctValue'])} of its value)" if m.get("pctValue") else ""
     wk = this_week(m)
     if wk:
         # This week's job first; the size of the whole mark-down after it, as context.
