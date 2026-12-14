@@ -15,7 +15,7 @@ ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Out
         set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(asof, 0))
         set it = b.actionItems.%GetIterator()
         while it.%GetNext(, .item) {
-            // Lines about an event with its own issue (HUM-, EXP-) point at it: not filed again.
+            // Lines about an event with its own issue (a damp spell's HUM-, SCO's lot issues) point at it: not filed again.
             continue:$extract(item.uid, 1, 3)'="DO-"
             continue:##class(Packline.Humidity).IssueExists(item.uid)
             $$$ThrowOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
@@ -146,7 +146,7 @@ ClassMethod Statuses(prefix As %String = "") As %DynamicObject
     set out = {}
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, status, resolutionNote, COALESCE(closeTime, lastUpdatedTime) AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'EXP-'")
+        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'")
     while rs.%Next() {
         continue:(prefix'="")&&($extract(rs.uid, 1, $length(prefix))'=prefix)
         set row = {"status":(rs.status), "note":(rs.resolutionNote), "closed":(rs.closeTime)}

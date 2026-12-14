@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 from collections import defaultdict
 
@@ -292,6 +293,16 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     texts = [weather.issue_text(s) for s in spells]
     texts += [lots.issue_text(l) for l in lots.reached_alert(data["productInventory"], "2026-12-11")]
     assert len(texts) > len(spells)
+    # SCO's lot issues (issueKpi), each worded with its item, units and expiry (kpi_issue):
+    # no two alike, so the 54 mark-down issues no longer all carry the KPI's text.
+    names = {p["uid"]: p["Name"] for p in data["products"]}
+    md = lots.markdown_order(data["productInventory"], data["products"], data["purchaseOrderLines"], "2026-12-11")
+    words = [lots.kpi_issue("StockExpiringRate", l, names[l["productId"]]) for l in md]
+    assert len(words) == 54 and len({w["description"] for w in words}) == 54
+    assert words[0]["description"] == ("Mark down 2,190 Cranberry Granola Bars (6 ct): 1 day left (expires Sat 12 Dec), "
+                                       "too late for stores. SCO record " + md[0]["lotId"][:8] + ".")
+    assert all(len(w["issueData"]) <= 512 and json.loads(w["issueData"])["owner"] == "Sam" for w in words)
+    texts += [w["description"] for w in words]
     for t in texts:
         assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])(?<![A-Z][a-z]{2} )\d{4,}(?![\w])", t), t
 

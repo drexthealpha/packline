@@ -202,7 +202,7 @@ export type Board = {
   shipRule: { windowDays: number; day21Ships: boolean; text: string }
   humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
-  /** Packline's seven Business KPIs as SCO reports them (null off the stack, and in a preview). */
+  /** Packline's eight Business KPIs as SCO reports them (null off the stack, and in a preview). */
   kpis?: Kpi[] | null
   scoErrors?: string[]
 }

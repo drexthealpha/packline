@@ -10,7 +10,7 @@
       <SourcesRoot>src</SourcesRoot>
       <Resource Name="Packline.PKG" Directory="cls"/>
       <!-- Data, web application (/packline, serving src/web), cubes, issues, dashboard,
-           hourly service and the seven Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
+           hourly service and the eight Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
       <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">
         <Arg>${root}</Arg>
       </Invoke>

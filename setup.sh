@@ -187,15 +187,18 @@ for f in $([ "$IPM" = 1 ] || echo kpi/*.json); do
 done
 echo "  values: curl -u $USER_PW $BASE/packline/kpis"
 
-# StockExpiringRate has issueKpi: SCO's own task (every minute) raises one issue per lot in
-# the KPI and closes it when the lot leaves. Run once now so the issues are there at once.
-say "Issues SCO raises from its KPIs"
-isc SC <<'OS' | grep -E "^ +[A-Za-z]" || true
+# StockExpiringRate and StockPackFirst have issueKpi: SCO's own task (every minute) raises one
+# issue per lot in the KPI and closes it when the lot leaves. Run once now so the issues are
+# there at once; then each gets its own words (Packline.LotIssues), not just the KPI's.
+if [ "$IPM" = 0 ]; then
+  say "Issues SCO raises from its KPIs"
+  isc SC <<'OS' | grep -E "^ +[A-Za-z0-9]" || true
 set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask()
-set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate' AND status <> 'closed'") do rs.%Next()
-write "  StockExpiringRate: ", +rs.n, " open issue(s), one per lot that can no longer go to stores", !
+set sc = ##class(Packline.Setup).WordLotIssues()
+if $system.Status.IsError(sc) { write "  ", $system.Status.GetErrorText(sc), ! }
 halt
 OS
+fi
 
 # A new journal file, and a wait until IRIS has compressed the one the KPIs and issues filled
 # (some 16 MB to 1). Then the install's earlier journal files go: no transaction is open

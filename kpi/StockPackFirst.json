@@ -1,0 +1,31 @@
+{
+  "name": "StockPackFirst",
+  "label": "Stock to pack first",
+  "description": "Units on hand within 30 days of expiry that can still ship to stores, as a share of units on hand",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 5,
+  "warningThreshold": 15,
+  "issueKpi": true,
+  "defaultIssueSeverity": 3,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineStock",
+    "kpiMeasure": "units",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[expiry].[H1].[band].&[PackFirst]"
+    ],
+    "baseConditions": [
+      "[onHand].[H1].[flag].&[Yes]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "item",
+        "label": "Item",
+        "cubeDimension": "[item].[H1].[name]"
+      }
+    ]
+  }
+}

@@ -26,12 +26,13 @@ OUT = os.path.join(HERE, "fixtures")
 
 
 def sco_view(b):
-    """What Packline.Board adds on the stack, read back from SCO: the seven Business KPIs
+    """What Packline.Board adds on the stack, read back from SCO: the eight Business KPIs
     (worked out here from the same counts) and each line's issues, all open."""
     sup = b["suppliers"]
     delivered = sum(s["delivered"] for s in sup)
     late = sum(s["lateDeliveries"] for s in sup)
     damp = sum(s["hours"] for s in b["humidity"]["spells"]) if b.get("humidity") else 0
+    pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
     b["kpis"] = [
         {"name": "SupplierOnTimeRate", "label": "Supplier on-time delivery (vs PO requested date)",
          "value": round(100 * (delivered - late) / delivered), "raw": delivered - late, "base": delivered,
@@ -41,6 +42,9 @@ def sco_view(b):
         {"name": "StockExpiringRate", "label": "Stock too late for stores",
          "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
          "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},
+        {"name": "StockPackFirst", "label": "Stock to pack first",
+         "value": round(100 * pack / b["expiring"]["unitsOnHand"]), "raw": pack,
+         "base": b["expiring"]["unitsOnHand"], "watching": 5, "warning": 15, "valueType": "percentage"},
         {"name": "LateStoreOrders", "label": "Late store orders", "value": b["lateSalesOrders"]["count"],
          "watching": 20, "warning": 50, "valueType": "raw"},
         {"name": "RevenueByBasket", "label": "Revenue booked by basket", "value": round(b["revenue"]["total"]),
@@ -123,24 +127,25 @@ def main():
                        "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "OutdoorHumidityHigh",
                        "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
                        "nextStep": "Watch only: check the dock area. Act when a damp-air issue is raised."})
-    for lot in reversed(lots.reached_alert(inv, ASOF)):
-        issues.append({"uid": "EXP-" + lot["lotId"], "kind": "packFirst", "description": lots.issue_text(lot),
+    # What SCO's KPI task raises for its two lot KPIs (issueKpi): one issue per lot, each worded
+    # by Packline.LotIssues (packline.lots.kpi_issue), as Packline.API.Issues returns them.
+    names = {p["productId"]: p["name"] for p in b["nextLots"]}
+    for i, lot in enumerate(reversed(lots.reached_alert(inv, ASOF))):
+        w = lots.kpi_issue("StockPackFirst", lot, names.get(lot["productId"]))
+        d = json.loads(w["issueData"])
+        issues.append({"uid": f"KPI-PF-{i + 1:04d}", "kind": "packFirst", "description": w["description"],
                        "severity": 3, "objectType": "ProductInventory", "objectId": lot["lotId"],
-                       "trigger": "PacklinePackFirst", "status": "open", "note": "", "closed": "",
-                       "owner": "Pickers", "nextStep": f"Pick these {lot['productId']} units (SCO record {lot['lotId'][:8]}) first for store orders until {plain.day(lot['lastShipDate'])}.",
-                       "productId": lot["productId"], "quantity": lot["quantity"],
-                       "expirationDate": lot["expirationDate"]})
-    # What SCO's KPI task raises for StockExpiringRate (issueKpi): one issue per lot that can
-    # no longer go to stores, worded as Packline.API.Issues words it.
+                       "trigger": "StockPackFirst", "status": "open", "note": "", "closed": "",
+                       "owner": d["owner"], "nextStep": d["nextStep"], "productId": lot["productId"],
+                       "quantity": lot["quantity"], "expirationDate": lot["expirationDate"]})
     for i, lot in enumerate(b["expiring"]["markdown"]):
-        issues.append({"uid": f"KPI-{i + 1:04d}", "kind": "kpi",
-                       "description": f"Too late for stores, mark down: {lot['productId']}, {plain.num(lot['quantity'])} units "
-                                      f"(SCO record {lot['lotId'][:8]}), expires {plain.day(lot['expirationDate'])}.",
+        w = lots.kpi_issue("StockExpiringRate", lot, lot["name"])
+        d = json.loads(w["issueData"])
+        issues.append({"uid": f"KPI-{i + 1:04d}", "kind": "kpi", "description": w["description"],
                        "severity": 2, "objectType": "ProductInventory", "objectId": lot["lotId"],
                        "trigger": "StockExpiringRate", "status": "open", "note": "", "closed": "",
-                       "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue by itself once the lot is gone or expired.",
-                       "productId": lot["productId"], "quantity": lot["quantity"],
-                       "expirationDate": lot["expirationDate"]})
+                       "owner": d["owner"], "nextStep": d["nextStep"], "productId": lot["productId"],
+                       "quantity": lot["quantity"], "expirationDate": lot["expirationDate"]})
     for a in b["actionItems"]:      # Packline.Board fills in SCO's mark-down issues on the stack
         if a["kind"] == "expiring":
             a["uids"] = [f"KPI-{i + 1:04d}" for i in range(len(b["expiring"]["markdown"]))]

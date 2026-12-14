@@ -183,11 +183,45 @@ def reached_alert(inventory, asof, window=SHIP_WINDOW_DAYS):
     return [l for item in sorted(by_item) for l in sorted(by_item[item], key=_fefo_key)]
 
 
-def issue_text(lot):
-    """The SCO issue for one lot to pack first (Packline.Lots.RaiseAlertIssues writes the same)."""
+# The two SCO Business KPIs that raise one issue per lot (issueKpi): SCO's own KPI task raises
+# and closes them; Packline writes each one's words (kpi_issue) through SCO's issue API.
+LOT_KPIS = {"StockExpiringRate": "markdown", "StockPackFirst": "packFirst"}
+
+
+def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
+    """The words of one lot issue SCO's KPI raised, which otherwise carries only the KPI's
+    general description: {"description", "issueData"}. The description (SCO keeps 128
+    characters) says which item, how many units, the expiry and what to do; issueData (JSON,
+    512 characters) adds who acts, the next step and the lot's fields for the pages.
+    lot: lot_view() of the impacted stock row; name: the item's name."""
+    import json
     from . import plain
-    return (f"Pack first: {lot['productId']}, {plain.num(lot['quantity'])} units (SCO record {lot['lotId'][:8]}). "
-            f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['lastShipDate'])}.")
+    from .board import sco_description
+    rec = f"SCO record {lot['lotId'][:8]}."
+    qty = plain.num(lot["quantity"])
+    exp = plain.day(lot["expirationDate"])
+    item = name or lot["productId"]      # the item id is in issueData and on the issue's object
+    if LOT_KPIS[kpi] == "packFirst":
+        last = plain.day(lot["lastShipDate"])
+        text = f"Pack first: {qty} {item}, expires {exp}; ships to stores until {last}."
+        owner = "Pickers"
+        step = (f"Pick these {qty} units first for store orders until {last}. SCO closes this issue "
+                f"when the lot is used up or can no longer ship.")
+    else:
+        left = plain.count(lot["daysLeft"], "day")
+        text = f"Mark down {qty} {item}: {left} left (expires {exp}), too late for stores."
+        owner = "Sam"
+        step = (f"Mark these {qty} units down or sell them locally before {exp}. Stores take only lots "
+                f"with more than {window} days left. SCO closes this issue once the lot is gone or expired.")
+    data = {"owner": owner, "nextStep": step, "raisedBy": f"SCO KPI {kpi}", "wordedBy": "Packline",
+            "productId": lot["productId"], "quantity": lot["quantity"],
+            "expirationDate": lot["expirationDate"], "lastShipDate": lot["lastShipDate"]}
+    return {"description": sco_description("", f"{text} {rec}"), "issueData": json.dumps(data)}
+
+
+def issue_text(lot, name=None):
+    """The pack-first words of one lot (kpi_issue's description), as SCO shows them."""
+    return kpi_issue("StockPackFirst", lot, name)["description"]
 
 
 def unit_costs(po_lines):

@@ -3,7 +3,8 @@
 ///   minDays      = the ship window, Window(): 21 by default, 20 with ^Packline("Day21Ships")
 ///   removal date = expiry - minDays: from that day a lot cannot ship (Next skips it)
 ///   last day to ship = removal date - 1: the last day Next offers the lot
-///   alert date   = expiry - 30 days: from that day a lot is packed first
+///   alert date   = expiry - 30 days: from that day a lot is packed first (SCO's KPI
+///                  StockPackFirst raises one issue per such lot; Packline.LotIssues words it)
 /// Shippable lots go out in expiry order, then by lot id.
 Class Packline.Lots
 {
@@ -25,12 +26,15 @@ ClassMethod Window() As %Integer
 
 /// After the ship rule changes: SCO's stock cube and the issues its stock KPIs raise follow
 /// at once (SCO's own KPI task closes the issues of lots that left a KPI and raises the new
-/// ones), and so do the day's "Do first" issues.
+/// ones; their words, which name the rule, are written again), and so do the day's "Do
+/// first" issues.
 ClassMethod ApplyRule() As %Status
 {
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineStock", 0, 0))
     $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
     $$$QuitOnError(..ReopenBack("StockExpiringRate", "TooLate"))
+    $$$QuitOnError(..ReopenBack("StockPackFirst", "PackFirst"))
+    $$$QuitOnError(##class(Packline.LotIssues).Describe(1))
     $$$QuitOnError(##class(Packline.Actions).Reconcile())
     quit ##class(Packline.Actions).Raise()
 }
@@ -129,32 +133,6 @@ ClassMethod View(uid, location, quantity, exp, expAt, today As %Integer, minDays
     set lot.state = $select(+quantity <= 0: "empty", e <= today: "expired",
                             last < today: "remove", e - ..#ALERTDAYS <= today: "alert", 1: "good")
     quit lot
-}
-
-/// Opens one "pack first" issue per lot that has reached its alert date and can still
-/// ship; a lot already raised (same uid) is skipped, so each lot is raised once.
-ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output raised As %Integer) As %Status
-{
-    set raised = 0, today = $zdateh(asof, 3), sc = $$$OK
-    set rs = ##class(%SQL.Statement).%ExecDirect(,
-        "SELECT uid, productId, siteLocationId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp"
-        _" FROM SC_Data.ProductInventory WHERE quantity > 0 AND expirationDate IS NOT NULL")
-    if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
-    while rs.%Next() {
-        set lot = ..View(rs.uid, rs.siteLocationId, rs.quantity, rs.exp, "", today, ..Window())
-        continue:lot.state'="alert"
-        set uid = "EXP-"_rs.uid
-        continue:##class(Packline.Humidity).IssueExists(uid)
-        // Same words as packline.lots.issue_text: plain dates, thousands separators.
-        set text = "Pack first: "_rs.productId_", "_$fnumber(+rs.quantity, ",")_" units (SCO record "_$extract(rs.uid, 1, 8)_"). Expires "
-            _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.lastShipDate, 3))_"."
-        // No Business KPI stands behind this rule: raised as an API issue, as the Do first lines are.
-        set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "PacklinePackFirst",
-            "Pickers", "Pick these "_rs.productId_" units (SCO record "_$extract(rs.uid, 1, 8)_") first for store orders until "_..Day($zdateh(lot.lastShipDate, 3))_".", "", "API")
-        if $$$ISERR(sc) quit
-        set raised = raised + 1
-    }
-    quit sc
 }
 
 /// $H date -> "Tue 15 Dec" in the data's year, "Fri 14 Jan 2028" in any other, as on the screens.

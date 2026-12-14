@@ -24,7 +24,7 @@ Method TestOneOnTimeNumber()
     do $$$AssertEquals(v.details.rawValue, onTime, "KPI raw = on-time deliveries")
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
     do $$$AssertEquals(b.suppliers.%Get(0).onTimeSource, "SCO KPI SupplierOnTimeRate")
-    do $$$AssertEquals(b.kpis.%Size(), 7, "seven Business KPIs read back")
+    do $$$AssertEquals(b.kpis.%Size(), 8, "eight Business KPIs read back")
 }
 
 /// "Done" closes the line's issue in SCO with the note, "Not done" opens it again.

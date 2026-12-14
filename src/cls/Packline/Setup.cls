@@ -37,7 +37,21 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
     $$$QuitOnError(..Run(data, root))
     $$$QuitOnError(..Kpis(root_"kpi/"))
     write "Issues SCO raises from its KPIs", !
-    quit ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask()
+    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    quit ..WordLotIssues()
+}
+
+/// After SCO's KPI task raised its lot issues: each gets its own words (Packline.LotIssues),
+/// and the counts are printed.
+ClassMethod WordLotIssues() As %Status
+{
+    set sc = ##class(Packline.LotIssues).Describe(, .n)
+    for kpi = "StockExpiringRate", "StockPackFirst" {
+        &sql(SELECT COUNT(*) INTO :open FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+        write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " too late for stores"), !
+    }
+    write "  ", +$get(n), " of them given their own words (item, units, expiry, next step)", !
+    quit sc
 }
 
 ClassMethod Remap(src As %String, dst As %String) As %Status [ Language = python ]
@@ -106,10 +120,10 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     do ..Weather()
     write "Building cube PacklineHumidity", !
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
-    write "Raising pack-first issues for lots at their alert date", !
-    set sc = ##class(Packline.Lots).RaiseAlertIssues(, .lots)
-    if $$$ISERR(sc) write "  could not raise them: ", $system.Status.GetErrorText(sc), !
-    if $$$ISOK(sc) write "  ", lots, " issue(s) raised", !
+    // Earlier releases raised the pack-first issues themselves (EXP-...); SCO's StockPackFirst
+    // KPI raises them now, so any still open from such an install are closed, saying why.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE uid %STARTSWITH 'EXP-' AND status <> 'closed'")
+    while rs.%Next() { do ##class(Packline.SCO).CloseIssue(rs.uid, "Replaced by the issue SCO's KPI StockPackFirst raises for this lot.") }
     write "Raising one SCO issue per ""Do first"" line, with owner and next step", !
     set sc = ##class(Packline.Actions).Raise(, .lines)
     if $$$ISERR(sc) write "  could not raise them: ", $system.Status.GetErrorText(sc), !

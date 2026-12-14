@@ -13,7 +13,7 @@
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /suppliers/SUP-0005/call {"note"}   log a call: closes the supplier's "Call" line in SCO
-///   GET  /kpis                               Packline's seven Business KPIs, as SCO reports them
+///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
 ///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
@@ -211,38 +211,23 @@ ClassMethod Supplier(id As %String) As %Status
 }
 
 /// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, HUMO-... one
-/// low-severity watch issue per spell of outdoor humidity at 85% or more, EXP-... one
-/// per lot to pack first, DO-... one per "Do first" line, CALL-... a call logged; and the
-/// issues SCO itself raises from the StockExpiringRate KPI (issueKpi: one per lot that can
-/// no longer go to stores, closed by SCO when the lot leaves the KPI). Each with its SCO
-/// status, resolution note, owner and next step.
+/// low-severity watch issue per spell of outdoor humidity at 85% or more, DO-... one per "Do
+/// first" line, CALL-... a call logged; and the issues SCO itself raises from the lot KPIs
+/// (issueKpi: StockExpiringRate, one per lot too late for stores, kind "kpi"; StockPackFirst,
+/// one per lot to pick first, kind "packFirst"; SCO closes each when its lot leaves the KPI).
+/// Each with its SCO status, resolution note, owner and next step (from issueData).
 ClassMethod Issues() As %Status
 {
     set out = []
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
-        _" OR (triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate') ORDER BY ID DESC")
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
+        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst')) ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "EXP":"packFirst", "CALL":"call", "DO":"doFirst", :"kpi")
-        if kind = "kpi" {
-            // SCO's description is the KPI's; say which lot it is, as the other issues do.
-            set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
-            set desc = rs.description
-            set row = {"uid":(rs.uid), "kind":"kpi", "description":(desc), "severity":(+rs.severity),
-                       "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
-                       "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
-                       "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue by itself once the lot is gone or expired."}
-            if lot.%Next() {
-                set row.description = "Too late for stores, mark down: "_lot.productId_", "_$fnumber(+lot.quantity, ",")_" units (SCO record "_$extract(rs.impactedObjectId, 1, 8)_"), expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_"."
-                // The page groups the lot issues by expiry week, with a value and a mark-down order.
-                set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
-            }
-            do out.%Push(row)
-            continue
-        }
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", :"")
+        if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
                    "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
@@ -253,10 +238,13 @@ ClassMethod Issues() As %Status
             // SCO's description holds whole sentences that fit its 128 characters; the full
             // line, when longer, is kept in issueData.
             if data.text '= "" set row.description = data.text
+            // A lot issue: its lot, as Packline.LotIssues wrote it, for the page's grouping.
+            if data.productId '= "" set row.productId = data.productId, row.quantity = +data.quantity, row.expirationDate = data.expirationDate
         } catch { }
         // The damp-air SOP: the analysis SCO keeps on the issue (Packline.DampAirSOP).
         if kind = "damp" set row.workflow = ##class(Packline.Workflow).Latest(rs.uid)
-        if kind = "packFirst" {
+        if ((kind = "kpi") || (kind = "packFirst")) && (row.productId = "") {
+            // Not worded yet (SCO raised it after the last hourly run): the lot from SC_Data.
             set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)
             if lot.%Next() set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
         }

@@ -38,7 +38,7 @@ Method TestShipRuleSetting()
         set ^Packline("Day21Ships") = 1
         do $$$AssertEquals(##class(Packline.Lots).Window(), 20)
         do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11").lot.expirationDate, "2027-01-01")
-        do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "Later")
+        do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "PackFirst")
         do $$$AssertEquals(##class(Packline.API).CheckSettings("{""day21Ships"": 1}", "application/json", .v), "day21Ships must be true or false")
         do $$$AssertEquals(##class(Packline.API).CheckSettings("{""day21Ships"": true}", "application/json", .v), "")
         do $$$AssertEquals(v("Day21Ships"), 1)
@@ -95,16 +95,35 @@ Method TestLotApiArguments()
     do $$$AssertNotTrue(##class(Packline.Lots).Known("NOPE"), "NOPE is not")
 }
 
-/// Every issue Packline files under triggerType KPI names a Business KPI SCO has; the
-/// pack-first issues have no KPI behind them and are filed as API issues.
-Method TestIssuesFiledUnderRealKpis()
+/// Every issue Packline files under triggerType KPI names a Business KPI SCO has. The lot
+/// issues are SCO's own (issueKpi on StockExpiringRate and StockPackFirst), one per lot of
+/// each KPI's band, and each says its item, units, expiry and next step, not the KPI's text.
+Method TestLotIssuesComeFromKpisWithTheirOwnWords()
 {
-    do $$$AssertStatusOK(##class(Packline.Lots).RaiseAlertIssues(, .raised))
-    &sql(SELECT COUNT(*), MAX(%EXACT(triggerType)), MAX(%EXACT(triggerObjectId)) INTO :n, :type, :trigger FROM SC_Data.Issue WHERE uid %STARTSWITH 'EXP-')
-    do $$$AssertTrue(n > 0, n_" pack-first issues")
-    do $$$AssertEquals(type, "API", "pack-first issues are API issues")
-    do $$$AssertEquals(trigger, "PacklinePackFirst")
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI' AND (uid %STARTSWITH 'HUM' OR uid %STARTSWITH 'EXP-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-')")
+    do $$$AssertStatusOK(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    do $$$AssertStatusOK(##class(Packline.LotIssues).Describe())
+    for kpi = "StockExpiringRate", "StockPackFirst" {
+        set band = $case(kpi, "StockPackFirst":"PackFirst", :"TooLate")
+        set lots = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT quantity, expirationDate FROM SC_Data.ProductInventory WHERE quantity > 0")
+        while rs.%Next() { set:##class(Packline.Cube.Util).ExpiryBand(rs.expirationDate, rs.quantity)=band lots = lots + 1 }
+        &sql(SELECT COUNT(*), COUNT(DISTINCT description) INTO :n, :texts FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+        do $$$AssertTrue(lots > 0, kpi_": "_lots_" lots in band "_band)
+        do $$$AssertEquals(n, lots, kpi_": one open issue per lot")
+        &sql(SELECT description INTO :generic FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = :kpi)
+        &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed' AND description = :generic)
+        do $$$AssertEquals(same, 0, kpi_": no issue keeps the KPI's general text")
+        do $$$AssertTrue(texts > (n / 2), kpi_": "_texts_" different texts for "_n_" issues")
+    }
+    &sql(SELECT TOP 1 description, issueData INTO :d, :x FROM SC_Data.Issue WHERE triggerObjectId = 'StockPackFirst' AND status <> 'closed')
+    do $$$AssertTrue(d [ "Pack first: ", d)
+    set data = ##class(%DynamicObject).%FromJSON(x)
+    do $$$AssertEquals(data.owner, "Pickers")
+    do $$$AssertTrue(data.productId '= "" && (data.quantity > 0) && (data.expirationDate '= ""), "the lot is in issueData")
+    // SCO's KPI task keeps the words on its next run.
+    do $$$AssertStatusOK(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND status <> 'closed' AND NOT (description %STARTSWITH 'Pack first: '))
+    do $$$AssertEquals(same, 0, "SCO's next KPI run keeps the words")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI'")
     while rs.%Next() {
         do $$$AssertTrue(##class(%File).Exists("/opt/packline/kpi/"_rs.kpi_".json"), rs.kpi_" is a KPI in kpi/")
     }

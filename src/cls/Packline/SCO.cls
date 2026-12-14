@@ -118,12 +118,12 @@ ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
     quit ..Status(res)
 }
 
-/// The seven KPIs Packline posts, as SCO reports them:
+/// The eight KPIs Packline posts, as SCO reports them:
 /// [{"name", "label", "value", "raw", "base", "watching", "warning"}].
 ClassMethod Kpis() As %DynamicArray
 {
     set out = []
-    for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
+    for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
         set row = {"name":(name)}
         try {
             set def = ..KpiDefinition(name)
