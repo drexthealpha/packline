@@ -32,14 +32,14 @@ in IRIS. The image's admin, `superuser`/`SYS`, stays for the IRIS BI dashboard a
 
 ## How to read the Plan page
 
-The data stops on Fri 11 Dec 2026, so "today" on every page is that Friday.
-**Plan** shows up to six cards, in the order to act: a headline, who acts, and **Next**, the one
-thing to do first. **Details** holds the reasons and numbers. **Done** closes the card's SCO issue.
-A red **High** badge means a manager should decide.
+The contest data stops on Fri 11 Dec 2026, so "today" on every page is that Friday.
+**Plan** shows a few cards in the order to act. Each says what to do, who does it, and **Next**:
+the one thing to do first. **Details** holds the reasons and the numbers. **Done** closes the
+card's SCO issue. A red **High** badge means a manager should decide.
 
-**The mark-down card is large on purpose.** About half the stock has 21 days or fewer left, so
-no store will take it. The card says the rule it uses and, beside it, the size under the other
-setting: 53% if baskets follow the stores' rule (the default), 48% if baskets may take lots with
+**The mark-down card is large on purpose.** About half the stock is too close to its expiry date
+for stores to take. The card says which rule it counts by and, beside it, the size under the
+other setting, so a manager sees both: 53% by default, 48% if gift baskets may take lots with
 over 14 days left.
 
 ## A 5-minute walk for reviewers
@@ -48,10 +48,10 @@ After a fresh `./setup.sh`:
 
 1. **Plan**: card 1 reads "82 store orders are late". **Short on the shelf** below reads
    "104 short now", "4,380 on the way", "91% likely in today".
-2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done (closed in SCO).
-3. **Issues**: it is closed; SCO raised one issue per lot to mark down (54) and to pick first (10).
-4. **Suppliers**: on Prairie Crunch Snacks tap **Call**: 11 purchase orders (3,203 units) owed by Fri 18 Dec.
-   Give PO 9c2e279b a new date, tap **Log the call**: the row says "Called".
+2. On card 2 (pull expired stock), tap **Done**. Reload: it stays done, because SCO closed its issue.
+3. **Issues**: it is closed there. SCO also raised one issue per lot to mark down or pick first.
+4. **Suppliers**: on Prairie Crunch Snacks tap **Call**. Give PO 9c2e279b a new date and tap
+   **Log the call**: the row says "Called".
 5. **Check that date in SCO.** Pages show an id's first 8 characters; use the full id, or
    `%STARTSWITH` in SQL (`uid = '9c2e279b'` finds nothing):
 
@@ -61,20 +61,20 @@ After a fresh `./setup.sh`:
    ```
 
    Both show `committedDeliveryDate` as the date you gave. (A shipment's new date is its `updatedEta`.)
-6. **Lots**: pick Gingerbread Cookies (PART004). The next lot is 93 units expiring 4 Jan; it ships until
-   Sun 13 Dec. **Pick plan** for 150 takes three lots and skips the 1 January lot, which has exactly 21 days left.
-7. **Weather** (recorded forecast): damp air from Tue 06:00. On **Issues**, the damp-air issue lists three
-   responses from SCO's workflow.
-8. **IRIS BI dashboard** (menu; sign in as `superuser`): Golden Oven Bakery has 186 deliveries on time, 106 late.
+6. **Lots**: pick Gingerbread Cookies (PART004). The next lot to ship expires 4 Jan. **Pick plan**
+   for 150 takes three lots and skips the lot with exactly 21 days left.
+7. **Weather** (recorded forecast): damp air from Tuesday morning. On **Issues**, the damp-air issue
+   lists three responses written by SCO's workflow.
+8. **IRIS BI dashboard** (menu; sign in as `superuser`): on-time and late deliveries per supplier.
 
 ## How it works
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-Six IRIS BI cubes back eight Business KPIs in SCO. SCO raises one issue per lot; Packline
-raises one per card, call and damp spell; a BPL analyses the damp-air issue. An hourly business
-service bulk-uploads the forecast into the custom object `WeatherReading`. The rules are one Python
-package, `src/python/packline`, run as Embedded Python; the pages are React (`src/ui`), served by IRIS.
+IRIS BI cubes back Packline's Business KPIs in SCO. SCO raises an issue per lot from them; Packline
+raises one per card, call and damp spell, and a business process (BPL) analyses the damp-air issue.
+An hourly service loads the forecast into SCO. The rules are one Python package,
+`src/python/packline`, run as Embedded Python; the pages are React (`src/ui`), served by IRIS.
 
 ## The four tasks
 
@@ -87,22 +87,22 @@ package, `src/python/packline`, run as Embedded Python; the pages are React (`sr
 
 How the numbers are worked out:
 
-- **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
+- **On time**: arrived by the date on the purchase order (KPI `SupplierOnTimeRate`).
 - **Who to call**: an overdue delivery of a short item, or a Poor or Very poor supplier owing orders this week.
 - **Short on the shelf**: store orders due in 7 days against stock that can ship.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store. Baskets go to stores too, so
-  by default they follow the same rule: the data has no shorter one, and its store deliveries take
-  2 to 4 days. **Settings** can let this week's baskets take lots with over 14 days left first.
+  by default they follow the same rule; the data gives no other. **Settings** can let this week's
+  baskets take lots with over 14 days left first.
 - **Lateness forecast**: from each supplier's last 20 deliveries.
 - **When a short part arrives** (`cover.py`): each delivery due this week counts with its supplier's
-  chance of being on time. The first day the gap is 90% likely covered is the date every page shows.
-  If none is, it says what to order and from whom.
+  chance of being on time. Pages show the first day the gap is 90% likely covered; if there is
+  none, they say what to order and from whom.
 - **Damp air**: three hours at 60% humidity or more, as the air would be inside at 15 °C.
 
 ## Design decisions
 
-- **Damp air from the dew point, not outdoor humidity.** December air at 85% outdoors is 29 to 45% inside at
-  15 °C, so an outdoor threshold raises alarms nobody can act on.
+- **Damp air from the dew point, not outdoor humidity.** Damp December air outdoors is far drier
+  once warmed inside, so an outdoor threshold raises alarms nobody can act on.
 - **The 21-day boundary is a setting.** The task does not say if exactly 21 days left counts as
   "within 3 weeks" (asked, not answered). By default such a lot does not ship; **Settings** can change
   that, and every count follows.
@@ -147,7 +147,7 @@ The ObjectScript tests put back what they touch.
 
 | Bonus Title | Proof | Added |
 |---|---|---|
-| Build Your Own Dataset | Zone sensor readings: `src/python/packline/zones.py`, card `docs/DATASET.md`, `Zones.cls`; Weather page | + |
+| Build Your Own Dataset | Sample zone sensor readings (generated): `src/python/packline/zones.py`, card `docs/DATASET.md`, `Zones.cls`; Weather page | + |
 | Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
