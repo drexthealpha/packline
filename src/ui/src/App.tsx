@@ -116,7 +116,7 @@ function PreviewBanner() {
     <div role="status" data-preview={d} className="border-warning/40 bg-warning/15 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2">
       <CalendarDays className="size-5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 basis-64">
-        <span className="font-medium">Preview of {day(d)}.</span> Actions and SCO issues are for today, {day(CONTEST_TODAY)}.
+        <span className="font-medium">Preview of {day(d)},</span> assuming nothing arrives or ships after today, {day(CONTEST_TODAY)}. Actions and SCO issues are for today.
       </span>
       <Button variant="outline" onClick={() => setAsOf(null)}>
         Back to today
