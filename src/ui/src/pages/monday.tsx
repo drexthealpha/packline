@@ -92,7 +92,7 @@ function useDone(b: Board | undefined, reload: () => void) {
 const CARD_KPI: Partial<Record<CardKind, { name: string; value: (k: ScoKpi) => string }>> = {
   expiring: { name: "StockExpiringRate", value: (k) => (k.base ? pct(Math.round((1000 * (k.raw ?? 0)) / k.base) / 10) : pct(k.value)) + " of stock" },
   late: { name: "LateStoreOrders", value: (k) => count(k.value ?? 0, "order") },
-  damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "damp hour") },
+  damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "spell") + " open" },
 }
 
 function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
@@ -312,7 +312,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
     },
     LateStoreOrders: { icon: ShoppingCart, to: "/orders", value: (k) => units(k.value ?? 0), sub: () => "store orders past their ship date" },
     RevenueByBasket: { icon: Gift, to: "/orders", value: (k) => money0(k.value ?? 0), sub: () => `booked; ${money0(revenueShipped)} shipped` },
-    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp hours ahead" },
+    WarehouseHumidityHigh: { icon: Droplets, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "damp-air spells open (forecast and zone sensors)" },
     OutdoorHumidityHigh: { icon: CloudFog, to: "/weather", value: (k) => units(k.value ?? 0), sub: () => "hours at 85% or more outdoors" },
   }
   const rest = kpis.filter((k) => show[k.name] && !onCards.has(k.name))

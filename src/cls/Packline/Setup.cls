@@ -102,7 +102,13 @@ ClassMethod WordLotIssues() As %Status
         write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " too late for stores"), !
     }
     write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
-    quit sc
+    // The damp-air issues SCO's WarehouseHumidityHigh raised: words and the SOP (Packline.Humidity).
+    set sc2 = $$$OK
+    try { do ##class(Packline.Humidity).WordIssues() } catch ex { set sc2 = ex.AsStatus() }
+    set kpi = ##class(Packline.Humidity).#KPI
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+    write "  WarehouseHumidityHigh: ", +$get(n), " open issue(s), one per damp spell", !
+    quit $select($$$ISERR(sc): sc, 1: sc2)
 }
 
 ClassMethod Remap(src As %String, dst As %String) As %Status [ Language = python ]
@@ -163,6 +169,11 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
     set sc = ##class(Packline.Zones).Load(dataDir)
     if $$$ISERR(sc) write "  not loaded: ", $system.Status.GetErrorText(sc), !
+    do ..NewJournal()
+    write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
+    $$$QuitOnError(##class(Packline.Humidity).Define())
+    // The cube compiles only once its source class exists, so it is loaded here (src/cube).
+    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/DampAir.cls", "ck-d"))
     do ..NewJournal()
     for cube = "PacklineSupplierDelivery", "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !

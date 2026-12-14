@@ -118,3 +118,153 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
             text += (f" {z['name']}: {plain.count(len(z['spells']), 'damp spell')}, {z['hoursDamp']} damp hours,"
                      f" normal while the doors are open for receiving.")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text}
+
+
+# ------------------------------------------------- the hours SCO's damp-air KPI reads
+# SCO's KPI engine raises one issue per record of the KPI's base object that its condition
+# picks (and never again for that record once the issue is closed). So the damp-air KPI reads
+# one record per hour and place, in SCO's custom object InsideHumidity: each storage zone's
+# sensor reading, and the warehouse's estimate from the forecast (outdoor air warmed to the
+# warehouse's temperature) as zone ALL. The cube marks the first hour of each damp spell
+# (damp_keys); the KPI's condition picks those hours, so each spell is one SCO issue.
+ESTIMATE = "ALL"
+ESTIMATE_NAME = "Whole warehouse (forecast)"
+STORAGE = [z for z in ZONES if z[0] != "DOCK"]      # the dock holds no stock: its readings raise nothing
+
+
+def hour_uid(zone, time, location=LOCATION):
+    """The record of one zone and hour: "CANDY-2026120910" (the ZoneReading uid of the same
+    hour), "ALL-2026121506" for the estimate; another location's records carry its id first."""
+    stamp = time[:13].replace("-", "").replace("T", "").replace(" ", "")
+    return ("" if location == LOCATION else location + "-") + f"{zone}-{stamp}"
+
+
+def inside_rows(estimate, sensors, location=LOCATION):
+    """The InsideHumidity records: estimate, the forecast hours ({"time", "inRH"}, as
+    Packline.Humidity.Rows gives them); sensors, zone readings ({"zoneId", "zoneName",
+    "readingTime", "relativeHumidity"}). Only the storage zones' readings are kept."""
+    names = {z[0]: z[1] for z in ZONES}
+    out = [{"uid": hour_uid(ESTIMATE, r["time"], location), "zoneId": ESTIMATE, "zoneName": ESTIMATE_NAME,
+            "locationId": location, "readingTime": r["time"][:16].replace("T", " ") + ":00",
+            "relativeHumidity": r["inRH"], "source": "estimate"}
+           for r in estimate if r.get("inRH") is not None]
+    keep = {z[0] for z in STORAGE}
+    out += [{"uid": hour_uid(r["zoneId"], r["readingTime"], location), "zoneId": r["zoneId"],
+             "zoneName": r.get("zoneName") or names.get(r["zoneId"], r["zoneId"]), "locationId": location,
+             "readingTime": r["readingTime"][:16].replace("T", " ") + ":00",
+             "relativeHumidity": int(r["relativeHumidity"]), "source": "sensor"}
+            for r in sensors if r["zoneId"] in keep and r.get("relativeHumidity") not in (None, "")]
+    return out
+
+
+def damp_keys(rows, now, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, open_keys=()):
+    """The damp spells in the InsideHumidity records, one per issue, each keyed by the record
+    of its first hour. Per storage zone, an hour counts by the zone's sensor reading where it
+    has one, else by the warehouse estimate: a real reading beats the assumption. A spell with
+    a sensor hour is the zone's (key: its first sensor hour); a spell of estimates only is the
+    whole warehouse's, the same for every zone, so one spell (key: its ALL hour). A forecast
+    spell that moves keeps the key of the open issue whose window it overlaps (open_keys:
+    {impacted record: (start, end)} of the open issues), so it stays one issue. state "open": a spell not ended by `now`, or one the
+    sensors measured (last week's readings: check the stock); "passed": a forecast spell over.
+    Returns [{"key", "zoneId", "zoneName", "start", "end", "hours", "peak", "source", "state"}]."""
+    est = {r["readingTime"][:16].replace(" ", "T"): r for r in rows if r["zoneId"] == ESTIMATE}
+    sens = {}
+    for r in rows:
+        if r["zoneId"] != ESTIMATE:
+            sens.setdefault(r["zoneId"], {})[r["readingTime"][:16].replace(" ", "T")] = r
+    zones_ = [z[0] for z in STORAGE]
+    names = {z[0]: z[1] for z in ZONES}
+    windows = open_keys if isinstance(open_keys, dict) else {k: (None, None) for k in open_keys}
+    used, whole = set(), {}
+    found = {}
+    for zid in zones_:
+        mine = sens.get(zid, {})
+        hours = sorted(set(est) | set(mine))
+        series = [dict(time=t, inRH=int((mine.get(t) or est[t])["relativeHumidity"]), rec=(mine.get(t) or est[t]))
+                  for t in hours]
+        for s in _runs(series, threshold, min_hours):
+            recs = [h["rec"] for h in s]
+            sensed = [r for r in recs if r["source"] == "sensor"]
+            if sensed:
+                key, zone, name = sensed[0]["uid"], zid, names.get(zid, zid)
+                source = "sensor" if len(sensed) == len(recs) else "sensor and forecast"
+            else:
+                start, end = s[0]["time"], s[-1]["time"]
+                if (start, end) in whole:       # the same spell, met in another zone
+                    continue
+                mine_ = {r["uid"] for r in recs}
+                prefix = recs[0]["uid"][:recs[0]["uid"].index(f"{ESTIMATE}-") + len(ESTIMATE) + 1]
+                kept = [k for k, (a, b) in sorted(windows.items())
+                        if k not in used and k.startswith(prefix)
+                        and (k in mine_ or (a and b and weather.overlaps(start, end, a, b)))]
+                key = kept[0] if kept else recs[0]["uid"]
+                whole[(start, end)] = key
+                zone, name, source = ESTIMATE, ESTIMATE_NAME, "forecast"
+            used.add(key)
+            start, end = s[0]["time"], s[-1]["time"]
+            state = "open" if sensed or end >= now[:13] + ":00" else "passed"
+            found.setdefault(key, {"key": key, "zoneId": zone, "zoneName": name, "start": start, "end": end,
+                                   "hours": len(s), "peak": max(h["inRH"] for h in s), "source": source,
+                                   "state": state})
+    return sorted(found.values(), key=lambda s: (s["start"], s["zoneId"]))
+
+
+def _runs(series, threshold, min_hours):
+    """Runs of consecutive hours (one hour apart) at the threshold or more, min_hours long."""
+    from datetime import datetime, timedelta
+    runs, cur = [], []
+    for h in series:
+        t = datetime.fromisoformat(h["time"])
+        gap = cur and datetime.fromisoformat(cur[-1]["time"]) + timedelta(hours=1) != t
+        if h["inRH"] >= threshold and not gap:
+            cur.append(h)
+            continue
+        if len(cur) >= min_hours:
+            runs.append(cur)
+        cur = [h] if h["inRH"] >= threshold else []
+    if len(cur) >= min_hours:
+        runs.append(cur)
+    return runs
+
+
+def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD):
+    """The words of the issue SCO's damp-air KPI raised for one spell: {"description",
+    "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
+    the stock stored in that zone."""
+    import json
+    from .issues import sco_description
+    when = plain.span(spell["start"], plain.hour_after(spell["end"]))
+    stored = {z[0]: z[2] for z in ZONES}
+    if spell["zoneId"] == ESTIMATE:
+        text = weather.issue_text(spell, threshold, inside_c)
+        owner = "Warehouse floor"
+        step = (f"Before {plain.at(spell['start'])}: shut the dock doors; while receiving, use one door and "
+                f"shut it between trucks; cover candy and cookies.")
+    else:
+        text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
+                f"(sensor). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
+        owner = "Warehouse floor"
+        step = (f"Open and check the {stored.get(spell['zoneId'], 'stock')} cases put away in the "
+                f"{spell['zoneName'].lower()} that day for sticky or soft goods; close this issue when done.")
+    data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
+            "zoneId": spell["zoneId"], "source": spell["source"], "start": spell["start"], "end": spell["end"],
+            "hours": spell["hours"], "peak": spell["peak"]}
+    return {"description": sco_description("", text), "severity": 1 if spell["peak"] >= 80 else 2,
+            "issueData": json.dumps(data)}
+
+
+def recorded_view(rows, now, threshold=weather.DEFAULT_THRESHOLD, sensors=None):
+    """The damp-air part of the humidity answer without the stack (the screen fixtures and
+    their test): the forecast's spells ahead, each with the uid its SCO issue gets here
+    ("KPI-DAMP-0001", ...), the spells the zone sensors measured, and the basis line.
+    rows: the forecast readings (weather.readings)."""
+    since = now[:11] + "00:00"
+    keys = damp_keys(inside_rows([r for r in rows if r["time"] >= since],
+                                 generate() if sensors is None else sensors), now, threshold)
+    uid = {k["key"]: f"KPI-DAMP-{n + 1:04d}" for n, k in enumerate(keys)}
+    spells = weather.damp_spells(rows, threshold, since=since)
+    for s in spells:
+        s["issue"] = next((uid[k["key"]] for k in keys if k["zoneId"] == ESTIMATE
+                           and weather.overlaps(s["start"], s["end"], k["start"], k["end"])), None)
+    return {"spells": spells, "measured": [dict(k, issue=uid[k["key"]]) for k in keys if k["zoneId"] != ESTIMATE],
+            "basis": weather.basis_line(), "keys": keys, "uids": uid}

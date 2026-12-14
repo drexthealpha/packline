@@ -49,7 +49,7 @@ ClassMethod StartIfNone(uid As %String) As %Status
 }
 
 /// Called by Packline.DampAirSOP: fills SCO's analysis of the issue from its damp spell
-/// (issueData: start, end, peak) and the stored forecast.
+/// (issueData: start, end, peak, zoneId) and the stored forecast.
 ClassMethod Fill(context As SC.Core.BP.IssueContext) As %Status
 {
     set issue = context.issue, a = context.analysis
@@ -77,6 +77,11 @@ ClassMethod Text(issueData As %String) As %String [ Language = python ]
     data = json.loads(issueData or "{}")
     hum = iris.cls("Packline.Humidity")
     inside = float(hum.InsideC())
+    zone = data.get("zoneId")
+    if zone and zone != "ALL":          # a spell a zone's sensor measured
+        from packline import zones
+        z = {x[0]: x for x in zones.ZONES}.get(zone, (zone, zone, "stock"))
+        return json.dumps(weather.damp_sop(data, [], inside, int(hum.Threshold()), z[1], z[2]))
     rows = [r for r in json.loads(hum.Rows()) if data.get("start", "") <= r["time"] <= data.get("end", "")]
     return json.dumps(weather.damp_sop(data, rows, inside, int(hum.Threshold())))
 }

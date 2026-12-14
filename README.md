@@ -37,8 +37,8 @@ the order to act on them: what to do, who does it and **Next**, the first step. 
 the numbers. **Done** closes its SCO issue. A red **High** badge: a manager decides.
 
 **The mark-down card leads with this week's job:** "Mark down the 21,721 units that expire by
-Fri 18 Dec." Sam prices those 17 lots down; the floor sets them apart for local sale. Its Details
-give the whole: 53% of stock can't go to stores, as nearly all of it expires within 90 days.
+Fri 18 Dec." Sam prices those 17 lots down. Its Details
+give the whole: 53% of stock can't go to stores.
 
 ## A 5-minute walk for reviewers
 
@@ -49,8 +49,8 @@ After a fresh `./setup.sh`:
    the overdue Cocoa Ridge shipment at only 40% by Saturday.
 2. On card 2 (pull expired stock), tap **Done**. It stays done after a reload: SCO closed its issue.
    By curl: `curl -u sam:packline-demo -X POST localhost:52773/packline/issues/DO-2026-12-11-pull/done`
-3. **Issues**: the pull issue is closed there too. Of the 71 issues, 64 are SCO's own: its stock KPIs
-   raise one per lot to mark down or pick first; later expiry weeks folded.
+3. **Issues**: the pull issue is closed there too. Of the 72 issues, 66 are SCO's own: its KPIs
+   raise one per lot to mark down or pick first, and one per damp spell.
 4. **Suppliers**: on Prairie Crunch Snacks, tap **Call**. Give PO 9c2e279b a new date and tap
    **Log the call**. The row says "Called"; the supplier card, the menu and `GET /packline/board`
    drop from 3 calls to 2. By curl:
@@ -66,7 +66,7 @@ After a fresh `./setup.sh`:
    Both show `committedDeliveryDate` as the date you gave.
 6. **Lots** opens on Gingerbread Cookies (PART004). Its next lot to ship expires 4 Jan. **Pick plan**
    for 150 takes three lots and skips the lot with exactly 21 days left. The data has no lot
-   numbers, so each lot is found by item, expiry and quantity. Long tables open on tap.
+   numbers, so each lot is found by item, expiry and quantity.
 7. **Weather**: the recorded forecast has damp air from Tuesday morning. On **Issues**, the damp-air
    issue lists three responses SCO's workflow wrote.
 8. The **IRIS BI dashboard** in the menu opens without a second sign-in.
@@ -75,8 +75,9 @@ After a fresh `./setup.sh`:
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-IRIS BI cubes back the Business KPIs; SCO raises an issue per lot from two of them, Packline one
-per card, call and damp spell. A BPL analyses the damp-air issue; an hourly service loads the forecast.
+IRIS BI cubes back the Business KPIs. SCO's KPI engine raises an issue per lot from two of them and
+one per damp spell from a third; Packline raises one per card and call. A BPL analyses each damp-air
+issue; an hourly service loads the forecast.
 The rules are one Embedded Python package, `src/python/packline`. IRIS serves the React pages (`src/ui`).
 
 ## The four tasks
@@ -85,14 +86,14 @@ The rules are one Embedded Python package, `src/python/packline`. IRIS serves th
 |---|---|---|
 | 1 Supplier on-time KPI | cubes `PacklineSupplierOTIF`, `PacklineSupplierDelivery`; KPIs `kpi/SupplierOTIF.json`, `kpi/LateSupplierDeliveries.json` | `curl -u sam:packline-demo localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` behind `GET /packline/lots/next` | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
-| 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cube `PacklineHumidity`, KPIs `WarehouseHumidityHigh`, `OutdoorHumidityHigh` | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`, then `curl -u sam:packline-demo localhost:52773/api/SC/scdata/v1/issues` |
+| 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cubes `PacklineDampAir` (`src/cube/DampAir.cls`), `PacklineHumidity`; issue KPI `WarehouseHumidityHigh`, KPI `OutdoorHumidityHigh` | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`, then `curl -u sam:packline-demo localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; the pages; IRIS BI dashboard (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How the numbers are worked out:
 
 - **OTIF** (on time in full, KPI `SupplierOTIF`) is the one supplier figure, by PO line. A line due
   before Fri 11 Dec counts when deliveries by its PO's requested date carried its whole quantity. 1,989 of 2,455 lines did; 419 came late and 47 are not in
-  yet (no delivered line came short). **Overdue** counts from the same date.
+  yet. **Overdue** counts from the same date.
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
 - **Short on the shelf**: store orders due in 7 days against the stock that can ship.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store, nor into gift baskets.
@@ -100,9 +101,10 @@ How the numbers are worked out:
 - **When a short part arrives** (`cover.py`): each delivery due counts as often as its supplier's last
   20 deliveries came on time (an overdue one, as often as theirs that late got in). Pages show the first
   day the gap is 90% likely covered.
-- **Damp air** means three hours in a row at 60% humidity or more, once the outdoor air is warmed to
-  15 °C inside. The recorded week has 52 hours at 85% or more outdoors: 14 fall in the one damp spell
-  (its issue); the other 38 are colder air, 29 to 58% once inside, so no issue.
+- **Damp air** means three hours in a row at 60% humidity or more inside. Hours ahead come from the
+  forecast, outdoor air warmed to 15 °C; past and current hours use a zone's sensor reading where it
+  has one (sample data standing in for real sensors). SCO's KPI `WarehouseHumidityHigh` raises one
+  issue per spell: the forecast's Tuesday spell and the candy aisle's on 9 Dec.
 
 ## Design decisions
 
@@ -113,7 +115,7 @@ How the numbers are worked out:
 ## Own dataset and Community Idea
 
 **Zone sensors** (`docs/DATASET.md`): a generated week of hourly humidity in four zones, in SCO's
-custom object `ZoneReading`. The Weather page shows them as a check; the damp-air card uses the forecast.
+custom object `ZoneReading`. Their candy-aisle damp spell is an SCO issue.
 
 **[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**: the Weather page's **Hourly checks**
 box counts the production's errors by kind, so Sam sees why a weather check failed.
@@ -143,7 +145,7 @@ The tests need Python 3 and pytest; screen checks also need Node.js 20.19+,
 `cd src/ui && npm ci` and `npx playwright install --only-shell chromium` (about 550 MB).
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 145 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 149 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript tests in the container
 ./scripts/test-all.sh                                     # both, plus screen checks
 ./scripts/test-all.sh --quick                             # pytest and one API call per page

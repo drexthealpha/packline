@@ -1,11 +1,15 @@
-/// One damp spell is one open SCO issue, also when the forecast moves by an hour between two
-/// checks (Packline.Humidity.RaiseIssues, the rule in packline.weather.plan_issues). Runs on a
-/// location of its own, so the warehouse's readings and issues are not touched.
+/// SCO's own KPI engine raises the damp-air issues: WarehouseHumidityHigh is an issue KPI on
+/// the cube PacklineDampAir, whose facts are the InsideHumidity records Packline feeds. One
+/// spell is one issue, also when the forecast moves by an hour; SCO closes it when the spell
+/// is over; a zone's sensor reading beats the estimate for its hour. Runs on a location of its
+/// own, so the warehouse's records and issues are not touched (the last test only reads them).
 /// Run with scripts/test-iris.sh.
 Class Packline.Test.Humidity Extends Packline.Test.Case
 {
 
 Parameter LOC = "LOC-TEST-HUM";
+
+Parameter KPI = "WarehouseHumidityHigh";
 
 /// Eight hourly readings from start ("2030-01-07 10:00:00"): dry, then four damp hours
 /// (dew point 12 C: about 82% inside at 15 C), then dry again.
@@ -22,42 +26,114 @@ Method Forecast(start As %String)
     }
 }
 
-Method OpenIssues() As %Integer
+/// A zone sensor reading for the test location (SCO's custom object ZoneReading).
+Method Sensor(zone As %String, time As %String, rh As %Integer)
 {
-    set like = "HUM-"_..#LOC_"-"
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid %STARTSWITH :like AND status <> 'closed')
-    quit +$get(n)
+    set loc = ..#LOC, uid = loc_"-S-"_zone_"-"_$translate(time, "-: ")
+    &sql(INSERT OR UPDATE INTO SC_Data.ZoneReading (uid, zoneId, zoneName, locationId, readingTime, relativeHumidity, temperatureC)
+         VALUES (:uid, :zone, :zone, :loc, :time, :rh, 15))
+    do $$$AssertEquals(SQLCODE, 0, "sensor "_uid)
 }
 
-Method TestForecastAnHourLaterKeepsOneIssue()
+/// The open issues SCO's KPI raised on the test location's records.
+Method Open(Output list) As %Integer
 {
+    set kpi = ..#KPI, like = ..#LOC_"-", n = 0
+    kill list
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, impactedObjectId, issueData FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND impactedObjectId %STARTSWITH ? AND status <> 'closed'", kpi, like)
+    while rs.%Next() { set n = n + 1, list(n) = $lb(rs.uid, rs.impactedObjectId, rs.issueData) }
+    quit n
+}
+
+Method Raise(now As %String) As %DynamicObject
+{
+    quit {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, now))
+}
+
+Method TestSCORaisesOneIssuePerSpell()
+{
+    do ..Clean()
     do ..Forecast("2030-01-07 10:00:00")
-    set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
-    do $$$AssertEquals(r.raised, 1, "first check: one spell, one issue")
-    do $$$AssertEquals(..OpenIssues(), 1)
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(r.raised, 1, "first check: SCO raised one issue for the one spell, Packline worded it")
+    do $$$AssertEquals(..Open(.l), 1)
+    set uid = $list(l(1)), data = {}.%FromJSON($list(l(1), 3))
+    do $$$AssertEquals($list(l(1), 2), ..#LOC_"-ALL-2030010712", "on the record of the spell's first hour")
+    do $$$AssertEquals(data.raisedBy, "SCO KPI WarehouseHumidityHigh")
+    do $$$AssertEquals(data.start, "2030-01-07T12:00")
+    &sql(SELECT triggerType INTO :tt FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(tt, "KPI")
 
-    // An hour later the same front comes an hour later.
+    // An hour later the same front comes an hour later: the same issue, its window moved.
     do ..Forecast("2030-01-07 11:00:00")
-    set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+    set r = ..Raise("2030-01-07T07:00")
     do $$$AssertEquals(r.raised, 0, "an hour later: no second issue")
-    do $$$AssertEquals(r.updated, 1, "the spell's issue is updated to the new hours")
-    do $$$AssertEquals(..OpenIssues(), 1, "one open issue for the one spell")
-    set uid = "HUM-"_..#LOC_"-2030-01-07T1200"
-    &sql(SELECT issueData INTO :data FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertEquals({}.%FromJSON(data).start, "2030-01-07T13:00", "window moved with the forecast")
+    do $$$AssertEquals(r.updated, 1, "the spell's issue is worded with the new hours")
+    do $$$AssertEquals(..Open(.l), 1, "one open issue for the one spell")
+    do $$$AssertEquals($list(l(1)), uid, "the same issue")
+    do $$$AssertEquals({}.%FromJSON($list(l(1), 3)).start, "2030-01-07T13:00", "window moved with the forecast")
 
-    // Pressed again in the same hour: nothing changes.
-    set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+    set r = ..Raise("2030-01-07T07:00")
     do $$$AssertEquals(r.raised + r.updated + r.closed, 0, "same forecast again: no change")
 
-    // The front leaves the forecast: its issue is closed with a note.
+    // The front leaves the forecast: SCO's engine closes the issue.
     set loc = ..#LOC
     &sql(UPDATE Packline.HumidityReading SET dewC = -5 WHERE locationId = :loc)
-    set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T08:00"))
-    do $$$AssertEquals(r.closed, 1, "spell gone: issue closed")
-    do $$$AssertEquals(..OpenIssues(), 0)
-    &sql(SELECT resolutionNote INTO :note FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertTrue(note [ "no longer in the forecast", note)
+    set r = ..Raise("2030-01-07T08:00")
+    do $$$AssertEquals(r.closed, 1, "spell gone: SCO closed its issue")
+    do $$$AssertEquals(..Open(), 0)
+    &sql(SELECT resolutionType INTO :how FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(how, "noLongerValid", "closed by SCO's KPI engine")
+}
+
+/// Where a zone has a reading for an hour, the reading counts, not the estimate: dry readings
+/// in every storage zone over a damp forecast raise nothing; damp readings with no forecast
+/// raise the zone's own issue, on its first sensor hour.
+Method TestSensorReadingBeatsEstimate()
+{
+    do ..Clean()
+    do ..Forecast("2030-01-07 10:00:00")
+    for h = 12:1:15 { for z = "CANDY", "COOKIE", "CHOC" { do ..Sensor(z, "2030-01-07 "_h_":00:00", 45) } }
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(r.raised, 0, "dry readings beat a damp estimate: no issue")
+    do $$$AssertEquals(..Open(), 0)
+
+    do ..Clean()
+    for h = 2:1:4 { do ..Sensor("CANDY", "2030-01-07 0"_h_":00:00", 66) }
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(r.raised, 1, "three damp sensor hours: one issue")
+    do $$$AssertEquals(..Open(.l), 1)
+    do $$$AssertEquals($list(l(1), 2), ..#LOC_"-CANDY-2030010702", "on the zone's first damp hour")
+    set data = {}.%FromJSON($list(l(1), 3))
+    do $$$AssertEquals(data.source, "sensor")
+    do $$$AssertEquals(data.zoneId, "CANDY")
+}
+
+/// The contest week's own zone readings: the candy-aisle damp spell of Wed 9 Dec, 10:00 to
+/// 15:00, is an issue SCO's KPI raised on its first reading, CANDY-2026120910.
+Method TestCandyAisleSpellOf9Dec()
+{
+    set kpi = ..#KPI
+    &sql(SELECT status, issueData, description INTO :st, :raw, :desc FROM SC_Data.Issue
+         WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND impactedObjectId = 'CANDY-2026120910')
+    do $$$AssertEquals(SQLCODE, 0, "SCO raised an issue for the candy-aisle spell")
+    quit:SQLCODE
+    do $$$AssertEquals(st, "open", "open until the floor has checked the candy")
+    set data = {}.%FromJSON(raw)
+    do $$$AssertEquals(data.start_"/"_data.end_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T14:00/65/sensor")
+    do $$$AssertTrue(desc [ "candy aisle", desc)
+}
+
+/// The test location's records, readings, marks and issues go.
+Method Clean()
+{
+    set loc = ..#LOC, like = loc_"-"
+    &sql(DELETE FROM Packline.HumidityReading WHERE locationId = :loc)
+    &sql(DELETE FROM SC_Data.ZoneReading WHERE locationId = :loc)
+    &sql(DELETE FROM SC_Data.InsideHumidity WHERE locationId = :loc)
+    &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)
+    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUMO-LOC-TEST-HUM-')
+    kill ^Packline("DampKey", loc)
 }
 
 /// Outdoor humidity at 85% or more (all eight test hours are at 95%). By default it raises no
@@ -66,59 +142,59 @@ Method TestForecastAnHourLaterKeepsOneIssue()
 /// issue per spell, kept one per spell as the forecast moves, closed when the setting is off.
 Method TestOutdoorWatchIssuePerSpell()
 {
-    set loc = ..#LOC, like = "HUMO-"_loc_"-", likeh = "HUM-"_loc_"-"
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like OR uid %STARTSWITH :likeh)
+    set like = "HUMO-"_..#LOC_"-"
+    do ..Clean()
     try {
         kill ^Packline("OutdoorIssue")      // the default: off
         do $$$AssertNotTrue(##class(Packline.Humidity).OutdoorIssue(), "watch issues are off by default")
         do ..Forecast("2030-01-07 10:00:00")
-        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
+        set r = ..Raise("2030-01-07T06:00")
         do $$$AssertEquals(r.outdoor.raised, 0, "default: no watch issue for outdoor humidity")
         do $$$AssertEquals(r.raised, 1, "default: the damp-air issue is still raised")
         &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
         do $$$AssertEquals(n, 0, "no HUMO- issue in SCO")
 
         set ^Packline("OutdoorIssue") = 1
-        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T06:00"))
+        set r = ..Raise("2030-01-07T06:00")
         do $$$AssertEquals(r.outdoor.raised, 1, "setting on: one outdoor spell, one watch issue")
         set uid = like_"2030-01-07T1000"
         &sql(SELECT severity, triggerObjectId INTO :sev, :kpi FROM SC_Data.Issue WHERE uid = :uid)
         do $$$AssertEquals(sev, 3, "low severity")
-        do $$$AssertEquals(kpi, "OutdoorHumidityHigh", "under the outdoor KPI")
+        do $$$AssertEquals(kpi, "OutdoorHumidityHigh", "names the outdoor KPI")
 
         do ..Forecast("2030-01-07 11:00:00")
-        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+        set r = ..Raise("2030-01-07T07:00")
         do $$$AssertEquals(r.outdoor.raised, 0, "an hour later: no second watch issue")
         do $$$AssertEquals(r.outdoor.updated, 1, "the watch issue moves with its spell")
 
         set ^Packline("OutdoorIssue") = 0
-        set r = {}.%FromJSON(##class(Packline.Humidity).RaiseIssues(..#LOC, "2030-01-07T07:00"))
+        set r = ..Raise("2030-01-07T07:00")
         do $$$AssertEquals(r.outdoor.closed, 1, "setting off: the watch issue is closed")
         &sql(SELECT status, resolutionNote INTO :st, :note FROM SC_Data.Issue WHERE uid = :uid)
         do $$$AssertEquals(st, "closed")
         do $$$AssertTrue(note [ "switched off", note)
-        do $$$AssertEquals(..OpenIssues(), 1, "the damp-air issue stays open")
+        do $$$AssertEquals(..Open(), 1, "the damp-air issue stays open")
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus(), "outdoor watch issue")
     }
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like OR uid %STARTSWITH :likeh)
+    kill ^Packline("OutdoorIssue")
 }
 
 Method OnAfterAllTests() As %Status
 {
-    set loc = ..#LOC, like = "HUM-"_loc_"-", likeo = "HUMO-"_loc_"-"
-    &sql(DELETE FROM Packline.HumidityReading WHERE locationId = :loc)
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH :likeo)
+    do ..Clean()
+    set loc = ..#LOC
     &sql(DELETE FROM SC_Data.Location WHERE uid = :loc)
-    quit $$$OK
+    // The cube forgets the test records, so SCO's engine meets none of them again.
+    quit ##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0)
 }
 
-/// SCO raises an issue only on an object it knows: a test location.
+/// SCO raises the outdoor watch issue only on an object it knows: a test location.
 Method OnBeforeAllTests() As %Status
 {
-    do ..OnAfterAllTests()
+    do ..Clean()
     set loc = ..#LOC
+    &sql(DELETE FROM SC_Data.Location WHERE uid = :loc)
     &sql(INSERT INTO SC_Data.Location (uid, name) VALUES (:loc, 'Packline unit test'))
     quit $select(SQLCODE = 0: $$$OK, 1: $$$ERROR($$$SQLError, SQLCODE, $get(%msg)))
 }

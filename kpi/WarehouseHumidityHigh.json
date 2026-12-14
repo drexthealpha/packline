@@ -1,22 +1,32 @@
 {
   "name": "WarehouseHumidityHigh",
-  "label": "Damp hours at the warehouse",
-  "description": "Forecast and recorded hours in which outdoor air would be at 60 percent humidity or more inside the warehouse at 15 C",
+  "label": "Damp-air spells open",
+  "description": "Damp spells inside: 3 hours at 60% humidity or more, by zone sensor where read, else outdoor air warmed to 15 C",
   "type": "DeepSee",
-  "baseObject": "Location",
+  "baseObject": "InsideHumidity",
   "status": "Active",
   "watchingThreshold": 1,
-  "warningThreshold": 6,
-  "issueKpi": false,
+  "warningThreshold": 2,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "analysisService": "Packline.DampAirSOP",
   "deepseeKpiSpec": {
     "namespace": "SC",
-    "cube": "PacklineHumidity",
+    "cube": "PacklineDampAir",
     "kpiMeasure": "%COUNT",
     "valueType": "raw",
-    "kpiConditions": ["[humidityBand].[H1].[band].&[High]"],
+    "kpiConditions": ["[spell].[H1].[state].&[Open]"],
     "kpiDimensions": [
-      { "name": "location", "label": "Location", "cubeDimension": "[location].[H1].[id]" },
-      { "name": "day", "label": "Day", "cubeDimension": "[readingTime].[H1].[Day]" }
+      {
+        "name": "location",
+        "label": "Location",
+        "cubeDimension": "[location].[H1].[id]"
+      },
+      {
+        "name": "zone",
+        "label": "Zone",
+        "cubeDimension": "[zone].[H1].[name]"
+      }
     ]
   }
 }

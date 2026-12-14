@@ -33,7 +33,8 @@ def sco_view(b):
     due = sum(s["linesDue"] for s in sup)
     otif = sum(s["linesOtif"] for s in sup)
     late = sum(s["lateDeliveries"] for s in sup)
-    damp = sum(s["hours"] for s in b["humidity"]["spells"]) if b.get("humidity") else 0
+    # SCO's issue KPI WarehouseHumidityHigh counts the damp spells open: ahead, and measured.
+    damp = (len(b["humidity"]["spells"]) + len(b["humidity"].get("measured") or ())) if b.get("humidity") else 0
     pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
     b["kpis"] = [
         # SCO rounds a percentage KPI's value up (1,989 of 2,455 lines: 82); the pages show raw / base.
@@ -52,8 +53,8 @@ def sco_view(b):
          "watching": 20, "warning": 50, "valueType": "raw"},
         {"name": "RevenueByBasket", "label": "Revenue booked by basket", "value": round(b["revenue"]["total"]),
          "watching": 0, "warning": 0, "valueType": "raw"},
-        {"name": "WarehouseHumidityHigh", "label": "Damp hours at the warehouse", "value": damp,
-         "watching": 1, "warning": 6, "valueType": "raw"},
+        {"name": "WarehouseHumidityHigh", "label": "Damp-air spells open", "value": damp,
+         "watching": 1, "warning": 2, "valueType": "raw"},
         {"name": "OutdoorHumidityHigh", "label": "Outdoor humidity 85% or more (hours)",
          "value": b["humidity"]["outdoor"]["hours"], "watching": 1, "warning": 169, "valueType": "raw"},
     ]
@@ -84,6 +85,11 @@ def main():
     hum["state"] = alerts.state_at(rows, NOW, t)
     hum["now"] = NOW
     hum.update(source="mock", issuedAt=issued)
+    # What SCO's KPI WarehouseHumidityHigh raises (Packline.Humidity.Feed and WordIssues): one
+    # issue per damp spell, on the record of its first hour; the zone sensors' spells too.
+    view = zones.recorded_view(rows, NOW, t)
+    keys, damp_uid = view["keys"], view["uids"]
+    hum.update(spells=view["spells"], measured=view["measured"], basis=view["basis"])
     b = board.monday_board(data, ASOF, hum)
     sco_view(b)
     out = {"board": b}
@@ -99,7 +105,7 @@ def main():
                        "rule": weather.rule(t), "source": "mock", "issuedAt": issued,
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
-                       "spells": weather.damp_spells(rows, t, since=since)}
+                       "basis": hum["basis"], "spells": hum["spells"], "measured": hum["measured"]}
     for s in b["suppliers"]:
         out[f"suppliers/{s['supplierId']}"] = board.supplier_detail(data, s["supplierId"], ASOF)
 
@@ -124,12 +130,13 @@ def main():
                        "severity": body["severity"], "objectType": body["impactedObjectType"],
                        "objectId": body["impactedObjectId"], "trigger": "PacklineDoFirst", "status": "open",
                        "note": "", "closed": "", "owner": a["owner"], "nextStep": a["nextStep"]})
-    for s in reversed(weather.damp_spells(rows, t, since=since)):
-        issues.append({"uid": "HUM-LOC-WARE-001-" + s["start"].replace(":", ""), "kind": "damp",
-                       "description": weather.issue_text(s, t), "severity": 1 if s["peak"] >= 80 else 2,
-                       "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh",
-                       "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
-                       "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors; while receiving, use one door and shut it between trucks; cover candy and cookies."})
+    for k in reversed(keys):
+        w = zones.spell_issue(k)
+        d = json.loads(w["issueData"])
+        issues.append({"uid": damp_uid[k["key"]], "kind": "damp", "description": w["description"],
+                       "severity": w["severity"], "objectType": "InsideHumidity", "objectId": k["key"],
+                       "trigger": "WarehouseHumidityHigh", "status": "open", "note": "", "closed": "",
+                       "owner": d["owner"], "nextStep": d["nextStep"]})
     # No outdoor watch issues: the setting is off by default (outdoor air in winter is dry inside).
     # What SCO's KPI task raises for its two lot KPIs (issueKpi): one issue per lot, each worded
     # by Packline.LotIssues (packline.lots.kpi_issue), as Packline.API.Issues returns them.

@@ -89,6 +89,9 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     hum["state"] = alerts.state_at(rows, now, weather.DEFAULT_THRESHOLD)
     hum["now"] = now
     hum.update(source="mock", issuedAt=recorded["properties"]["generatedAt"])
+    from packline import zones
+    view = zones.recorded_view(rows, now)
+    hum.update(spells=view["spells"], measured=view["measured"], basis=view["basis"])
     fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
     got = json.loads(json.dumps(routes["board"]))

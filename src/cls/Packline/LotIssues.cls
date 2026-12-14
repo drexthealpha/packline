@@ -15,23 +15,29 @@ Class Packline.LotIssues
 /// issue it raised for one lot (Dedupe).
 ClassMethod RunKpiTask() As %Status
 {
-    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    // SCO's task prints a line as it runs: to the null device, so that it cannot end up in
+    // an answer of Packline's API (POST /humidity/check, /settings).
+    set io = $io, null = ##class(%Device).GetNullDevice()
+    open null use null
+    try { set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask() } catch ex { set sc = ex.AsStatus() }
+    use io close null
+    $$$QuitOnError(sc)
     quit ..Dedupe()
 }
 
 /// When two runs of SCO's KPI task overlap (Packline runs it while its own schedule does),
-/// both can raise an issue for the same lot. The first stays; each later open one is closed
+/// both can raise an issue for the same lot (or damp spell). The first stays; each later open one is closed
 /// with a note, so there is one issue per lot.
 ClassMethod Dedupe(Output closed As %Integer) As %Status
 {
     set closed = 0, sc = $$$OK
     try {
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, %EXACT(triggerObjectId) AS kpi, impactedObjectId FROM SC_Data.Issue"
-            _" WHERE triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst') AND status <> 'closed' ORDER BY ID")
+            _" WHERE triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh') AND status <> 'closed' ORDER BY ID")
         while rs.%Next() {
             set key = rs.kpi_"|"_rs.impactedObjectId
             if '$data(seen(key)) { set seen(key) = rs.uid continue }
-            $$$ThrowOnError(##class(Packline.SCO).CloseIssue(rs.uid, "Closed by Packline: SCO's KPI task raised this lot twice; "_seen(key)_" stays open."))
+            $$$ThrowOnError(##class(Packline.SCO).CloseIssue(rs.uid, "Closed by Packline: SCO's KPI task raised this twice; "_seen(key)_" stays open."))
             set closed = closed + 1
         }
     } catch ex {

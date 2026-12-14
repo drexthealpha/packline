@@ -45,3 +45,57 @@ def test_threshold_setting_counts():
     s = zones.summary(zones.generate(), threshold=55)
     assert {z["zoneId"] for z in s["zones"] if z["spells"]} >= {"DOCK", "CANDY", "COOKIE"}
     assert zones.summary([])["text"] == "No zone readings loaded."
+
+
+def _est(start_hour, damp, n=8, day="2030-01-07"):
+    """Forecast hours from start_hour: inRH 82 for the hours in damp, else 30."""
+    return [{"time": f"{day}T{h:02d}:00", "inRH": 82 if h in damp else 30} for h in range(start_hour, start_hour + n)]
+
+
+def test_the_9_dec_candy_spell_is_one_open_issue_on_its_first_reading():
+    """The week's own readings, no forecast: one spell, the candy aisle's, open (measured, so
+    the floor checks the candy), keyed by its first reading's record."""
+    rows = zones.inside_rows([], zones.generate())
+    assert {r["zoneId"] for r in rows} == {"CANDY", "COOKIE", "CHOC"}      # the dock raises nothing
+    spells = zones.damp_keys(rows, "2026-12-11T07:00")
+    assert spells == [{"key": "CANDY-2026120910", "zoneId": "CANDY", "zoneName": "Candy aisle",
+                       "start": "2026-12-09T10:00", "end": "2026-12-09T14:00", "hours": 5, "peak": 65,
+                       "source": "sensor", "state": "open"}]
+    w = zones.spell_issue(spells[0])
+    assert w["description"].startswith("Damp air measured in the candy aisle Wed 9 Dec, 10:00-15:00: up to 65%")
+    assert len(w["description"]) <= 128 and len(w["issueData"]) <= 512
+
+
+def test_a_reading_beats_the_estimate_for_its_zone_and_hour():
+    est = _est(10, {12, 13, 14, 15})
+    # No readings: one spell for the whole warehouse (the same in every zone), from the forecast.
+    only = zones.damp_keys(zones.inside_rows(est, []), "2030-01-07T06:00")
+    assert [(s["key"], s["zoneId"], s["source"]) for s in only] == [("ALL-2030010712", "ALL", "forecast")]
+    # Dry readings in every storage zone for those hours: the readings count, so no spell.
+    dry = [{"zoneId": z, "readingTime": f"2030-01-07 {h}:00:00", "relativeHumidity": 45}
+           for z in ("CANDY", "COOKIE", "CHOC") for h in range(12, 16)]
+    assert zones.damp_keys(zones.inside_rows(est, dry), "2030-01-07T06:00") == []
+    # Dry readings in the candy aisle alone: the other zones still have the estimate's spell.
+    candy = [r for r in dry if r["zoneId"] == "CANDY"]
+    assert [s["zoneId"] for s in zones.damp_keys(zones.inside_rows(est, candy), "2030-01-07T06:00")] == ["ALL"]
+    # A dock reading counts for nothing: the dock holds no stock.
+    dock = [{"zoneId": "DOCK", "readingTime": f"2030-01-07 0{h}:00:00", "relativeHumidity": 90} for h in range(1, 5)]
+    assert zones.inside_rows([], dock) == []
+
+
+def test_a_forecast_spell_keeps_its_issue_as_it_moves_and_passes():
+    first = zones.damp_keys(zones.inside_rows(_est(10, {12, 13, 14, 15}), []), "2030-01-07T06:00")
+    key = first[0]["key"]
+    # An hour later the front comes an hour later: the open issue's record stays the key.
+    later = zones.damp_keys(zones.inside_rows(_est(11, {13, 14, 15, 16}), []), "2030-01-07T07:00",
+                            open_keys={key: (first[0]["start"], first[0]["end"])})
+    assert [(s["key"], s["start"]) for s in later] == [(key, "2030-01-07T13:00")]
+    # Without that issue the new first hour would be the key.
+    assert zones.damp_keys(zones.inside_rows(_est(11, {13, 14, 15, 16}), []), "2030-01-07T07:00")[0]["key"] == "ALL-2030010713"
+    # Once over, a forecast spell is passed (SCO closes its issue); a measured one stays open.
+    assert zones.damp_keys(zones.inside_rows(_est(10, {12, 13, 14, 15}), []), "2030-01-07T17:00")[0]["state"] == "passed"
+
+
+def test_another_location_has_its_own_records():
+    assert zones.hour_uid("ALL", "2030-01-07T12:00", "LOC-TEST") == "LOC-TEST-ALL-2030010712"
+    assert zones.hour_uid("CANDY", "2026-12-09 10:00:00") == "CANDY-2026120910"

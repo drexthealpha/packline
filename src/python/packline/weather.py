@@ -258,6 +258,12 @@ def rule_line(humidity):
     return out
 
 
+def basis_line(inside_c=WAREHOUSE_TEMP_C):
+    """Which hours the damp-air rule reads from where, in one plain line (card and README)."""
+    return (f"Hours ahead come from the forecast, outdoor air warmed to {plain.num(inside_c, 1)} °C; past and "
+            f"current hours use a zone's sensor reading where it has one (sample data standing in for real sensors).")
+
+
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
     return {"source": "nws", "threshold": threshold, "rule": rule(threshold, inside_c),
             "readings": len(rows), "spells": damp_spells(rows, threshold, since=since),
@@ -362,11 +368,29 @@ def issue_of(spell, issues):
 WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this during the spell
 
 
-def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD):
+def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD, zone=None, stored=None):
     """The damp-air issue's SOP (SCO issue analysis, Packline.DampAirSOP): why the air is
     damp, what it puts at risk, what to do, and three options. spell: the issue's window
-    (start, end, peak); rows: the forecast hours inside it."""
+    (start, end, peak); rows: the forecast hours inside it. zone (its name) and stored (what
+    it holds): a spell a zone's sensor measured, whose SOP starts with checking that stock."""
     start, end, peak = spell.get("start"), spell.get("end"), spell.get("peak")
+    if zone:
+        when = plain.span(start, plain.hour_after(end)) if start and end else "last week"
+        goods = stored or "stock"
+        return {
+            "rootCause": (f"The {zone.lower()} sensor read up to {peak}% humidity {when}, at or over the "
+                          f"{threshold}% damp line for {plain.count(spell.get('hours') or 0, 'hour')} in a row."),
+            "impact": f"The {goods} stored there may have taken on damp: sticky or soft goods, damp cartons.",
+            "recommendation": f"Option 1: check the {goods} cases put away there that day.",
+            "options": [
+                {"n": "1", "name": f"Check the {goods}", "recommended": 1, "feasibility": 9, "hours": 1,
+                 "description": f"Open and check the {goods} cases in the {zone.lower()} for sticky or soft goods; pull damaged cases."},
+                {"n": "2", "name": "Seal the dock", "recommended": 0, "feasibility": 8, "hours": 1,
+                 "description": "Keep dock doors shut while receiving; the damp came in at the dock next to the zone."},
+                {"n": "3", "name": "Escalate to facilities", "recommended": 0, "feasibility": 7, "hours": 4,
+                 "description": "Ask the facilities lead for a dehumidifier for the zone if it happens again."},
+            ],
+        }
     dews = [r["dewC"] for r in rows if r.get("dewC") is not None]
     dew = max(dews) if dews else None
     hours = len([r for r in rows if (r.get("inRH") or 0) >= threshold]) or len(rows)

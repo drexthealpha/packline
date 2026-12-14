@@ -1,7 +1,8 @@
 /// Task 3: ingest the hourly forecast for the warehouse from the US National Weather
-/// Service, and open one SCO issue per damp spell: three hours or more in a row in which
-/// the outdoor air, once at the warehouse's own temperature, would be at the threshold
-/// humidity or above (the rule is in src/python/packline/weather.py).
+/// Service, and feed SCO's issue KPI WarehouseHumidityHigh, which raises one SCO issue per
+/// damp spell: three hours or more in a row at the threshold humidity or above inside. An
+/// hour counts by a storage zone's sensor reading where it has one, else by the outdoor air
+/// once at the warehouse's own temperature (packline.zones.damp_keys, packline.weather).
 /// Settings (globals, so Sam can change them without a deploy):
 ///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
 ///   ^Packline("WarehouseTempC")     default 15 (the warehouse's air temperature, C)
@@ -118,14 +119,15 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     return len(rows)
 }
 
-/// Moves the window of each open damp-spell and watch issue of a location by whole days:
-/// the live forecast's shift onto the contest's week changed (weather.move_window).
+/// Moves the window of each open outdoor watch issue of a location by whole days: the live
+/// forecast's shift onto the contest's week changed (weather.move_window). (A damp-air issue
+/// follows its record: Feed and SCO's KPI engine handle it.)
 ClassMethod MoveWindows(loc As %String, days As %Integer) [ Language = python ]
 {
     import iris, json
     from packline import weather
     api = iris.cls("Packline.SCO")
-    for prefix in ("HUM-", "HUMO-"):
+    for prefix in ("HUMO-",):
         for uid, raw in iris.sql.exec("SELECT uid, issueData FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'",
                                       prefix + loc + "-"):
             try:
@@ -169,11 +171,154 @@ ClassMethod Now() As %String [ Language = python ]
     return weather.contest_now(datetime.now(timezone.utc) - timedelta(hours=5))
 }
 
-/// One open issue per damp spell that has not ended yet. A forecast moves from hour to
-/// hour, so a spell's issue is found by its time window (weather.plan_issues): an issue
-/// whose window overlaps the spell is updated through SCO's issue API, a duplicate on the
-/// same spell is closed, and an issue whose spell has passed or left the forecast is
-/// closed with a note. Returns {"raised", "updated", "closed"} as JSON.
+/// SCO's custom object the damp-air KPI reads: one record per hour and place, the humidity
+/// inside (Feed writes it). Defined once through SCO's data model API, like ZoneReading.
+Parameter OBJECT = "InsideHumidity";
+
+ClassMethod Define() As %Status
+{
+    quit:##class(%Dictionary.CompiledClass).%ExistsId("SC.Data."_..#OBJECT) $$$OK
+    set attr = []
+    // SCO checks each description with a pattern: plain words only, no brackets.
+    for spec = $lb("zoneId", "String", 1, "Storage zone or ALL for the whole warehouse"),
+               $lb("zoneName", "String", 0, "Name of the zone"),
+               $lb("locationId", "String", 1, "Warehouse location"),
+               $lb("readingTime", "DateTime", 1, "Hour in warehouse local time"),
+               $lb("relativeHumidity", "Integer", 1, "Relative humidity percent inside"),
+               $lb("source", "String", 1, "sensor for a zone reading or estimate for outdoor air warmed to the warehouse temperature") {
+        set a = {"name":($list(spec)), "dataType":($list(spec, 2)), "required":($list(spec, 3)), "description":($list(spec, 4))}
+        do:$list(spec, 2)="String" a.%Set("maxLength", 128)
+        do attr.%Push(a)
+    }
+    set block = {"objectName":(..#OBJECT), "description":"Hourly humidity inside the warehouse by zone, read by the damp air KPI.", "attributes":(attr)}
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    set res = ##class(SC.Core.API.Data.CustomObjectApiImpl).CreateCustomDataObject(block)
+    quit:##class(%Dictionary.CompiledClass).%ExistsId("SC.Data."_..#OBJECT) $$$OK
+    quit $$$ERROR($$$GeneralError, "SCO did not define "_..#OBJECT_": "_$select($isobject(res):res.%ToJSON(), 1:res))
+}
+
+/// The spell mark of one InsideHumidity record, for the cube PacklineDampAir: "Open" or
+/// "Passed" on the first hour of a damp spell, else "No" (set by Feed).
+ClassMethod SpellState(loc As %String, uid As %String) As %String
+{
+    quit $get(^Packline("DampKey", loc, uid), "No")
+}
+
+/// Feeds the hours SCO's damp-air KPI reads into InsideHumidity for one location: the
+/// forecast's estimate (zone ALL) and each storage zone's sensor readings. Then marks the
+/// first hour of each damp spell (packline.zones.damp_keys) for the cube. Returns the spells
+/// as JSON. now: the hour that splits ahead from passed (the unit test passes its own).
+ClassMethod Feed(loc As %String = "", now As %String = "") As %String
+{
+    set:loc="" loc = ..#LOCATION
+    set:now="" now = ..Now()
+    set out = ..FeedRows(loc, now)
+    kill ^Packline("DampKey", loc)
+    set ^Packline("DampKey", loc) = out
+    set it = ##class(%DynamicArray).%FromJSON(out).%GetIterator()
+    while it.%GetNext(, .s) { set ^Packline("DampKey", loc, s.key) = $select(s.state = "open": "Open", 1: "Passed") }
+    quit out
+}
+
+ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = python ]
+{
+    import iris, json
+    from packline import zones
+    me = iris.cls("Packline.Humidity")
+    kpi = me._GetParameter("KPI")
+    threshold = int(me.Threshold())
+    estimate = json.loads(me.Rows(loc))
+    sensors = []
+    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3]}
+                   for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity "
+                                          "FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
+    recs = zones.inside_rows(estimate, sensors, loc)
+    have = {r[0]: (r[1], r[2]) for r in iris.sql.exec(
+        "SELECT uid, relativeHumidity, source FROM SC_Data.InsideHumidity WHERE locationId = ?", loc)}
+    keep = {r["uid"] for r in recs}
+    for uid in set(have) - keep:      # hours that left the forecast (a live forecast moved)
+        iris.sql.exec("DELETE FROM SC_Data.InsideHumidity WHERE uid = ?", uid)
+    for r in recs:
+        if have.get(r["uid"]) == (r["relativeHumidity"], r["source"]):
+            continue
+        iris.sql.exec("INSERT OR UPDATE INTO SC_Data.InsideHumidity (uid, zoneId, zoneName, locationId, readingTime, "
+                      "relativeHumidity, source) VALUES (?, ?, ?, ?, ?, ?, ?)", r["uid"], r["zoneId"], r["zoneName"],
+                      r["locationId"], r["readingTime"], r["relativeHumidity"], r["source"])
+    open_keys = {}
+    for obj, raw in iris.sql.exec("SELECT impactedObjectId, issueData FROM SC_Data.Issue WHERE triggerType = 'KPI' "
+                                  "AND triggerObjectId = ? AND status <> 'closed'", kpi):
+        try:
+            d = json.loads(raw or "{}")
+        except ValueError:
+            d = {}
+        open_keys[obj] = (d.get("start"), d.get("end"))
+    return json.dumps(zones.damp_keys(recs, now, threshold, open_keys=open_keys))
+}
+
+/// Builds the cube the damp-air KPI reads, then runs SCO's KPI task: SCO's engine raises an
+/// issue for each spell's first hour that the KPI picks, and closes the issue of a spell that
+/// is over (Packline.LotIssues.RunKpiTask; SCO's own schedule runs it every minute too).
+ClassMethod RunKpi() As %Status
+{
+    if ##class(%DeepSee.Utils).%CubeExists("PacklineDampAir") {
+        $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0))
+    }
+    quit ##class(Packline.LotIssues).RunKpiTask()
+}
+
+/// Words each open issue SCO's damp-air KPI raised for one location's spells (SCO gives it
+/// only the KPI's description): when, how damp, where, who acts and the next step, through
+/// SCO's issue API (packline.zones.spell_issue). The SOP (Packline.DampAirSOP) runs on each
+/// new issue, and again when its spell moved. Returns {"raised", "updated"} as JSON: issues
+/// worded the first time, and issues worded again.
+ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
+{
+    import iris, json
+    from packline import zones
+    me = iris.cls("Packline.Humidity")
+    api = iris.cls("Packline.SCO")
+    status = iris.cls("%SYSTEM.Status")
+    loc = loc or me._GetParameter("LOCATION")
+    kpi = me._GetParameter("KPI")
+    threshold = int(me.Threshold())
+    inside = float(me.InsideC())
+    spells = {s["key"]: s for s in json.loads(iris.gref("^Packline")["DampKey", loc] or "[]")}
+    wf = iris.cls("Packline.Workflow")
+    # The SOP runs for the warehouse's issues; the unit test's location (whose issues the
+    # test deletes again) gets none, so SCO's queue never meets an issue that is gone.
+    sop = loc == me._GetParameter("LOCATION")
+    raised = updated = 0
+    q = ("SELECT uid, impactedObjectId, issueData, description, severity FROM SC_Data.Issue "
+         "WHERE triggerType = 'KPI' AND triggerObjectId = ? AND status <> 'closed'")
+    for uid, obj, data, desc, sev in list(iris.sql.exec(q, kpi)):
+        s = spells.get(obj)
+        if s is None:
+            continue
+        w = zones.spell_issue(s, inside, threshold)
+        try:
+            old = json.loads(data or "{}")
+        except ValueError:
+            old = {}
+        new = "wordedBy" not in old
+        moved = (old.get("start"), old.get("end")) != (s["start"], s["end"])
+        if new or w["description"] != desc or w["severity"] != sev or json.loads(w["issueData"]) != old:
+            sc = api.UpdateIssue(uid, iris.cls("%DynamicObject")._FromJSON(json.dumps(w)))
+            if not status.IsOK(sc):
+                raise RuntimeError(status.GetErrorText(sc))
+            raised, updated = raised + new, updated + (not new)
+        if sop:
+            sc = wf.Start(uid) if new or moved else wf.StartIfNone(uid)
+            if not status.IsOK(sc):
+                raise RuntimeError(status.GetErrorText(sc))
+    return json.dumps({"raised": raised, "updated": updated})
+}
+
+/// The damp-air issues: Packline feeds the hours, SCO's KPI engine raises and closes one
+/// issue per spell, Packline words them (Feed, RunKpi, WordIssues). Then the outdoor watch
+/// issues, off by default, which Packline raises itself (one per spell of outdoor humidity at
+/// 85% or more). Returns {"raised", "updated", "closed", "outdoor"} as JSON.
 /// loc and now are for the unit test (Packline.Test.Humidity).
 ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ Language = python ]
 {
@@ -182,56 +327,24 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     me = iris.cls("Packline.Humidity")
     api = iris.cls("Packline.SCO")
     status = iris.cls("%SYSTEM.Status")
-    # Read into locals first: a class-method call made inside the argument list of another
-    # call on the same class proxy fails with "Class not found" on this release.
     loc = loc or me._GetParameter("LOCATION")
-    kpi = me._GetParameter("KPI")
-    threshold = int(me.Threshold())
     inside = float(me.InsideC())
-    rows = json.loads(me.Rows(loc))
     now = now or me.Now()
-    spells = weather.spells_ahead(rows, threshold, now)
-    plan = weather.plan_issues(spells, json.loads(me.Issues(loc)), now,
-                               text=lambda s: weather.issue_text(s, threshold, inside))
 
     def ok(sc):
         if not status.IsOK(sc):
             raise RuntimeError(status.GetErrorText(sc))
 
-    def step(s):
-        return "Before " + weather.plain.at(s["start"]) + ": shut the dock doors; while receiving, use one door and shut it between trucks; cover candy and cookies."
+    def open_uids():
+        return {i["uid"] for i in json.loads(me.Issues(loc)) if i["status"] == "open"}
 
-    def window(s):
-        return {"start": s["start"], "end": s["end"], "peak": s["peak"]}
+    before = open_uids()
+    me.Feed(loc, now)
+    ok(me.RunKpi())
+    counts = json.loads(me.WordIssues(loc))
+    counts["closed"] = len(before - open_uids())
 
-    wf = iris.cls("Packline.Workflow")
-    # The SOP runs for the warehouse's issues; the unit test's location (whose issues the
-    # test deletes again) gets none, so SCO's queue never meets an issue that is gone.
-    sop = loc == me._GetParameter("LOCATION")
-    for s in plan["create"]:
-        uid = weather.issue_uid(s, loc)
-        ok(me.NewIssue(uid, weather.issue_text(s, threshold, inside),
-                       1 if s["peak"] >= 80 else 2, "Location", loc, kpi, "Warehouse floor", step(s), json.dumps(window(s))))
-        if sop:
-            ok(wf.Start(uid))      # the SOP: SCO's issue analysis runs Packline.DampAirSOP
-    for u in plan["update"]:
-        s = u["spell"]
-        body = {"description": weather.issue_text(s, threshold, inside)[:128],
-                "severity": 1 if s["peak"] >= 80 else 2,
-                "issueData": json.dumps(dict(owner="Warehouse floor", nextStep=step(s), raisedBy="Packline", **window(s)))}
-        if u["reopen"]:
-            body.update({"status": "open", "resolutionNote": "", "resolutionType": "", "resolutionUser": "", "closeTime": ""})
-        ok(api.UpdateIssue(u["uid"], iris.cls("%DynamicObject")._FromJSON(json.dumps(body))))
-        if sop:
-            ok(wf.Start(u["uid"]))  # the spell moved or came back: the SOP runs again
-    for c in plan["close"]:
-        ok(api.CloseIssue(c["uid"], c["note"]))
-    for uid in plan["issueOf"].values() if sop else ():
-        ok(wf.StartIfNone(uid))    # an issue raised before the SOP existed gets it too
-    counts = {"raised": len(plan["create"]), "updated": len(plan["update"]), "closed": len(plan["close"])}
-
-    # The watch issues for high outdoor humidity: the same one-issue-per-spell plan. With the
-    # setting off, open ones are closed with a note saying so.
+    rows = json.loads(me.Rows(loc))
     on = bool(me.OutdoorIssue())
     okpi = me._GetParameter("OUTDOORKPI")
     ospells = weather.outdoor_spells_ahead(rows, now) if on else []
@@ -244,7 +357,7 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
 
     for s in oplan["create"]:
         ok(me.NewIssue(weather.outdoor_issue_uid(s, loc), weather.outdoor_issue_text(s, inside),
-                       weather.OUTDOOR_SEVERITY, "Location", loc, okpi, "Warehouse floor", ostep, json.dumps(owindow(s))))
+                       weather.OUTDOOR_SEVERITY, "Location", loc, okpi, "Warehouse floor", ostep, json.dumps(owindow(s)), "API"))
     for u in oplan["update"]:
         s = u["spell"]
         body = {"description": weather.outdoor_issue_text(s, inside)[:128],
@@ -259,16 +372,38 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
     return json.dumps(counts)
 }
 
-/// The damp-spell issues (prefix HUM-) or the outdoor watch issues (HUMO-) of one location
-/// in SCO, as weather.plan_issues reads them: [{"uid", "start", "end", "peak", "status", "note"}].
+/// The damp-air issues SCO's KPI raised for one location (prefix "HUM-", the default), or
+/// Packline's outdoor watch issues (prefix "HUMO-"), as weather.plan_issues and the pages read
+/// them: [{"uid", "start", "end", "peak", "status", "note", "zoneId", "source", "key"}]. A
+/// damp-air issue's window is in its issueData once Packline has worded it; before that, its
+/// record's hour stands in.
 ClassMethod Issues(loc As %String = "", prefix As %String = "HUM-") As %String [ Language = python ]
 {
     import iris, json
     from packline import weather
-    loc = loc or iris.cls("Packline.Humidity")._GetParameter("LOCATION")
+    me = iris.cls("Packline.Humidity")
+    loc = loc or me._GetParameter("LOCATION")
     out = []
+    if (prefix or "HUM-") == "HUM-":
+        if not iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.InsideHumidity"):
+            return "[]"
+        rs = iris.sql.exec(
+            "SELECT i.uid, i.status, i.resolutionNote, i.issueData, i.description, i.impactedObjectId, "
+            "TO_CHAR(h.readingTime,'YYYY-MM-DD HH24:MI'), h.zoneId FROM SC_Data.Issue i "
+            "JOIN SC_Data.InsideHumidity h ON h.uid = i.impactedObjectId "
+            "WHERE i.triggerType = 'KPI' AND i.triggerObjectId = ? AND h.locationId = ?", me._GetParameter("KPI"), loc)
+        for uid, st, note, raw, text, key, hour, zone in rs:
+            try:
+                data = json.loads(raw or "{}")
+            except ValueError:
+                data = {}
+            start = data.get("start") or (hour or "").replace(" ", "T") or None
+            out.append({"uid": uid, "start": start, "end": data.get("end") or start, "peak": data.get("peak"),
+                        "text": text, "status": "closed" if st == "closed" else "open", "note": note or "",
+                        "zoneId": data.get("zoneId") or zone, "source": data.get("source"), "key": key})
+        return json.dumps(out)
     for uid, st, note, raw, text in iris.sql.exec(
-            "SELECT uid, status, resolutionNote, issueData, description FROM SC_Data.Issue WHERE uid %STARTSWITH ?", (prefix or "HUM-") + loc + "-"):
+            "SELECT uid, status, resolutionNote, issueData, description FROM SC_Data.Issue WHERE uid %STARTSWITH ?", prefix + loc + "-"):
         try:
             data = json.loads(raw or "{}")
         except ValueError:
@@ -304,34 +439,43 @@ ClassMethod NewIssue(uid As %String, description As %String, severity As %Intege
         "triggerType":(triggerType), "triggerObjectId":(kpi), "issueData":(data.%ToJSON())})
 }
 
-/// Readings, the alert state now, and the damp spells, for the screen.
+/// Readings, the alert state now, and the damp spells, for the screen: the spells ahead
+/// (from the forecast, each with its SCO issue) and the spells the zone sensors measured
+/// ("measured", each with its SCO issue), and the line that says which hours come from where.
 ClassMethod Json() As %String [ Language = python ]
 {
     import iris, json
-    from packline import alerts, weather
+    from packline import alerts, weather, zones
     me = iris.cls("Packline.Humidity")
     t = int(me.Threshold())
     inside = float(me.InsideC())
+    loc = me._GetParameter("LOCATION")
     rows = json.loads(me.Rows())
     now = me.Now()
     src = iris.sql.exec("SELECT TOP 1 source FROM Packline.HumidityReading ORDER BY readingTime DESC")
     source = next(iter(src), [None])[0]
     spells = weather.spells_ahead(rows, t, now)
     issues = json.loads(me.Issues())
+    whole = [i for i in issues if i.get("zoneId") in (None, zones.ESTIMATE)]
     for s in spells:
-        s["issue"] = weather.issue_of(s, issues)
+        s["issue"] = weather.issue_of(s, whole)
+    by_key = {}
+    for i in sorted(issues, key=lambda i: i["status"] == "open"):
+        by_key[i["key"]] = i["uid"]
+    marks = json.loads(iris.gref("^Packline")["DampKey", loc] or "[]")
+    measured = [dict(m, issue=by_key.get(m["key"])) for m in marks if m["zoneId"] != zones.ESTIMATE]
     outdoor = weather.outdoor_high(rows, now[:11] + "00:00", threshold=t, issue=bool(me.OutdoorIssue()))
     oissues = json.loads(me.Issues("", "HUMO-"))
     for s in outdoor["spells"]:
         s["issue"] = weather.issue_of(s, oissues)
     g = iris.gref("^Packline")
-    return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
-                       "rule": weather.rule(t, inside), "source": source,
+    return json.dumps({"location": loc, "threshold": t, "now": now,
+                       "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside),
                        "fetchedAt": g["WeatherFetched"] or None, "issuedAt": g["WeatherIssued"] or None,
                        "realDay": weather.real_day(g["WeatherShift"]) if source == "nws" else None,
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
-                       "spells": spells})
+                       "spells": spells, "measured": measured})
 }
 
 }

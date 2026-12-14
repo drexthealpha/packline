@@ -206,6 +206,12 @@ export default function WeatherPage() {
             <Droplets className="size-5" aria-hidden /> Damp spells
           </CardTitle>
           {rule && <CardDescription data-user-content>{rule.text}</CardDescription>}
+          {(h?.basis ?? board.data?.humidity?.basis) && <CardDescription data-user-content data-basis>{h?.basis ?? board.data?.humidity?.basis}</CardDescription>}
+          {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
+            <CardDescription key={m.key} data-user-content data-measured>
+              Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
+            </CardDescription>
+          ))}
           {(h?.outdoor ?? board.data?.humidity?.outdoor) && <CardDescription data-user-content>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</CardDescription>}
         </CardHeader>
         <CardContent>

@@ -185,8 +185,9 @@ def plan_cards(items, ctx):
             card["rule"] = rule_line(ctx["humidity"])
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
-            card["details"] = [f"Up to {sp['peak']}% humidity inside.",
-                               f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]]
+            card["details"] = [d for d in (ctx["humidity"].get("basis"),) if d] + [
+                f"Up to {sp['peak']}% humidity inside.",
+                f"From the {forecast_words(ctx['humidity'])}{dew}.", a["nextStep"]] + measured_lines(ctx["humidity"])
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -252,6 +253,16 @@ def calls_logged(b):
     card.update(details=details, callsLeft=len(left),
                 lines=[l for l in card["lines"] if l["supplierId"] in open_])
     return b
+
+
+def measured_lines(humidity):
+    """The damp spells the zone sensors measured, one line each, with what to check: each is
+    its own SCO issue, raised by the KPI WarehouseHumidityHigh like the forecast's."""
+    from .zones import ZONES
+    stored = {z[0]: z[2] for z in ZONES}
+    return [f"Measured: {m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to "
+            f"{m['peak']}%: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue)."
+            for m in (humidity or {}).get("measured") or () if m.get("state") == "open"]
 
 
 def forecast_words(humidity):

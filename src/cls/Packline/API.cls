@@ -282,11 +282,12 @@ ClassMethod Supplier(id As %String) As %Status
     quit $$$OK
 }
 
-/// The issues Packline raised in SCO, newest first: HUM-... one per damp spell, HUMO-... one
-/// low-severity watch issue per spell of outdoor humidity at 85% or more, DO-... one per "Do
-/// first" line, CALL-... a call logged; and the issues SCO itself raises from the lot KPIs
-/// (issueKpi: StockExpiringRate, one per lot too late for stores, kind "kpi"; StockPackFirst,
-/// one per lot to pick first, kind "packFirst"; SCO closes each when its lot leaves the KPI).
+/// The issues Packline raised in SCO, newest first: HUMO-... one low-severity watch issue
+/// per spell of outdoor humidity at 85% or more, DO-... one per "Do first" line, CALL-... a
+/// call logged; and the issues SCO itself raises from its issue KPIs (StockExpiringRate, one
+/// per lot too late for stores, kind "kpi"; StockPackFirst, one per lot to pick first, kind
+/// "packFirst"; WarehouseHumidityHigh, one per damp spell, kind "damp"; SCO closes each when
+/// its record leaves the KPI).
 /// Each with its SCO status, resolution note, owner and next step (from issueData).
 ClassMethod Issues() As %Status
 {
@@ -295,11 +296,11 @@ ClassMethod Issues() As %Status
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
         _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
-        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst')) ORDER BY ID DESC")
+        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
         set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", :"")
-        if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", :"kpi")
+        if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", "WarehouseHumidityHigh":"damp", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
                    "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
