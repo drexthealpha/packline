@@ -145,7 +145,7 @@ def test_action_items_match_the_sentences(data):
     # arrivals cover is an info line, not a line to act on.
     assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
     assert b["covered"] == ["104 Candy Canes (12 ct) short on the shelf: due today, Fri 11 Dec, 91% likely to arrive, so no extra order. "
-                            "One arrival, PO 2f68421d (FedEx d9882c88), is 2 days overdue: on the Cocoa Ridge Chocolatiers call."]
+                            "One arrival from Cocoa Ridge Chocolatiers is 2 days overdue: ask on that call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
 
@@ -363,7 +363,8 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     b = board.monday_board(data, "2026-12-11")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
     text = board.short_text(b["week"]["atRisk"][0], 7, board.to_date("2026-12-18"))
-    assert set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", b["covered"][0])) == {"d9882c88", "2f68421d"}
+    # The plan page's face names no SCO record: the covered line names the supplier only.
+    assert not re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", b["covered"][0])
     named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", text))
     assert named == {"d9882c88", "2f68421d"}     # the shipment and its PO
     named.discard("2f68421d")
@@ -518,3 +519,15 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11"}
     assert forecast.supplier_forecast([("2026-12-01", 0)] * 4) is None
+
+
+def test_plan_card_faces_name_no_sco_record(data, weather_payload):
+    """No SCO record id (8 hex digits) on a plan card's face (headline, next step): the PO and
+    tracking numbers are under Details and on the supplier sheet."""
+    import re
+    from packline import weather
+    b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
+    hexid = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
+    for c in b["cards"]:
+        assert not hexid.search(c["headline"] + " " + c["nextStep"]), c
+    assert any(hexid.search(d) for c in b["cards"] for d in c["details"])

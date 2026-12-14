@@ -111,9 +111,9 @@ def covered_text(r, by, called=()):
         out = f"{plain.num(r['gap'])} {r['name']} short on the shelf: {cover.text(r['coverPlan'])}."
     late = next((c for c in r["cover"] if c["overdue"]), None)
     if late:
-        where = (f"on the {late['supplier']} call" if late.get("supplierId") in called
-                 else f"chase {late['supplier']}")
-        out += (f" One arrival, {ship_ref(late)}, is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
+        # The PO and tracking numbers are in the table and on the supplier sheet, not here.
+        where = "ask on that call" if late.get("supplierId") in called else "chase it"
+        out += (f" One arrival from {late['supplier']} is {plain.count(late['daysOverdue'], 'day')} overdue: {where}.")
     return out
 
 
@@ -183,8 +183,11 @@ def plan_cards(items, ctx):
                                else f"Call {s['name']} today.")
             if s.get("chase"):
                 c = s["chase"][0]
+                # The card face says what to ask; the PO and tracking numbers are under Details.
+                what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
                 sup["nextStep"] = (f"Ask {s['name']} for a firm date{'' if c.get('tracking') else ' and tracking number'} "
-                                   f"on {ship_ref(c)}.")
+                                   f"on the {what} due {plain.day(c['date'])}.")
+                sup["details"].insert(0, f"The shipment: {ship_ref(c)}.")
             else:
                 sup["nextStep"] = f"Ask {s['name']} for a ship date for each PO due by {plain.day(ctx['by'])}."
             sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")

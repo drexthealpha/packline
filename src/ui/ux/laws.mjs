@@ -529,6 +529,15 @@ const MUST_SHOW = {
 }
 async function tableFitCheck(page, where, stateName) {
   const must = MUST_SHOW[stateName]
+  // On a phone the plan page folds its tables (data-phone-fold): open them as Sam would, one tap
+  // each, so the table and its key control are checked as shown.
+  // (Not behind an open dialog or menu: the page is hidden there on purpose.)
+  if (await page.evaluate(() => {
+    if (document.querySelector("[role=dialog]")) return false
+    const folds = [...document.querySelectorAll("[data-phone-fold]:not([open])")]
+    for (const d of folds) d.open = true
+    return folds.length > 0
+  })) await page.waitForTimeout(200)
   const fails = await page.evaluate((must) => {
     const U = window.__ux
     const out = []

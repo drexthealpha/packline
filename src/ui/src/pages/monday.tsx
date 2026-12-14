@@ -5,6 +5,7 @@ import {
   BarChart3,
   CalendarCheck,
   Check,
+  ChevronDown,
   CircleCheckBig,
   Clock,
   CloudFog,
@@ -44,10 +45,10 @@ const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; li
   chase: { icon: Truck, label: "Overdue shipments", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
   pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
-  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the mark-down order" },
+  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "Mark-down order" },
   late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
-  zone: { icon: Warehouse, label: "Damp in a zone", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the zone sensors" },
+  zone: { icon: Warehouse, label: "Damp in a zone", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "Zone sensors" },
   suppliers: { icon: Phone, label: "Supplier calls", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
 }
 
@@ -206,8 +207,10 @@ function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, previe
           </details>
         )}
       </div>
-      <CardContent className="grid grid-cols-1 gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17">
-        <Button asChild variant={primary ? "default" : "outline"} size="sm" data-primary={primary || undefined}>
+      {/* On a phone the main action of the page is a full-width button; on the other cards the
+          button and Done share one row, so the cards stay short. */}
+      <CardContent className={cn("gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17", primary ? "grid grid-cols-1" : "flex")}>
+        <Button asChild variant={primary ? "default" : "outline"} size="sm" className="max-sm:flex-1" data-primary={primary || undefined}>
           <Link to={link?.to ?? k.link(card.ref)}>
             {link?.go ?? k.go} <ArrowRight />
           </Link>
@@ -219,6 +222,35 @@ function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, previe
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** True from 640 px up (Tailwind's sm), known on the first render so nothing jumps. */
+function useWide() {
+  const q = "(min-width: 640px)"
+  const [wide, setWide] = React.useState(() => typeof window === "undefined" || window.matchMedia(q).matches)
+  React.useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = () => setWide(m.matches)
+    m.addEventListener("change", on)
+    return () => m.removeEventListener("change", on)
+  }, [])
+  return wide
+}
+
+/** On a phone a section below the plan is folded behind one line, so the first screens are
+ * what Sam acts on; from 640 px up it is shown as is. Drawn only while open. */
+function PhoneFold({ title, children }: { title: string; children: React.ReactNode }) {
+  const wide = useWide()
+  const [open, setOpen] = React.useState(false)
+  if (wide) return <>{children}</>
+  return (
+    <details className="group rounded-xl border px-4" data-phone-fold open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 font-medium">
+        {title} <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      {open && <div className="grid gap-4 pb-4">{children}</div>}
+    </details>
   )
 }
 
@@ -516,8 +548,9 @@ export default function MondayPage() {
               </div>
             )}
             {b.covered.length > 0 && (
-              // A gap this week's arrivals cover: worth knowing, nothing to do on its own.
-              <ul className="text-muted-foreground grid max-w-[75ch] gap-1" aria-label="Covered this week" data-covered data-user-content>
+              // A gap this week's arrivals cover: worth knowing, nothing to do on its own. On a
+              // phone it is in the folded "Short on the shelf" section (the same words, its table).
+              <ul className="text-muted-foreground grid max-w-[75ch] gap-1 max-sm:hidden" aria-label="Covered this week" data-covered data-user-content>
                 {b.covered.map((t) => (
                   <li key={t} className="flex items-start gap-2">
                     <Info className="mt-0.5 size-5 shrink-0" aria-hidden /> <span>Covered this week: {t}</span>
@@ -526,9 +559,13 @@ export default function MondayPage() {
               </ul>
             )}
           </section>
-          <ShortThisWeek b={b} />
+          <PhoneFold title={`Short on the shelf: ${count(b.week.short.length, "part")}`}>
+            <ShortThisWeek b={b} />
+          </PhoneFold>
           {b.kpis && b.kpis.length > 0 ? (
-            <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
+            <PhoneFold title="SCO KPIs">
+              <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} window={b.shipRule.windowDays} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
+            </PhoneFold>
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.
             <p className="text-muted-foreground">
