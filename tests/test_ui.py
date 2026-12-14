@@ -95,14 +95,14 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     got.pop("kpis")
     got["revenue"].pop("source")
     for s in got["suppliers"] + fresh["suppliers"]:
-        s.pop("onTimeSource"), s.pop("lastCall", None)
+        s.pop("otifSource"), s.pop("lastCall", None)
     for a in got["actionItems"]:
         a.pop("status"), a.pop("note")
         if a["kind"] == "expiring":     # SCO's mark-down issue uids, filled in on the stack
             a.update(uid=None, uids=[])
     assert got == fresh, "run: npm run fixtures (in src/ui)"
     assert [k["name"] for k in routes["board"]["kpis"]] == [
-        "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders",
+        "SupplierOTIF", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders",
         "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh"]
     kpi_files = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "kpi")))
     assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])
@@ -118,21 +118,20 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
 
 
 def test_supplier_card_and_menu_share_one_call_count(data):
-    """Card 3 and the menu's Suppliers count come from one count of the calls still open
-    (lib/api.ts openCalls), and the card words its face from the first open call as
-    board.call_face does, so both drop together after a logged call (ux/nav.mjs clicks it)."""
+    """Card 3 and the menu's Suppliers count both read the server's count of the calls still
+    open (GET /board: board.calls_logged on SCO's statuses, the card's callsLeft); the page
+    recounts nothing, so any client of the API reads the same "Call 2" after a call."""
     from packline import board
     api = open(os.path.join(UI, "src", "lib", "api.ts"), encoding="utf-8").read()
     side = open(os.path.join(UI, "src", "components", "app-sidebar.tsx"), encoding="utf-8").read()
     plan = open(os.path.join(UI, "src", "pages", "monday.tsx"), encoding="utf-8").read()
-    assert '"/suppliers": openCalls(b, ticks).length' in side
-    assert "callFace(given, b, ticks)" in plan
-    assert "`Call ${left.length} suppliers today, ${first.name} first.`" in api and "`Call ${first.name} today.`" in api
+    assert '"/suppliers": callsLeft(b)' in side
+    assert "callFace" not in api + plan and "openCalls" not in api + plan + side
     b = board.monday_board(data, "2026-12-11")
     card = next(c for c in b["cards"] if c["kind"] == "suppliers")
-    calls = [b["suppliers"][[s["supplierId"] for s in b["suppliers"]].index(c["supplierId"])] for c in card["calls"]]
     assert [c["member"] for c in card["calls"]] == [i for i in card["members"] if b["actionItems"][i]["kind"] == "call"]
-    # Prairie called: the face the page shows is call_face of the two left.
-    left = [s for s in calls if s["supplierId"] != "SUP-0005"]
-    assert board.call_face(left, board.to_date("2026-12-18"))["headline"] == "Call 2 suppliers today, Cocoa Ridge Chocolatiers first."
-    assert card["calls"][0]["nextStep"] == card["nextStep"]
+    assert card["calls"][0]["nextStep"] == card["nextStep"] and card["callsLeft"] == 3
+    # The fixture the screen checks use after Prairie's call is the server's own answer.
+    routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
+    after = next(c for c in routes["board@closed:DO-2026-12-11-call-SUP-0005"]["cards"] if c["kind"] == "suppliers")
+    assert after["headline"] == "Call 2 suppliers today, Cocoa Ridge Chocolatiers first." and after["callsLeft"] == 2

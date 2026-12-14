@@ -1,7 +1,7 @@
 /// Sam's Monday board, computed inside IRIS with Embedded Python. The rules live in the
 /// `packline` Python package (src/python/packline), the same code the tests run against
 /// the contest CSV files; here it reads SC_Data instead. With sco=1 (the screens) it also
-/// reads back from SCO: the on-time counts of the SupplierOnTimeRate KPI, the values of
+/// reads back from SCO: the OTIF counts of the SupplierOTIF KPI, the values of
 /// Packline's eight Business KPIs, and the status of each line's SCO issue. SCO's KPIs,
 /// issues and calls are for today (the snapshot, Fri 11 Dec) only: another date is a
 /// preview of that day's numbers, computed from SC_Data without SCO.
@@ -39,13 +39,13 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         humidity["realDay"] = weather.real_day(g["WeatherShift"]) if humidity["source"] == "nws" else None
     except Exception as exc:  # no readings yet: the board still answers
         humidity = {"error": str(exc)}
-    on_time, kpis, errors = None, None, []
+    otif, kpis, errors = None, None, []
     if sco:
         api = iris.cls("Packline.SCO")
         try:
-            on_time = json.loads(api.SupplierOnTime()._ToJSON())
+            otif = json.loads(api.SupplierOTIF()._ToJSON())
         except Exception as exc:
-            errors.append("on-time KPI: " + str(exc))
+            errors.append("OTIF KPI: " + str(exc))
         try:
             kpis = json.loads(api.Kpis()._ToJSON())
         except Exception as exc:
@@ -57,7 +57,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             errors.append("revenue KPI: " + str(exc))
     # The damp-air card comes from the forecast alone; the zone sensors (sample data) are a
     # check on the Weather page (GET /zones), not a card.
-    b = board.monday_board(data, asof, humidity, on_time=on_time,
+    b = board.monday_board(data, asof, humidity, otif=otif,
                            window=int(iris.cls("Packline.Lots").Window()),
                            basket_near_dated=bool(int(iris.cls("Packline.Lots").BasketNearDated())))
     b["kpis"] = kpis
@@ -86,6 +86,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             sts = [status.get(u) or {} for u in a["uids"]]
             a["status"] = "closed" if sts and all(x.get("status") == "closed" for x in sts) else (sts[0].get("status") or None)
             a["note"] = sts[0].get("note") if sts else None
+        # The supplier card counts only the calls still open (a logged call closed its issue).
+        board.calls_logged(b)
         # The last call logged per supplier, from the closed call lines in SCO.
         for s in b["suppliers"]:
             calls = [dict(v, uid=k) for k, v in status.items() if v.get("status") == "closed"

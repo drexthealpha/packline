@@ -103,6 +103,23 @@ def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
     assert on["issue"] and "low-severity watch issue" in on["text"]
 
 
+def test_why_52_hours_at_85_raise_one_issue(weather_payload):
+    """The judge's question, answered from the recorded week (the same 156 hours SQL reads
+    from SC_Data.WeatherReading and Packline.HumidityReading): 52 hours at 85% or more
+    outdoors; 14 of them lie in the one damp spell (Tue 15 Dec 06:00 to Wed 16 Dec 02:00),
+    which is an issue; the other 38 are cold air at 29 to 58% once at 15 °C inside, under the
+    60% line, so the rule raises nothing for them. The damp card says so in one line."""
+    rows = weather.readings(weather_payload)
+    s = weather.summary(rows)
+    o = s["outdoor"]
+    assert (len(rows), o["hours"], o["dampInside"], o["dryInside"]) == (156, 52, 14, [29, 58])
+    sp = s["spells"]
+    assert len(sp) == 1 and sp[0]["hours"] == 20 and sp[0]["peak"] == 78
+    line = weather.rule_line(s)
+    assert line == ("Issue rule: 60% humidity or more for 3 hours in a row, once outdoor air is warmed to 15 °C "
+                    "inside. 38 of the 52 hours at 85% or more outdoors are colder air, 29 to 58% inside: no issue.")
+
+
 def test_outdoor_watch_is_off_by_default_damp_alert_is_not(weather_payload):
     """The summary the pages read: no watch issues unless the setting is on, while the damp-air
     spells (the real alert) are found either way."""

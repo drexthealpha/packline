@@ -40,7 +40,7 @@ def days_overdue(eta, delivered, asof):
 def shipment_due(s):
     """A supply shipment's due date: the PO's requested delivery date, which the shipment
     carries as its requested arrival (the same date on all 1,777 shipments in the data). It is
-    the one date every page judges by: on time (SCO KPI SupplierOnTimeRate) and overdue both
+    the one date every page judges by: on time (SCO KPIs SupplierOTIF and LateSupplierDeliveries) and overdue both
     count from it, so a delivery is late, or a shipment on its way overdue, from the same day.
     The carrier's committed arrival is not used: it is a second promise (earlier than the PO
     date on 999 shipments, later on 586), and two baselines side by side disagree."""

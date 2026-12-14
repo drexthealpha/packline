@@ -19,34 +19,34 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { logged, money, num1, pct, units } from "@/lib/format"
+import { logged, money, pct, units } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
 const chartConfig = {
-  onTimePct: { label: "vs PO date", color: "var(--chart-1)" },
+  otifPct: { label: "OTIF", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
-function OnTimeChart({ suppliers }: { suppliers: Supplier[] }) {
+function OtifChart({ suppliers }: { suppliers: Supplier[] }) {
   const mobile = useIsMobile()
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ChartColumn className="size-5" aria-hidden /> On time per supplier
+          <ChartColumn className="size-5" aria-hidden /> OTIF per supplier
         </CardTitle>
-        <CardDescription>Deliveries by the PO date. Dashed line: 80%.</CardDescription>
+        <CardDescription>PO lines due that came in full by the PO date. Dashed line: 80%.</CardDescription>
       </CardHeader>
       <CardContent data-user-content>
         <ChartContainer config={chartConfig} className="aspect-auto h-96 w-full">
-          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="On time per supplier, bar chart" desc="Per supplier: share of deliveries on time, by the PO's requested date (the date overdue counts from too).">
+          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="OTIF per supplier, bar chart" desc="Per supplier: share of PO lines due that came on time in full, by the PO's requested date (the date overdue counts from too).">
             <CartesianGrid horizontal={false} />
             <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 116 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
             <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
             <ChartTooltip content={<ChartTooltipContent labelKey="name" />} />
             <ChartLegend content={<ChartLegendContent />} />
             <ReferenceLine x={80} stroke="var(--destructive)" strokeDasharray="4 4" />
-            <Bar dataKey="onTimePct" fill="var(--color-onTimePct)" radius={4} />
+            <Bar dataKey="otifPct" fill="var(--color-otifPct)" radius={4} />
           </BarChart>
         </ChartContainer>
       </CardContent>
@@ -97,12 +97,6 @@ export default function SuppliersPage() {
         ),
       },
       {
-        accessorKey: "score",
-        meta: { label: "Score", className: "text-right" },
-        header: ({ column }) => <SortHeader column={column} title="Score" align="right" />,
-        cell: ({ getValue }) => <span className="font-medium">{num1(getValue() as number)}</span>,
-      },
-      {
         accessorKey: "standing",
         meta: { label: "Standing" },
         header: "Standing",
@@ -110,14 +104,14 @@ export default function SuppliersPage() {
         cell: ({ row }) => <StandingBadge standing={row.original.standing} />,
       },
       {
-        accessorKey: "onTimePct",
-        meta: { label: "On time" },
-        header: ({ column }) => <SortHeader column={column} title="On time" />,
+        accessorKey: "otifPct",
+        meta: { label: "OTIF" },
+        header: ({ column }) => <SortHeader column={column} title="OTIF" />,
         cell: ({ row }) => (
           <div className="flex min-w-36 items-center gap-2">
-            <Progress value={row.original.onTimePct ?? 0} className="h-2" aria-label={`On time ${row.original.onTimePct}%`} />
-            <Tone level={onTimeLevel(row.original.onTimePct)} className="w-20 justify-end font-medium">
-              {pct(row.original.onTimePct)}
+            <Progress value={row.original.otifPct ?? 0} className="h-2" aria-label={`OTIF ${row.original.otifPct}%`} />
+            <Tone level={onTimeLevel(row.original.otifPct)} className="w-20 justify-end font-medium">
+              {pct(row.original.otifPct)}
             </Tone>
           </div>
         ),
@@ -206,13 +200,13 @@ export default function SuppliersPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Scores</CardTitle>
-              {b.suppliers[0]?.onTimeSource?.startsWith("SCO") && <CardDescription className="max-sm:hidden">On time: as SCO counts it.</CardDescription>}
+              <CardTitle>On time in full</CardTitle>
+              {b.suppliers[0]?.otifSource?.startsWith("SCO") && <CardDescription className="max-sm:hidden">OTIF: as SCO's KPI SupplierOTIF counts it.</CardDescription>}
               {/* The standing and call rules in full, folded: the table says the result. */}
               <details className="text-muted-foreground" data-score-rule>
-                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How scores work</summary>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How OTIF and standings work</summary>
                 <p className="max-w-[75ch]" data-user-content>
-                  {b.standingRule ?? "Score: on time and in full, recent weeks first."}
+                  {b.standingRule}
                   {b.callRule ? ` ${b.callRule}` : ""}
                 </p>
               </details>
@@ -224,7 +218,7 @@ export default function SuppliersPage() {
                 data={b.suppliers}
                 searchColumns={["name"]}
                 searchPlaceholder="Find a supplier"
-                initialSorting={[{ id: "score", desc: false }]}
+                initialSorting={[{ id: "otifPct", desc: false }]}
                 // Late counts are in the call dialog and the details; hidden here so Call and
                 // Details stay in the card at 1280 px (Columns brings them back).
                 initialHidden={["lateDeliveries", "avgDaysLate"]}
@@ -250,7 +244,7 @@ export default function SuppliersPage() {
               />
             </CardContent>
           </Card>
-          <OnTimeChart suppliers={b.suppliers} />
+          <OtifChart suppliers={b.suppliers} />
         </>
       )}
       <SupplierSheet supplier={open} onClose={() => navigate("/suppliers")} />

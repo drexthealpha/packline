@@ -103,7 +103,7 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     assert re.sub(r"\s+", " ", quoted) == card["headline"]
     share = re.search(r"(\d+)% of stock can't go to stores", text).group(1)
-    assert f"{share}% of stock can't go to stores" in card["rule"]
+    assert f"{share}% of stock can't go to stores" in card["details"][1]
     lots = re.search(r"Sam prices those (\d+) lots down", text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
 
@@ -120,3 +120,13 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert f'"{r["when"]}"' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
     assert f"Cocoa Ridge shipment at only {cocoa['chance']}% by Saturday" in text and cocoa["expected"] == "2026-12-12"
+
+
+def test_journal_command_undoes_setup():
+    """The README's command to turn journalling back on is setup.sh's own line with the
+    database's journal state set back from 2 (no) to 3 (yes)."""
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    off = re.search(r'do ##class\(Config.Databases\).Get\("SC", \.d\).*GlobalJournalState = 2', setup)
+    assert off, "setup.sh turns journalling off"
+    on = re.search(r"echo '(do ##class\(Config.Databases\)[^']*GlobalJournalState=3 do db.%Save\(\) halt)' \| docker compose exec -T sco iris session IRIS -U %SYS", README)
+    assert on, "README gives the command"

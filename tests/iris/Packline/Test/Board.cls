@@ -94,13 +94,14 @@ Method TestMarkDownSummaryMatchesSQL()
     set it = b.cards.%GetIterator(), card = ""
     while it.%GetNext(, .c) { if c.kind = "expiring" set card = c }
     // The face leads with this week's job: the lots with 1 to 7 days left (expiring by Fri 18
-    // Dec), counted again here; the share of all stock is the second line, as context.
+    // Dec), counted again here; the share of all stock is the second line under Details.
     set wunits = wk(0), wlots = wn(0)
     do $$$AssertEquals(wunits_"/"_wlots, "21721/17", "21,721 units in 17 lots with 1 to 7 days left")
     do $$$AssertEquals(card.headline, "Mark down the "_$fnumber(wunits, ",", 0)_" units that expire by Fri 18 Dec.")
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
-    do $$$AssertTrue(card.rule [ ("Context: under the "_win_"-day rule, "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores"), card.rule)
+    do $$$AssertEquals(card.rule, "", "the face is the headline and one step: no context line")
+    do $$$AssertTrue(card.details.%Get(1) [ ("Context: under the "_win_"-day rule, "_$fnumber($fnumber(100 * units / all, "", 1), "", 0)_"% of stock can't go to stores"), card.details.%Get(1))
     do $$$AssertEquals(card.details.%Get(0), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }

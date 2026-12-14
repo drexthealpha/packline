@@ -52,15 +52,13 @@ def owed_pos(purchase_orders, po_lines, shipments, shipment_lines, asof=SNAPSHOT
 
 def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, asof=SNAPSHOT,
                        call_window_days=7, po_lines=()):
-    """On-time delivery per supplier.
+    """Each supplier's delivery record and what it still owes.
 
-    onTimePct   : vs the purchase order's requested delivery date, found through the
-                  shipment lines (task 1: "using purchase orders and supply shipments").
-                  The one date rule (packweek.shipment_due): the overdue counts use it too.
-    A delivery is on time when it arrives on or before that date (by calendar day).
-    Only deliveries made by `asof` count. No in-full measure: the data has no received
-    quantity, and what the delivered shipments carried equals the ordered quantity on every
-    line of the 1,250 closed POs (tests/test_scorecard.py checks it), so it would read 100%.
+    delivered, lateDeliveries, avgDaysLate: shipments delivered by `asof` and those that
+    arrived after the PO's requested delivery date (by calendar day), found through the
+    shipment lines (packweek.shipment_due, the date overdue counts from too). The one
+    percentage Sam reads is OTIF by PO line (scorecard.otif, SCO KPI SupplierOTIF), added by
+    the board; these are counts behind it.
     """
     asof = to_date(asof)
     names = {_g(s, "uid"): _g(s, "Name") for s in suppliers}
@@ -111,12 +109,10 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
     for st in stats.values():
         n = st["delivered"]
         late = n - st["onTimeRequested"]
-        st["onTimePct"] = round(100.0 * st["onTimeRequested"] / n, 1) if n else None
         st["lateDeliveries"] = late
         st["avgDaysLate"] = round(st.pop("daysLate") / late, 1) if late else 0.0
         st["openPOValueDueSoon"] = round(st["openPOValueDueSoon"], 2)
         out.append(st)
-    out.sort(key=lambda r: (r["onTimePct"] is None, r["onTimePct"] or 0))
     return out
 
 
@@ -162,7 +158,7 @@ def call_text(s, by):
     """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
     characters keep), then the record and what Sam holds them to on the phone: the shipments
     past the PO date and what is owed by `by`, part-shipped balances included."""
-    rest = [f"{s['onTimePct']}% on time"]
+    rest = [f"OTIF {plain.num(s['otifPct'])}%" if s.get("otifPct") is not None else "no PO line due yet"]
     if s.get("chase"):
         c = s["chase"][0]
         po = f"PO {c['poId'][:8]}" if c.get("poId") else ship_ref(c)
@@ -214,20 +210,17 @@ def chase_advice(chase, overdue_in_transit=0):
     return out
 
 
-def apply_on_time(suppliers, on_time, source):
-    """Use the on-time counts SCO's KPI reports (by supplier name) for the screens, so
-    the table, the calls and the KPI tile show one number. Python's own count stays the
-    offline fallback; the in-IRIS tests check the two agree."""
+def apply_otif(suppliers, counts, source):
+    """Use the OTIF counts SCO's KPI SupplierOTIF reports (by supplier name), so the table,
+    the standings, the calls and the KPI are one number. counts: {name: {"due", "otif"}}.
+    Python's own count (scorecard.otif) stays the offline fallback; the in-IRIS tests check
+    the two agree."""
     for s in suppliers:
-        k = on_time.get(s["name"]) or on_time.get(s["supplierId"])
-        if not k or not k.get("delivered"):
+        k = counts.get(s["name"]) or counts.get(s["supplierId"])
+        if not k or not k.get("due"):
             continue
-        late = k["delivered"] - k["onTime"]
-        if late != s["lateDeliveries"] and late:
-            s["avgDaysLate"] = round(s["avgDaysLate"] * s["lateDeliveries"] / late, 1) if s["lateDeliveries"] else 0.0
-        s.update(delivered=k["delivered"], lateDeliveries=late,
-                 onTimePct=round(100.0 * k["onTime"] / k["delivered"], 1), onTimeSource=source)
-    suppliers.sort(key=lambda r: (r["onTimePct"] is None, r["onTimePct"] or 0))
+        s.update(linesDue=int(k["due"]), linesOtif=int(k["otif"]),
+                 otifPct=round(100.0 * k["otif"] / k["due"], 1), otifSource=source)
     return suppliers
 
 

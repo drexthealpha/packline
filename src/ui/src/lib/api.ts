@@ -41,22 +41,18 @@ export type PlanCard = {
   chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
   /** The supplier card's calls, in call order: member is the index of its "Call" line. */
   calls?: { supplierId: string; name: string; member: number; nextStep: string; shipment?: string }[]
+  /** The supplier card's calls still open, counted by the server (board.calls_logged): the
+   * headline, next step and lines above already leave out the calls logged in SCO. */
+  callsLeft?: number
 }
 
-export type Period = {
-  week: number
-  weight: number
-  score: number | null
-  onTime: number | null
-  onTimeInFull: number | null
-  shipments: number
-}
+/** OTIF for the PO lines due in one week (week 0: the 7 days before today). */
+export type OtifWeek = { week: number; due: number; otif: number; otifPct: number }
 
 export type Supplier = {
   supplierId: string
   name: string
   delivered: number
-  onTimePct: number | null
   lateDeliveries: number
   avgDaysLate: number
   inTransit: number
@@ -72,12 +68,18 @@ export type Supplier = {
   /** Why Sam calls it today (board.CALL_RULE), or null; callRank: its place on the plan's call list. */
   callWhy?: string | null
   callRank?: number | null
-  score: number | null
+  /** OTIF by PO line (scorecard.otif): PO lines due before today, those that came on time in
+   * full, and the misses (late; not in full by today). The standing comes from otifPct. */
+  linesDue: number | null
+  linesOtif: number | null
+  otifPct: number | null
+  missedLate: number | null
+  missedShort: number | null
+  weeks: OtifWeek[]
   standing: Standing | null
   advice: string | null
-  periods: Period[]
-  /** Where the on-time numbers come from: SCO's SupplierOnTimeRate KPI on the stack. */
-  onTimeSource?: string
+  /** Where the OTIF counts come from: SCO's SupplierOTIF KPI on the stack. */
+  otifSource?: string
   /** The last call logged in SCO (a closed call issue). */
   lastCall?: { when: string | null; note: string | null } | null
   /** A call is logged today: Monday's call line for it is closed too. */
@@ -562,21 +564,8 @@ export function lineDone(a: ActionItem, t: Record<string, boolean>): boolean {
   return t[a.text] ?? a.status === "closed"
 }
 
-/** The supplier calls still to make, in call order: one count for the menu's Suppliers badge
- * and the plan's supplier card, so both drop together when a call is logged (the board is
- * fetched again and SCO has closed that supplier's issue). */
-export function openCalls(b: Board, t: Record<string, boolean>): ActionItem[] {
-  return b.actionItems.filter((a) => a.kind === "call" && !lineDone(a, t))
-}
-
-/** The supplier card's face from the calls still open, worded as board.call_face words it:
- * "Call 3 suppliers today, Cocoa Ridge Chocolatiers first." and what to ask the first one. */
-export function callFace(card: PlanCard, b: Board, t: Record<string, boolean>): { headline: string; nextStep: string; shipment?: string } {
-  if (!card.calls?.length) return { headline: card.headline, nextStep: card.nextStep }
-  const open = new Set(openCalls(b, t).map((a) => a.ref))
-  const left = card.calls.filter((c) => open.has(c.supplierId))
-  if (!left.length) return { headline: "Every supplier call is logged.", nextStep: "Nothing left to call today; the overdue shipments are under Details." }
-  const first = left[0]
-  const headline = left.length > 1 ? `Call ${left.length} suppliers today, ${first.name} first.` : `Call ${first.name} today.`
-  return { headline, nextStep: first.nextStep, shipment: first.shipment }
+/** The supplier calls still to make, as the server counts them on GET /board (the supplier
+ * card's callsLeft): the menu's Suppliers badge and the plan's supplier card read one number. */
+export function callsLeft(b: Board): number {
+  return b.cards.find((c) => c.kind === "suppliers")?.callsLeft ?? 0
 }

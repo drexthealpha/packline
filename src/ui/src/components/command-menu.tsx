@@ -58,7 +58,7 @@ export function CommandMenu({ open, setOpen }: { open: boolean; setOpen: (v: boo
           {board?.suppliers.map((s) => (
             <CommandItem key={s.supplierId} value={`${s.name} ${s.supplierId}`} onSelect={() => go(`/suppliers/${s.supplierId}`)}>
               <Truck /> {s.name}
-              <CommandShortcut>{s.onTimePct}% on time</CommandShortcut>
+              <CommandShortcut>{s.otifPct}% OTIF</CommandShortcut>
             </CommandItem>
           ))}
         </CommandGroup>

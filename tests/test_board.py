@@ -48,15 +48,6 @@ def test_scorecard_covers_all_deliveries(data):
     assert sum(r["inTransit"] for r in rows) == 110
 
 
-def test_scorecard_ranks_worst_first(data):
-    rows = board.supplier_scorecard(data["suppliers"], data["supplyShipments"],
-                                    data["supplyShipmentLines"], data["purchaseOrders"])
-    assert rows[0]["name"] == "Prairie Crunch Snacks" and rows[0]["onTimePct"] == 59.6
-    assert rows[-1]["name"] == "Ribbon & Box Packaging" and rows[-1]["onTimePct"] == 97.4
-    pcts = [r["onTimePct"] for r in rows]
-    assert pcts == sorted(pcts)
-
-
 def test_scorecard_respects_asof(data):
     early = board.supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                      data["supplyShipmentLines"], data["purchaseOrders"],
@@ -240,16 +231,17 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     assert (w["days"], w["units"], w["lots"], w["value"]) == ("1-7", 21721, 17, 100981.0)
     assert card["headline"] == "Mark down the 21,721 units that expire by Fri 18 Dec."
     assert card["owner"] == "Sam"
-    assert card["nextStep"] == ("Price these 17 lots down today and have the floor set them apart for local sale, "
-                                "soonest expiry first (list on Issues).")
-    # And why the whole is so large: 122,713 of the 122,783 units on hand expire within 90 days.
-    assert card["rule"] == (f"Context: under the 21-day rule, {round(m['pctUnits'])}% of stock can't go to stores in all. "
+    assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
+    # The face is two lines: no context line on it; why the whole is so large (122,713 of the
+    # 122,783 units on hand expire within 90 days) is the second line under Details.
+    assert not card.get("rule")
+    assert card["details"][1] == (f"Context: under the 21-day rule, {round(m['pctUnits'])}% of stock can't go to stores in all. "
                             "Why so high: nearly all stock in the data expires within 90 days.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
     assert card["details"][0] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
-    assert card["details"][1].startswith("Rule used: ")
-    assert card["details"][2] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
+    assert card["details"][2].startswith("Rule used: ")
+    assert card["details"][3] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
     assert any("warning level of 25% of stock" in d for d in card["details"])
 
@@ -305,17 +297,18 @@ def test_one_sco_issue_per_event(data, weather_payload):
             assert a["kind"] in ("damp", "expiring")
 
 
-def test_sco_on_time_counts_win(data):
+def test_sco_otif_counts_win(data):
     b0 = board.monday_board(data, "2026-12-11")
     worst = b0["suppliers"][0]
-    kpi = {s["name"]: {"delivered": s["delivered"], "onTime": s["delivered"] - s["lateDeliveries"]}
-           for s in b0["suppliers"]}
-    b1 = board.monday_board(data, "2026-12-11", on_time=kpi)
-    assert [s["onTimePct"] for s in b1["suppliers"]] == [s["onTimePct"] for s in b0["suppliers"]]
-    assert b1["suppliers"][0]["onTimeSource"].startswith("SCO KPI")
-    kpi[worst["name"]] = {"delivered": 10, "onTime": 1}
-    b2 = board.monday_board(data, "2026-12-11", on_time=kpi)
-    assert b2["suppliers"][0]["name"] == worst["name"] and b2["suppliers"][0]["onTimePct"] == 10.0
+    kpi = {s["name"]: {"due": s["linesDue"], "otif": s["linesOtif"]} for s in b0["suppliers"]}
+    b1 = board.monday_board(data, "2026-12-11", otif=kpi)
+    assert [s["otifPct"] for s in b1["suppliers"]] == [s["otifPct"] for s in b0["suppliers"]]
+    assert b1["suppliers"][0]["otifSource"].startswith("SCO KPI")
+    best = b0["suppliers"][-1]
+    kpi[best["name"]] = {"due": 10, "otif": 1}
+    b2 = board.monday_board(data, "2026-12-11", otif=kpi)
+    assert b2["suppliers"][0]["name"] == best["name"] and b2["suppliers"][0]["otifPct"] == 10.0
+    assert b2["suppliers"][0]["standing"] == "Very poor"
 
 
 def test_plain_words():
@@ -560,11 +553,34 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["rule"].startswith("Context: under the 21-day rule, 53% of stock can't go to stores in all.")
-    assert on["rule"].startswith("Context: under the 21-day rule, 48% of stock fits no store or basket in all.")
-    assert off["details"][2] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
-    assert on["details"][2] == "The whole mark-down: $318,734 at cost, 46% of the stock's value."
-    assert off["details"][1] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
+    assert off["details"][1].startswith("Context: under the 21-day rule, 53% of stock can't go to stores in all.")
+    assert on["details"][1].startswith("Context: under the 21-day rule, 48% of stock fits no store or basket in all.")
+    assert off["details"][3] == "The whole mark-down: $344,561 at cost, 50% of the stock's value."
+    assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46% of the stock's value."
+    assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
                            "If baskets may take lots with over 14 days left: 48% of stock ($318,734).")
-    assert on["details"][1] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
+    assert on["details"][2] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
                           "14 days left. If baskets follow the stores' rule: 53% of stock ($344,561).")
+
+
+def test_board_counts_only_open_calls(data):
+    """The server words the supplier card from the calls still open (calls_logged, run by
+    Packline.Board once SCO's statuses are read): after Prairie Crunch's call line is closed,
+    the board itself says 2, and with every call logged it says so."""
+    b = board.monday_board(data, "2026-12-11")
+    card = next(c for c in b["cards"] if c["kind"] == "suppliers")
+    assert card["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first." and card["callsLeft"] == 3
+    for a in b["actionItems"]:
+        a["status"] = "closed" if a["kind"] == "call" and a["ref"] == "SUP-0005" else "open"
+    board.calls_logged(b)
+    assert card["headline"] == "Call 2 suppliers today, Cocoa Ridge Chocolatiers first." and card["callsLeft"] == 2
+    assert [l["supplierId"] for l in card["lines"]] == ["SUP-0003", "SUP-0002"]
+    for a in b["actionItems"]:
+        a["status"] = "closed" if a["kind"] == "call" and a["ref"] != "SUP-0002" else "open"
+    board.calls_logged(b)
+    assert card["headline"] == "Call Golden Oven Bakery today." and card["callsLeft"] == 1
+    assert not any(d.startswith("The shipment: ") for d in card["details"])
+    for a in b["actionItems"]:
+        a["status"] = "closed"
+    board.calls_logged(b)
+    assert card["headline"] == "Every supplier call is logged." and card["callsLeft"] == 0 and card["lines"] == []

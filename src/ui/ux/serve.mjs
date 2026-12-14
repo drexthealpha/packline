@@ -54,7 +54,10 @@ export function serve(port = 0, { keep = false } = {}) {
     const key = path + url.search
     let body = API[key] ?? API[path]
     if (keep && path === "board" && body && status.size) {
-      body = structuredClone(body)
+      // The server's own answer for these closed issues when the fixtures hold one
+      // (make-fixtures.py: board.calls_logged), else the plain board with their status.
+      const closed = [...status].filter(([, v]) => v === "closed").map(([k]) => k).sort().join(",")
+      body = structuredClone(API[`board@closed:${closed}`] ?? body)
       for (const a of body.actionItems) if (status.has(a.uid)) a.status = status.get(a.uid)
     }
     res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" })

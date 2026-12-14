@@ -71,8 +71,9 @@ try {
     }
   }
   // After a call is logged, the plan's supplier card and the menu's Suppliers count drop
-  // together (one count, lib/api.ts openCalls), at 1280, 390 and 360 px, with SCO's answer
-  // kept as SCO keeps it (the fixture server remembers the closed call issue).
+  // together (one count, the server's: GET /board's callsLeft), at 1280, 390 and 360 px, with
+  // SCO's answer kept as SCO keeps it (the fixture server remembers the closed call issue and
+  // answers with the board the server words for it).
   if (!failed) {
     for (const width of [1280, 390, 360]) {
       const kept = await serve(0, { keep: true })

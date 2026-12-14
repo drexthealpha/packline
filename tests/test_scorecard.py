@@ -4,20 +4,13 @@ from packline import scorecard
 
 
 def cards(data, asof="2026-12-11"):
-    return scorecard.scorecards(data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"],
-                                data["purchaseOrders"], data["purchaseOrderLines"], asof)
+    return scorecard.otif(data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"],
+                          data["purchaseOrders"], data["purchaseOrderLines"], asof)
 
 
-def test_weights_must_add_to_100():
-    with pytest.raises(ValueError):
-        scorecard.validate({"onTime": 60, "onTimeInFull": 30})
+def test_standings_must_rise():
     with pytest.raises(ValueError):
         scorecard.validate(standings=[(10, "a", ""), (50, "b", "")])
-
-
-def test_period_weight_fades_over_twelve_weeks():
-    assert scorecard.period_weight(0) == 1 and scorecard.period_weight(6) == 0.5
-    assert scorecard.period_weight(12) == 0 and scorecard.period_weight(20) == 0
 
 
 def test_standing_bands():
@@ -27,75 +20,57 @@ def test_standing_bands():
     assert scorecard.standing(79.9)["standing"] == "Poor"
     assert scorecard.standing(85)["standing"] == "Watch"
     assert scorecard.standing(100)["standing"] == "Reliable"
+    assert scorecard.standing(None)["standing"] == "No data"
 
 
-def test_scorecards_on_real_data(data):
+def test_otif_by_po_line_matches_sql(data):
+    """The counts SQL on SC_Data gives (PO lines whose PO's requested date is before Fri 11 Dec;
+    on time in full when deliveries by that date carried the whole quantity), per supplier:
+    (due, on time in full, late, not in yet)."""
+    sql = {"SUP-0001": (462, 428, 28, 6), "SUP-0002": (439, 270, 161, 8), "SUP-0003": (402, 346, 41, 15),
+           "SUP-0004": (373, 335, 27, 11), "SUP-0005": (389, 231, 154, 4), "SUP-0006": (390, 379, 8, 3)}
+    out = {c["supplierId"]: c for c in cards(data)}
+    assert {k: (c["linesDue"], c["linesOtif"], c["missedLate"], c["missedShort"]) for k, c in out.items()} == sql
+    assert sum(c["linesOtif"] for c in out.values()) == 1989 and sum(c["linesDue"] for c in out.values()) == 2455
+    assert out["SUP-0005"]["otifPct"] == 59.4 and out["SUP-0005"]["standing"] == "Very poor"
+    assert out["SUP-0003"]["otifPct"] == 86.1 and out["SUP-0003"]["standing"] == "Watch"
+
+
+def test_worst_first_and_weeks_add_up(data):
     out = cards(data)
-    assert len(out) == 6
-    assert out[0]["name"] == "Prairie Crunch Snacks" and out[0]["standing"] == "Very poor"
-    assert out[-1]["name"] == "Ribbon & Box Packaging" and out[-1]["standing"] == "Reliable"
+    assert out[0]["name"] == "Prairie Crunch Snacks" and out[-1]["name"] == "Ribbon & Box Packaging"
+    pcts = [c["otifPct"] for c in out]
+    assert pcts == sorted(pcts)
     for c in out:
-        assert 0 <= c["score"] <= 100
-        assert sum(p["shipments"] for p in c["periods"]) > 0
-        assert all(0 <= p["onTimeInFull"] <= 100 for p in c["periods"] if p["onTimeInFull"] is not None)
+        assert sum(w["due"] for w in c["weeks"]) == c["linesDue"]
+        assert sum(w["otif"] for w in c["weeks"]) == c["linesOtif"]
 
 
-def test_score_is_the_weighted_mean_of_periods(data):
-    c = cards(data)[0]
-    num = sum(p["weight"] * p["score"] for p in c["periods"])
-    den = sum(p["weight"] * 100 for p in c["periods"])
-    assert abs(100 * num / den - c["score"]) < 0.2
+def test_no_delivered_line_came_short(data):
+    """In full never fails on its own in this data: every line due that is not in full by Fri 11
+    Dec has nothing delivered yet, so each miss is late or still missing."""
+    lines = scorecard.lines(data["supplyShipments"], data["supplyShipmentLines"], data["purchaseOrders"],
+                            data["purchaseOrderLines"], "2026-12-11")
+    short = [l for l in lines if l["received"] < l["ordered"]]
+    assert len(short) == 47 and all(l["received"] == 0 for l in short)
 
 
-def test_four_weekly_periods_in_the_snapshot(data):
-    weeks = {p["week"] for c in cards(data) for p in c["periods"]}
-    assert weeks == {0, 1, 2, 3}       # 20 Nov to 11 Dec
+def test_a_line_part_on_time_is_a_miss():
+    """One line of 100: 60 on its date and 40 a day late is late, not 60% on time."""
+    ships = [{"uid": "s1", "deliveredDateTime": "2026-12-05 09:00"}, {"uid": "s2", "deliveredDateTime": "2026-12-06 09:00"}]
+    sl = [{"supplyShipmentId": "s1", "purchaseOrderLineId": "L", "purchaseOrderId": "P", "quantityShipped": "60"},
+          {"supplyShipmentId": "s2", "purchaseOrderLineId": "L", "purchaseOrderId": "P", "quantityShipped": "40"}]
+    pos = [{"uid": "P", "SupplierId": "S", "requestedDeliveryDate": "2026-12-05"}]
+    pl = [{"uid": "L", "purchaseOrderId": "P", "Quantity": "100"}]
+    c = scorecard.otif([{"uid": "S", "Name": "S"}], ships, sl, pos, pl, "2026-12-11")[0]
+    assert (c["linesDue"], c["linesOtif"], c["missedLate"], c["otifPct"]) == (1, 0, 1, 0.0)
+    # Due on the as-of day itself: not counted yet.
+    pos[0]["requestedDeliveryDate"] = "2026-12-11"
+    assert scorecard.otif([{"uid": "S", "Name": "S"}], ships, sl, pos, pl, "2026-12-11")[0]["linesDue"] == 0
 
 
-def test_no_supplier_to_call_reads_fine(data):
-    """A supplier under 80% on time (red on the screens) never gets a standing that reads as fine."""
+def test_standing_follows_the_one_figure(data):
     from packline import board
     for s in board.monday_board(data, "2026-12-11")["suppliers"]:
-        if s["onTimePct"] is not None and s["onTimePct"] < 80:
-            assert s["standing"] in ("Very poor", "Poor"), s
-
-
-def test_standing_and_on_time_colour_share_bands(data):
-    """The standing word and the on-time colour (red under 80, amber 80-90, green 90+) agree:
-    Cocoa Ridge, score 91.8 but 89.5% on time, reads Watch, not Reliable."""
-    from packline import board
-    band = lambda p: "red" if p < 80 else "amber" if p < 90 else "green"
-    word = {"Very poor": "red", "Poor": "red", "Watch": "amber", "Reliable": "green"}
-    for s in board.monday_board(data, "2026-12-11")["suppliers"]:
-        if s["onTimePct"] is None:
-            continue
-        if band(s["onTimePct"]) != "green":
-            assert word[s["standing"]] == band(s["onTimePct"]) or s["standing"] == "Very poor", s
-        else:
-            assert s["standing"] != "Reliable" or s["score"] >= 90, s
-    cocoa = [s for s in board.monday_board(data, "2026-12-11")["suppliers"] if s["name"].startswith("Cocoa")][0]
-    assert cocoa["standing"] == "Watch"
-
-
-def test_no_in_full_measure_the_receipt_data_cannot_tell(dataset):
-    """Why the on-time KPI has no in-full measure beside it: the data has no received
-    quantity, only what each shipment line carried, and on every line of the 1,250 closed POs
-    the delivered shipments carried exactly the ordered quantity, so in full would read 100%
-    for every supplier. Counted on the CSV files as they come."""
-    import csv
-    import os
-    from collections import defaultdict
-
-    def rows(name):
-        return list(csv.DictReader(open(os.path.join(dataset, name), encoding="utf-8-sig")))
-    pos = {p["ID"]: p for p in rows("purchaseOrders.csv")}
-    ships = {s["ID"]: s for s in rows("supplyShipments.csv")}
-    lines = rows("supplyShipmentLines.csv")
-    assert not any("receiv" in k.lower() for k in list(lines[0]) + list(next(iter(ships.values()))))
-    got = defaultdict(float)
-    for l in lines:
-        if ships[l["ShipmentId"]]["DeliveryDate"]:
-            got[l["OrderLineId"]] += float(l["Quantity"])
-    closed = [l for l in rows("purchaseOrderLines.csv") if pos[l["OrderId"]]["Status"] == "Closed"]
-    assert len({l["OrderId"] for l in closed}) == 1250
-    assert all(got[l["ID"]] == float(l["Quantity"]) for l in closed)
+        assert s["standing"] == scorecard.standing(s["otifPct"])["standing"], s
+        assert "score" not in s and "onTimePct" not in s

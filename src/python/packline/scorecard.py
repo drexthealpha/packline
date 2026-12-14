@@ -1,35 +1,32 @@
-"""Supplier scorecard: weighted criteria per weekly period, recent weeks count more,
-and a standing that tells Sam what to do with the supplier.
+"""Supplier OTIF (on time in full), counted by purchase order line, and the standing it gives.
 
-Criteria (weights must add up to 100):
-  onTime        delivered shipments that arrived on or before the PO requested date,
-                as a share of delivered shipments in the period
-  onTimeInFull  quantity delivered on or before the PO requested date, as a share of the
-                quantity ordered on PO lines due in the period that have had any delivery
-Period weight: week n back from the as-of date (n = 0 is the latest) weighs
-max(0, min(1, (12 - n) / 12)), so a week stops counting after twelve weeks.
-Score = 100 * sum(weight * period score) / sum(weight * 100).
+The unit is the PO line, the usual way buyers count OTIF:
+  due           a line is due once its PO's requested delivery date is before the as-of
+                date (the day overdue counts from too, packweek.days_overdue)
+  on time in    the shipments delivered on or before that date (by calendar day) carried
+  full          at least the line's ordered quantity
+  OTIF %        lines on time in full / lines due x 100
+A line that came late, came short or is not in yet is a miss. One line, one vote: a large
+line does not outweigh a small one, and part of a line on time does not count as part OTIF.
+In the contest data no delivered line came short, so every miss is late or still missing
+(tests/test_scorecard.py checks it). SCO's Business KPI SupplierOTIF counts the same lines
+from the cube PacklineSupplierOTIF; the screens show SCO's figure, this is the offline one.
 """
 from collections import defaultdict
-from datetime import timedelta
 
 from .dates import to_date, to_number
 
-CRITERIA = {"onTime": 50, "onTimeInFull": 50}
-HORIZON_WEEKS = 12
 # (lower bound, standing, what Sam does). Bands cover 0-100 with no gaps; the top band
-# includes 100. They sit on the same lines as the on-time colours on the screens (red
-# under 80, amber 80-90, green 90 and over), so a supplier Sam must call never reads as
-# fine next to a red figure.
+# includes 100. They sit on the same lines as the colours on the screens (red under 80,
+# amber 80-90, green 90 and over).
 STANDINGS = [
     (0, "Very poor", "Call now; move open POs to another supplier where you can."),
     (60, "Poor", "Call before the next PO; ask for firm ship dates."),
     (80, "Watch", "Chase open POs due within 7 days."),
     (90, "Reliable", "No action."),
 ]
-RULE = ("Standing comes from the lower of the score (on time and in full, recent weeks first) and on time against "
-        "the PO date: under 60 Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green). "
-        "Overdue counts from the same PO date, for shipments not in yet, so any standing can have overdue shipments.")
+RULE = ("OTIF: PO lines due before today that arrived in full by the PO's requested date, as a share of all "
+        "lines due. Under 60% Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green).")
 
 
 def _get(row, key):
@@ -42,121 +39,83 @@ def _get(row, key):
     return None
 
 
-def validate(criteria=CRITERIA, standings=STANDINGS):
-    if round(sum(criteria.values()), 2) != 100:
-        raise ValueError("criteria weights must add up to 100")
+def validate(standings=STANDINGS):
     bounds = [s[0] for s in standings]
     if bounds[0] != 0 or bounds != sorted(bounds) or len(set(bounds)) != len(bounds):
         raise ValueError("standings must start at 0 and rise without overlaps")
 
 
-def period_weight(n, horizon=HORIZON_WEEKS):
-    return max(0.0, min(1.0, (horizon - n) / horizon))
-
-
-def standing(score, standings=STANDINGS):
+def standing(pct, standings=STANDINGS):
+    """The standing for an OTIF %, or "No data" when the supplier has no line due."""
+    if pct is None:
+        return {"standing": "No data", "advice": ""}
     current = standings[0]
     for band in standings:
-        if score >= band[0]:
+        if pct >= band[0]:
             current = band
     return {"standing": current[1], "advice": current[2]}
 
 
-def standing_of(score, on_time_pct, standings=STANDINGS):
-    """The standing Sam reads next to the on-time figure: from the lower of the two, so the
-    word and the figure's colour come from the same bands (a supplier at 89.5% on time is
-    Watch, amber, even with a score over 90)."""
-    basis = [v for v in (score, on_time_pct) if v is not None]
-    if not basis:
-        return {"standing": "No data", "advice": ""}
-    return standing(min(basis), standings)
-
-
-def _week(day, asof):
-    return (asof - day).days // 7
-
-
-def scorecards(suppliers, shipments, shipment_lines, purchase_orders, po_lines, asof,
-               criteria=CRITERIA):
-    validate(criteria)
+def lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
+    """Every PO line due by asof: {"lineId", "supplierId", "due", "ordered", "onTime",
+    "received", "otif"}. onTime: units delivered on or before the due date; received: units
+    delivered by asof."""
     asof = to_date(asof)
-    names = {_get(s, "uid"): _get(s, "Name") for s in suppliers}
     po = {_get(p, "uid"): p for p in purchase_orders}
-    po_line = {_get(l, "uid"): l for l in po_lines}
-    ship = {_get(s, "uid"): s for s in shipments}
-
-    # Requested date of each shipment = earliest requested date of the POs it carries.
-    ship_req = {}
-    for line in shipment_lines:
-        p = po.get(_get(line, "purchaseOrderId"))
-        d = to_date(_get(p, "requestedDeliveryDate")) if p else None
-        sid = _get(line, "supplyShipmentId")
-        if d and (sid not in ship_req or d < ship_req[sid]):
-            ship_req[sid] = d
-
-    # weeks[supplier][n] = counters
-    weeks = defaultdict(lambda: defaultdict(lambda: {"shipments": 0, "onTime": 0,
-                                                     "ordered": 0.0, "onTimeQty": 0.0}))
-    for s in shipments:
-        delivered = to_date(_get(s, "deliveredDateTime"))
-        if not delivered or delivered > asof:
+    delivered = {_get(s, "uid"): to_date(_get(s, "deliveredDateTime")) for s in shipments}
+    on_time, received = defaultdict(float), defaultdict(float)
+    for sl in shipment_lines:
+        day = delivered.get(_get(sl, "supplyShipmentId"))
+        if not day or day > asof:
             continue
-        req = ship_req.get(_get(s, "uid"))
-        c = weeks[_get(s, "SupplierId")][_week(delivered, asof)]
-        c["shipments"] += 1
-        if req is None or delivered <= req:
-            c["onTime"] += 1
-
-    # Quantity on time per PO line, from the shipment lines delivered by asof.
-    received = defaultdict(float)
-    on_time = defaultdict(float)
-    for line in shipment_lines:
-        s = ship.get(_get(line, "supplyShipmentId"))
-        delivered = to_date(_get(s, "deliveredDateTime")) if s else None
-        if not delivered or delivered > asof:
-            continue
-        lid = _get(line, "purchaseOrderLineId")
-        qty = to_number(_get(line, "quantityShipped"))
+        lid = _get(sl, "purchaseOrderLineId")
+        qty = to_number(_get(sl, "quantityShipped"))
         received[lid] += qty
-        p = po.get(_get(line, "purchaseOrderId"))
-        req = to_date(_get(p, "requestedDeliveryDate")) if p else None
-        if req is None or delivered <= req:
+        p = po.get(_get(sl, "purchaseOrderId"))
+        due = to_date(_get(p, "requestedDeliveryDate")) if p else None
+        if due and day <= due:
             on_time[lid] += qty
-    for lid, got in received.items():
-        line = po_line.get(lid)
-        p = po.get(_get(line, "purchaseOrderId")) if line else None
-        if not p or got <= 0:
-            continue
-        req = to_date(_get(p, "requestedDeliveryDate"))
-        if not req or req > asof:
-            continue
-        c = weeks[_get(p, "SupplierId")][_week(req, asof)]
-        c["ordered"] += to_number(_get(line, "Quantity"))
-        c["onTimeQty"] += min(on_time[lid], to_number(_get(line, "Quantity")))
-
     out = []
-    for sid in sorted(set(names) | set(weeks)):
-        periods, num, den = [], 0.0, 0.0
-        for n in sorted(weeks[sid]):
-            c = weeks[sid][n]
-            scores = {
-                "onTime": 100.0 * c["onTime"] / c["shipments"] if c["shipments"] else None,
-                "onTimeInFull": 100.0 * c["onTimeQty"] / c["ordered"] if c["ordered"] else None,
-            }
-            used = {k: v for k, v in scores.items() if v is not None}
-            if not used:
-                continue
-            weight_sum = sum(criteria[k] for k in used)
-            total = sum(criteria[k] * v for k, v in used.items()) / weight_sum
-            w = period_weight(n)
-            num += w * total
-            den += w * 100.0
-            periods.append({"week": n, "weight": round(w, 3), "score": round(total, 1),
-                            **{k: (round(v, 1) if v is not None else None) for k, v in scores.items()},
-                            "shipments": c["shipments"]})
-        score = round(100.0 * num / den, 1) if den else None
-        card = {"supplierId": sid, "name": names.get(sid, sid), "score": score, "periods": periods}
-        card.update(standing(score) if score is not None else {"standing": "No data", "advice": ""})
-        out.append(card)
-    out.sort(key=lambda c: (c["score"] is None, c["score"] or 0))
+    for line in po_lines:
+        p = po.get(_get(line, "purchaseOrderId"))
+        due = to_date(_get(p, "requestedDeliveryDate")) if p else None
+        if not due or due >= asof:
+            continue
+        lid, ordered = _get(line, "uid"), to_number(_get(line, "Quantity"))
+        out.append({"lineId": lid, "supplierId": _get(p, "SupplierId"), "due": due, "ordered": ordered,
+                    "onTime": on_time[lid], "received": received[lid],
+                    "otif": ordered > 0 and on_time[lid] >= ordered})
+    return out
+
+
+def otif(suppliers, shipments, shipment_lines, purchase_orders, po_lines, asof):
+    """Per supplier: {"supplierId", "name", "linesDue", "linesOtif", "otifPct", "missedLate",
+    "missedShort", "weeks"}. missedLate: in full by asof but after the due date; missedShort:
+    not in full by asof. weeks: OTIF per week due, week 0 = the 7 days before asof."""
+    asof_d = to_date(asof)
+    names = {_get(s, "uid"): _get(s, "Name") for s in suppliers}
+    acc = {sid: {"due": 0, "otif": 0, "late": 0, "short": 0, "weeks": defaultdict(lambda: [0, 0])} for sid in names}
+    for l in lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
+        a = acc.setdefault(l["supplierId"], {"due": 0, "otif": 0, "late": 0, "short": 0,
+                                             "weeks": defaultdict(lambda: [0, 0])})
+        w = a["weeks"][(asof_d - l["due"]).days // 7]
+        a["due"] += 1
+        w[0] += 1
+        if l["otif"]:
+            a["otif"] += 1
+            w[1] += 1
+        elif l["received"] >= l["ordered"]:
+            a["late"] += 1
+        else:
+            a["short"] += 1
+    out = []
+    for sid in sorted(acc):
+        a = acc[sid]
+        pct = round(100.0 * a["otif"] / a["due"], 1) if a["due"] else None
+        out.append({"supplierId": sid, "name": names.get(sid, sid), "linesDue": a["due"], "linesOtif": a["otif"],
+                    "otifPct": pct, "missedLate": a["late"], "missedShort": a["short"],
+                    "weeks": [{"week": n, "due": d, "otif": o, "otifPct": round(100.0 * o / d, 1)}
+                              for n, (d, o) in sorted(a["weeks"].items())],
+                    **standing(pct)})
+    out.sort(key=lambda c: (c["otifPct"] is None, c["otifPct"] or 0))
     return out

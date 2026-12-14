@@ -28,6 +28,7 @@ import { z } from "zod"
 
 import { LotStateBadge } from "@/components/badges"
 import { DataTable, SortHeader } from "@/components/data-table"
+import { Fold } from "@/components/fold"
 import { ItemPicker } from "@/components/item-picker"
 import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading, TableSkeleton } from "@/components/states"
@@ -83,10 +84,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
           </Alert>
         ))}
       {data && data.skipped.length > 0 && (
-        <div className="grid grid-cols-1 gap-2">
-          <h3 className="flex items-center gap-2 font-medium">
-            <SkipForward className="size-5" aria-hidden /> Skipped: <span data-user-content>{count(data.skipped.length, "older lot")}</span>
-          </h3>
+        <Fold icon={<SkipForward className="size-5 shrink-0" aria-hidden />} title={<>Skipped: <span data-user-content>{count(data.skipped.length, "older lot")}</span></>}>
           <Table aria-label="Skipped lots" data-user-content>
             <TableHeader>
               <TableRow>
@@ -109,7 +107,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </Fold>
       )}
       {offline && fromBoard && fromBoard.skipped > 0 && (
         <p className="text-muted-foreground">{count(fromBoard.skipped, "older lot")} skipped. The reasons need the live lookup.</p>
@@ -289,14 +287,11 @@ const BAND_COLOR: Record<string, string> = {
 const bandConfig = { units: { label: "Units", color: "var(--chart-1)" } } satisfies ChartConfig
 
 function BandsChart({ b }: { b: Board }) {
+  // Folded: the title says the number that matters (the units stores can no longer take).
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ChartColumn className="size-5" aria-hidden /> Expiry
-        </CardTitle>
-      </CardHeader>
       <CardContent data-user-content>
+        <Fold heading="h2" icon={<ChartColumn className="size-5 shrink-0" aria-hidden />} title="Expiry:" summary={<span data-user-content>{units(b.expiring.unitsExpiring)} units too late for stores</span>}>
         <ChartContainer config={bandConfig} className="aspect-auto h-80 w-full">
           <BarChart data={b.expiring.bands} layout="vertical" margin={{ left: 0, right: 56, top: 4 }} accessibilityLayer title="Units on hand by days to expiry, bar chart">
             <CartesianGrid horizontal={false} />
@@ -311,6 +306,7 @@ function BandsChart({ b }: { b: Board }) {
             </Bar>
           </BarChart>
         </ChartContainer>
+        </Fold>
       </CardContent>
     </Card>
   )
@@ -361,6 +357,7 @@ function WriteOff({ b }: { b: Board }) {
           <EmptyState icon={PackageCheck} title="Nothing expired on the shelf" />
         ) : (
           <>
+          <Fold title="Pull list:" summary={<span data-user-content>{count(b.writeOff.length, "lot")}</span>}>
           <p className="text-muted-foreground mb-2" data-user-content>
             All at {[...new Set(b.writeOff.map((l) => b.sites?.[l.location] ?? l.location))].join(", ")}. {NO_LOT_NUMBERS}
           </p>
@@ -384,6 +381,7 @@ function WriteOff({ b }: { b: Board }) {
               ))}
             </TableBody>
           </Table>
+          </Fold>
           </>
         )}
       </CardContent>
@@ -405,7 +403,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
   return (
     <section data-ships aria-labelledby="ships" className="grid gap-2">
       <h3 id="ships" className="flex items-center gap-2 font-medium">
-        <CalendarClock className="size-5" aria-hidden /> Last day to ship
+        <CalendarClock className="size-5" aria-hidden /> Last ship day
       </h3>
       {due.length === 0 ? (
         <p className="text-muted-foreground" data-user-content>Every next lot ships after {day(addDays(b.asof, SHIP_DAYS))}.</p>
@@ -468,12 +466,8 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
   )
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="size-5" aria-hidden /> Items
-        </CardTitle>
-      </CardHeader>
       <CardContent>
+        <Fold heading="h2" icon={<ClipboardList className="size-5 shrink-0" aria-hidden />} title="Items:" summary={<span data-user-content>{count(b.nextLots.length, "item")}, next lot of each</span>}>
         <DataTable
           caption="Next lot per item"
           columns={columns}
@@ -484,6 +478,7 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
           onRowClick={(r) => onPick(r.productId)}
           rowLabel={(r) => `${r.name}, open`}
         />
+        </Fold>
       </CardContent>
     </Card>
   )

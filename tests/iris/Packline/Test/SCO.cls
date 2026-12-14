@@ -3,28 +3,71 @@
 Class Packline.Test.SCO Extends Packline.Test.Case
 {
 
-/// The on-time numbers the screens show come from SCO's SupplierOnTimeRate KPI; they must
-/// be what the Python scorecard counts on the same data, supplier by supplier, and add
-/// up to the KPI's own value.
-Method TestOneOnTimeNumber()
+/// The supplier figure the screens show is OTIF by PO line from SCO's SupplierOTIF KPI; it
+/// must be what the Python scorecard counts on the same data, supplier by supplier, add up
+/// to the KPI's own raw and base values, and match plain SQL on SC_Data.
+Method TestOneOtifNumber()
 {
-    set kpi = ##class(Packline.SCO).SupplierOnTime()
+    set kpi = ##class(Packline.SCO).SupplierOTIF()
     set py = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
-    set it = py.suppliers.%GetIterator(), delivered = 0, onTime = 0
+    set it = py.suppliers.%GetIterator(), due = 0, otif = 0
     while it.%GetNext(, .s) {
         set k = kpi.%Get(s.name)
         do $$$AssertTrue($isobject(k), s.name_" is in the KPI")
         continue:'$isobject(k)
-        do $$$AssertEquals(k.delivered, s.delivered, s.name_": deliveries")
-        do $$$AssertEquals(k.delivered - k.onTime, s.lateDeliveries, s.name_": late")
-        set delivered = delivered + k.delivered, onTime = onTime + k.onTime
+        do $$$AssertEquals(k.due, s.linesDue, s.name_": PO lines due")
+        do $$$AssertEquals(k.otif, s.linesOtif, s.name_": on time in full")
+        set due = due + k.due, otif = otif + k.otif
     }
-    set v = ##class(Packline.SCO).KpiValue("SupplierOnTimeRate").values.%Get(0)
-    do $$$AssertEquals(v.details.baseValue, delivered, "KPI base = all deliveries")
-    do $$$AssertEquals(v.details.rawValue, onTime, "KPI raw = on-time deliveries")
+    set v = ##class(Packline.SCO).KpiValue("SupplierOTIF").values.%Get(0)
+    do $$$AssertEquals(v.details.baseValue, due, "KPI base = all PO lines due")
+    do $$$AssertEquals(v.details.rawValue, otif, "KPI raw = lines on time in full")
+    // The same count in SQL: lines due before Fri 11 Dec, and those whose deliveries by the
+    // PO's requested date carried the whole quantity.
+    set q = "SELECT COUNT(*) AS due, SUM(CASE WHEN COALESCE((SELECT SUM(sl.quantityShipped) FROM SC_Data.SupplyShipmentLine sl JOIN SC_Data.SupplyShipment sh ON sh.uid = sl.supplyShipmentId"
+        _" WHERE sl.purchaseOrderLineId = l.uid AND sh.deliveredDateTime IS NOT NULL AND CAST(sh.deliveredDateTime AS DATE) <= CAST(p.requestedDeliveryDate AS DATE)), 0) >= l.quantity THEN 1 ELSE 0 END) AS otif"
+        _" FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId WHERE CAST(p.requestedDeliveryDate AS DATE) < ?"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, q, $zdateh("2026-12-11", 3))
+    do rs.%Next()
+    do $$$AssertEquals(rs.due_"/"_rs.otif, due_"/"_otif, "SQL on SC_Data agrees")
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
-    do $$$AssertEquals(b.suppliers.%Get(0).onTimeSource, "SCO KPI SupplierOnTimeRate")
+    do $$$AssertEquals(b.suppliers.%Get(0).otifSource, "SCO KPI SupplierOTIF")
     do $$$AssertEquals(b.kpis.%Size(), 8, "eight Business KPIs read back")
+}
+
+/// GET /board itself moves on after a call: with the three call lines open the supplier card
+/// says "Call 3 suppliers"; after a call to Prairie Crunch is logged through POST
+/// /suppliers/SUP-0005/call, GET /board says 2, without the page recounting anything.
+Method TestCallMovesTheBoard()
+{
+    // The start this test needs: today's call lines open (the base class puts back what the
+    // reviewer had).
+    for sup = "SUP-0003", "SUP-0005", "SUP-0002" {
+        set uid = "DO-2026-12-11-call-"_sup
+        &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
+        if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), uid_" opened for the test")
+    }
+    set card = ..SupplierCard()
+    do $$$AssertEquals(card.headline, "Call 3 suppliers today, Cocoa Ridge Chocolatiers first.", "before the call")
+    do $$$AssertEquals(card.callsLeft, 3)
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""ref"":""9c2e279b"",""date"":""2026-12-17""}", .status, , "application/json")
+    do $$$AssertEquals(status, 200, "call logged")
+    set card = ..SupplierCard()
+    do $$$AssertEquals(card.headline, "Call 2 suppliers today, Cocoa Ridge Chocolatiers first.", "GET /board after the call")
+    do $$$AssertEquals(card.callsLeft, 2, "the menu's badge count")
+    set it = card.lines.%GetIterator(), names = ""
+    while it.%GetNext(, .l) { set names = names_$lb(l.supplierId) }
+    do $$$AssertEquals($listtostring(names), "SUP-0003,SUP-0002", "Prairie Crunch is off the card")
+}
+
+/// The supplier card as GET /packline/board answers it.
+ClassMethod SupplierCard() As %DynamicObject
+{
+    set b = ##class(Packline.Test.API).Call("GET", "/board", "", .status)
+    quit:status'=200 {}
+    set it = b.cards.%GetIterator()
+    while it.%GetNext(, .c) { if c.kind = "suppliers" quit }
+    quit $select($isobject($get(c)) && (c.kind = "suppliers"): c, 1: {})
 }
 
 /// "Done" closes the line's issue in SCO with the note, "Not done" opens it again.

@@ -12,11 +12,10 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { CONTEST_TODAY, count, day, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
+import { CONTEST_TODAY, count, day, money, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
 
 const weekly = {
-  score: { label: "Score", color: "var(--chart-1)" },
-  onTime: { label: "On time %", color: "var(--chart-2)" },
+  otifPct: { label: "OTIF %", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 function Stat({ label, value, level }: { label: string; value: React.ReactNode; level?: Level }) {
@@ -31,7 +30,7 @@ function Stat({ label, value, level }: { label: string; value: React.ReactNode; 
 }
 
 function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
-  const weeks = [...s.periods].sort((a, b) => b.week - a.week).map((p) => ({ ...p, label: p.week === 0 ? "this week" : `${p.week} wk ago` }))
+  const weeks = [...s.weeks].sort((a, b) => b.week - a.week).map((p) => ({ ...p, label: p.week === 0 ? "last 7 days" : `${p.week} wk before` }))
   return (
     <Tabs defaultValue="pos" className="gap-3">
       <TabsList className="w-full">
@@ -144,15 +143,14 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
         {d.late.length > 40 && <p className="text-muted-foreground mt-2">Latest 40 of {d.late.length}.</p>}
       </TabsContent>
       <TabsContent value="weeks">
-        <p className="text-muted-foreground mb-2">Score and on time % per week. Recent weeks count more.</p>
+        <p className="text-muted-foreground mb-2">OTIF % of the PO lines due each week.</p>
         <ChartContainer config={weekly} className="aspect-auto h-64 w-full">
-          <LineChart data={weeks} margin={{ left: -16, right: 8 }} accessibilityLayer title="Score and on time per week, line chart">
+          <LineChart data={weeks} margin={{ left: -16, right: 8 }} accessibilityLayer title="OTIF per week due, line chart">
             <CartesianGrid vertical={false} />
             <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
             <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={48} />
             <ChartTooltip content={<ChartTooltipContent />} />
-            <Line dataKey="score" stroke="var(--color-score)" strokeWidth={2} dot={false} connectNulls />
-            <Line dataKey="onTime" stroke="var(--color-onTime)" strokeWidth={2} dot={false} strokeDasharray="4 4" connectNulls />
+            <Line dataKey="otifPct" stroke="var(--color-otifPct)" strokeWidth={2} dot={false} connectNulls />
           </LineChart>
         </ChartContainer>
       </TabsContent>
@@ -185,8 +183,8 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
             <ScrollArea className="min-h-0 flex-1">
               <div className="grid grid-cols-1 gap-4 p-4">
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2" data-user-content>
-                  <Stat label="Score" value={num1(supplier.score)} />
-                  <Stat label="On time" value={pct(supplier.onTimePct)} level={onTimeLevel(supplier.onTimePct)} />
+                  <Stat label="OTIF" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
+                  <Stat label="PO lines due" value={supplier.linesDue != null ? `${supplier.linesOtif} of ${supplier.linesDue} in` : "none"} />
                   <Stat label={`POs owed by ${weekEnd(b?.asof ?? CONTEST_TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>
                 {detail.error && <ErrorState error={detail.error} onRetry={detail.reload} />}

@@ -126,7 +126,7 @@ ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
 ClassMethod Kpis() As %DynamicArray
 {
     set out = []
-    for name = "SupplierOnTimeRate", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
+    for name = "SupplierOTIF", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
         set row = {"name":(name)}
         try {
             set def = ..KpiDefinition(name)
@@ -143,15 +143,15 @@ ClassMethod Kpis() As %DynamicArray
     quit out
 }
 
-/// Delivered and on-time shipments per supplier, worked out as SCO's SupplierOnTimeRate
-/// KPI works out its value (see KpiBreakdown): {"Prairie Crunch Snacks": {"delivered": 267,
-/// "onTime": 159}, ...}. The screens show these, so the supplier table, the calls and the
-/// KPI are one number.
-ClassMethod SupplierOnTime() As %DynamicObject
+/// PO lines due and on time in full per supplier, worked out as SCO's SupplierOTIF KPI
+/// works out its value (see KpiBreakdown): {"Prairie Crunch Snacks": {"due": 389,
+/// "otif": 231}, ...}. The screens show these, so the supplier table, the standings, the
+/// calls and the KPI are one number.
+ClassMethod SupplierOTIF() As %DynamicObject
 {
-    set out = {}, all = ..KpiBreakdown("SupplierOnTimeRate", "supplier")
+    set out = {}, all = ..KpiBreakdown("SupplierOTIF", "supplier")
     set it = all.%GetIterator()
-    while it.%GetNext(.name, .row) { do out.%Set(name, {"delivered":(row.base), "onTime":(row.value)}) }
+    while it.%GetNext(.name, .row) { do out.%Set(name, {"due":(row.base), "otif":(row.value)}) }
     quit out
 }
 

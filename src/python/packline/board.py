@@ -19,7 +19,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
                     markdown_context, markdown_rule, markdown_summary, markdown_value_line, markdown_why, next_lot)
-from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
+from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
 
@@ -170,14 +170,19 @@ def plan_cards(items, ctx):
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
-            # On the face: why the share is so large, when the stock is near-dated. The rule it
-            # counts by and the size under the other setting lead the details.
-            card["rule"] = markdown_context(e)
-            card["details"] = [d for d in (markdown_first_step(m), markdown_rule(e), markdown_value_line(m), first) if d] + markdown_details(m) + [
-                "Each lot is its own SCO issue, listed on Issues in mark-down order."]
+            # The face is the headline and one step (two lines on a phone). Why the share is so
+            # large, the rule it counts by and the size under the other setting are the first
+            # lines under Details.
+            card["details"] = [d for d in (markdown_first_step(m), markdown_context(e), markdown_rule(e),
+                                           markdown_value_line(m), first) if d] + markdown_details(m) + [
+                "Each lot is its own SCO issue, listed on Issues in mark-down order, soonest expiry first."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
+            # The rule on the face, so the hours of high outdoor humidity outside the spell
+            # read as the rule working, not as a missed alert.
+            from .weather import rule_line
+            card["rule"] = rule_line(ctx["humidity"])
             card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             card["details"] = [f"Up to {sp['peak']}% humidity inside.",
@@ -186,13 +191,12 @@ def plan_cards(items, ctx):
     if sup is not None:
         calls = sup.pop("calls")
         if calls:
-            # One entry per call, in call order: the page counts the open ones (the same count
-            # as the menu's Suppliers badge, lib/api.ts openCalls) and words the face from the
-            # first open one as call_face does, so a logged call moves the card on at once.
+            # One entry per call, in call order. Once SCO's statuses are read (calls_logged, in
+            # IRIS) the face counts only the calls still open, so GET /board itself moves on.
             sup["calls"] = [{k: v for k, v in call_face([c], ctx["by"]).items() if k != "headline"}
                             | {"supplierId": c["supplierId"], "name": c["name"], "member": c["member"]} for c in calls]
             face = call_face(calls, ctx["by"])
-            sup.update(headline=face["headline"], nextStep=face["nextStep"])
+            sup.update(headline=face["headline"], nextStep=face["nextStep"], callsLeft=len(calls))
             if face.get("shipment"):
                 sup["details"].insert(0, face["shipment"])
             sup["details"].append("Log each call with Call: it closes that supplier's SCO issue.")
@@ -223,6 +227,33 @@ def call_face(calls, by):
     return out
 
 
+def calls_logged(b):
+    """The supplier card once SCO's issue statuses are on b["actionItems"] (Packline.Board):
+    a call line whose issue is closed (the call was logged, or the card ticked off) drops
+    out, so the headline, the next step, the shipment line, the supplier lines and callsLeft
+    (the menu's Suppliers badge) all count the calls still to make. The server says it, so
+    every client of GET /board reads the same count."""
+    card = next((c for c in b["cards"] if c["kind"] == "suppliers" and c.get("calls")), None)
+    if card is None:
+        return b
+    open_ = {a["ref"] for a in b["actionItems"] if a["kind"] == "call" and a.get("status") != "closed"}
+    left = [c for c in card["calls"] if c["supplierId"] in open_]
+    details = [d for d in card["details"] if not d.startswith("The shipment: ")]
+    if left:
+        first = left[0]
+        card.update(headline=(f"Call {plain.count(len(left), 'supplier')} today, {first['name']} first."
+                              if len(left) > 1 else f"Call {first['name']} today."),
+                    nextStep=first["nextStep"])
+        if first.get("shipment"):
+            details.insert(0, first["shipment"])
+    else:
+        card.update(headline="Every supplier call is logged.",
+                    nextStep="Nothing left to call today; the overdue shipments are under Details.")
+    card.update(details=details, callsLeft=len(left),
+                lines=[l for l in card["lines"] if l["supplierId"] in open_])
+    return b
+
+
 def forecast_words(humidity):
     """Where the damp-air forecast comes from, said plainly. Every page counts from the
     contest's today, Fri 11 Dec (weather.CONTEST_NOW): "forecast recorded Thu 10 Dec, replayed
@@ -241,11 +272,12 @@ def forecast_words(humidity):
     return "forecast"
 
 
-def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
-                 on_time_source="SCO KPI SupplierOnTimeRate", window=SHIP_WINDOW_DAYS,
+def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
+                 otif_source="SCO KPI SupplierOTIF", window=SHIP_WINDOW_DAYS,
                  basket_near_dated=False):
-    """data: the dict csvdata.load() or scdata.load() returns. on_time: per-supplier
-    {"delivered", "onTime"} read from SCO (inside IRIS); without it Python counts them.
+    """data: the dict csvdata.load() or scdata.load() returns. otif: per-supplier
+    {"due", "otif"} PO-line counts read from SCO's KPI SupplierOTIF (inside IRIS); without
+    it Python counts them (scorecard.otif). The standing comes from that one OTIF figure.
     The damp-air card comes from the weather forecast alone. The zone sensors (Packline's own
     sample dataset) are not read here: the Weather page shows them as a check, not as a card.
     window: the ship rule (lots.window_for, the day21Ships setting); every count follows it.
@@ -254,18 +286,18 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof,
                                    po_lines=data["purchaseOrderLines"])
-    for s in suppliers:
-        s["onTimeSource"] = "Packline (CSV files)"
-    if on_time:
-        apply_on_time(suppliers, on_time, on_time_source)
-    cards = scorecard.scorecards(data["suppliers"], data["supplyShipments"],
-                                 data["supplyShipmentLines"], data["purchaseOrders"],
-                                 data["purchaseOrderLines"], asof)
-    by_id = {c["supplierId"]: c for c in cards}
+    by_id = {c["supplierId"]: c for c in scorecard.otif(
+        data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"], data["purchaseOrders"],
+        data["purchaseOrderLines"], asof)}
     for s in suppliers:
         c = by_id.get(s["supplierId"], {})
-        s.update(score=c.get("score"), periods=c.get("periods", []),
-                 **scorecard.standing_of(c.get("score"), s["onTimePct"]))
+        s.update({k: c.get(k) for k in ("linesDue", "linesOtif", "otifPct", "missedLate", "missedShort")},
+                 weeks=c.get("weeks", []), otifSource="Packline (CSV files)")
+    if otif:
+        apply_otif(suppliers, otif, otif_source)
+    for s in suppliers:
+        s.update(scorecard.standing(s["otifPct"]))
+    suppliers.sort(key=lambda r: (r["otifPct"] is None, r["otifPct"] or 0))
     expiring = expiring_inventory(data["productInventory"], data["products"], asof, window)
     expiring["bands"] = lots.expiry_bands(data["productInventory"], asof, window)
     expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
@@ -297,8 +329,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         ro = r.get("reorder") or {}
         for b in ro.get("covers", []) + [ro.get("skipped") or {}]:
             if b.get("supplierId") in by_sup:
-                b.update(standing=by_sup[b["supplierId"]]["standing"],
-                         onTimePct=by_sup[b["supplierId"]]["onTimePct"])
+                b.update(standing=by_sup[b["supplierId"]]["standing"])
     hold_ups(late, data, week)
     chase = chase_by_supplier(week)
     for s in suppliers:

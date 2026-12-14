@@ -227,6 +227,7 @@ def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHO
     damp = [r for r in hours if r.get("inRH") is not None and r["inRH"] >= threshold]
     days = sorted({r["time"][:10] for r in hours})
     spells = outdoor_spells(rows, level, since=since)
+    dry = [r["inRH"] for r in hours if r.get("inRH") is not None and r["inRH"] < threshold]
     head = (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')}, "
             f"{len(damp)} of them damp inside.")
     if issue:
@@ -234,7 +235,27 @@ def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHO
     else:
         tail = " No issue: cold air is dry once inside (a setting can turn watch issues on)."
     return {"level": level, "hours": len(hours), "days": len(days), "dampInside": len(damp),
+            "dryInside": [min(dry), max(dry)] if dry else None,
             "issue": bool(issue), "spells": spells, "text": head + tail}
+
+
+def rule_line(humidity):
+    """The damp-air card's one line: the rule that raises an issue, and why the hours of high
+    outdoor humidity outside a spell raise none (their air is under the threshold once
+    inside). Like an alert rule with a "for" duration: an hour over the line is pending, the
+    issue fires once min_hours in a row are over it."""
+    h = humidity or {}
+    r, o = h.get("rule") or {}, h.get("outdoor") or {}
+    if not r:
+        return None
+    out = (f"Issue rule: {r['threshold']}% humidity or more for {r['minHours']} hours in a row, once outdoor air "
+           f"is warmed to {plain.num(r['insideC'], 1)} °C inside.")
+    dry = o.get("dryInside")
+    if o.get("hours") and dry:
+        n = o["hours"] - o["dampInside"]
+        out += (f" {n} of the {o['hours']} hours at {o['level']}% or more outdoors are colder air, "
+                f"{dry[0]} to {dry[1]}% inside: no issue.")
+    return out
 
 
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):

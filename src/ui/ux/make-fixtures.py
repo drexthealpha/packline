@@ -9,6 +9,7 @@ the contest's week (mock/weather_mock.py), the warehouse hour at Fri 11 Dec, 07:
     python3 src/ui/ux/make-fixtures.py        (needs ./setup.sh --data-only once)
 """
 import json
+import math
 import os
 import sys
 
@@ -29,13 +30,15 @@ def sco_view(b):
     """What Packline.Board adds on the stack, read back from SCO: the eight Business KPIs
     (worked out here from the same counts) and each line's issues, all open."""
     sup = b["suppliers"]
-    delivered = sum(s["delivered"] for s in sup)
+    due = sum(s["linesDue"] for s in sup)
+    otif = sum(s["linesOtif"] for s in sup)
     late = sum(s["lateDeliveries"] for s in sup)
     damp = sum(s["hours"] for s in b["humidity"]["spells"]) if b.get("humidity") else 0
     pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
     b["kpis"] = [
-        {"name": "SupplierOnTimeRate", "label": "Supplier on-time delivery (vs PO requested date)",
-         "value": round(100 * (delivered - late) / delivered), "raw": delivered - late, "base": delivered,
+        # SCO rounds a percentage KPI's value up (1,989 of 2,455 lines: 82); the pages show raw / base.
+        {"name": "SupplierOTIF", "label": "Supplier OTIF (PO lines on time in full)",
+         "value": math.ceil(100 * otif / due), "raw": otif, "base": due,
          "watching": 90, "warning": 80, "valueType": "percentage"},
         {"name": "LateSupplierDeliveries", "label": "Late supplier deliveries", "value": late,
          "watching": 50, "warning": 100, "valueType": "raw"},
@@ -56,7 +59,7 @@ def sco_view(b):
     ]
     b["revenue"]["source"] = "SCO KPI RevenueByBasket"
     for s in sup:
-        s["onTimeSource"] = "SCO KPI SupplierOnTimeRate"
+        s["otifSource"] = "SCO KPI SupplierOTIF"
         s["lastCall"] = None
     for a in b["actionItems"]:
         a["status"], a["note"] = "open", None
@@ -84,6 +87,14 @@ def main():
     b = board.monday_board(data, ASOF, hum)
     sco_view(b)
     out = {"board": b}
+    # The board after Prairie Crunch's call is logged, as GET /board answers it on the stack
+    # (Packline.Board runs board.calls_logged on SCO's statuses): the fixture server gives this
+    # answer once that call issue is closed, so the page shows the server's count, not its own.
+    called = json.loads(json.dumps(b))
+    for a in called["actionItems"]:
+        if a["uid"] == "DO-2026-12-11-call-SUP-0005":
+            a["status"] = "closed"
+    out["board@closed:DO-2026-12-11-call-SUP-0005"] = board.calls_logged(called)
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
                        "rule": weather.rule(t), "source": "mock", "issuedAt": issued,
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
@@ -162,7 +173,7 @@ def main():
              ("PctExpired", "% stock expired", "#.#", b["expiring"]["pctExpired"]),
              ("LateStoreOrders", "Late store orders", "#", b["lateSalesOrders"]["count"]),
              ("PartsShort", "Parts short this week", "#", len(b["week"]["short"])),
-             ("WorstOnTime", "Worst supplier on time %", "#.#", b["suppliers"][0]["onTimePct"]),
+             ("WorstOTIF", "Worst supplier OTIF %", "#.#", b["suppliers"][0]["otifPct"]),
              ("Revenue", "Revenue booked", "$#,#", b["revenue"]["total"]),
              ("RevenueShipped", "Revenue shipped", "$#,#", b["revenue"]["shipped"])]
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",

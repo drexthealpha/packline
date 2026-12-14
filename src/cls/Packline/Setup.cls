@@ -164,7 +164,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set sc = ##class(Packline.Zones).Load(dataDir)
     if $$$ISERR(sc) write "  not loaded: ", $system.Status.GetErrorText(sc), !
     do ..NewJournal()
-    for cube = "PacklineSupplierDelivery", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
+    for cube = "PacklineSupplierDelivery", "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
     }

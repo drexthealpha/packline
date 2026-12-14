@@ -1,4 +1,4 @@
-/// Helpers the SupplierDelivery cube calls per supply shipment.
+/// Helpers Packline's cubes call per fact (shipment, PO line, stock row, order line).
 Class Packline.Cube.Util
 {
 
@@ -27,6 +27,44 @@ ClassMethod RequestedDate(shipmentUid As %String) As %String
          FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.PurchaseOrder po ON po.uid = l.purchaseOrderId
          WHERE l.supplyShipmentId = :shipmentUid)
     quit $select(SQLCODE=0:req, 1:"")
+}
+
+/// The supplier of a purchase order.
+ClassMethod POSupplier(purchaseOrderId As %String) As %String
+{
+    set sup = ""
+    &sql(SELECT supplierId INTO :sup FROM SC_Data.PurchaseOrder WHERE uid = :purchaseOrderId)
+    quit $select(SQLCODE=0:sup, 1:"")
+}
+
+/// The requested delivery date of a purchase order, as $H, or "".
+ClassMethod PODue(purchaseOrderId As %String) As %String
+{
+    set req = ""
+    &sql(SELECT requestedDeliveryDate INTO :req FROM SC_Data.PurchaseOrder WHERE uid = :purchaseOrderId)
+    quit $select(SQLCODE=0:..H(req), 1:"")
+}
+
+/// Yes when a PO line is due: its PO's requested delivery date is before the snapshot date
+/// (the day "overdue" counts from), as packline.scorecard.lines counts it.
+ClassMethod LineDue(purchaseOrderId As %String) As %String
+{
+    set h = ..PODue(purchaseOrderId)
+    quit $select(h = "": "No", h < ..AsOf(): "Yes", 1: "No")
+}
+
+/// Yes when a PO line came on time in full: the shipments delivered on or before its PO's
+/// requested date (by calendar day) carried at least its quantity. NotDue for a line not
+/// due yet (LineDue), so the KPI's numerator only holds due lines.
+ClassMethod LineOTIF(lineUid As %String, purchaseOrderId As %String, quantity As %Numeric) As %String
+{
+    set h = ..PODue(purchaseOrderId)
+    if (h = "") || (h '< ..AsOf()) quit "NotDue"
+    if +quantity <= 0 quit "No"
+    set last = h
+    set got = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT sl.quantityShipped AS q, s.deliveredDateTime AS d FROM SC_Data.SupplyShipmentLine sl JOIN SC_Data.SupplyShipment s ON s.uid = sl.supplyShipmentId WHERE sl.purchaseOrderLineId = ? AND s.deliveredDateTime IS NOT NULL", lineUid)
+    while rs.%Next() { set d = ..H(rs.d) if (d '= "") && (d <= last) set got = got + rs.q }
+    quit $select(got >= quantity: "Yes", 1: "No")
 }
 
 ClassMethod SupplierName(supplierId As %String) As %String
