@@ -48,6 +48,9 @@ QUERIES = {
         ["salesOrderLineId", "quantityShipped"]),
     "BOM": ("SELECT productId, itemId, quantity, isAlternate FROM SC_Data.BOM",
             ["productId", "itemId", "quantity", "isAlternate"]),
+    "demandPlan": (
+        "SELECT uid, productId, " + TS.format("startDate") + ", timeFrameDays, quantity FROM SC_Data.DemandPlan",
+        ["uid", "productId", "StartDate", "timeFrameDays", "Quantity"]),
 }
 
 

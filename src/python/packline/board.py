@@ -7,7 +7,7 @@ rows read from SC_Data inside IRIS (Packline.Board, Embedded Python).
 from collections import defaultdict
 from datetime import timedelta
 
-from . import lots, packweek, plain, scorecard
+from . import lots, markdown, packweek, plain, scorecard
 from .dates import to_date, to_number
 
 # The contest data is a snapshot as of Friday 11 Dec 2026 (CONTEST_DESCRIPTION.md),
@@ -465,38 +465,45 @@ def call_text(s, by):
 
 
 def expiring_next_step(markdown):
-    """The expiring line's next step: the first lot of the mark-down order, by name, then how
-    many follow (the card's button opens the order: today's SCO issues, or the lots)."""
-    if not markdown:
+    """The mark-down's next step: the first lot of the mark-down order with units left to mark
+    down once this week's baskets have taken theirs (toBaskets), then how many follow."""
+    rows = [l for l in markdown or [] if l.get("markDown", l["quantity"]) > 0]
+    if not rows:
         return NEXT_STEP["expiring"]
-    first = markdown[0]
-    rest = len(markdown) - 1
-    return (f"Mark down {plain.num(first['quantity'])} {first['name']} first (expiry "
-            f"{plain.day(first['expirationDate'])}); the other {plain.count(rest, 'lot')} follow, soonest expiry first.")
+    first = rows[0]
+    return (f"Then mark down {plain.num(first.get('markDown', first['quantity']))} {first['name']} first "
+            f"(expiry {plain.day(first['expirationDate'])}); {plain.count(len(rows) - 1, 'lot')} follow.")
+
+
+def basket_step(expiring):
+    """'First pack 4,983 into this week's 1,044 baskets: lots with over 14 days left.' or None."""
+    b = expiring.get("baskets") or {}
+    if not b.get("units"):
+        return None
+    return (f"First pack {plain.num(b['units'])} into this week's {plain.num(b['basketCount'])} baskets: "
+            f"lots with over {b['minDays']} days left, soonest first.")
 
 
 def expiring_text(expiring, week):
-    """The mark-down line, as a decision Sam can defend: (card text, why). One rule, task 2's:
-    stores take a lot only while it has more than 21 days left (lots/next, the pick plan, the
-    shelf numbers). So none of these units can go into a store order, this week's included;
-    what this week's store orders need of the same items comes from the lots with more than
-    21 days left (packweek's shippable stock), and the why says how much of it they cover."""
-    md = {l["productId"] for l in expiring.get("markdown") or []}
-    rows = [r for r in week["parts"] if r["productId"] in md]
-    need = sum(r["need"] for r in rows)
-    covered = sum(min(r["need"], r["shippable"]) for r in rows)
+    """The mark-down line, as a decision Sam can defend: (card text, why). Stores take a lot
+    only while it has more than 21 days left (task 2's rule), so none of these lots ships as
+    stock. Before marking them down, this week's baskets take what they can (markdown.py:
+    open store orders and the demand plan, through the bill of materials, from lots still in
+    date a week after the baskets ship); only the rest is marked down."""
     w = expiring["windowDays"]
-    text = (f"{plain.count(expiring['unitsExpiring'], 'unit')} ({plain.money0(expiring['valueExpiring'])} at cost) "
-            f"have {w} days or less left, too few for stores: mark them down.")
-    why = f"Stores take only lots with more than {w} days left, so this week's orders cannot use these."
-    if not need:
-        why += " They need none of these items."
-    elif covered >= need:
-        why += (f" They lose nothing: fresher lots cover the {plain.num(need)} units they need of these "
-                f"{plain.count(len(md), 'item')}.")
-    else:
-        why += (f" Fresher lots cover {plain.num(covered)} of the {plain.num(need)} units they need of these items; "
-                f"the rest is short either way.")
+    b = expiring.get("baskets") or {}
+    md_units = b.get("markdownUnits", expiring["unitsExpiring"])
+    md_value = b.get("markdownValue", expiring["valueExpiring"])
+    text = (f"Mark down {plain.count(md_units, 'unit')} ({plain.money0(md_value)} at cost), too close to expiry "
+            f"for stores.")
+    if b.get("units"):
+        text += f" Pack {plain.num(b['units'])} more into this week's baskets first."
+    why = f"Stores take only lots with more than {w} days left."
+    if b.get("units"):
+        why += (f" A basket packed this week ships within 7 days and needs a week on the shelf, so lots with "
+                f"over {b['minDays']} days left still go in: {plain.num(b['units'])} units "
+                f"({plain.money0(b['value'])}) of {plain.count(len(b['parts']), 'item')}, for "
+                f"{plain.num(b['basketCount'])} baskets (store orders and the demand plan).")
     return text, why
 
 
@@ -628,11 +635,13 @@ def plan_cards(items, ctx):
                                f"The pull list is on the Lots page."]
         elif k == "expiring":
             e = ctx["expiring"]
-            card["headline"] = (f"Mark down {plain.count(e['unitsExpiring'], 'unit')} "
-                                f"({plain.money0(e['valueExpiring'])} at cost): too late for stores.")
-            card["nextStep"] = expiring_next_step(e["markdown"])
-            card["details"] = [ctx["expiringWhy"], "Each lot is its own SCO issue; the Issues page lists "
-                               "them in mark-down order."]
+            b = e.get("baskets") or {}
+            card["headline"] = (f"Mark down {plain.count(b.get('markdownUnits', e['unitsExpiring']), 'unit')} "
+                                f"({plain.money0(b.get('markdownValue', e['valueExpiring']))} at cost).")
+            first = basket_step(e)
+            card["nextStep"] = first or expiring_next_step(e["markdown"])
+            card["details"] = [ctx["expiringWhy"]] + ([expiring_next_step(e["markdown"])] if first else []) + [
+                "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = (f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}: "
@@ -800,6 +809,11 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
                                                data["purchaseOrderLines"], asof, window)
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
+    # Before the mark-down: what this week's baskets can still use (markdown.basket_use).
+    expiring["baskets"] = markdown.basket_use(data, expiring["markdown"], asof)
+    for l in expiring["markdown"]:
+        l["toBaskets"] = expiring["baskets"]["lots"].get(l["lotId"], 0.0)
+        l["markDown"] = l["quantity"] - l["toBaskets"]
     expiring["unitCosts"] = {k: round(v, 4) for k, v in sorted(lots.unit_costs(data["purchaseOrderLines"]).items())}
     writeoff = lots.write_off(data["productInventory"], data["products"], asof)
     late = late_sales_orders(data["salesOrders"], asof, data.get("customers", ()),
@@ -894,7 +908,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, humidity)
-        step = (expiring_text(expiring, week)[1] + " " + expiring_next_step(expiring["markdown"]) if k == "expiring"
+        step = (" ".join(x for x in (basket_step(expiring), expiring_next_step(expiring["markdown"]),
+                                     expiring_text(expiring, week)[1]) if x) if k == "expiring"
                 else short_next_step(short_rows[r]) if k == "short"
                 else chase_card[2] if k == "chase"
                 else call_step(by_sup[r], by) if k == "call"

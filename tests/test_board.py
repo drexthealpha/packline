@@ -204,12 +204,14 @@ def test_supplier_owes_part_shipped_balances_too(data):
 
 
 def test_expiring_line_has_a_next_step(data):
-    """The expiring line's next step, after why, names the first lot of the mark-down order."""
+    """The expiring line's next step: this week's baskets first, then the first lot of the
+    mark-down order (one of the 54 lots goes into baskets whole)."""
     b = board.monday_board(data, "2026-12-11")
     line = next(a for a in b["actionItems"] if a["kind"] == "expiring")
     first = b["expiring"]["markdown"][0]
-    assert f" Mark down {first['quantity']:,.0f} {first['name']} first" in line["nextStep"]
-    assert "53 lots follow" in line["nextStep"] and "Issues page" not in line["nextStep"]
+    assert line["nextStep"].startswith("First pack 4,983 into this week's 1,044 baskets")
+    assert f" Then mark down {first['quantity']:,.0f} {first['name']} first" in line["nextStep"]
+    assert "52 lots follow" in line["nextStep"] and "Issues page" not in line["nextStep"]
 
 
 def test_supplier_detail_agrees_with_the_scorecard(data):

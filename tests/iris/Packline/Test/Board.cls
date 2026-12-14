@@ -12,6 +12,48 @@ Method TestBoardNumbers()
     do $$$AssertEquals(b.expiring.unitsExpired, 5091)
 }
 
+/// Before the mark-down, this week's baskets take what they can of the stock too late for
+/// stores. SQL on SC_Data gives the same numbers, worked out here on its own: baskets per
+/// product are the larger of open store orders due by Fri 18 Dec and the demand plan's share
+/// of each period inside Fri 11 to Thu 17 Dec; through the bill of materials into parts; each
+/// part takes up to its need from lots with 15 to 21 days left.
+Method TestBasketsBeforeMarkDownMatchSQL()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set asof = $zdateh("2026-12-11", 3), win = ##class(Packline.Lots).Window()
+    // Open store orders due within 7 days: units still to ship, per basket.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.productId, l.quantity - COALESCE((SELECT SUM(s.quantityShipped) FROM SC_Data.SalesShipmentLine s WHERE s.salesOrderLineId = l.uid), 0) AS lft"
+        _" FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId"
+        _" WHERE %EXACT(o.orderStatus) IN ('Open', 'PartialShip') AND CAST(COALESCE(o.committedShipDate, o.requestedShipDate) AS DATE) <= ?", asof + 7)
+    while rs.%Next() { set:rs.lft>0 orders(rs.productId) = $get(orders(rs.productId)) + rs.lft }
+    // The demand plan's share of each period inside the 7 days.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, CAST(startDate AS DATE) AS sd, timeFrameDays, quantity FROM SC_Data.DemandPlan")
+    while rs.%Next() {
+        set s = rs.sd, len = rs.timeFrameDays, from = $select(s > asof: s, 1: asof), to = $select(s + len < (asof + 7): s + len, 1: asof + 7)
+        set:to>from plan(rs.productId) = $get(plan(rs.productId)) + (rs.quantity * (to - from) / len)
+    }
+    set p = "", baskets = 0
+    for { set p = $order(plan(p)) quit:p=""  set orders(p) = $get(orders(p)) }
+    for { set p = $order(orders(p)) quit:p=""  set pl = $normalize($get(plan(p)) + 0.5, -1) \ 1, n(p) = $select(pl > orders(p): pl, 1: orders(p)), baskets = baskets + n(p) }
+    do $$$AssertEquals(baskets, b.expiring.baskets.basketCount, "baskets this week")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, itemId, quantity FROM SC_Data.BOM WHERE isAlternate IS NULL OR isAlternate NOT IN ('1', 'YES', 'Yes', 'true')")
+    while rs.%Next() { set:$data(n(rs.productId)) need(rs.itemId) = $get(need(rs.itemId)) + (n(rs.productId) * rs.quantity) }
+    // Lots with more than 14 and at most `win` days left, per part.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, SUM(quantity) AS q FROM SC_Data.ProductInventory WHERE quantity > 0 AND DATEDIFF('dd', ?, CAST(expirationDate AS DATE)) BETWEEN 15 AND ? GROUP BY productId", "2026-12-11", win)
+    while rs.%Next() { set near(rs.productId) = rs.q }
+    set it = b.expiring.baskets.parts.%GetIterator()
+    while it.%GetNext(, .r) { set got(r.productId) = r.units }
+    set p = "", total = 0
+    for {
+        set p = $order(need(p)) quit:p=""
+        set use = $select(need(p) < +$get(near(p)): need(p), 1: +$get(near(p)))
+        set total = total + use
+        do $$$AssertEquals(+$get(got(p)), use, p_": units into baskets")
+    }
+    do $$$AssertEquals(total, b.expiring.baskets.units, "units into baskets: "_total)
+    do $$$AssertEquals(b.expiring.baskets.markdownUnits, b.expiring.unitsExpiring - total, "the rest is marked down")
+}
+
 /// The plan's overdue line counts, supplier by supplier, what SQL counts in SC_Data: supply
 /// shipments on their way (not delivered) past the carrier's committed arrival.
 Method TestOverdueLineMatchesSQL()
