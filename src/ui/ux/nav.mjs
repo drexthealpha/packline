@@ -75,8 +75,9 @@ try {
   // issued Thu 10 Dec), here by rewriting the humidity and board answers.
   if (!failed) {
     const states = [
-      ["live", "nws", /^Forecast: live from the weather service.*; its dates are actual dates, not the contest's\./, /\(live forecast, actual dates\)/],
-      ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed as the contest's week; now is Fri 11 Dec, 07:00\. Not live\./, /\(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec\)/],
+      // Both on the contest's calendar: one today (Fri 11 Dec) on every page.
+      ["live", "nws", /^Forecast: live from the weather service, fetched at 20:41, moved by whole days so that today is Fri 11 Dec; now is Fri 11 Dec, 07:00\./, /live forecast, moved to Fri 11 Dec/],
+      ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed as the contest's week; now is Fri 11 Dec, 07:00\. Not live\./, /forecast recorded Thu 10 Dec, replayed from Fri 11 Dec/],
     ]
     for (const [name, source, line, card] of states) {
       const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -86,7 +87,7 @@ try {
           const j = await res.json()
           const h = j.humidity ?? j
           Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z" })
-          const said = (t) => t.replace(/\((live forecast, actual dates|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)\)/, source === "mock" ? "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec)" : "(live forecast, actual dates)")
+          const said = (t) => t.replace(/live forecast, moved to Fri 11 Dec|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec/, source === "mock" ? "forecast recorded Thu 10 Dec, replayed from Fri 11 Dec" : "live forecast, moved to Fri 11 Dec")
           for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = said(a.text)
           for (const c of j.cards ?? []) if (c.kind === "damp") c.details = c.details.map(said)
           await r.fulfill({ response: res, json: j })
