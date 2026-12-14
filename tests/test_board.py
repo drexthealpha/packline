@@ -279,7 +279,8 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     b = board.monday_board(data, "2026-12-11")
     card = next(a for a in b["actionItems"] if a["kind"] == "short")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
-    named = set(re.findall(r"shipment ([0-9a-f]{8})", card["text"]))
+    named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", card["text"]))
+    assert named == {"d9882c88"}
     row = b["week"]["atRisk"][0]
     for c in row["reorder"]["chase"] + [c for c in row["cover"] if c["overdue"]][:1]:
         s = by_id[c["supplierId"]]
@@ -314,5 +315,5 @@ def test_sco_descriptions_read_whole(data):
             if d not in (a["text"], f"{board.LABEL[a['kind']]}: {a['text']}"):
                 assert a["text"].startswith(d[:-1]) and json.loads(body["issueData"])["text"] == a["text"]
     card = board.monday_board(data, "2026-12-11")["actionItems"][0]
-    assert board.action_issue(card)["description"] == (
-        "104 Candy Canes (12 ct) short on the shelf for orders due by Fri 18 Dec; what is due by then covers it.")
+    assert board.action_issue(card)["description"] == card["text"] == (
+        "104 Candy Canes (12 ct) short on the shelf, covered by what is due by Fri 18 Dec. Chase FedEx d9882c88, 2 days overdue.")

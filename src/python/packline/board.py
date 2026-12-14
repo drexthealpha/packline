@@ -227,25 +227,25 @@ def revenue_by_product(sales_orders, sales_lines, products, asof=SNAPSHOT, shipm
 
 # ---------------------------------------------------------------- the board
 def short_text(r, days, by):
-    """The card 1 sentence: how many are short on the shelf for the orders due by `by`, whether
-    what is due by `by` (the end of the week) covers it (the shortfall maths: r["shortfall"]),
-    and the one overdue arrival to chase, with its carrier and shipment id, or its supplier
-    and PO. Due and overdue as packweek.days_overdue counts them. Need, stock and what
-    arrives are in the "Short on the shelf" table."""
-    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf for orders due by {plain.day(by)}"
+    """The card 1 sentence: how many are short on the shelf for the orders due by `by` (the
+    end of the week), whether what is due by then covers it (the shortfall maths:
+    r["shortfall"]), and the one overdue arrival to chase, with its carrier and shipment id,
+    or its supplier and PO. Due and overdue as packweek.days_overdue counts them; the due
+    date, need, stock and what arrives are in the "Short on the shelf" table."""
+    head = f"{plain.num(r['gap'])} {r['name']} short on the shelf"
     if r["shortfall"]:
-        out = f"{head}; {plain.num(r['shortfall'])} not covered by what is due by then: order now."
+        out = f"{head}; {plain.num(r['shortfall'])} not covered by what is due by {plain.day(by)}: order now."
     else:
-        out = f"{head}; what is due by then covers it."
+        out = f"{head}, covered by what is due by {plain.day(by)}."
     late = [c for c in r["cover"] if c["overdue"]]
     if late:
         c = late[0]
         ago = plain.count(c["daysOverdue"], "day")
+        # The supplier is named in the next step (short_next_step), the date in the table.
         if c["kind"] == "shipment":
-            out += (f" Chase {c['carrier']} shipment {c['shipmentId'][:8]} from {c['supplier']} "
-                    f"(due {plain.day(c['date'])}, {ago} overdue).")
+            out += f" Chase {c['carrier']} {c['shipmentId'][:8]}, {ago} overdue."
         else:
-            out += f" Chase {c['supplier']} on PO {c['poId'][:8]} (due {plain.day(c['date'])}, {ago} overdue)."
+            out += f" Chase {c['supplier']} on PO {c['poId'][:8]}, {ago} overdue."
     return out
 
 
@@ -268,7 +268,8 @@ def short_next_step(r):
     src = (f"{ro['supplier']} ({plain.num(ro['onTimePct'])}% on time "
            f"{'for this part' if ro.get('onTimeFor') == 'part' else 'overall'}, about "
            f"{plain.count(ro['leadDays'], 'day')})") if ro.get("supplierId") else None
-    out = "Chase it for a firm date. " if chase else ""
+    who = next((c.get("supplier") for c in r["cover"] if c["overdue"]), None)
+    out = (f"Chase it with {who} for a firm date. " if who else "Chase it for a firm date. ") if chase else ""
     covers = ro.get("covers") or []
     if ro["quantity"] > 0:
         if chase and covers:

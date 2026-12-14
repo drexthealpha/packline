@@ -24,7 +24,7 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
 
 1. **Plan** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by what is due
-   this week; chase FedEx shipment d9882c88, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
+   by Fri 18 Dec; chase FedEx d9882c88 from Cocoa Ridge, 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec, no backup order.
 2. On the **Pull expired stock** card, click **Done**: "1 of 8 done", and the menu's
    **Plan** count drops. Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO raises one issue per lot too late for stores, grouped by expiry week; **Mark-down order** lists them.

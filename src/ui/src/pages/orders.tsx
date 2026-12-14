@@ -78,7 +78,7 @@ export default function OrdersPage() {
               <CardDescription>
                 {count(shown.length, "order")}
                 {customer === "all" ? "" : ` for ${customer}`}, {money(shown.reduce((t, o) => t + o.unshipped, 0))} still unshipped. Most overdue first.
-                {b.lateSalesOrders.shippedInFull ? ` Not counted: ${count(b.lateSalesOrders.shippedInFull, "order")} past the date but shipped in full (status not updated).` : ""}
+                {b.lateSalesOrders.shippedInFull ? ` Not counted: ${b.lateSalesOrders.shippedInFull} shipped in full, status not updated.` : ""}
               </CardDescription>
             </CardHeader>
             <CardContent>
