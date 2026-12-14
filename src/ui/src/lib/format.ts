@@ -17,6 +17,14 @@ export function count(n: number, noun: string, plural?: string) {
   return `${int.format(n)} ${plural ?? (/[^aeiou]y$/.test(noun) ? noun.slice(0, -1) + "ies" : noun + "s")}`
 }
 
+/** Where the damp-air forecast comes from, said plainly (board.forecast_words): live from the
+ * weather service, or the recorded fallback (source "mock"), a forecast issued on Thu 10 Dec
+ * and replayed from the current hour. Never "real". */
+export function forecastFrom(h: { source?: string | null; issuedAt?: string | null } | null | undefined) {
+  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed`
+  return h?.source === "nws" ? "live forecast" : "forecast"
+}
+
 /** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",
  * with the tracking number when SCO has one; a PO not shipped yet: "PO 5ea8ffee". */
 export function shipRef(c: { poId?: string | null; poIds?: string[]; shipmentId?: string | null; carrier?: string | null; tracking?: string | null }) {

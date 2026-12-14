@@ -70,6 +70,37 @@ try {
       console.log(`FAIL  double click on Log the call: ${calls} calls sent`)
     }
   }
+  // The forecast's source, said plainly in both states and never "real": live from the
+  // weather service (the recorded answers say "nws"), and the recorded fallback (the mock,
+  // issued Thu 10 Dec), here by rewriting the humidity and board answers.
+  if (!failed) {
+    const states = [
+      ["live", null, /^Forecast: live from the weather service/, /\(live forecast\)/],
+      ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed from this hour on, not live\./, /\(forecast recorded Thu 10 Dec, replayed\)/],
+    ]
+    for (const [name, source, line, card] of states) {
+      const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+      if (source)
+        await p.route(/\/packline\/(humidity|board)$/, async (r) => {
+          const res = await r.fetch()
+          const j = await res.json()
+          const h = j.humidity ?? j
+          Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z" })
+          for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = a.text.replace("(live forecast)", "(forecast recorded Thu 10 Dec, replayed)")
+          await r.fulfill({ response: res, json: j })
+        })
+      await p.goto(`${base}#/weather`)
+      const text = (await p.locator("[data-forecast-line]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
+      await p.goto(`${base}#/`)
+      await p.locator("[data-action-card]").first().waitFor({ timeout: 8000 }).catch(() => {})
+      const plan = await p.evaluate(() => document.querySelector("main")?.innerText ?? "")
+      const damp = plan.split("\n").find((l) => /^Damp air (Mon|Tue|Wed|Thu|Fri|Sat|Sun) /.test(l)) ?? ""
+      const ok = line.test(text) && card.test(damp) && !/\breal\b/i.test(text + plan)
+      console.log(`${ok ? "PASS" : "FAIL"}  ${name} forecast said plainly: ${text.slice(0, 80)} | ${damp.slice(0, 80)}`)
+      if (!ok) failed++
+      await p.close()
+    }
+  }
 } finally {
   await browser.close()
   server.close()

@@ -362,3 +362,18 @@ def test_chase_names_po_and_tracking_number():
     assert board.ship_ref(dict(c, tracking="7790 1234")) == "PO 2f68421d (FedEx d9882c88, tracking 7790 1234)"
     assert board.ship_ref({"kind": "po", "poId": "5ea8ffee-8bad"}) == "PO 5ea8ffee"
     assert board.ship_ref({"shipmentId": "b78908ef-1", "poIds": ["b2bded6f-2"], "carrier": "DHL"}) == "PO b2bded6f (DHL b78908ef)"
+
+
+def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
+    """Live from the weather service, or the recorded fallback: the damp line says which,
+    with the date the recording was issued, and never calls a replay "real"."""
+    from packline import weather
+    hum = weather.summary(weather.readings(weather_payload))
+    texts = {}
+    for source in ("nws", "mock", None):
+        h = dict(hum, source=source, issuedAt="2026-12-10T11:05:04+00:00")
+        texts[source] = next(a["text"] for a in board.monday_board(data, "2026-12-11", h)["actionItems"] if a["kind"] == "damp")
+        assert "real" not in texts[source].lower()
+    assert "(live forecast):" in texts["nws"]
+    assert "(forecast recorded Thu 10 Dec, replayed):" in texts["mock"]
+    assert "(forecast):" in texts[None]

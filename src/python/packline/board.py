@@ -487,6 +487,17 @@ def apply_on_time(suppliers, on_time, source):
     return suppliers
 
 
+def forecast_words(humidity):
+    """Where the damp-air forecast comes from, said plainly: "live forecast" (from the weather
+    service), or "forecast recorded Thu 10 Dec, replayed" when the recorded fallback (the
+    mock, source "mock") stands in, moved to the current hour. Never "real"."""
+    h = humidity or {}
+    if h.get("source") == "mock":
+        when = f" {plain.day(h['issuedAt'])}" if h.get("issuedAt") else ""
+        return f"forecast recorded{when}, replayed"
+    return "live forecast" if h.get("source") == "nws" else "forecast"
+
+
 def zone_line(zone_summary, asof, days=7):
     """Packline's own dataset as an action: the storage zone with the latest damp spell
     (zones.summary, the damp-air threshold) that ended within `days` before asof, as
@@ -600,7 +611,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
         inside = (humidity.get("rule") or {}).get("insideC", 15)
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
-                     f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} (real forecast): "
+                     f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
                      f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut "
                      f"and cover the candy and cookies."))
     zl = zone_line(zones, asof)

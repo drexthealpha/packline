@@ -34,7 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type ActionKind, type Board, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, money0, pct, shipRef, units } from "@/lib/format"
+import { count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<ActionKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -413,7 +413,7 @@ export default function MondayPage() {
                 {preview ? `Preview of ${day(b.asof)}.` : `Today: ${day(b.asof)} (the contest's today).`}
               </span>
               <span className="max-sm:hidden">
-                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather times are real dates ({b.humidity?.source === "mock" ? "recorded forecast" : "live forecast"}).
+                {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {forecastFrom(b.humidity)}.
               </span>
             </>
           ) : (

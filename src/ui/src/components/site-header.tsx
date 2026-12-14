@@ -18,7 +18,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useAsOf, useBoard, type Board } from "@/lib/api"
-import { day, when } from "@/lib/format"
+import { day, forecastFrom, when } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
@@ -30,10 +30,10 @@ const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:p
 /** Plainly, on every page but Weather (which says it in full): is the weather forecast
  * behind the damp-air alerts live or a recording. Live: api.weather.gov, with the time
  * Packline fetched it. Recorded: the offline mock replays a recorded forecast for the
- * coming hours. It names no date. */
-/** "Sun 13 Dec, 08:00 real time": the real clock, not the contest's today. */
+ * coming hours, named with the day it was recorded. */
+/** "Sun 13 Dec, 08:00 by the clock": the computer's clock, not the contest's today. */
 function fetched(iso: string) {
-  return `${when(iso)} real time`
+  return `${when(iso)} by the clock`
 }
 
 export function ForecastBadge({ humidity, className }: { humidity: Board["humidity"] | undefined; className?: string }) {
@@ -41,7 +41,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   const live = humidity.source !== "mock"
   const text = live
     ? `Weather: live forecast${humidity.fetchedAt ? `, fetched ${fetched(humidity.fetchedAt)}` : ""}`
-    : "Weather: recorded forecast, replayed"
+    : `Weather: ${forecastFrom(humidity)}`
   // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
   const mid = live
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
@@ -53,7 +53,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
-      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : "Weather: api.weather.gov was not reachable, so a recorded National Weather Service forecast is replayed from the current hour. Stock and orders are the contest data."}
+      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed from the current hour. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       <span className="lg:hidden">{live ? "Live" : "Recorded"}</span>

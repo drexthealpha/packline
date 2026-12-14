@@ -125,8 +125,10 @@ export default function WeatherPage() {
               {/* One "now": live or recorded, and the clock the times are in. */}
               {h && (
                 <p className="text-muted-foreground mt-1" data-forecast-line>
-                  {h.source === "mock" ? "Forecast: recorded (live site unreachable), replayed for the coming hours." : `Forecast: live${h.fetchedAt ? `, fetched ${when(h.fetchedAt)} real time` : ""}.`} Times are warehouse time ({WAREHOUSE_ZONE}).
-                  {" "}The forecast is the real coming week; stock and orders are the contest's Fri 11 Dec.
+                  {h.source === "mock"
+                    ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed from this hour on, not live.`
+                    : `Forecast: live from the weather service${h.fetchedAt ? `, fetched ${when(h.fetchedAt)} by the clock` : ""}.`}{" "}
+                  Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
                 </p>
               )}
             </CardContent>
@@ -171,7 +173,7 @@ export default function WeatherPage() {
                           {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
                         </Badge>{" "}
                         <span className="text-foreground">{g.said}</span>
-                        <span className="block text-sm">last {when(g.last)} real time</span>
+                        <span className="block text-sm">last {when(g.last)} by the clock</span>
                       </li>
                     ))}
                   </ul>

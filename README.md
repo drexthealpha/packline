@@ -21,14 +21,14 @@ Open **http://localhost:52773/packline/**, sign in as `superuser`, password `SYS
 
 ## A 5-minute walk for reviewers
 
-Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather is the real coming week, live or recorded. After earlier runs, `./setup.sh --reset` first.
+Pages open on the contest's today, Fri 11 Dec 2026. The menu's date field (`?asof=`) previews another day, read-only. Weather: live, or a forecast recorded 10 Dec and replayed (the pages say which). After earlier runs, `./setup.sh --reset` first.
 
 1. **Plan** (http://localhost:52773/packline/). Card 1: 104 Candy Canes (12 ct) short on the shelf, covered by Fri 18 Dec;
-   chase PO 2f68421d (FedEx d9882c88), 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec. Card 2: all 22 overdue shipments, by supplier and PO.
+   chase PO 2f68421d (FedEx d9882c88), 2 days overdue. Fallback: Harvest Hollow's 210 due 11 Dec. Card 2: all 22 overdue shipments, by PO.
 2. On the **Pull expired stock** card, click **Done**: "1 of 9 done".
    Reload: the tick stays (closed in SCO).
 3. **Issues**: that issue is now closed. SCO raises one issue per lot too late for stores, grouped by expiry week; **Mark-down order** lists them.
-4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; type a note, click
+4. **Suppliers**: on Prairie Crunch Snacks click **Call**. The dialog lists the POs due this week; add a note,
    **Log the call**. The row shows "Called"; SCO keeps the note and closes Monday's Call card.
 5. **Lots**: **Last day to ship**: Gingerbread lot 7c6c1fec ships until Sun 13 Dec, the last day `lots/next` offers it. Pick Gingerbread Cookies (PART004),
    then **Pick plan** with 150: three lots, the 1 Jan lot is skipped (expires within 21 days).
@@ -119,7 +119,7 @@ hourly service and KPIs. Re-running is safe.
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # 118 tests, no Docker needed
+./setup.sh --data-only && python3 -m pytest -q tests      # 119 tests, no Docker needed
 ./scripts/test-iris.sh                                    # ObjectScript unit tests in the running container
 ./scripts/test-all.sh                                     # both, plus screen checks (after npm ci)
 ./scripts/test-all.sh --quick                             # one-minute smoke: pytest, one API call per page
