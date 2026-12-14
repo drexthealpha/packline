@@ -46,4 +46,4 @@ rule as the forecast (60% or more for 3 hours, `^Packline("HumidityThreshold")`)
 - `readingTime` is warehouse local time (EST, UTC-5). SCO's REST API for the object
   (`/api/SC/scdata/v1/zonereadings`) treats DateTime as UTC and marks it `Z`; Packline reads it with SQL.
 - One week, one warehouse, four zones. It ends where the contest data ends (11 Dec 2026),
-  so it does not line up with a live forecast fetched later.
+  the today every page uses (a live forecast is moved onto that week too).

@@ -18,7 +18,7 @@ import { useSidebar } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { Badge } from "@/components/ui/badge"
 import { offline, useAsOf, useBoard, type Board } from "@/lib/api"
-import { CONTEST_TODAY, day, forecastFrom, when } from "@/lib/format"
+import { CONTEST_TODAY, clock, day, forecastFrom } from "@/lib/format"
 import { knownPath, pageFor, titleFor } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
@@ -31,9 +31,9 @@ const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:p
  * behind the damp-air alerts live or a recording. Live: api.weather.gov, with the time
  * Packline fetched it. Recorded: the offline mock replays a recorded forecast for the
  * coming hours, named with the day it was recorded. */
-/** "Sun 13 Dec, 08:00 by the clock": the computer's clock, not the contest's today. */
+/** "08:00 today": the time only, as the pages' today is the contest's Fri 11 Dec. */
 function fetched(iso: string) {
-  return `${when(iso)} by the clock`
+  return `${clock(iso)} today`
 }
 
 export function ForecastBadge({ humidity, className }: { humidity: Board["humidity"] | undefined; className?: string }) {
@@ -53,7 +53,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
-      title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed as the contest's week, from ${day(CONTEST_TODAY)}. Stock and orders are the contest data.`}
+      title={live ? `Live forecast from api.weather.gov, refreshed hourly, moved by whole days so that today is ${day(CONTEST_TODAY)} on every page, as for the stock and orders.` : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed as the contest's week, from ${day(CONTEST_TODAY)}. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       {/* The one word is the forecast's state, a value that changes with the data. */}

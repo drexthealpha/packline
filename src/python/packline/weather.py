@@ -28,9 +28,10 @@ WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
 # starts an alert (hard candy and cookies take up water above about 60%). Sam's settings.
 WAREHOUSE_TEMP_C = 15
 DEFAULT_THRESHOLD = 60
-# Recorded weather (the offline mock) is replayed against the contest's week, from Fri 11 Dec
-# 07:00 (mock/weather_mock.py), so the plan, the forecast and the issues share one calendar.
-# Live weather keeps the real clock and the pages say so.
+# One today on every page, Fri 11 Dec, the day the stock data stops. Recorded weather (the
+# offline mock) is replayed against the contest's week from Fri 11 Dec 07:00
+# (mock/weather_mock.py). A live forecast follows the real clock, so it is moved by whole days
+# onto the same week (to_contest): the real today shows as Fri 11 Dec, at the real hour.
 CONTEST_NOW = "2026-12-11T07:00"
 MIN_HOURS = 3
 # Outdoor humidity this high is counted (KPI OutdoorHumidityHigh). With the setting on (off by
@@ -59,6 +60,40 @@ def fetch(lat=WAREHOUSE["lat"], lon=WAREHOUSE["lon"], base=None, timeout=20):
     if base:
         hourly = root + urllib.parse.urlsplit(hourly).path
     return _get_json(hourly, timeout)
+
+
+def contest_shift(real_day):
+    """Whole days that move a live forecast onto the contest's week: real_day (the warehouse's
+    date by the clock, a date) becomes Fri 11 Dec."""
+    from datetime import date
+    return (date.fromisoformat(CONTEST_NOW[:10]) - real_day).days
+
+
+def contest_now(real_now):
+    """The live "now" on the contest's calendar: Fri 11 Dec at the real hour (real_now: the
+    warehouse's time by the clock, a datetime)."""
+    return CONTEST_NOW[:10] + real_now.strftime("T%H:00")
+
+
+def to_contest(rows, days):
+    """readings() moved by `days` whole days (contest_shift): same hours of the day."""
+    from datetime import datetime, timedelta
+    out = []
+    for r in rows:
+        t = datetime.fromisoformat(r["time"]) + timedelta(days=days)
+        out.append(dict(r, time=t.strftime("%Y-%m-%dT%H:00")))
+    return out
+
+
+def move_window(data, days):
+    """A damp-spell issue's window (issueData start and end) moved by `days`, when the live
+    forecast's shift changes at midnight, so the issue keeps its spell."""
+    from datetime import datetime, timedelta
+    out = dict(data)
+    for k in ("start", "end"):
+        if out.get(k):
+            out[k] = (datetime.fromisoformat(out[k]) + timedelta(days=days)).strftime("%Y-%m-%dT%H:00")
+    return out
 
 
 def _vapour(t):

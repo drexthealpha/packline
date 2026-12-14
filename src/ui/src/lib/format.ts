@@ -17,12 +17,13 @@ export function count(n: number, noun: string, plural?: string) {
   return `${int.format(n)} ${plural ?? (/[^aeiou]y$/.test(noun) ? noun.slice(0, -1) + "ies" : noun + "s")}`
 }
 
-/** Where the damp-air forecast comes from, said plainly (board.forecast_words): live from the
- * weather service, on the real calendar; or the recorded fallback (source "mock"), a forecast
- * issued on Thu 10 Dec and replayed against the contest's week from Fri 11 Dec. */
+/** Where the damp-air forecast comes from, said plainly (board.forecast_words). Both are on the
+ * contest's calendar, one today on every page: live from the weather service, moved by whole
+ * days to Fri 11 Dec; or the recorded fallback (source "mock"), issued on Thu 10 Dec and
+ * replayed from Fri 11 Dec. */
 export function forecastFrom(h: { source?: string | null; issuedAt?: string | null } | null | undefined) {
   if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(CONTEST_TODAY)}`
-  return h?.source === "nws" ? "live forecast, actual dates" : "forecast"
+  return h?.source === "nws" ? `live forecast, moved to ${day(CONTEST_TODAY)}` : "forecast"
 }
 
 /** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",
@@ -86,6 +87,13 @@ export function logged(iso: string | null | undefined): string {
   const back = Math.round((Date.parse(local(new Date())!.slice(0, 10)) - Date.parse(d.slice(0, 10))) / 864e5)
   if (back <= 0) return "today"
   return day(new Date(Date.parse(CONTEST_TODAY) - back * 864e5).toISOString())
+}
+
+/** The clock time of a UTC time stamp in warehouse time, no date: "08:12". The pages' today is
+ * the contest's, so a real date is never shown beside it. */
+export function clock(iso: string | null | undefined): string {
+  const d = iso ? local(iso) : null
+  return d ? d.slice(11, 16) : ""
 }
 
 /** "2026-12-10T20:00" -> "Thu 10 Dec, 20:00" */

@@ -429,7 +429,7 @@ def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
         h = dict(hum, source=source, issuedAt="2026-12-10T11:05:04+00:00")
         texts[source] = next(a["text"] for a in board.monday_board(data, "2026-12-11", h)["actionItems"] if a["kind"] == "damp")
         assert "real" not in texts[source].lower()
-    assert "(live forecast, actual dates):" in texts["nws"]
+    assert "(live forecast, moved to Fri 11 Dec):" in texts["nws"]
     assert "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec):" in texts["mock"]
     assert "(forecast):" in texts[None]
 

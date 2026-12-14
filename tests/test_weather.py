@@ -293,3 +293,19 @@ def test_a_new_warehouse_temperature_updates_the_issue_text(weather_payload):
     plan = weather.plan_issues([s], [issue], now, text=lambda x: weather.issue_text(x, 60, 15.5))
     assert [u["uid"] for u in plan["update"]] == ["HUM-1"]
     assert "at 15.5 °C" in weather.issue_text(s, 60, 15.5) and "at 15 °C" in weather.issue_text(s, 60, 15)
+
+
+def test_live_forecast_is_moved_onto_the_contest_week(weather_payload):
+    """One today on every page: a live forecast fetched on a real Mon 14 Dec is moved by whole
+    days so that 14 Dec shows as Fri 11 Dec, same hours, same values; "now" is Fri 11 Dec at
+    the real hour; an issue's window moves with it when the shift changes at midnight."""
+    from datetime import date, datetime
+    rows = weather.readings(weather_payload)
+    assert weather.contest_shift(date(2026, 12, 14)) == -3
+    assert weather.contest_shift(date(2026, 12, 11)) == 0
+    moved = weather.to_contest(rows, -3)
+    assert [r["rh"] for r in moved] == [r["rh"] for r in rows]
+    assert moved[0]["time"][11:] == rows[0]["time"][11:]
+    assert weather.contest_now(datetime(2026, 12, 14, 8, 30)) == "2026-12-11T08:00"
+    assert weather.move_window({"start": "2026-12-13T06:00", "end": "2026-12-14T01:00", "peak": 78}, -1) == {
+        "start": "2026-12-12T06:00", "end": "2026-12-13T01:00", "peak": 78}

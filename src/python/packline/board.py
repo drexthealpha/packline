@@ -746,16 +746,16 @@ def apply_on_time(suppliers, on_time, source):
 
 
 def forecast_words(humidity):
-    """Where the damp-air forecast comes from, said plainly: "live forecast, actual dates" (from
-    the weather service, on the real calendar, not the contest's), or "forecast recorded Thu
-    10 Dec, replayed from Fri 11 Dec" when the recorded fallback (the mock, source "mock")
-    stands in, replayed against the contest's week (weather.CONTEST_NOW). Never "real" for it."""
+    """Where the damp-air forecast comes from, said plainly. Both kinds are on the contest's
+    calendar (weather.CONTEST_NOW), so the plan and the forecast share one today: "forecast
+    recorded Thu 10 Dec, replayed from Fri 11 Dec" (the mock, source "mock") or "live forecast,
+    moved to Fri 11 Dec" (the weather service, source "nws", moved by whole days)."""
     from .weather import CONTEST_NOW
     h = humidity or {}
     if h.get("source") == "mock":
         when = f" {plain.day(h['issuedAt'])}" if h.get("issuedAt") else ""
         return f"forecast recorded{when}, replayed from {plain.day(CONTEST_NOW)}"
-    return "live forecast, actual dates" if h.get("source") == "nws" else "forecast"
+    return f"live forecast, moved to {plain.day(CONTEST_NOW)}" if h.get("source") == "nws" else "forecast"
 
 
 def zone_line(zone_summary, asof, days=7):

@@ -77,6 +77,25 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     if not rows:
         raise RuntimeError("the weather source answered with no hourly readings")
     loc = me._GetParameter("LOCATION")
+    g = iris.gref("^Packline")
+    if not base:
+        # A live forecast follows the real clock: moved onto the contest's week, so the real
+        # today is Fri 11 Dec on every page (weather.to_contest). When the shift changes (the
+        # real clock passed midnight), the old hours go and the open issues keep their spells.
+        from datetime import datetime, timedelta, timezone
+        shift = weather.contest_shift((datetime.now(timezone.utc) - timedelta(hours=5)).date())
+        rows = weather.to_contest(rows, shift)
+        was = g["WeatherShift"]
+        if was in (None, "") or int(was) != shift:
+            try:
+                iris.sql.exec("DELETE FROM Packline.HumidityReading WHERE locationId = ?", loc)
+            except Exception:
+                pass        # nothing stored yet (SQLCODE 100)
+            if was not in (None, ""):
+                me.MoveWindows(loc, shift - int(was))
+        g["WeatherShift"] = shift
+    else:
+        g["WeatherShift"] = ""
     for r in rows:
         ts = r["time"].replace("T", " ") + ":00"
         # One statement per hour: a newer forecast replaces the older one on the unique
@@ -88,7 +107,6 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     # When it was fetched (UTC), and when the weather service issued it: the page header
     # says "live, fetched ..." or "recorded on ..." (the mock replays a recorded forecast).
     from datetime import datetime, timezone
-    g = iris.gref("^Packline")
     g["WeatherFetched"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     g["WeatherIssued"] = (payload.get("properties") or {}).get("generatedAt") or ""
     # The same hours into SCO's data model, through SCO's Data Integration (bulk upload into
@@ -98,6 +116,24 @@ ClassMethod Ingest() As %Integer [ Language = python ]
     status = iris.cls("%SYSTEM.Status")
     iris.gref("^Packline")["WeatherUploadError"] = "" if status.IsOK(sc) else status.GetErrorText(sc)
     return len(rows)
+}
+
+/// Moves the window of each open damp-spell and watch issue of a location by whole days:
+/// the live forecast's shift onto the contest's week changed (weather.move_window).
+ClassMethod MoveWindows(loc As %String, days As %Integer) [ Language = python ]
+{
+    import iris, json
+    from packline import weather
+    api = iris.cls("Packline.SCO")
+    for prefix in ("HUM-", "HUMO-"):
+        for uid, raw in iris.sql.exec("SELECT uid, issueData FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'",
+                                      prefix + loc + "-"):
+            try:
+                data = json.loads(raw or "{}")
+            except ValueError:
+                continue
+            body = {"issueData": json.dumps(weather.move_window(data, days))}
+            api.UpdateIssue(uid, iris.cls("%DynamicObject")._FromJSON(json.dumps(body)))
 }
 
 /// Readings of the warehouse, oldest first, as rows the packline package reads.
@@ -119,10 +155,10 @@ ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
     return json.dumps(rows)
 }
 
-/// The current hour at the warehouse (Eastern Standard Time all through the season). With
-/// the recorded weather (^Packline("WeatherBase") set, the offline mock) it is the contest's
-/// Fri 11 Dec, 07:00, the hour the replay is set against, so every date on the pages is the
-/// contest's; with the live forecast it is the real clock.
+/// The current hour at the warehouse on the contest's calendar, so every page has one today,
+/// Fri 11 Dec. With the recorded weather (^Packline("WeatherBase") set, the offline mock) it
+/// is Fri 11 Dec, 07:00, the hour the replay is set against; with the live forecast it is
+/// Fri 11 Dec at the real hour (Eastern Standard Time), as the forecast is moved there.
 ClassMethod Now() As %String [ Language = python ]
 {
     import iris
@@ -130,7 +166,7 @@ ClassMethod Now() As %String [ Language = python ]
     from packline import weather
     if iris.gref("^Packline")["WeatherBase"]:
         return weather.CONTEST_NOW
-    return (datetime.now(timezone.utc) - timedelta(hours=5)).strftime("%Y-%m-%dT%H:00")
+    return weather.contest_now(datetime.now(timezone.utc) - timedelta(hours=5))
 }
 
 /// One open issue per damp spell that has not ended yet. A forecast moves from hour to
