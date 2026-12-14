@@ -228,7 +228,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
               {row.original.objectId}
             </Link>
           ) : (
-            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" ? "/weather" : "/"} className="inline-flex min-h-12 items-center underline underline-offset-4">
+            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" ? "/weather" : "/"} className="inline-flex min-h-12 items-center break-all underline underline-offset-4">
               {row.original.objectId}
             </Link>
           ),

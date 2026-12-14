@@ -51,7 +51,7 @@ After a fresh `./setup.sh`:
    raise one per lot to mark down or pick first, and one per damp spell.
 4. **Suppliers**: on Prairie Crunch Snacks, tap **Call**. Give PO 9c2e279b a new date and tap
    **Log the call**. The call stays open, as the card asked about 11 POs and 3 overdue shipments: the
-   row says "1 of 14 answered". Call again, tap **The rest on time as planned** and log it: the card,
+   row says "1 of 14 answered". Call again, tap **Rest on time as planned** and log it: the card,
    the menu and `GET /packline/board` drop from 3 calls to 2. By curl:
    `curl -u sam:packline-demo -d '{"ref":"9c2e279b","date":"2026-12-17"}' -H 'Content-Type: application/json' localhost:52773/packline/suppliers/SUP-0005/call`,
    then the same with `-d '{"rest":"onTime"}'`.
@@ -65,16 +65,16 @@ After a fresh `./setup.sh`:
    Both show `committedDeliveryDate` as the date you gave.
 6. **Lots** opens on Gingerbread Cookies (PART004). Its next lot to ship expires 4 Jan. **Pick plan**
    for 150 takes three lots and skips the lot with exactly 21 days left.
-7. **Weather**: the recorded forecast has damp air from Tuesday morning. On **Issues**, the damp-air
-   issue lists three responses SCO's workflow wrote.
+7. **Weather**: the recorded forecast has damp air from Tuesday morning. On **Issues**, each damp-air
+   issue (the forecast's and the candy aisle's) lists three responses SCO's workflow wrote.
 8. The **IRIS BI dashboard** in the menu opens without a second sign-in.
 
 ## How it works
 
 ![CSV files load into SCO's data model; cubes and KPIs feed SCO issues; the weather service bulk-uploads the forecast; Packline's REST API serves the pages](docs/architecture.png)
 
-IRIS BI cubes back the Business KPIs. SCO's KPI engine raises an issue per lot from two of them and
-one per damp spell from a third; Packline raises one per card and call. A BPL analyses each damp-air
+SCO's KPI engine raises an issue per lot from two Business KPIs (IRIS BI cubes) and one per damp
+spell from a third; Packline raises one per card and call. A BPL analyses each damp-air
 issue; an hourly service loads the forecast.
 The rules are one Embedded Python package, `src/python/packline`. IRIS serves the React pages (`src/ui`).
 

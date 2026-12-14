@@ -218,7 +218,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
               ))}
             </ul>
             <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
-              The rest on time as planned
+              Rest on time as planned
             </Button>
           </fieldset>
         )}

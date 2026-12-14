@@ -95,7 +95,7 @@ try {
       await p2.goto(`${at}#/suppliers`)
       await p2.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
       // Every order the call asks about answered: the rest on time as planned.
-      await p2.getByRole("button", { name: "The rest on time as planned" }).click()
+      await p2.getByRole("button", { name: "Rest on time as planned" }).click()
       await p2.getByRole("button", { name: "Log the call" }).click()
       await p2.waitForTimeout(1000)
       await p2.goto(`${at}#/`)
