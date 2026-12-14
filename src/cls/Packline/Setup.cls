@@ -171,9 +171,9 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
     write "Adding the custom object WeatherReading to SCO's data model, for SCO's bulk upload", !
-    // Not needed by the alert rules: a refusal is shown and setup goes on.
-    set sc = ##class(Packline.WeatherUpload).Define()
-    if $$$ISERR(sc) write "  SCO did not take it: ", $system.Status.GetErrorText(sc), !
+    // The damp-air rules and the cube PacklineHumidity read the forecast SCO holds there.
+    $$$QuitOnError(##class(Packline.WeatherUpload).Define())
+    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
     do ..NewJournal()
     write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
     set sc = ##class(Packline.Zones).Load(dataDir)
@@ -233,12 +233,21 @@ ClassMethod Weather() As %Status
 {
     write "Fetching the forecast from ", $select($get(^Packline("WeatherBase"))="": "api.weather.gov", 1: ^Packline("WeatherBase")), !
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
-    &sql(SELECT COUNT(*) INTO :n FROM Packline.HumidityReading)
-    if $$$ISOK(sc) && '+$get(n) set sc = $$$ERROR($$$GeneralError, "no readings stored")
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.WeatherReading)
+    // SCO's bulk upload of each warehouse's forecast: an upload SCO did not load is said here
+    // (and is an SCO issue, WXUP-<location>, on the Issues page).
+    set it = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Warehouses()).%GetIterator()
+    while it.%GetNext(, .w) {
+        set err = $get(^Packline("WeatherUploadError", w.id))
+        if err '= "" { write "  SCO BULK UPLOAD FAILED for ", w.id, ": ", err, " (SCO issue WXUP-", w.id, ")", ! }
+        elseif w.lat = "" { write "  ", w.id, ": no coordinates in SCO's location data, so no forecast (zone sensors only)", ! }
+        else { write "  ", w.id, ": forecast loaded into SCO's WeatherReading by SCO's bulk upload ", $get(^Packline("WeatherUpload")), !}
+    }
+    if $$$ISOK(sc) && '+$get(n) set sc = $$$ERROR($$$GeneralError, "no readings stored in SCO")
     if $$$ISERR(sc) {
         write "WEATHER FAILED: ", $system.Status.GetErrorText(sc), !
     } else {
-        write "  ", n, " hourly readings; ", raised, " damp-air issue(s) raised", !
+        write "  ", n, " hourly readings in SCO; ", raised, " damp-air issue(s) raised", !
         if $isobject($get(changes)) && $isobject(changes.outdoor) write "  ", +changes.outdoor.raised, " outdoor-humidity watch issue(s) raised (off by default; ^Packline(""OutdoorIssue"")=1 turns them on)", !
     }
     quit sc
@@ -302,11 +311,12 @@ ClassMethod WebApps(ns As %String) As %Status
 /// The resources Packline's own role holds: the SC database (the data and Packline's code
 /// both live there), IRIS's temporary database, and SCO's data and BI APIs. SC_BI_API needs
 /// W because SCO's POST /closeissue/:uid checks SC_BI_API:WRITE (Done and a logged call both
-/// close an issue); R reads KPI values, U runs the damp-air issue analysis. %DeepSee_Portal:U
+/// close an issue); R reads KPI values, U runs the damp-air issue analysis. SC_Data_Model_API:R
+/// lets SCO's bulk upload read the WeatherReading definition when Sam checks the forecast. %DeepSee_Portal:U
 /// opens the IRIS BI dashboard to view (WebApps, BIAPP), not to edit. No management portal,
 /// no development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
 /// KPIs, and SQL rights on SC_Data and Packline.
-Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RWU,%DeepSee_Portal:U";
+Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_Data_Model_API:R,SC_BI_API:RWU,%DeepSee_Portal:U";
 
 /// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
 /// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new

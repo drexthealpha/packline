@@ -105,7 +105,7 @@ def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
 
 def test_why_52_hours_at_85_raise_one_issue(weather_payload):
     """The judge's question, answered from the recorded week (the same 156 hours SQL reads
-    from SC_Data.WeatherReading and Packline.HumidityReading): 52 hours at 85% or more
+    from SC_Data.WeatherReading): 52 hours at 85% or more
     outdoors; 14 of them lie in the one damp spell (Tue 15 Dec 06:00 to Wed 16 Dec 02:00),
     which is an issue; the other 38 are cold air at 29 to 58% once at 15 °C inside, under the
     60% line, so the rule raises nothing for them. The damp card says so in one line."""

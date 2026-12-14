@@ -11,17 +11,18 @@ Parameter LOC = "LOC-TEST-HUM";
 
 Parameter KPI = "WarehouseHumidityHigh";
 
-/// Eight hourly readings from start ("2030-01-07 10:00:00"): dry, then four damp hours
-/// (dew point 12 C: about 82% inside at 15 C), then dry again.
+/// Eight hourly readings from start ("2030-01-07 10:00:00") in SCO's WeatherReading, the
+/// copy the rules read: dry, then four damp hours (dew point 12 C: about 82% inside at
+/// 15 C), then dry again.
 Method Forecast(start As %String)
 {
     set loc = ..#LOC
-    &sql(DELETE FROM Packline.HumidityReading WHERE locationId = :loc)
+    &sql(DELETE FROM SC_Data.WeatherReading WHERE locationId = :loc)
     for i = 0:1:7 {
         set dew = $select((i >= 2) && (i <= 5): 12, 1: -5)
-        set t = $system.SQL.Functions.DATEADD("hh", i, start)
-        &sql(INSERT INTO Packline.HumidityReading (locationId, readingTime, rh, dewC, inRH, tempC, rainPct, source)
-             VALUES (:loc, :t, 95, :dew, 0, 13, 50, 'test'))
+        set t = $system.SQL.Functions.DATEADD("hh", i, start), uid = loc_"-"_$translate($extract(t, 1, 16), "-: ", "--T")
+        &sql(INSERT INTO SC_Data.WeatherReading (uid, locationId, readingTime, relativeHumidity, dewPointC, temperatureC, rainPct, source)
+             VALUES (:uid, :loc, :t, 95, :dew, 13, 50, 'test'))
         do $$$AssertEquals(SQLCODE, 0, "reading "_t)
     }
 }
@@ -78,7 +79,7 @@ Method TestSCORaisesOneIssuePerSpell()
 
     // The front leaves the forecast: SCO's engine closes the issue.
     set loc = ..#LOC
-    &sql(UPDATE Packline.HumidityReading SET dewC = -5 WHERE locationId = :loc)
+    &sql(UPDATE SC_Data.WeatherReading SET dewPointC = -5 WHERE locationId = :loc)
     set r = ..Raise("2030-01-07T08:00")
     do $$$AssertEquals(r.closed, 1, "spell gone: SCO closed its issue")
     do $$$AssertEquals(..Open(), 0)
@@ -134,11 +135,46 @@ Method TestCandyAisleSpellOf9Dec()
     do $$$AssertTrue(all [ "Measured: Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
 }
 
+/// The warehouses come from SCO's location data, each with its own coordinates: the contest
+/// dataset has one, LOC-WARE-001 at 40.26407, -76.79541, and the pages show it.
+Method TestWarehousesFromSCOLocations()
+{
+    set list = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Warehouses())
+    do $$$AssertEquals(list.%Size(), 1, "one warehouse in the contest's locations")
+    set w = list.%Get(0)
+    do $$$AssertEquals(w.id_" "_w.lat_" "_w.lon, "LOC-WARE-001 40.26407 -76.79541")
+    do $$$AssertEquals(##class(Packline.Humidity).Home(), "LOC-WARE-001")
+    // The rules read the hours SCO holds for it (SC_Data.WeatherReading).
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.WeatherReading WHERE locationId = 'LOC-WARE-001')
+    do $$$AssertEquals(##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Rows()).%Size(), n, "Rows reads SCO's copy")
+}
+
+/// An upload SCO did not load is an SCO issue on the location, with SCO's words; the next
+/// upload that loads closes it.
+Method TestUploadErrorIsAnIssue()
+{
+    set loc = ..#LOC, uid = "WXUP-"_loc
+    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, "SCO bulk upload X: it ended failed"))
+    &sql(SELECT status, description INTO :st, :desc FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(SQLCODE, 0, "the issue is in SCO")
+    do $$$AssertTrue(st '= "closed", "open")
+    do $$$AssertTrue(desc [ "it ended failed", desc)
+    set i = ##class(Packline.Test.API).Call("GET", "/issues", "", .code), kind = ""
+    set it = i.issues.%GetIterator()
+    while it.%GetNext(, .row) { set:row.uid=uid kind = row.kind }
+    do $$$AssertEquals(kind, "upload", "on the Issues page")
+    do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, ""))
+    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(st, "closed", "closed once an upload loads")
+    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+}
+
 /// The test location's records, readings, marks and issues go.
 Method Clean()
 {
     set loc = ..#LOC, like = loc_"-"
-    &sql(DELETE FROM Packline.HumidityReading WHERE locationId = :loc)
+    &sql(DELETE FROM SC_Data.WeatherReading WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.ZoneReading WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.InsideHumidity WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)

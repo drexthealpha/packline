@@ -35,8 +35,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # of SCO's KPI WarehouseHumidityHigh, as the forecast's are): Packline.Humidity.Json.
         h = json.loads(hum.Json())
         humidity["basis"], humidity["measured"] = h.get("basis"), h.get("measured") or []
-        src = list(iris.sql.exec("SELECT TOP 1 source FROM Packline.HumidityReading ORDER BY readingTime DESC"))
-        humidity["source"] = src[0][0] if src else None     # "nws" live, "mock" recorded
+        humidity["source"] = hum.Source() or None           # "nws" live, "mock" recorded
         g = iris.gref("^Packline")
         humidity["fetchedAt"] = g["WeatherFetched"] or None  # UTC, when Packline fetched it
         humidity["issuedAt"] = g["WeatherIssued"] or None    # when the weather service issued it

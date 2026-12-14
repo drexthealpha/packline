@@ -12,8 +12,6 @@ Class Packline.Lots
 
 Parameter ALERTDAYS = 30;
 
-Parameter LOCATION = "LOC-WARE-001";
-
 /// The ship window in days: a lot with this many days left or fewer cannot go to a store.
 /// Task 2 skips lots expiring "within the next 3 weeks"; the organisers have not said whether
 /// a lot with exactly 21 days left is within them. By default it is (21: the lot is skipped);

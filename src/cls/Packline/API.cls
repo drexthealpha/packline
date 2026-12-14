@@ -283,7 +283,8 @@ ClassMethod Supplier(id As %String) As %Status
     quit $$$OK
 }
 
-/// The issues Packline raised in SCO, newest first: HUMO-... one low-severity watch issue
+/// The issues Packline raised in SCO, newest first: WXUP-... a forecast SCO's bulk upload did
+/// not load (Packline.Humidity.UploadIssue), HUMO-... one low-severity watch issue
 /// per spell of outdoor humidity at 85% or more, DO-... one per "Do first" line, CALL-... a
 /// call logged; and the issues SCO itself raises from its issue KPIs (StockExpiringRate, one
 /// per lot too late for stores, kind "kpi"; StockPackFirst, one per lot to pick first, kind
@@ -296,11 +297,11 @@ ClassMethod Issues() As %Status
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'"
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'WXUP-'"
         _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC")
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", :"")
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", "WXUP":"upload", :"")
         if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", "WarehouseHumidityHigh":"damp", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),

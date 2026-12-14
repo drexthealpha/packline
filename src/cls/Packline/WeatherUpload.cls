@@ -1,10 +1,10 @@
 /// The forecast into SCO's own data model through SCO's Data Integration: each fetch is
-/// also written as a CSV file and sent through SCO's bulk upload (POST
+/// written as a CSV file and sent through SCO's bulk upload (POST
 /// /api/SC/scdata/v1/bulkupload, fileSource "attached", upsert on uid) into the custom
 /// object WeatherReading (SC_Data.WeatherReading, defined through SCO's data model API).
 /// SCO's own production loads it (Bulk Upload Queue Uploads, then Bulk Upload Process Job).
-/// Packline's rules read Packline.HumidityReading, written in the same fetch, so the
-/// "Check the forecast now" button answers at once; a test checks both hold the same hours.
+/// Load waits for that, and Packline's damp-air rules read SCO's copy (Packline.Humidity.Rows):
+/// SCO holds the one copy of the forecast. An upload SCO refuses or fails is an SCO issue.
 Class Packline.WeatherUpload
 {
 
@@ -78,6 +78,22 @@ ClassMethod Send(rowsJson As %String, location As %String, source As %String, Ou
     quit $$$OK
 }
 
+/// Sends the readings (Send) and waits until SCO's production has loaded them (Wait). An
+/// error when SCO refused the file, its upload did not end complete, or a row failed, with
+/// SCO's own words for it.
+ClassMethod Load(rowsJson As %String, location As %String, source As %String, Output uploadId As %String) As %Status
+{
+    $$$QuitOnError(..Send(rowsJson, location, source, .uploadId))
+    quit:uploadId="" $$$OK
+    set st = ..Wait(uploadId, 45)
+    set s = $select($isobject(st): st.status, 1: "")
+    set failed = $select($isobject(st) && $isobject(st.uploadDetails): +st.uploadDetails.failedRecords, 1: 0)
+    quit:(s = "complete")&&('failed) $$$OK
+    set why = $case(s, "": "SCO did not report on it", "complete": failed_" rows failed", :"it ended "_s_$select(failed: ", "_failed_" rows failed", 1: ""))
+    if (s '= "") && ('$listfind($lb("complete", "failed", "partial"), $zconvert(s, "L"))) set why = "SCO's production had not loaded it after 45 s (status "_s_")"
+    quit $$$ERROR($$$GeneralError, "SCO bulk upload "_uploadId_": "_why)
+}
+
 /// The state of an upload as SCO reports it (GET /bulkupload/:id), by default the last one
 /// Send recorded, or "". SCO's status goes Received, then "in progress", then complete
 /// (or failed, partial).
@@ -86,7 +102,12 @@ ClassMethod LastStatus(id As %String = {$get(^Packline("WeatherUpload"))}) As %D
     quit:id="" ""
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
-    set res = ##class(SC.Core.API.Data.BulkUploadApiImpl).GetUploadStatus(id)
+    // This release prints a line here too: to the null device, as in Send.
+    set io = $io, null = ##class(%Device).GetNullDevice(), res = ""
+    open null use null
+    try { set res = ##class(SC.Core.API.Data.BulkUploadApiImpl).GetUploadStatus(id) } catch ex { }
+    use io close null
+    if $isobject($get(ex)) throw ex
     quit $select($isobject(res): res, 1: ##class(%DynamicObject).%FromJSON(res))
 }
 
