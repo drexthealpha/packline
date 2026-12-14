@@ -35,7 +35,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { BI_DASHBOARD, callFace, closeIssue, lineDone, offline, openCalls, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
 import { count, day, forecastFrom, money0, num1, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -111,8 +111,14 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
  * shipment or PO to chase (else the item's lots); the supplier card to the first supplier
  * to call, whose sheet starts with what to ask. In a preview the mark-down card opens the
  * lots: the mark-down order on the Issues page is today's SCO issues. */
-function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go: string } | undefined {
+function cardLink(b: Board, card: PlanCard, preview: boolean, ticks: Record<string, boolean>): { to: string; go: string } | undefined {
   if (preview && card.kind === "expiring") return { to: "/lots", go: "See the lots" }
+  if (card.kind === "suppliers" && card.calls?.length) {
+    // The first call still open (the card's face, callFace).
+    const left = new Set(openCalls(b, ticks).map((a) => a.ref))
+    const first = card.calls.find((c) => left.has(c.supplierId))
+    if (first) return { to: `/suppliers/${first.supplierId}`, go: "Open the first call" }
+  }
   if (card.kind === "suppliers" && card.lines[0]) return { to: `/suppliers/${card.lines[0].supplierId}`, go: "Open the first call" }
   if (card.kind !== "short") return undefined
   const c = b.week.atRisk.find((r) => r.productId === card.ref)?.cover.find((x) => x.overdue)
@@ -121,7 +127,17 @@ function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go:
 
 /** One plan card: what to do (headline), who does it, the one next step, and the rest behind
  * "Details": the reasons, the supplier list, the SCO KPI behind it. */
-function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, preview, note }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null }) {
+function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link, preview, note }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null }) {
+  // The supplier card counts the calls still open, as the menu's badge does (callFace).
+  const { data: b } = useBoard()
+  const ticks = useTicks()
+  const card = React.useMemo(() => {
+    if (!b || !given.calls?.length) return given
+    const f = callFace(given, b, ticks)
+    const left = new Set(openCalls(b, ticks).map((a) => a.ref))
+    const details = given.details.filter((d) => !d.startsWith("The shipment: "))
+    return { ...given, headline: f.headline, nextStep: f.nextStep, details: f.shipment ? [f.shipment, ...details] : details, lines: given.lines.filter((l) => left.has(l.supplierId)) }
+  }, [b, given, ticks])
   const k = KIND[card.kind]
   const ck = CARD_KPI[card.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
@@ -492,6 +508,7 @@ function ShortThisWeek({ b }: { b: Board }) {
 export default function MondayPage() {
   const { data: b, error, loading, reload } = useBoard()
   const { isDone, set, busy, note } = useDone(b, reload)
+  const ticks = useTicks()
   const toggle = async (card: PlanCard) => {
     const was = isDone(card)
     if (!(await set(card, !was)) || was || !b) return
@@ -551,7 +568,7 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.cards.map((c, i) => (
-                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} />
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview, ticks)} preview={preview} note={note(c)} />
                 ))}
               </div>
             )}

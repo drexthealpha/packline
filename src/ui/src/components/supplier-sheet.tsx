@@ -54,11 +54,16 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
           // before the open POs (they are late now).
           <div className="text-warning mb-3 grid gap-1" data-overdue>
             <p className="flex items-center gap-2">
-              <Truck className="size-5 shrink-0" aria-hidden /> Past the committed arrival date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
+              <Truck className="size-5 shrink-0" aria-hidden /> Past the PO date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
             </p>
-            <p className="pl-7" data-user-content>
-              {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}${t.promised ? ` (new date ${day(t.promised)})` : ""}`).join(", ")}.
-            </p>
+            {/* Each with when it is likely in, from this supplier's own record: card 1's words. */}
+            <ul className="grid gap-1 pl-7" data-user-content data-overdue-odds>
+              {d.overdueInTransit.map((t) => (
+                <li key={t.shipmentId}>
+                  {`${shipRef(t)}: ${t.promised ? `new date ${day(t.promised)} from a call.` : (t.odds ?? `${count(t.daysLate, "day")} overdue.`)}`}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {d.forecast?.line && (
@@ -92,8 +97,10 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                   {p.partShipped && p.unitsOrdered != null && p.unitsLeft != null && <span>· part-shipped: {units(p.unitsLeft)} of {units(p.unitsOrdered)} units still to ship</span>}
                   {p.promised ? (
                     <span data-promised>· new date from a call: {day(p.promised)}</span>
+                  ) : p.forecast?.odds ? (
+                    <span>· {p.forecast.odds}</span>
                   ) : (
-                    p.forecast && p.forecast.daysLate > 0 && <span>· likely {day(p.forecast.arrive)} ({p.forecast.chanceLate}% late)</span>
+                    p.forecast && p.forecast.daysLate > 0 && p.forecast.arrive && <span>· likely {day(p.forecast.arrive)} ({p.forecast.chanceLate}% late)</span>
                   )}
                 </div>
               </li>
@@ -180,7 +187,6 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2" data-user-content>
                   <Stat label="Score" value={num1(supplier.score)} />
                   <Stat label="On time" value={pct(supplier.onTimePct)} level={onTimeLevel(supplier.onTimePct)} />
-                  <Stat label="vs committed" value={pct(supplier.onTimeVsCommittedPct)} />
                   <Stat label={`POs owed by ${weekEnd(b?.asof ?? CONTEST_TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>
                 {detail.error && <ErrorState error={detail.error} onRetry={detail.reload} />}

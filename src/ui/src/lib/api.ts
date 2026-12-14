@@ -39,6 +39,8 @@ export type PlanCard = {
   details: string[]
   lines: { supplierId: string; name?: string; text: string }[]
   chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
+  /** The supplier card's calls, in call order: member is the index of its "Call" line. */
+  calls?: { supplierId: string; name: string; member: number; nextStep: string; shipment?: string }[]
 }
 
 export type Period = {
@@ -55,7 +57,6 @@ export type Supplier = {
   name: string
   delivered: number
   onTimePct: number | null
-  onTimeVsCommittedPct: number | null
   lateDeliveries: number
   avgDaysLate: number
   inTransit: number
@@ -81,7 +82,7 @@ export type Supplier = {
   lastCall?: { when: string | null; note: string | null } | null
   /** A call is logged today: Monday's call line for it is closed too. */
   called?: boolean
-  /** What card 1 says to chase from this supplier for this week's short parts (committed arrival passed). */
+  /** What card 1 says to chase from this supplier for this week's short parts (PO date passed). */
   chase?: Chase[]
 }
 export type Chase = { kind: "shipment" | "po"; shipmentId: string | null; poId: string; carrier: string | null; tracking?: string | null; quantity: number; date: string; daysOverdue: number; productId: string; part: string }
@@ -239,8 +240,9 @@ export type SupplierDetail = {
   name: string | null
   asof: string
   late: { shipmentId: string; poIds: string[]; requestedDate: string | null; committedDate: string | null; deliveredDate: string; daysLate: number }[]
-  /** On the way, past the committed arrival date (packweek.days_overdue), daysLate past it. */
-  overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number; promised?: string | null }[]
+  /** On the way, past the PO date (packweek.days_overdue), daysLate past it; odds: when it is
+   * likely in, from the supplier's own record (forecast.overdue_odds, card 1's words). */
+  overdueInTransit: { shipmentId: string; poIds: string[]; carrier?: string | null; tracking?: string | null; requestedDate: string | null; committedDate: string | null; daysLate: number; promised?: string | null; odds?: string | null }[]
   /** Every PO it still owes units on (board.owed_pos), part-shipped balances included. value:
    * what is still owed; lines: quantity still to ship of ordered. */
   openPOs: {
@@ -257,7 +259,7 @@ export type SupplierDetail = {
     /** A new date the supplier gave on a call, saved in SCO (the PO's committed delivery date). */
     promised?: string | null
     /** How late it is likely to arrive, from the supplier's last 20 deliveries (forecast.py). */
-    forecast?: { chanceLate: number; daysLate: number; arrive: string } | null
+    forecast?: { chanceLate: number; daysLate: number; arrive: string | null; odds?: string | null } | null
   }[]
   /** The supplier's record behind the forecast, and line: the sheet's one sentence. */
   forecast?: { deliveries: number; late: number; chanceLate: number; daysWhenLate: number; line: string } | null
@@ -332,7 +334,9 @@ export type Issue = {
 }
 
 // ---------------------------------------------------------------- writing back to SCO
-export type IssueChange = { uid: string; status: string; note: string }
+/** savedInSco: a new date from a call as SCO now keeps it, with the record's full id and the
+ * SQL and API path that read it back with that id, ready to paste. */
+export type IssueChange = { uid: string; status: string; note: string; savedInSco?: { object: string; uid: string; field: string; value: string; sql: string; api: string } }
 const post = (path: string, body?: unknown) =>
   api<IssueChange>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
 
@@ -556,4 +560,23 @@ export function useTicks(): Record<string, boolean> {
 /** A "Do first" line is done when ticked this visit, else when its SCO issues are closed. */
 export function lineDone(a: ActionItem, t: Record<string, boolean>): boolean {
   return t[a.text] ?? a.status === "closed"
+}
+
+/** The supplier calls still to make, in call order: one count for the menu's Suppliers badge
+ * and the plan's supplier card, so both drop together when a call is logged (the board is
+ * fetched again and SCO has closed that supplier's issue). */
+export function openCalls(b: Board, t: Record<string, boolean>): ActionItem[] {
+  return b.actionItems.filter((a) => a.kind === "call" && !lineDone(a, t))
+}
+
+/** The supplier card's face from the calls still open, worded as board.call_face words it:
+ * "Call 3 suppliers today, Cocoa Ridge Chocolatiers first." and what to ask the first one. */
+export function callFace(card: PlanCard, b: Board, t: Record<string, boolean>): { headline: string; nextStep: string; shipment?: string } {
+  if (!card.calls?.length) return { headline: card.headline, nextStep: card.nextStep }
+  const open = new Set(openCalls(b, t).map((a) => a.ref))
+  const left = card.calls.filter((c) => open.has(c.supplierId))
+  if (!left.length) return { headline: "Every supplier call is logged.", nextStep: "Nothing left to call today; the overdue shipments are under Details." }
+  const first = left[0]
+  const headline = left.length > 1 ? `Call ${left.length} suppliers today, ${first.name} first.` : `Call ${first.name} today.`
+  return { headline, nextStep: first.nextStep, shipment: first.shipment }
 }

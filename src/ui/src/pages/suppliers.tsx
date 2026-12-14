@@ -25,7 +25,6 @@ import { WrapTick } from "@/components/wrap-tick"
 
 const chartConfig = {
   onTimePct: { label: "vs PO date", color: "var(--chart-1)" },
-  onTimeVsCommittedPct: { label: "vs committed date", color: "var(--chart-5)" },
 } satisfies ChartConfig
 
 function OnTimeChart({ suppliers }: { suppliers: Supplier[] }) {
@@ -36,11 +35,11 @@ function OnTimeChart({ suppliers }: { suppliers: Supplier[] }) {
         <CardTitle className="flex items-center gap-2">
           <ChartColumn className="size-5" aria-hidden /> On time per supplier
         </CardTitle>
-        <CardDescription>Deliveries on time. Dashed line: 80%.</CardDescription>
+        <CardDescription>Deliveries by the PO date. Dashed line: 80%.</CardDescription>
       </CardHeader>
       <CardContent data-user-content>
         <ChartContainer config={chartConfig} className="aspect-auto h-96 w-full">
-          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="On time per supplier, bar chart" desc="Per supplier: share of deliveries on time against the PO date and against the committed date.">
+          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="On time per supplier, bar chart" desc="Per supplier: share of deliveries on time, by the PO's requested date (the date overdue counts from too).">
             <CartesianGrid horizontal={false} />
             <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 116 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
             <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
@@ -48,7 +47,6 @@ function OnTimeChart({ suppliers }: { suppliers: Supplier[] }) {
             <ChartLegend content={<ChartLegendContent />} />
             <ReferenceLine x={80} stroke="var(--destructive)" strokeDasharray="4 4" />
             <Bar dataKey="onTimePct" fill="var(--color-onTimePct)" radius={4} />
-            <Bar dataKey="onTimeVsCommittedPct" fill="var(--color-onTimeVsCommittedPct)" radius={4} />
           </BarChart>
         </ChartContainer>
       </CardContent>

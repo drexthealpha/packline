@@ -283,6 +283,12 @@ export default function IssuesPage() {
   const preview = useAsOf()
   const all = React.useMemo(() => res.data?.issues ?? [], [res.data])
   const rows = React.useMemo(() => groupLots(all, board.data), [all, board.data])
+  // For a Monday glance: this week's lots (1-7 days) and every other issue first; the later
+  // expiry weeks are folded behind one button, so all of them stay one press away.
+  const [later, setLater] = React.useState(false)
+  const folded = rows.filter((r) => r.week && r.week !== "1-7")
+  const shown = later ? rows : rows.filter((r) => !folded.includes(r))
+  const foldedIssues = folded.reduce((t, r) => t + (r.lots?.length ?? 1), 0)
   const reload = res.reload
   const reloadBoard = board.reload
   const changed = React.useCallback(() => {
@@ -313,7 +319,16 @@ export default function IssuesPage() {
               <span className="max-sm:hidden">, grouped here by expiry week</span>.
             </CardDescription>
           </CardHeader>
-          <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} readOnly={offline || !!preview} />}</CardContent>
+          <CardContent className="grid gap-3">
+            {all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={shown} onChange={changed} readOnly={offline || !!preview} />}
+            {folded.length > 0 && (
+              <div>
+                <Button variant="outline" size="sm" onClick={() => setLater((v) => !v)} aria-expanded={later} data-later-weeks>
+                  {later ? "Fold the later expiry weeks" : `Show the later expiry weeks: ${count(folded.length, "row")}, ${count(foldedIssues, "issue")}`}
+                </Button>
+              </div>
+            )}
+          </CardContent>
         </Card>
       )}
     </div>

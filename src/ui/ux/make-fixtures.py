@@ -95,14 +95,12 @@ def main():
     inv = data["productInventory"]
     for p in b["nextLots"]:
         item = p["productId"]
-        res = lots.next_lot(inv, item, ASOF)
-        out[f"lots/next?item={item}"] = dict(res, item=item)
+        # The lot API's own answer (Packline.Lots.Next calls packline.lots.next_answer).
+        out[f"lots/next?item={item}"] = lots.next_answer(inv, item, ASOF, name=p["name"])
         for qty in (150, 500):
-            plan = lots.pick_plan(inv, item, qty, ASOF)
-            ans = dict(res, item=item, picked=plan["picked"], shortfall=plan["shortfall"],
-                       plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "onHand", "packFirst")} for x in plan["picks"]])
-            if plan["shortfall"]:      # Packline.Board.ArrivalsJson on the stack
-                ans["arrivals"] = board.arrivals_for(data, item, ASOF, plan["shortfall"])
+            ans = lots.next_answer(inv, item, ASOF, qty=qty, name=p["name"])
+            if ans["shortfall"]:      # Packline.Board.ArrivalsJson on the stack
+                ans["arrivals"] = board.arrivals_for(data, item, ASOF, ans["shortfall"])
             out[f"lots/next?item={item}&qty={qty}&minDays=21"] = ans
 
     issues = []

@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/sidebar"
 import { SettingsSheet } from "@/components/settings-sheet"
 import { Input } from "@/components/ui/input"
-import { BI_DASHBOARD, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
+import { BI_DASHBOARD, lineDone, offline, openCalls, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { PAGES, knownPath, pageFor } from "@/lib/nav"
 import { CONTEST_TODAY, day } from "@/lib/format"
 
@@ -32,7 +32,8 @@ function useCounts(): Record<string, number | undefined> {
   return {
     // Plan cards still open: drops as Sam ticks them off.
     "/": b.cards.filter((c) => !c.members.every((i) => b.actionItems[i] && lineDone(b.actionItems[i], ticks))).length,
-    "/suppliers": b.actionItems.filter((a) => a.kind === "call" && !lineDone(a, ticks)).length,
+    // The same count as the plan's supplier card (openCalls): both drop when a call is logged.
+    "/suppliers": openCalls(b, ticks).length,
     // The pull list waits until Monday's Pull line is ticked done.
     "/lots": b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks)) ? undefined : b.writeOff.length,
     "/weather": b.humidity?.spells?.length,

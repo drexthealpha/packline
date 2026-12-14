@@ -35,7 +35,7 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: S
   const part = due ? due.filter((p) => p.partShipped).length : s.partShippedDueSoon ?? 0
   if (n) lines.push(`Confirm a ship date for ${n === 1 ? "the PO" : `each of the ${n} POs`} owed by ${by}: ${count(left, "unit")} still to ship${part ? `, ${part} of them part-shipped balances` : ""}.`)
   // Oldest first, by PO and carrier (as the plan's overdue line names them): what they know it by.
-  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date: ${d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.`)
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the PO date: ${d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.`)
   return lines
 }
 
@@ -103,7 +103,8 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
       setDate("")
       reload()
       toast.success(date && ref ? "Call and new date saved in SCO" : "Call logged in SCO", {
-        description: `${supplier.name}. ${r.note}`,
+        // The full id, ready to copy (the pages show its first 8 characters): what SQL needs.
+        description: `${supplier.name}. ${r.note}${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
         action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
       })
     } catch (e) {

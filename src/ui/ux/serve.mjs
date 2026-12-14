@@ -13,7 +13,10 @@ export const WEB = join(HERE, "..", "..", "web")
 const API = JSON.parse(readFileSync(join(HERE, "fixtures", "api.json"), "utf8")).routes
 const TYPES = { js: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json" }
 
-export function serve(port = 0) {
+/** keep: remember the issues closed and opened again (Done, Not done, a logged call) and
+ * give them that status in later board answers, as SCO does; off, nothing is kept. */
+export function serve(port = 0, { keep = false } = {}) {
+  const status = new Map()
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://x")
     let path = url.pathname.replace(/^\/packline\/?/, "")
@@ -38,6 +41,7 @@ export function serve(port = 0) {
       if (m) {
         const uid = m[2] === "call" ? `DO-2026-12-11-call-${decodeURIComponent(m[1])}` : decodeURIComponent(m[1])
         const answer = () => {
+          if (keep) status.set(uid, m[2] === "undo" ? "open" : "closed")
           res.writeHead(200, { "Content-Type": "application/json" })
           res.end(JSON.stringify({ uid, status: m[2] === "undo" ? "open" : "closed", note: m[2] === "call" ? "Call logged by Sam." : "" }))
         }
@@ -48,7 +52,11 @@ export function serve(port = 0) {
     // Who is signed in: the screens are checked as Sam.
     if (path === "me") return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ user: "sam" }))
     const key = path + url.search
-    const body = API[key] ?? API[path]
+    let body = API[key] ?? API[path]
+    if (keep && path === "board" && body && status.size) {
+      body = structuredClone(body)
+      for (const a of body.actionItems) if (status.has(a.uid)) a.status = status.get(a.uid)
+    }
     res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" })
     res.end(JSON.stringify(body ?? { error: `no fixture for ${key}` }))
   })

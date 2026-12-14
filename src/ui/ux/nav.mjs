@@ -70,6 +70,69 @@ try {
       console.log(`FAIL  double click on Log the call: ${calls} calls sent`)
     }
   }
+  // After a call is logged, the plan's supplier card and the menu's Suppliers count drop
+  // together (one count, lib/api.ts openCalls), at 1280, 390 and 360 px, with SCO's answer
+  // kept as SCO keeps it (the fixture server remembers the closed call issue).
+  if (!failed) {
+    for (const width of [1280, 390, 360]) {
+      const kept = await serve(0, { keep: true })
+      const at = `http://127.0.0.1:${kept.address().port}/packline/`
+      const p2 = await browser.newPage({ viewport: { width, height: width > 800 ? 900 : 844 } })
+      const errors = []
+      p2.on("console", (m) => m.type() === "error" && errors.push(m.text()))
+      p2.on("pageerror", (e) => errors.push(String(e)))
+      const card = () => p2.locator("[data-card-kind=suppliers] [data-slot=card-title]").first().textContent()
+      const menuCount = async () => {
+        if (width < 768) await p2.getByRole("button", { name: /menu|sidebar/i }).first().click()
+        const label = await p2.locator("a[href='#/suppliers']").first().getAttribute("aria-label")
+        if (width < 768) await p2.keyboard.press("Escape")
+        return label
+      }
+      await p2.goto(`${at}#/`)
+      await p2.locator("[data-card-kind=suppliers]").waitFor({ timeout: 5000 })
+      const before = [await card(), await menuCount()]
+      await p2.goto(`${at}#/suppliers`)
+      await p2.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
+      await p2.getByRole("button", { name: "Log the call" }).click()
+      await p2.waitForTimeout(1000)
+      await p2.goto(`${at}#/`)
+      await p2.waitForTimeout(800)
+      const after = [await card(), await menuCount()]
+      const wide = await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+      const want = ["Call 3 suppliers today, Cocoa Ridge Chocolatiers first.", "Suppliers, 3 waiting",
+                    "Call 2 suppliers today, Cocoa Ridge Chocolatiers first.", "Suppliers, 2 waiting"]
+      const got = [...before, ...after]
+      if (got.join("|") === want.join("|") && !errors.length && !wide) {
+        console.log(`PASS  ${width} px: after the call, card 3 reads "${after[0]}" and the menu "${after[1]}"; no console error, no sideways scroll`)
+      } else {
+        failed++
+        console.log(`FAIL  ${width} px: ${JSON.stringify(got)}; console errors ${JSON.stringify(errors)}; sideways scroll ${wide}`)
+      }
+      await p2.close()
+      kept.close()
+    }
+  }
+  // Issues for a Monday glance: this week's lots and the other issues first, the later
+  // expiry weeks folded behind one button; open, every row is there.
+  if (!failed) {
+    await page.goto(`${base}#/issues`)
+    await page.getByText(/^Damp air Tue/).first().waitFor({ timeout: 5000 }).catch(() => {})
+    const rowsNow = () => page.locator("table tbody tr").count()
+    const before = await rowsNow()
+    const label = (await page.locator("[data-later-weeks]").textContent()) ?? ""
+    await page.locator("[data-later-weeks]").click()
+    await page.waitForTimeout(300)
+    const after = await rowsNow()
+    const n = Number(label.match(/(\d+) rows?/)?.[1] ?? -1)
+    // The table shows 10 rows a page; past that, its pager counts them all.
+    const all = before + n
+    const pager = all > 10 ? await page.getByText(new RegExp(`of ${all}$`)).count() : 1
+    if (n > 0 && after === Math.min(all, 10) && pager > 0) console.log(`PASS  Issues: ${before} rows first; "${label}" opens the other ${n} (${all} rows in all)`)
+    else {
+      failed++
+      console.log(`FAIL  Issues fold: ${before} rows, then ${after}; button "${label}"`)
+    }
+  }
   // The forecast's source, said plainly in both states and never "real": live from the
   // weather service (the recorded answers say "nws"), and the recorded fallback (the mock,
   // issued Thu 10 Dec), here by rewriting the humidity and board answers.
