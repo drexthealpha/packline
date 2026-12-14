@@ -328,6 +328,7 @@ ClassMethod Json() As %String [ Language = python ]
     return json.dumps({"location": me._GetParameter("LOCATION"), "threshold": t, "now": now,
                        "rule": weather.rule(t, inside), "source": source,
                        "fetchedAt": g["WeatherFetched"] or None, "issuedAt": g["WeatherIssued"] or None,
+                       "realDay": weather.real_day(g["WeatherShift"]) if source == "nws" else None,
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": spells})

@@ -1,3 +1,4 @@
+from datetime import date
 import csv
 import json
 import os
@@ -422,15 +423,20 @@ def test_chase_names_po_and_tracking_number():
 
 def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
     """Live from the weather service, or the recorded fallback: the damp line says which,
-    with the date the recording was issued, and never calls a replay "real"."""
+    with the date the recording was issued, and never calls a replay "real". A live one keeps
+    Fri 11 Dec as the page's today and says the real date beside it."""
     from packline import weather
     hum = weather.summary(weather.readings(weather_payload))
     texts = {}
-    for source in ("nws", "mock", None):
+    for source in ("nws", "mock", None, "live"):
         h = dict(hum, source=source, issuedAt="2026-12-10T11:05:04+00:00")
+        if source == "live":
+            h.update(source="nws", realDay=weather.real_day(weather.contest_shift(date(2026, 12, 14))))
         texts[source] = next(a["text"] for a in board.monday_board(data, "2026-12-11", h)["actionItems"] if a["kind"] == "damp")
-        assert "real" not in texts[source].lower()
-    assert "(live forecast, moved to Fri 11 Dec):" in texts["nws"]
+        if source != "live":
+            assert "real" not in texts[source].lower()
+    assert "(live forecast, shown as Fri 11 Dec):" in texts["nws"]
+    assert "(real forecast for Mon 14 Dec, shown as Fri 11 Dec):" in texts["live"]
     assert "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec):" in texts["mock"]
     assert "(forecast):" in texts[None]
 

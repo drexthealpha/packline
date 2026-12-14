@@ -221,7 +221,7 @@ export type Board = {
   /** Task 2's 21-day boundary as set (Settings, day21Ships): windowDays is the most days left
    * a lot can have and still be too late for stores. Every lot count uses it. */
   shipRule: { windowDays: number; day21Ships: boolean; text: string }
-  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; outdoor?: OutdoorHigh; error?: string } | null
+  humidity: { threshold: number; spells: Spell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; realDay?: string | null; outdoor?: OutdoorHigh; error?: string } | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's eight Business KPIs as SCO reports them (null off the stack, and in a preview). */
   kpis?: Kpi[] | null
@@ -279,6 +279,8 @@ export type Humidity = {
   source?: string | null
   fetchedAt?: string | null
   issuedAt?: string | null
+  /** Live: the real date the forecast is for, shown beside the contest's today. */
+  realDay?: string | null
   state: AlertState
   readings: { time: string; rh: number | null; tempC: number | null; dewC?: number | null; inRH?: number | null; rainPct: number | null }[]
   spells: Spell[]

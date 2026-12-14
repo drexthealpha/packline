@@ -76,7 +76,8 @@ try {
   if (!failed) {
     const states = [
       // Both on the contest's calendar: one today (Fri 11 Dec) on every page.
-      ["live", "nws", /^Forecast: live from the weather service, fetched at 20:41, moved by whole days so that today is Fri 11 Dec; now is Fri 11 Dec, 07:00\./, /live forecast, moved to Fri 11 Dec/],
+      // Live keeps the real date beside it, in one plain label.
+      ["live", "nws", /^Forecast: real forecast for Mon 14 Dec, shown as Fri 11 Dec, fetched at 20:41; now is Fri 11 Dec, 07:00\./, /real forecast for Mon 14 Dec, shown as Fri 11 Dec/],
       ["recorded", "mock", /^Forecast: recorded on Thu 10 Dec and replayed as the contest's week; now is Fri 11 Dec, 07:00\. Not live\./, /forecast recorded Thu 10 Dec, replayed from Fri 11 Dec/],
     ]
     for (const [name, source, line, card] of states) {
@@ -86,8 +87,8 @@ try {
           const res = await r.fetch()
           const j = await res.json()
           const h = j.humidity ?? j
-          Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z" })
-          const said = (t) => t.replace(/live forecast, moved to Fri 11 Dec|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec/, source === "mock" ? "forecast recorded Thu 10 Dec, replayed from Fri 11 Dec" : "live forecast, moved to Fri 11 Dec")
+          Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z", realDay: source === "nws" ? "2026-12-14" : null })
+          const said = (t) => t.replace(/real forecast for Mon 14 Dec, shown as Fri 11 Dec|forecast recorded Thu 10 Dec, replayed from Fri 11 Dec/, source === "mock" ? "forecast recorded Thu 10 Dec, replayed from Fri 11 Dec" : "real forecast for Mon 14 Dec, shown as Fri 11 Dec")
           for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = said(a.text)
           for (const c of j.cards ?? []) if (c.kind === "damp") c.details = c.details.map(said)
           await r.fulfill({ response: res, json: j })
@@ -105,7 +106,8 @@ try {
           await p.locator("[data-card-kind=damp] summary").first().click({ timeout: 8000 }).catch(() => {})
       }
       const damp = (await p.locator("[data-card-kind=damp] [data-card-details]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
-      const ok = line.test(text) && card.test(damp) && !/\breal\b/i.test(text + plan)
+      // A replay is never called "real"; live says "real" only for the forecast's own date.
+      const ok = line.test(text) && card.test(damp) && (source === "nws" || !/\breal\b/i.test(text + plan))
       console.log(`${ok ? "PASS" : "FAIL"}  ${name} forecast said plainly: ${text.slice(0, 80)} | ${damp.slice(0, 80)}`)
       if (!ok) failed++
       await p.close()

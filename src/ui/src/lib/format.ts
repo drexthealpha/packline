@@ -21,9 +21,12 @@ export function count(n: number, noun: string, plural?: string) {
  * contest's calendar, one today on every page: live from the weather service, moved by whole
  * days to Fri 11 Dec; or the recorded fallback (source "mock"), issued on Thu 10 Dec and
  * replayed from Fri 11 Dec. */
-export function forecastFrom(h: { source?: string | null; issuedAt?: string | null } | null | undefined) {
+export function forecastFrom(h: { source?: string | null; issuedAt?: string | null; realDay?: string | null } | null | undefined) {
   if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(CONTEST_TODAY)}`
-  return h?.source === "nws" ? `live forecast, moved to ${day(CONTEST_TODAY)}` : "forecast"
+  if (h?.source !== "nws") return "forecast"
+  // Live: one today on every page (Fri 11 Dec), with the real date of the forecast beside it.
+  if (h.realDay && h.realDay !== CONTEST_TODAY) return `real forecast for ${day(h.realDay)}, shown as ${day(CONTEST_TODAY)}`
+  return h.realDay ? `live forecast for ${day(CONTEST_TODAY)}` : `live forecast, shown as ${day(CONTEST_TODAY)}`
 }
 
 /** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",

@@ -35,6 +35,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         g = iris.gref("^Packline")
         humidity["fetchedAt"] = g["WeatherFetched"] or None  # UTC, when Packline fetched it
         humidity["issuedAt"] = g["WeatherIssued"] or None    # when the weather service issued it
+        # Live: the real date the forecast is for, shown beside the contest's today.
+        humidity["realDay"] = weather.real_day(g["WeatherShift"]) if humidity["source"] == "nws" else None
     except Exception as exc:  # no readings yet: the board still answers
         humidity = {"error": str(exc)}
     on_time, kpis, errors = None, None, []

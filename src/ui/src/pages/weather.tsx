@@ -14,7 +14,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
-import { CONTEST_TODAY, WAREHOUSE_ZONE, clock, count, day, hour, hourAfter, logged, span } from "@/lib/format"
+import { WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, hourAfter, logged, span } from "@/lib/format"
 
 const config = {
   inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
@@ -127,7 +127,7 @@ export default function WeatherPage() {
                 <p className="text-muted-foreground mt-1" data-forecast-line>
                   {h.source === "mock"
                     ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed as the contest's week; now is ${hour(h.now)}. Not live.`
-                    : `Forecast: live from the weather service${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}, moved by whole days so that today is ${day(CONTEST_TODAY)}; now is ${hour(h.now)}.`}{" "}
+                    : `Forecast: ${forecastFrom(h)}${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}; now is ${hour(h.now)}.`}{" "}
                   Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
                 </p>
               )}

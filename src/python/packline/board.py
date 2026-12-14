@@ -196,16 +196,21 @@ def plan_cards(items, ctx):
 
 
 def forecast_words(humidity):
-    """Where the damp-air forecast comes from, said plainly. Both kinds are on the contest's
-    calendar (weather.CONTEST_NOW), so the plan and the forecast share one today: "forecast
-    recorded Thu 10 Dec, replayed from Fri 11 Dec" (the mock, source "mock") or "live forecast,
-    moved to Fri 11 Dec" (the weather service, source "nws", moved by whole days)."""
+    """Where the damp-air forecast comes from, said plainly. Every page counts from the
+    contest's today, Fri 11 Dec (weather.CONTEST_NOW): "forecast recorded Thu 10 Dec, replayed
+    from Fri 11 Dec" (the mock, source "mock"), or for a live one (source "nws", moved by whole
+    days) the real date beside it: "real forecast for Mon 14 Dec, shown as Fri 11 Dec"."""
     from .weather import CONTEST_NOW
     h = humidity or {}
     if h.get("source") == "mock":
         when = f" {plain.day(h['issuedAt'])}" if h.get("issuedAt") else ""
         return f"forecast recorded{when}, replayed from {plain.day(CONTEST_NOW)}"
-    return f"live forecast, moved to {plain.day(CONTEST_NOW)}" if h.get("source") == "nws" else "forecast"
+    if h.get("source") == "nws":
+        real = h.get("realDay")
+        if real and real != CONTEST_NOW[:10]:
+            return f"real forecast for {plain.day(real)}, shown as {plain.day(CONTEST_NOW)}"
+        return f"live forecast for {plain.day(CONTEST_NOW)}" if real else f"live forecast, shown as {plain.day(CONTEST_NOW)}"
+    return "forecast"
 
 
 def zone_line(zone_summary, asof, days=7):

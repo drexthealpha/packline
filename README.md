@@ -29,14 +29,13 @@ The plan page repeats the IRIS BI dashboard's main numbers; the full dashboard h
 
 ## How Sam uses it
 
-The data stops on Friday 11 December 2026, the contest's today. Sam opens **Plan**: six cards in the order to act, each with who acts and one next step, the detail
-behind a tap. Sam ships the late orders that have every part, pulls the expired lots, calls the
+The data stops on Friday 11 December 2026, the contest's today. Sam opens **Plan**: six cards in the order to act, each with who acts and one next step. Sam ships the late orders that have every part, pulls the expired lots, calls the
 suppliers named (with talking points), shuts the dock doors before the damp spell, and packs or marks down
 near-dated stock. Each **Done** closes its SCO issue.
 
 ## A 5-minute walk for reviewers
 
-The numbers are from SCO's tables after a fresh `./setup.sh`.
+Numbers as after a fresh `./setup.sh`.
 
 1. **Plan**: card 1 reads "82 store orders are late: $4,909.04 still to ship"; 31 of them wait on Candy Canes.
 2. On card 2 (pull 5,091 expired units), tap **Done**: "1 of 6 done". Reload: it stays done, because it is closed in SCO.
@@ -82,7 +81,7 @@ How the numbers are worked out:
 - **On time**: arrived by the PO's date (KPI `SupplierOnTimeRate`: 1,381 of 1,667).
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
 - **Short on the shelf**: what orders due within 7 days need, against shippable stock and deliveries due.
-- **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets ship within 7 days, so they take lots with over 14 days left first; the rest is marked down.
+- **Mark-down**: lots with 21 days or fewer left cannot go to stores. This week's baskets take lots with over 14 days left first; the rest is marked down.
 - **Lateness forecast**: per open PO, the share of its supplier's last 20 deliveries that came late, and by how many days.
 - **Short part** (`cover.py`): a BOM alternate if any (none in the data); else, with each arrival weighed by its supplier's forecast, the first day the gap is 90% sure covered (Candy Canes: 91% on Fri 11 Dec, no order); else an order from the supplier likeliest to deliver by Friday.
 - **Damp air**: three hours at 60% humidity or more, judged as the air would be inside at 15 °C: one SCO issue.
@@ -97,7 +96,8 @@ How the numbers are worked out:
 - **SCO raises the lot issues itself.** The stock KPIs are issue KPIs: SCO's task opens and closes one per lot.
 - **One rule set, two places.** The same Python runs in IRIS and in the tests on the CSV files;
   ObjectScript tests check its numbers against SQL on SC_Data.
-- **One today.** Every page counts from Fri 11 Dec, the contest's snapshot.
+- **One today, real dates kept.** Every page counts from Fri 11 Dec, the snapshot; a live forecast is
+  moved there by whole days and labelled "real forecast for Mon 14 Dec, shown as Fri 11 Dec".
 - **No AI model.** Every recommendation is a count or rule anyone can redo.
 
 ## Own dataset and Community Idea

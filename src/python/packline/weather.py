@@ -75,6 +75,15 @@ def contest_now(real_now):
     return CONTEST_NOW[:10] + real_now.strftime("T%H:00")
 
 
+def real_day(shift):
+    """The real date a live forecast was fetched for, from the whole days it was moved
+    (contest_shift; ^Packline("WeatherShift")): shown beside the contest's today, ISO, or None."""
+    from datetime import date, timedelta
+    if shift in (None, ""):
+        return None
+    return (date.fromisoformat(CONTEST_NOW[:10]) - timedelta(days=int(shift))).isoformat()
+
+
 def to_contest(rows, days):
     """readings() moved by `days` whole days (contest_shift): same hours of the day."""
     from datetime import datetime, timedelta
