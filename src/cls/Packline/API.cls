@@ -1,6 +1,8 @@
 /// Packline REST API, web application /packline (namespace SC).
 ///   GET  /                                   the screens (src/web/index.html, built from src/ui)
 ///   GET  /assets/<file>                      their script and style files (src/web/assets)
+///   POST /signin {"user", "password"}        sign the browser's session in (the page's own form); POST /signout
+///   GET  /me                                 who is signed in
 ///   GET  /info                               routes and snapshot date
 ///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2 (minDays: the ship rule in Settings)
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
@@ -15,6 +17,7 @@
 ///   POST /suppliers/SUP-0005/call {"note", "ref", "date"}   log a call: closes the supplier's "Call" line
 ///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
+///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
 ///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
@@ -31,10 +34,17 @@ Parameter HandleCorsRequest = 1;
 
 Parameter SNAPSHOT = "2026-12-11";
 
+/// A CSP session per browser: after POST /signin the session keeps the user, so the pages
+/// send no password with each request (and the browser shows no login box of its own).
+Parameter UseSession As Integer = 1;
+
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
 <Route Url="/" Method="GET" Call="Screen"/>
+<Route Url="/signin" Method="POST" Call="SignIn"/>
+<Route Url="/signout" Method="POST" Call="SignOut"/>
+<Route Url="/me" Method="GET" Call="Me"/>
 <Route Url="/assets/:file" Method="GET" Call="Asset"/>
 <Route Url="/info" Method="GET" Call="Info"/>
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
@@ -49,24 +59,61 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/issues/:uid/undo" Method="POST" Call="IssueUndo"/>
 <Route Url="/suppliers/:id/call" Method="POST" Call="SupplierCall"/>
 <Route Url="/kpis" Method="GET" Call="Kpis"/>
+<Route Url="/bi" Method="GET" Call="BiTiles"/>
 <Route Url="/settings" Method="GET" Call="Settings"/>
 <Route Url="/settings" Method="POST" Call="SaveSettings"/>
 </Routes>
 }
 
 /// The web application accepts a password or no login at all, so that a browser gets
-/// here; an anonymous request is then answered with a Basic challenge, which makes the
-/// browser ask for the user and password. (IRIS's own 401 has no such header, and the
-/// browser would just show an empty page.) Nothing is served without a login.
+/// here. Without a login only the page itself, its files and POST /signin are served: the
+/// page shows its own sign-in form. Every other route answers 401 in JSON, with no Basic
+/// challenge, so the browser shows no login box. A script still signs in per request
+/// with Basic auth (curl -u); such a request's session ends with it.
 ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
 {
-    if $username = "UnknownUser" {
-        set %response.Status = ..#HTTP401UNAUTHORIZED
-        do %response.SetHeader("WWW-Authenticate", "Basic realm=""Packline""")
+    if ..NoRoute(pUrl, pMethod) {
         set pContinue = 0
-    } elseif ..NoRoute(pUrl, pMethod) {
+    } elseif ($username = "UnknownUser") && '((pUrl = "/") || ($extract(pUrl, 1, 8) = "/assets/") || (pUrl = "/signin")) {
         set pContinue = 0
+        do ..Fail(..#HTTP401UNAUTHORIZED, "Sign in first.")
     }
+    if $get(%request.CgiEnvs("HTTP_AUTHORIZATION")) '= "", $isobject($get(%session)) set %session.EndSession = 1
+    quit $$$OK
+}
+
+/// {"user", "password"}: signs the browser's session in as that IRIS user, with IRIS's own
+/// password check; 401 when it fails. The password is not kept.
+ClassMethod SignIn() As %Status
+{
+    set text = ""
+    if $isobject(%request.Content) { do %request.Content.Rewind() while '%request.Content.AtEnd { set text = text_%request.Content.Read(32000) } }
+    try { set obj = ##class(%DynamicObject).%FromJSON(text) } catch { set obj = "" }
+    if '$isobject(obj) || (obj.user = "") {
+        do ..Fail(..#HTTP400BADREQUEST, "send JSON like {""user"": ""superuser"", ""password"": ""SYS""}")
+        quit $$$OK
+    }
+    set sc = %session.Login(obj.user, obj.password)
+    if $$$ISERR(sc) || ($username = "UnknownUser") {
+        do ..Fail(..#HTTP401UNAUTHORIZED, "Wrong user name or password.")
+        quit $$$OK
+    }
+    write {"user":($username)}.%ToJSON()
+    quit $$$OK
+}
+
+/// Ends the browser's session: the next request needs a sign-in again.
+ClassMethod SignOut() As %Status
+{
+    if $isobject($get(%session)) do %session.Logout(1) set %session.EndSession = 1
+    write {"user":""}.%ToJSON()
+    quit $$$OK
+}
+
+/// Who is signed in (401 when nobody: OnPreDispatch).
+ClassMethod Me() As %Status
+{
+    write {"user":($username)}.%ToJSON()
     quit $$$OK
 }
 
@@ -115,7 +162,7 @@ ClassMethod Info() As %Status
     write {"app":"packline","snapshot":(..#SNAPSHOT),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
-                     "POST /suppliers/SUP-0005/call","/kpis","/settings","POST /settings"]}.%ToJSON()
+                     "POST /suppliers/SUP-0005/call","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
     quit $$$OK
 }
 
@@ -298,6 +345,26 @@ ClassMethod SupplierCall(id As %String) As %Status
 ClassMethod Kpis() As %Status
 {
     write {"kpis":(##class(Packline.SCO).Kpis())}.%ToJSON()
+    quit $$$OK
+}
+
+/// The IRIS BI dashboard's "Warehouse today" tiles, read through IRIS BI from the same KPI
+/// (Packline/Warehouse, Packline.KPI.Warehouse): caption, format and value of each, so the
+/// plan page shows them without the dashboard's own sign-in.
+ClassMethod BiTiles() As %Status
+{
+    set cls = ##class(%DeepSee.Utils).%GetKPIClass("Packline/Warehouse", .sc)
+    $$$QuitOnError(sc)
+    set kpi = $classmethod(cls, "%New")
+    $$$QuitOnError(kpi.%OnLoadKPI())
+    do kpi.%GetKPIPropertyInfo(.list)
+    set out = []
+    for i = 1:1:$order(list(""), -1) {
+        set name = list(i), row = {"name":(name), "label":($get(list(i, "caption"), name)), "format":($get(list(i, "format")))}
+        do row.%Set("value", $get(kpi.%data(1, name)), "number")
+        do out.%Push(row)
+    }
+    write {"kpi":"Packline/Warehouse", "caption":(kpi.%GetKPICaption()), "tiles":(out)}.%ToJSON()
     quit $$$OK
 }
 

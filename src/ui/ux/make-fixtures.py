@@ -159,6 +159,16 @@ def main():
          "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
+    # Packline.API.BiTiles on the stack: the BI dashboard's KPI (Packline.KPI.Warehouse.%OnLoadKPI).
+    tiles = [("PctExpiring", "% stock too late for stores", "#.#", b["expiring"]["pctExpiring"]),
+             ("PctExpired", "% stock expired", "#.#", b["expiring"]["pctExpired"]),
+             ("LateStoreOrders", "Late store orders", "#", b["lateSalesOrders"]["count"]),
+             ("PartsShort", "Parts short this week", "#", len(b["week"]["short"])),
+             ("WorstOnTime", "Worst supplier on time %", "#.#", b["suppliers"][0]["onTimePct"]),
+             ("Revenue", "Revenue booked", "$#,#", b["revenue"]["total"]),
+             ("RevenueShipped", "Revenue shipped", "$#,#", b["revenue"]["shipped"])]
+    out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
+                 "tiles": [{"name": n, "label": l, "format": f, "value": v} for n, l, f, v in tiles]}
     out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
                        "day21Ships": False}   # GET and POST /settings
 

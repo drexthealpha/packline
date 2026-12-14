@@ -20,7 +20,8 @@ cd packline
 ./setup.sh          # about 2 minutes once the images are pulled
 ```
 
-Open **http://localhost:52773/packline/** and sign in as `superuser`, password `SYS`. The IRIS BI dashboard asks for the same sign-in once more on its own login page.
+Open **http://localhost:52773/packline/** and sign in on Packline's page as `superuser`, password `SYS`.
+The plan page repeats the IRIS BI dashboard's main numbers; the full dashboard has its own sign-in.
 
 ![The plan page, served by SCO](docs/monday.png)
 

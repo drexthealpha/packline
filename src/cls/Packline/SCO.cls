@@ -2,9 +2,11 @@
 ///   /api/SC/scdata/v1/issues (create, update), /purchaseorders/:uid and /supplyshipments/:uid
 ///   (update: a date from a supplier call), /api/SC/scbi/v1/closeissue/:uid,
 ///   /api/SC/scbi/v1/kpi/definitions/:name and /kpi/values/:name.
-/// A REST call needs a signed-in user. While Packline.API serves a request from a browser,
-/// the user's own Authorization header is passed on to SCO's REST API (through the web
-/// gateway, ^Packline("SCOHost"), default "webgateway"), so SCO checks that user's rights.
+/// A REST call needs a signed-in user. While Packline.API serves a request that came with
+/// Basic auth (a script, curl -u), that Authorization header is passed on to SCO's REST API
+/// (through the web gateway, ^Packline("SCOHost"), default "webgateway"), so SCO checks that
+/// user's rights. The pages sign in once (Packline.API.SignIn) and send no password, so
+/// their requests use the in-process way below, as the signed-in user.
 /// Background work (the hourly weather service, setup.sh) has no user to pass on and keeps
 /// no password, so it calls the classes behind those same routes in-process (*ApiImpl, with
 /// a %request/%response pair of its own); so does a request when the gateway cannot be

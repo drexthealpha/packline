@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CalendarDays, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
+import { CalendarDays, LogOut, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
 import { toast } from "sonner"
 import { NavLink, useLocation } from "react-router"
 
@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/sidebar"
 import { SettingsSheet } from "@/components/settings-sheet"
 import { Input } from "@/components/ui/input"
-import { BI_DASHBOARD, lineDone, offline, setAsOf, useAsOf, useBoard, useTicks } from "@/lib/api"
+import { BI_DASHBOARD, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { PAGES, knownPath, pageFor } from "@/lib/nav"
 import { CONTEST_TODAY, day } from "@/lib/format"
 
@@ -147,6 +147,14 @@ export function AppSidebar() {
                     IRIS BI dashboard<span className="md:hidden"> (desktop view)</span>
                   </span>
                 </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+          {!offline && (
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => (setOpenMobile(false), void signOut())}>
+                <LogOut aria-hidden />
+                <span>Sign out</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

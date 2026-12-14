@@ -13,7 +13,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { BoardProvider, setAsOf, useAsOf } from "@/lib/api"
+import { SignIn } from "@/components/sign-in"
+import { BoardProvider, setAsOf, useAsOf, useSignedOut } from "@/lib/api"
 import { CONTEST_TODAY, day } from "@/lib/format"
 import { PAGES, pageFor, titleFor } from "@/lib/nav"
 import MondayPage from "@/pages/monday"
@@ -162,11 +163,13 @@ function Shell() {
 }
 
 export default function App() {
+  // Not signed in (any answer 401): Packline's own sign-in page, not the browser's login box.
+  const signedOut = useSignedOut()
   return (
     <HashRouter>
       <BoardProvider>
         <TooltipProvider delayDuration={300}>
-          <Shell />
+          {signedOut ? <SignIn /> : <Shell />}
           <Toaster position="bottom-right" />
         </TooltipProvider>
       </BoardProvider>

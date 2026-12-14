@@ -50,6 +50,47 @@ Method TestFormBodyIsRefused()
     do $$$AssertEquals(..Calls("SUP-0001"), before, "no call was logged")
 }
 
+/// Packline's own sign-in, over HTTP through the web gateway as a browser does it: without a
+/// login only the page is served, and the API answers 401 in JSON with no Basic challenge
+/// (no browser login box); POST /signin with a wrong password is 401, with the right one the
+/// session is signed in and the API answers; POST /signout ends it. A user made for the
+/// test, and removed after it.
+Method TestSignInPage()
+{
+    set user = "packlinetest", pw = "T"_$random(1E9)_"x!"
+    new $namespace
+    set $namespace = "%SYS"
+    do ##class(Security.Users).Delete(user)
+    do $$$AssertStatusOK(##class(Security.Users).Create(user, "%All", pw), "test user made")
+    set $namespace = "SC"
+    try {
+        set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
+        do http.Get("/packline/")
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 200, "the page itself needs no login")
+        do http.Get("/packline/board")
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 401, "the API needs one")
+        do $$$AssertEquals(http.HttpResponse.GetHeader("WWW-Authenticate"), "", "and asks the browser for nothing")
+        for try = "wrong", pw {
+            set http.ContentType = "application/json"
+            do http.EntityBody.Clear(), http.EntityBody.Write({"user":(user), "password":(try)}.%ToJSON())
+            do http.Post("/packline/signin")
+            do $$$AssertEquals(http.HttpResponse.StatusCode, $select(try = pw: 200, 1: 401), "sign in with "_$select(try = pw: "the right", 1: "a wrong")_" password")
+        }
+        do http.Get("/packline/me")
+        do $$$AssertTrue(http.HttpResponse.Data.Read() [ user, "the session is signed in")
+        do http.Get("/packline/kpis")
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 200, "and the API answers without a password")
+        do http.EntityBody.Clear()
+        do http.Post("/packline/signout")
+        do http.Get("/packline/me")
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 401, "signed out")
+    } catch ex {
+        do $$$AssertTrue(0, ex.DisplayString())
+    }
+    set $namespace = "%SYS"
+    do $$$AssertStatusOK(##class(Security.Users).Delete(user), "test user removed")
+}
+
 /// Unknown ids are 404 with a message; known ones are 200.
 Method TestUnknownIdsAre404()
 {

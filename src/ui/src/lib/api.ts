@@ -353,6 +353,40 @@ export class OfflineError extends Error {
   }
 }
 
+// ---------------------------------------------------------------- signing in
+// The page signs the browser's IRIS session in with its own form (POST signin); any answer
+// 401 means the session is not (or no longer) signed in, and the form shows again.
+let signedOut = false
+const authListeners = new Set<() => void>()
+function setSignedOut(v: boolean) {
+  if (signedOut === v) return
+  signedOut = v
+  authListeners.forEach((f) => f())
+}
+/** True when the server asked for a sign-in. */
+export function useSignedOut(): boolean {
+  return React.useSyncExternalStore(
+    (f) => {
+      authListeners.add(f)
+      return () => authListeners.delete(f)
+    },
+    () => signedOut,
+  )
+}
+export async function signIn(user: string, password: string): Promise<void> {
+  const res = await fetch("signin", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, password }) })
+  if (!res.ok) {
+    const msg = ((await res.json().catch(() => null)) as { error?: string } | null)?.error
+    throw new Error(msg || `Sign-in failed (HTTP ${res.status}).`)
+  }
+  setSignedOut(false)
+  refreshAll()
+}
+export async function signOut(): Promise<void> {
+  await fetch("signout", { method: "POST", credentials: "same-origin" }).catch(() => undefined)
+  setSignedOut(true)
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (offline) {
     if (path === "board") return window.BOARD as T
@@ -370,6 +404,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new Error(`${path}: the server answered ${res.status} with something that is not JSON`)
   }
+  if (res.status === 401) setSignedOut(true)
   if (!res.ok && res.status !== 404) {
     // Packline's errors are {"error": "<plain sentence>"}: show that sentence as it is. Any
     // other answer (IRIS's own error format) is not shown raw.

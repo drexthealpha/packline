@@ -35,8 +35,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { count, day, forecastFrom, money0, num1, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -284,12 +284,6 @@ function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; on
           </h2>
           {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The others are under Details on their cards above.</p>}
         </div>
-        {!offline && (
-          // On a phone the link is in the menu, marked as a desktop view.
-          <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
-            <Monitor className="size-5" aria-hidden /> IRIS BI dashboard
-          </a>
-        )}
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
         {rest.map((k) => {
@@ -297,7 +291,41 @@ function ScoKpis({ kpis, onCards, revenueShipped, window }: { kpis: ScoKpi[]; on
           return <Kpi key={k.name} icon={v.icon} label={k.label ?? k.name} value={k.error ? "n/a" : v.value(k)} sub={k.error ? "SCO did not answer" : v.sub(k)} to={v.to} level={k.error ? undefined : thresholdLevel(k.value, k.watching, k.warning)} kpi={k} />
         })}
       </div>
+      <BiTiles />
     </section>
+  )
+}
+
+type BiTile = { name: string; label: string; format: string; value: number | null }
+
+/** The IRIS BI dashboard's "Warehouse today" numbers, read through IRIS BI from the same KPI
+ * (GET /bi: Packline/Warehouse), so Sam sees them here without the dashboard's own sign-in. */
+function BiTiles() {
+  const { data } = useApi<{ caption: string; tiles: BiTile[] }>(offline ? null : "bi")
+  if (offline || !data?.tiles?.length) return null
+  const isPct = (t: BiTile) => t.label.includes("%")
+  const label = (t: BiTile) => t.label.replace(/^% |\s%$/g, "").replace(/^./, (c) => c.toUpperCase())
+  const value = (t: BiTile) =>
+    t.value == null ? "n/a" : t.format.startsWith("$") ? money0(t.value) : isPct(t) ? `${num1(t.value)}%` : units(t.value)
+  return (
+    // From 640 px up, as the dashboard itself (a desktop view); a phone has the SCO KPIs above.
+    <div className="grid gap-2 max-sm:hidden" data-bi-tiles>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{data.caption}, as on the IRIS BI dashboard</h3>
+        {/* On a phone the link is in the menu, marked as a desktop view. */}
+        <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
+          <Monitor className="size-5" aria-hidden /> Open the dashboard
+        </a>
+      </div>
+      <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-x-4 gap-y-3 rounded-xl border p-4" data-user-content>
+        {data.tiles.map((t) => (
+          <div key={t.name} data-bi-tile={t.name}>
+            <dt className="text-muted-foreground">{label(t)}</dt>
+            <dd className="text-xl font-semibold tabular-nums">{value(t)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 
