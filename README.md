@@ -20,11 +20,10 @@ cd packline
 ./setup.sh          # about 2 minutes once the images are pulled
 ```
 
-If the container cannot reach api.weather.gov, setup says so and uses a forecast recorded on
-10 Dec.
+If the container cannot reach api.weather.gov, setup uses a forecast recorded on 10 Dec.
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo` (from
-`packline.env`), a user with only Packline's rights. SCO's admin pages need `superuser`, password `SYS`.
+`packline.env`). SCO's admin pages need `superuser`, password `SYS`.
 
 ![The plan page, served by SCO](docs/monday.png)
 
@@ -36,9 +35,8 @@ The data stops on Fri 11 Dec 2026, so "today" is that Friday. **Plan** shows car
 the order to act on them: what to do, who does it and **Next**, the first step. **Details** holds
 the numbers. **Done** closes its SCO issue. A red **High** badge: a manager decides.
 
-**The mark-down card leads with this week's job:** "Mark down the 21,721 units that expire by
-Fri 18 Dec." Sam prices those 17 lots down. Its Details
-give the whole: 52.6% of stock can't go to stores.
+**The mark-down card leads with this week:** "Mark down the 21,721 units that expire by
+Fri 18 Dec." Sam prices those 17 lots down. Its Details give the whole: 52.6% of stock can't go to stores.
 
 ## A 5-minute walk for reviewers
 
@@ -47,7 +45,7 @@ After a fresh `./setup.sh`:
 1. **Plan**: card 1 reads "82 store orders are late". **Short on the shelf** below reads
    "104 short now", "4,530 on the way" and "94% likely in by Sat 12 Dec". Card 1's Details count
    the overdue Cocoa Ridge shipment at only 40% by Saturday.
-2. On card 2 (pull expired stock), tap **Done**. It stays done after a reload: SCO closed its issue.
+2. On card 2 (pull expired stock), tap **Done**. It stays done: SCO closed its issue.
    By curl: `curl -u sam:packline-demo -X POST localhost:52773/packline/issues/DO-2026-12-11-pull/done`
 3. **Issues**: the pull issue is closed there too. Of the 72 issues, 66 are SCO's own: its KPIs
    raise one per lot to mark down or pick first, and one per damp spell.
@@ -84,16 +82,17 @@ The rules are one Embedded Python package, `src/python/packline`. IRIS serves th
 
 | Task | Where | Try it |
 |---|---|---|
-| 1 Supplier on-time KPI | cubes `PacklineSupplierOTIF`, `PacklineSupplierDelivery`; KPIs `kpi/SupplierOTIF.json`, `kpi/LateSupplierDeliveries.json` | `curl -u sam:packline-demo localhost:52773/packline/kpis` |
+| 1 Supplier on-time KPI | cube `PacklineSupplierOTIF`; KPIs `kpi/SupplierOTIF.json`, `kpi/LatePOLines.json` | `curl -u sam:packline-demo localhost:52773/packline/kpis` |
 | 2 Next-expiring lot API | `Packline.Lots` behind `GET /packline/lots/next` | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` |
 | 3 Humidity alerts | `Packline.HumidityService`; `Packline.DampAirSOP`; cubes `PacklineDampAir` (`src/cube/DampAir.cls`), `PacklineHumidity`; issue KPI `WarehouseHumidityHigh`, KPI `OutdoorHumidityHigh` | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`, then `curl -u sam:packline-demo localhost:52773/api/SC/scdata/v1/issues` |
 | 4 Warehouse dashboard | cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`, `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; the pages; IRIS BI dashboard (`src/dfi`) | [the BI dashboard](http://localhost:52773/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard) |
 
 How the numbers are worked out:
 
-- **OTIF** (on time in full, KPI `SupplierOTIF`) is the one supplier figure, by PO line. A line due
-  before Fri 11 Dec counts when deliveries by its PO's requested date carried its whole quantity. 1,989 of 2,455 lines did; 419 came late and 47 are not in
-  yet. **Overdue** counts from the same date.
+- **OTIF** (on time in full, KPI `SupplierOTIF`) counts PO lines due before Fri 11 Dec: a line is on time
+  when deliveries by its PO's requested date carried its whole quantity. 1,989 of 2,455 did (81.0%); the
+  KPI `LatePOLines` and the BI table count the other 466 (419 late, 47 not in yet). **Overdue** counts
+  from the same date. Every share shows one decimal; SCO's own KPI value is rounded (82).
 - **Who to call**: a supplier holding an overdue delivery of a short item, or a Poor or Very poor one owing orders this week.
 - **Short on the shelf**: store orders due in 7 days against the stock that can ship.
 - **Mark-down**: a lot with 21 days or fewer left cannot go to a store, nor into gift baskets.
@@ -129,12 +128,9 @@ forces the recorded forecast.
 install fetches and checks the dataset itself. To check it, run
 `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC`, which lists `packline 1.0.0`.
 
-Setup turns off journalling for the SC database, so loading the data does not fill the disk.
-To turn it back on:
-
-```bash
-echo 'do ##class(Config.Databases).Get("SC",.d) set db=##class(SYS.Database).%OpenId(d("Directory")),db.GlobalJournalState=3 do db.%Save() halt' | docker compose exec -T sco iris session IRIS -U %SYS
-```
+Setup turns journalling off for the SC database while it loads the data, then on again. The walk
+then writes about 1 MB of journal and `scripts/test-iris.sh` about 9 MB; IRIS compresses each day's
+file and deletes it after 2 days.
 
 `docker compose --profile offline down` stops Packline, `./setup.sh` starts it again, and
 `./setup.sh --reset` deletes the IRIS data in `external/`.

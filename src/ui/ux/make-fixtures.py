@@ -32,7 +32,7 @@ def sco_view(b):
     sup = b["suppliers"]
     due = sum(s["linesDue"] for s in sup)
     otif = sum(s["linesOtif"] for s in sup)
-    late = sum(s["lateDeliveries"] for s in sup)
+    missed = due - otif      # LatePOLines: the PO lines due that were not on time in full
     # SCO's issue KPI WarehouseHumidityHigh counts the damp spells open: ahead, and measured.
     damp = (len(b["humidity"]["spells"]) + len(b["humidity"].get("measured") or ())) if b.get("humidity") else 0
     pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
@@ -41,8 +41,8 @@ def sco_view(b):
         {"name": "SupplierOTIF", "label": "Supplier OTIF (PO lines on time in full)",
          "value": math.ceil(100 * otif / due), "raw": otif, "base": due,
          "watching": 90, "warning": 80, "valueType": "percentage"},
-        {"name": "LateSupplierDeliveries", "label": "Late supplier deliveries", "value": late,
-         "watching": 50, "warning": 100, "valueType": "raw"},
+        {"name": "LatePOLines", "label": "PO lines missed (late or not in)", "value": missed,
+         "watching": 250, "warning": 500, "valueType": "raw"},
         {"name": "StockExpiringRate", "label": "Stock too late for stores",
          "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
          "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},

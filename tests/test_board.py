@@ -608,4 +608,4 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     every = {a["ref"]: suppliers.ON_TIME for a in asks}
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
-    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for PO 9c2e279b. On time as planned: 13 orders."
+    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for PO 9c2e279b, saved in SCO. On time as planned: 13 orders."

@@ -370,14 +370,16 @@ def call_progress(asks, answers):
 
 
 def answers_note(given, asks):
-    """One call's answers in words for SCO's note: "New date Thu 17 Dec for PO 9c2e279b. On
-    time as planned: 13 orders." given: [(ref, value)] in the order given."""
+    """One call's answers in words for SCO's note: "New date Thu 17 Dec for PO 9c2e279b, saved
+    in SCO. On time as planned: 13 orders." given: [(ref, value)] in the order given."""
     label = {a["ref"]: a["label"] for a in asks}
     dated = [f"{plain.day(v)} for {label.get(r, r[:8])}" for r, v in given if v != ON_TIME]
     on_time = [label.get(r, r[:8]) for r, v in given if v == ON_TIME]
     out = []
-    if dated:
-        out.append("New date " + "; ".join(dated) + ".")
+    if len(dated) == 1:
+        out.append(f"New date {dated[0]}, saved in SCO.")
+    elif dated:
+        out.append("New dates, saved in SCO: " + "; ".join(dated) + ".")
     if on_time:
         out.append("On time as planned: " + (", ".join(on_time) if len(on_time) <= 3 else plain.count(len(on_time), "order")) + ".")
     return " ".join(out)

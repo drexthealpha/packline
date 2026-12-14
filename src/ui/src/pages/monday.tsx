@@ -302,7 +302,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
       value: (k) => share(k),
       sub: (k) => (k.base ? `${units(k.raw ?? 0)} of ${units(k.base)} PO lines on time in full` : "all suppliers"),
     },
-    LateSupplierDeliveries: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "deliveries after the PO date" },
+    LatePOLines: { icon: Clock, to: "/suppliers", value: (k) => units(k.value ?? 0), sub: () => "PO lines due, not on time in full: late or not in" },
     StockExpiringRate: {
       icon: Hourglass,
       to: "/lots",

@@ -120,6 +120,7 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
             "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
         $$$ThrowOnError(##class(Packline.SCO).CreateIssue(body))
         $$$ThrowOnError(##class(Packline.SCO).CloseIssue(uid, note))
+        set progress.callUid = uid
         if open {
             // The line stays open: its next step says what is still to confirm.
             if '##class(Packline.Humidity).IssueExists(line) $$$ThrowOnError(..Raise(asof))

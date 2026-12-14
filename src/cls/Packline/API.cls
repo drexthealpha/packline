@@ -399,7 +399,7 @@ ClassMethod SupplierCall(id As %String) As %Status
     while it.%GetNext(, .a) { do ##class(Packline.Actions).Answer(id, a.ref, a.value) }
     set said = ##class(Packline.Actions).Note(given.%ToJSON(), asks)
     set:(note '= "")&&(said '= "")&&(".!?" '[ $extract(note, *)) note = note_"."
-    set note = $zstrip(note_$select((note = "") || (said = ""): "", 1: " ")_said_$select(first = "": "", 1: " New dates saved in SCO."), "<>W")
+    set note = $zstrip(note_$select((note = "") || (said = ""): "", 1: " ")_said, "<>W")
     // Always for today: today's Monday call line.
     set sc = ##class(Packline.Actions).LogCall(id, note, .uid, .progress)
     // savedInSco: the first new date as SCO's data API now returns it, with the record's full uid.
@@ -688,7 +688,15 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %Dyna
     set out = {"uid":(uid), "status":(status), "note":(note)}
     if $isobject(saved) set out.savedInSco = saved
     // A call: how many of the orders it asks about have an answer, and which are left.
-    if $isobject(progress) set out.asked = progress.asked, out.answered = progress.answered, out.left = progress.left
+    if $isobject(progress) {
+        set out.asked = progress.asked, out.answered = progress.answered, out.left = progress.left
+        // The line stays open: the note is the call's own (its CALL- issue).
+        if (note = "") && (progress.callUid '= "") {
+            set call = progress.callUid
+            &sql(SELECT resolutionNote INTO :cn FROM SC_Data.Issue WHERE uid = :call)
+            if SQLCODE = 0 set out.note = cn, out.call = call
+        }
+    }
     write out.%ToJSON()
     quit $$$OK
 }

@@ -122,11 +122,12 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert f"Cocoa Ridge shipment at only {cocoa['chance']}% by Saturday" in text and cocoa["expected"] == "2026-12-12"
 
 
-def test_journal_command_undoes_setup():
-    """The README's command to turn journalling back on is setup.sh's own line with the
-    database's journal state set back from 2 (no) to 3 (yes)."""
+def test_setup_turns_journalling_back_on():
+    """setup.sh turns the SC database's journal off (2) before the data load and keeps the
+    state it had; after the load, it gives that state back (3, journalled, by default). The
+    README says so."""
     setup = open(os.path.join(ROOT, "setup.sh")).read()
-    off = re.search(r'do ##class\(Config.Databases\).Get\("SC", \.d\).*GlobalJournalState = 2', setup)
-    assert off, "setup.sh turns journalling off"
-    on = re.search(r"echo '(do ##class\(Config.Databases\)[^']*GlobalJournalState=3 do db.%Save\(\) halt)' \| docker compose exec -T sco iris session IRIS -U %SYS", README)
-    assert on, "README gives the command"
+    off = re.search(r'set:db.GlobalJournalState\'=2 \^\|"SC"\|Packline\("JournalWas"\) = db.GlobalJournalState set db.GlobalJournalState = 2', setup)
+    on = re.search(r'db.GlobalJournalState = \$get\(\^\|"SC"\|Packline\("JournalWas"\), 3\)', setup)
+    assert off and on and off.start() < setup.index("Installing Packline") < on.start()
+    assert "Setup turns journalling off for the SC database while it loads the data, then on again." in README

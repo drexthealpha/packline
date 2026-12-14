@@ -127,7 +127,7 @@ ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
 ClassMethod Kpis() As %DynamicArray
 {
     set out = []
-    for name = "SupplierOTIF", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
+    for name = "SupplierOTIF", "LatePOLines", "StockExpiringRate", "StockPackFirst", "LateStoreOrders", "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh" {
         set row = {"name":(name)}
         try {
             set def = ..KpiDefinition(name)

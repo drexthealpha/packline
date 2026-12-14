@@ -105,7 +105,7 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
             a.update(uid=None, uids=[])
     assert got == fresh, "run: npm run fixtures (in src/ui)"
     assert [k["name"] for k in routes["board"]["kpis"]] == [
-        "SupplierOTIF", "LateSupplierDeliveries", "StockExpiringRate", "StockPackFirst", "LateStoreOrders",
+        "SupplierOTIF", "LatePOLines", "StockExpiringRate", "StockPackFirst", "LateStoreOrders",
         "RevenueByBasket", "WarehouseHumidityHigh", "OutdoorHumidityHigh"]
     kpi_files = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "kpi")))
     assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])

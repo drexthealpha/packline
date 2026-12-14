@@ -137,6 +137,15 @@ ClassMethod Kpis(kpiDir As %String) As %Status
         write "  ", def.name, ": ", $select($$$ISOK(sc): how, 1: $system.Status.GetErrorText(sc)), !
         if $$$ISERR(sc) quit
     }
+    // Earlier releases posted LateSupplierDeliveries (counting shipments); LatePOLines counts
+    // PO lines, as OTIF does, and takes its place.
+    set old = ##class(Packline.SCO).KpiDefinition("LateSupplierDeliveries")
+    if $$$ISOK(sc) && $isobject(old) && (old.name = "LateSupplierDeliveries") {
+        new %request, %response
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        do ##class(SC.Core.API.KPI.KpiApiImpl).DeleteKpiDefinition("LateSupplierDeliveries")
+        write "  LateSupplierDeliveries: removed (LatePOLines counts PO lines, as OTIF does)", !
+    }
     quit sc
 }
 
@@ -174,8 +183,9 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(##class(Packline.Humidity).Define())
     // The cube compiles only once its source class exists, so it is loaded here (src/cube).
     $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/DampAir.cls", "ck-d"))
+    $$$QuitOnError(..GrantCubes())
     do ..NewJournal()
-    for cube = "PacklineSupplierDelivery", "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
+    for cube = "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
         $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
     }
@@ -346,6 +356,20 @@ ClassMethod Users(envFile As %String) As %Status
     }
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, sql_": "_r.%Message)
     write "Sign-in user for Packline: ", user, " (role ", role, ": the SC data, SCO's data and KPI APIs, and viewing the IRIS BI dashboard)", !
+    quit $$$OK
+}
+
+/// SELECT on each Packline cube's tables (schema Packline_Cube_<name>: fact, dimension and
+/// listing tables) for Packline's role: SCO's KPI task reads a cube's listing to find the
+/// records an issue KPI picks, and Packline runs that task as the signed-in user when Sam
+/// presses "Check the forecast now" or changes a setting.
+ClassMethod GrantCubes() As %Status
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH 'Packline.Cube.' AND Super [ 'CubeDefinition'")
+    while rs.%Next() {
+        set r = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SCHEMA "_$translate(rs.Name, ".", "_")_" TO PacklineUser")
+        if r.%SQLCODE < 0 return $$$ERROR($$$GeneralError, "GRANT on "_rs.Name_": "_r.%Message)
+    }
     quit $$$OK
 }
 

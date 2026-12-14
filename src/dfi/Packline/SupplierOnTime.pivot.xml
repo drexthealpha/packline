@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-SupplierOnTime.pivot.DFI">
-<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="Deliveries vs PO requested date" cubeName="PacklineSupplierDelivery" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="true" columnTotals="false" measureLocation="columns" hideMeasures="1">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="PO lines due: on time in full or missed" cubeName="PacklineSupplierOTIF" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="true" columnTotals="true" measureLocation="columns" hideMeasures="1">
   <rowLevel spec="[supplier].[H1].[name].Members" text="Supplier"/>
-  <columnLevel spec="{[deliveryVsPO].[H1].[status].&amp;[OnTime],[deliveryVsPO].[H1].[status].&amp;[Late]}" text="Delivered"/>
-  <measure spec="[Measures].[%COUNT]" text="Shipments"/>
+  <columnLevel spec="{[otif].[H1].[flag].&amp;[Yes],[otif].[H1].[flag].&amp;[No]}" text="PO lines due"/>
+  <measure spec="[Measures].[%COUNT]" text="PO lines"/>
 </pivot>
 </Document></Export>

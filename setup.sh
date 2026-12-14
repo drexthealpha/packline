@@ -118,10 +118,11 @@ else
   echo "live: api.weather.gov"
 fi
 
-say "Un-expiring the image's default passwords; no journal for the SC database (keeps the disk use bounded)"
+say "Un-expiring the image's default passwords; no journal for the SC database while the data loads"
+# The journal state it had is kept (^Packline("JournalWas") in SC) and given back at the end.
 isc %SYS <<'OS'
 do ##class(Security.Users).UnExpireUserPasswords("*")
-do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")), db.GlobalJournalState = 2 do db.%Save()
+do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")) set:db.GlobalJournalState'=2 ^|"SC"|Packline("JournalWas") = db.GlobalJournalState set db.GlobalJournalState = 2 do db.%Save()
 halt
 OS
 
@@ -195,6 +196,10 @@ for f in $([ "$IPM" = 1 ] || echo kpi/*.json); do
   fi
   [ "${code:0:1}" = 2 ] || fail "SCO did not accept the KPI $name (HTTP $code)." "Look at: docker compose logs sco"
 done
+# Earlier releases posted LateSupplierDeliveries (shipments); LatePOLines (PO lines) replaces it.
+if [ "$(curl -s -o /dev/null -w '%{http_code}' -u "$USER_PW" "$BASE/api/SC/scbi/v1/kpi/definitions/LateSupplierDeliveries")" = 200 ]; then
+  curl -s -o /dev/null -u "$USER_PW" -X DELETE "$BASE/api/SC/scbi/v1/kpi/definitions/LateSupplierDeliveries" && echo "  LateSupplierDeliveries: removed"
+fi
 echo "  values: curl -u $PACKLINE_USER:$PACKLINE_PASSWORD $BASE/packline/kpis"
 
 # StockExpiringRate and StockPackFirst have issueKpi: SCO's own task (every minute) raises one
@@ -220,6 +225,15 @@ set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*") whil
 halt
 OS
 
+# The data is in: journalling for the SC database back as it was (on, in the image). The walk
+# and the IRIS tests write a few MB of journal with it on; IRIS compresses each day's file and
+# deletes it after 2 days (its journal settings).
+say "Journalling for the SC database: on again"
+isc %SYS <<'OS' | grep -E "^ +SC" || true
+do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")), db.GlobalJournalState = $get(^|"SC"|Packline("JournalWas"), 3) do db.%Save()
+write "  SC database journal state: ", ##class(SYS.Database).%OpenId(d("Directory")).GlobalJournalState, " (3: journalled)", !
+halt
+OS
 say "Done"
 echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, from packline.env)"
 echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"

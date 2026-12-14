@@ -1,0 +1,21 @@
+{
+  "name": "LatePOLines",
+  "label": "PO lines missed (late or not in)",
+  "description": "PO lines due before today that did not arrive in full by the PO requested date: OTIF's misses, due lines minus lines on time in full",
+  "type": "DeepSee",
+  "baseObject": "PurchaseOrderLine",
+  "status": "Active",
+  "watchingThreshold": 250,
+  "warningThreshold": 500,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "PacklineSupplierOTIF",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": ["[otif].[H1].[flag].&[No]"],
+    "kpiDimensions": [
+      { "name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]" }
+    ]
+  }
+}
