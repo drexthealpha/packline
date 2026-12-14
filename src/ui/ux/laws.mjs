@@ -575,6 +575,8 @@ async function focusCheck(page, where) {
     await page.keyboard.press("Tab")
     const r = await page.evaluate(() => {
       const el = document.activeElement
+      // Past the last Tab stop focus leaves the page for the browser's own controls.
+      if (!document.hasFocus()) return { left: true }
       if (!el || el === document.body) return null
       const U = window.__ux
       const s = getComputedStyle(el)
@@ -588,6 +590,7 @@ async function focusCheck(page, where) {
       return { label: U.label(el), ok, w, ratio, hidden }
     })
     if (!r) continue
+    if (r.left) break
     if (!r.ok) fails.push(`no 2 px ring on ${r.label} (outline ${r.w}px)`)
     else if (r.ratio < 3) fails.push(`ring ${r.ratio.toFixed(2)}:1 on ${r.label}`)
     if (r.hidden) fails.push(`${r.label} hidden under the sticky header`)
