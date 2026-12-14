@@ -93,7 +93,7 @@ export default function WeatherPage() {
       <PageHeader
         icon={CloudRain}
         title="Weather"
-        description={`Forecast, sensors, checks. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
+        description={`Forecast, sample zone sensors (the contest data has none), checks. Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C, ${rule?.minHours ?? 3} hours.`}
       />
       {!offline && !preview && (
         <NextStep
@@ -249,7 +249,7 @@ export default function WeatherPage() {
         {!offline && (
           <CardContent className="grid gap-3 border-t pt-6">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Warehouse className="size-5" aria-hidden /> Zone sensors
+              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>Sample zone sensors</span>
             </h3>
             {zones.data && (
               <p className="text-muted-foreground" data-user-content>
@@ -261,7 +261,7 @@ export default function WeatherPage() {
             {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
             {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Run ./setup.sh again.</EmptyState>}
             {zones.data && zones.data.zones.length > 0 && (
-              <Table aria-label="Humidity measured by zone" data-user-content>
+              <Table aria-label="Sample humidity readings by zone" data-user-content>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Zone</TableHead>

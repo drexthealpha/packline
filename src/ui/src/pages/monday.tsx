@@ -156,6 +156,11 @@ function ActionCard({ card, n, done, busy, primary, onToggle, kpis, link, previe
             <CardTitle className="col-span-2 text-lg leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content>
               {card.headline}
             </CardTitle>
+            {card.rule && (
+              <p className="text-muted-foreground col-span-2 sm:col-span-1 sm:col-start-2" data-user-content data-card-rule>
+                {card.rule}
+              </p>
+            )}
           </div>
         </div>
       </CardHeader>

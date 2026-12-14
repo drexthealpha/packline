@@ -143,6 +143,32 @@ def markdown_face_step(expiring):
     return f"Start with the lots that expire by {by}."
 
 
+def markdown_rule(expiring):
+    """The rule the mark-down card counts by, in plain words, and its size under the other
+    basket setting, so a manager sees both without changing a setting:
+    'Rule used: stores take only lots with more than 21 days left, and baskets follow the same
+    rule. If baskets may take lots with over 14 days left: 48% of stock ($318,734).'"""
+    w = expiring["windowDays"]
+    total = expiring.get("unitsOnHand") or 0
+    stores = (f"stores take only lots with more than {w} days left" if w == 21
+              else f"stores take lots with {w + 1} days or more left")
+    b = expiring.get("baskets") or {}
+    o = expiring.get("basketOption") or {}
+    if b.get("units"):
+        units, value = expiring["unitsExpiring"], expiring["valueExpiring"]
+        rule = f"Rule used: {stores}; baskets may take lots with over {b['minDays']} days left."
+        other = "If baskets follow the stores' rule"
+    elif o:
+        units, value = expiring["unitsExpiring"] - o["units"], expiring["valueExpiring"] - o["value"]
+        rule = f"Rule used: {stores}, and baskets follow the same rule."
+        other = f"If baskets may take lots with over {o['minDays']} days left"
+    else:
+        return f"Rule used: {stores}."
+    # Rounded as the headline rounds it (markdown_summary's one decimal, then whole).
+    share = f"{round(round(100.0 * units / total, 1))}% of stock" if total else plain.count(units, "unit")
+    return f"{rule} {other}: {share} ({plain.money0(value)})."
+
+
 def basket_step(expiring):
     """'First pack 4,983 into this week's 1,044 baskets: lots with over 14 days left.' or None."""
     b = expiring.get("baskets") or {}

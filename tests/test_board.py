@@ -352,6 +352,10 @@ def test_zone_damp_spell_is_one_do_first_line_with_its_sco_issue(data):
     assert lines[0]["uids"] == ["DO-2026-12-11-zone-CANDY"] and lines[0]["owner"] == "Warehouse floor"
     body = board.action_issue(lines[0])
     assert body["severity"] == 3 and body["impactedObjectId"] == "LOC-WARE-001" and len(body["description"]) <= 128
+    # Said honestly where Sam reads it: the zone readings are sample data, made for the demo.
+    assert "(sample sensor data)" in lines[0]["text"]
+    card = next(c for c in b["cards"] if c["kind"] == "zone")
+    assert card["details"][-1] == board.ZONE_SAMPLE and "contest data has no" in board.ZONE_SAMPLE
     assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-20", zones=zs)["actionItems"])
     assert not any(a["kind"] == "zone" for a in board.monday_board(data, "2026-12-11")["actionItems"])
 
@@ -537,3 +541,17 @@ def test_plan_card_faces_name_no_sco_record(data, weather_payload):
     for c in b["cards"]:
         assert not hexid.search(c["headline"] + " " + c["nextStep"]), c
     assert any(hexid.search(d) for c in b["cards"] for d in c["details"])
+
+
+def test_markdown_card_says_its_rule_and_the_other_setting(data):
+    """The mark-down card's face says, in plain words, the rule it counts by and what the
+    mark-down would be under the other basket setting, so a manager sees both numbers
+    without changing a setting; each side's number is the other's headline."""
+    off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
+    on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
+    assert off["headline"] == "Mark down 53% of stock ($344,561 at cost)."
+    assert on["headline"] == "Mark down 48% of stock ($318,734 at cost)."
+    assert off["rule"] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
+                           "If baskets may take lots with over 14 days left: 48% of stock ($318,734).")
+    assert on["rule"] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
+                          "14 days left. If baskets follow the stores' rule: 53% of stock ($344,561).")

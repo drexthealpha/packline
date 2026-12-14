@@ -34,6 +34,8 @@ export type PlanCard = {
   severity: number
   headline: string
   nextStep: string
+  /** The mark-down card's rule in plain words, with its size under the other basket setting. */
+  rule?: string
   details: string[]
   lines: { supplierId: string; name?: string; text: string }[]
   chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]

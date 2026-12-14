@@ -18,7 +18,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
-                    markdown_summary, next_lot)
+                    markdown_rule, markdown_summary, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -101,6 +101,10 @@ def short_next_step(r):
     return out.strip()
 
 
+# The zone readings are Packline's own sample data: said wherever they are shown.
+ZONE_SAMPLE = ("Sample sensor data: made for this demo, because the contest data has no humidity "
+               "readings inside the warehouse.")
+
 PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6, "zone": 7}
 
 
@@ -167,8 +171,12 @@ def plan_cards(items, ctx):
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
+            # On the face too: the rule it counts by and the size under the other setting.
+            card["rule"] = markdown_rule(e)
             card["details"] = [d for d in (first, markdown_first_step(m)) if d] + markdown_details(m) + [
-                ctx["expiringWhy"], "Each lot is its own SCO issue, listed on Issues in mark-down order."]
+                "Each lot is its own SCO issue, listed on Issues in mark-down order."]
+        elif k == "zone":
+            card["details"] = card["details"] + [ZONE_SAMPLE]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
@@ -233,7 +241,7 @@ def zone_line(zone_summary, asof, days=7):
     if not latest:
         return None
     z, s = latest
-    return z["zoneId"], f"{z['name']} damp {s['text']}"
+    return z["zoneId"], f"{z['name']} damp (sample sensor data) {s['text']}"
 
 
 def monday_board(data, asof=SNAPSHOT, humidity=None, on_time=None,
