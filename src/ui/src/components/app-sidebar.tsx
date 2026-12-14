@@ -1,5 +1,6 @@
 import * as React from "react"
-import { CalendarDays, Monitor, Settings, Warehouse } from "lucide-react"
+import { CalendarDays, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
+import { toast } from "sonner"
 import { NavLink, useLocation } from "react-router"
 
 import {
@@ -55,7 +56,7 @@ function AsOfControl() {
 export function AppSidebar() {
   const { pathname } = useLocation()
   const current = pageFor(pathname)
-  const { loading, data } = useBoard()
+  const { loading, data, reload } = useBoard()
   const counts = useCounts()
   const { setOpenMobile } = useSidebar()
   const [settings, setSettings] = React.useState(false)
@@ -120,6 +121,15 @@ export function AppSidebar() {
               </SidebarMenuButton>
             )}
           </SidebarMenuItem>
+          {!offline && (
+            // On a phone the header leaves Reload out (its first screen holds few words).
+            <SidebarMenuItem className="sm:hidden">
+              <SidebarMenuButton onClick={() => (setOpenMobile(false), reload(), toast.info("Reloading the board from SCO"))}>
+                <RefreshCw aria-hidden />
+                <span>Reload the data from SCO</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {!offline && !preview && (
             <SidebarMenuItem>
               <SidebarMenuButton onClick={() => (setOpenMobile(false), setSettings(true))}>

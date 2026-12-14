@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { count, logged, money, num1, pct } from "@/lib/format"
+import { logged, money, num1, pct } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -182,13 +182,14 @@ export default function SuppliersPage() {
               supplier={toCall}
               trigger={
                 <Button data-primary className="max-sm:w-full">
-                  <PhoneOutgoing aria-hidden /> Call {toCall.name}
+                  <PhoneOutgoing aria-hidden /> Call <span data-user-content>{toCall.name}</span>
                 </Button>
               }
             />
           }
         >
-          {toCall.openPOsDueSoon} of the {count(b?.suppliers.reduce((t, s) => t + s.openPOsDueSoon, 0) ?? 0, "open PO")} due within 7 days are with {toCall.name}.
+          {/* The numbers are data; the button names the supplier. */}
+          <span data-user-content>{toCall.openPOsDueSoon}</span> of <span data-user-content>{b?.suppliers.reduce((t, s) => t + s.openPOsDueSoon, 0) ?? 0}</span> POs due within 7 days.
         </NextStep>
       )}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -198,7 +199,7 @@ export default function SuppliersPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle>Scorecard</CardTitle>
+              <CardTitle>Scores</CardTitle>
               <CardDescription data-user-content>
                 {b.standingRule ?? "Score: on time and in full, recent weeks first."}
                 {b.suppliers[0]?.onTimeSource?.startsWith("SCO") ? " On time: as SCO counts it." : ""}
@@ -226,7 +227,7 @@ export default function SuppliersPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All standings</SelectItem>
+                      <SelectItem value="all">All</SelectItem>
                       <SelectItem value="Very poor">Very poor</SelectItem>
                       <SelectItem value="Poor">Poor</SelectItem>
                       <SelectItem value="Watch">Watch</SelectItem>

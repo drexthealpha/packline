@@ -80,7 +80,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
       {data && data.skipped.length > 0 && (
         <div className="grid grid-cols-1 gap-2">
           <h3 className="flex items-center gap-2 font-medium">
-            <SkipForward className="size-5" aria-hidden /> Skipped: {count(data.skipped.length, "older lot")}
+            <SkipForward className="size-5" aria-hidden /> Skipped: <span data-user-content>{count(data.skipped.length, "older lot")}</span>
           </h3>
           <Table aria-label="Skipped lots" data-user-content>
             <TableHeader>
@@ -269,7 +269,7 @@ function BandsChart({ b }: { b: Board }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ChartColumn className="size-5" aria-hidden /> Stock by expiry
+          <ChartColumn className="size-5" aria-hidden /> Expiry
         </CardTitle>
       </CardHeader>
       <CardContent data-user-content>
@@ -312,7 +312,7 @@ function WriteOff({ b }: { b: Board }) {
           <Trash2 className="text-destructive size-5" aria-hidden /> {preview ? `Pull on ${day(b.asof)}` : done ? "Pulled today" : "Pull today"}
         </CardTitle>
         <CardDescription data-pull-done={done || undefined}>
-          {count(b.expiring.unitsExpired, "expired unit")}
+          <span data-user-content>{count(b.expiring.unitsExpired, "expired unit")}</span>
           {done ? (
             <>
               {": "}
@@ -391,7 +391,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
           ))}
         </ul>
       )}
-      {due.length > 4 && <p className="text-muted-foreground">And {count(due.length - 4, "more item")}: see Every item below.</p>}
+      {due.length > 4 && <p className="text-muted-foreground">And {count(due.length - 4, "more item")}: see Items below.</p>}
     </section>
   )
 }
@@ -438,7 +438,7 @@ function AllItems({ b, onPick }: { b: Board; onPick: (id: string) => void }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ClipboardList className="size-5" aria-hidden /> Every item
+          <ClipboardList className="size-5" aria-hidden /> Items
         </CardTitle>
       </CardHeader>
       <CardContent>

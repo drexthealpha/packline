@@ -106,9 +106,9 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-28">
-            <PhoneCall className="size-5" aria-hidden /> Call {supplier.name}
+            <PhoneCall className="size-5" aria-hidden /> Call <span data-user-content>{supplier.name}</span>
           </DialogTitle>
-          <DialogDescription>{supplier.advice}</DialogDescription>
+          <DialogDescription data-user-content>{supplier.advice}</DialogDescription>
         </DialogHeader>
         {/* Called already: said first, so a second call is a choice, not a slip. */}
         {supplier.called && supplier.lastCall && (

@@ -30,7 +30,7 @@ function NotFound() {
   return (
     <div className="grid grid-cols-1 gap-6">
       <PageHeader icon={Compass} title="No such page" description="This address does not match any Packline screen." />
-      <EmptyState icon={Compass} title="Pick a screen from the menu">
+      <EmptyState icon={Compass} title="Use the menu">
         <Button asChild variant="outline" className="mt-2" data-primary>
           <Link to="/">
             <CalendarCheck aria-hidden /> Back to the plan

@@ -72,13 +72,19 @@ export default function OrdersPage() {
         <>
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+              {/* On a phone the page title and the line below say it (few words on a first screen). */}
+              <CardTitle className="flex items-center gap-2 max-sm:sr-only">
                 <Clock className="text-warning size-5" aria-hidden /> Late store orders
               </CardTitle>
               <CardDescription>
-                {count(shown.length, "order")}
-                {customer === "all" ? "" : ` for ${customer}`}, {money(shown.reduce((t, o) => t + o.unshipped, 0))} still unshipped. Most overdue first.
-                {b.lateSalesOrders.shippedInFull ? ` Not counted: ${b.lateSalesOrders.shippedInFull} shipped in full, status not updated.` : ""}
+                <span data-user-content>{shown.length}</span> late {shown.length === 1 ? "order" : "orders"}
+                {customer === "all" ? "" : <> for <span data-user-content>{customer}</span></>}, <span data-user-content>{money(shown.reduce((t, o) => t + o.unshipped, 0))}</span> unshipped.
+                <span className="max-sm:hidden"> Most overdue first.</span>
+                {b.lateSalesOrders.shippedInFull ? (
+                  <span data-shipped-in-full>
+                    {" "}Not counted: <span data-user-content>{b.lateSalesOrders.shippedInFull}</span> shipped in full<span className="max-sm:hidden">, status not updated</span>.
+                  </span>
+                ) : null}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -103,7 +109,7 @@ export default function OrdersPage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All stores</SelectItem>
+                        <SelectItem value="all">All</SelectItem>
                         {customers.map((c) => (
                           <SelectItem key={c} value={c}>
                             {c}
@@ -121,7 +127,7 @@ export default function OrdersPage() {
               <CardTitle className="flex items-center gap-2">
                 <ChartBar className="size-5" aria-hidden /> Revenue by basket
               </CardTitle>
-              <CardDescription>Store orders placed up to {day(b.asof)}; booked includes open orders.</CardDescription>
+              <CardDescription className="max-sm:hidden">Store orders placed up to {day(b.asof)}; booked includes open orders.</CardDescription>
               <CardAction className="grid justify-items-end gap-1">
                 <Badge variant="secondary" className="text-base">
                   <DollarSign aria-hidden /> {money0(b.revenue.total)} booked

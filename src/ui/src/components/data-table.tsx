@@ -129,7 +129,8 @@ export function DataTable<T>({
         {toolbar}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label="Choose columns">
+            {/* A phone shows each row's fields stacked: the chooser is for wide screens. */}
+            <Button variant="outline" aria-label="Choose columns" className="max-sm:hidden">
               <Columns3 aria-hidden /> Columns
             </Button>
           </DropdownMenuTrigger>
@@ -204,8 +205,9 @@ export function DataTable<T>({
       {pageSize > 0 && total > pageSize && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-muted-foreground">
-            {table.getState().pagination.pageIndex * pageSize + 1} to{" "}
-            {Math.min(total, (table.getState().pagination.pageIndex + 1) * pageSize)} of {total}
+            {/* The row numbers are data. */}
+            <span data-user-content>{table.getState().pagination.pageIndex * pageSize + 1}</span> to{" "}
+            <span data-user-content>{Math.min(total, (table.getState().pagination.pageIndex + 1) * pageSize)}</span> of <span data-user-content>{total}</span>
           </span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>

@@ -56,7 +56,8 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       title={live ? "Weather forecast from api.weather.gov, refreshed hourly" : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed from the current hour. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
-      <span className="lg:hidden">{live ? "Live" : "Recorded"}</span>
+      {/* The one word is the forecast's state, a value that changes with the data. */}
+      <span className="lg:hidden" data-user-content>{live ? "Live" : "Recorded"}</span>
       <span className="max-lg:hidden 2xl:hidden">{mid}</span>
       <span className="max-2xl:hidden">{text}</span>
     </Badge>
@@ -84,9 +85,9 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
         <Menu aria-hidden />
         <span className={inView ? "max-sm:hidden" : undefined}>Menu</span>
         {inView && (
-          // "14 Dec": the day is data (it changes with the date control); the month stays a label.
-          <span className="sm:hidden" data-asof-in-view={inView}>
-            <span data-user-content>{day(inView).split(" ")[1]}</span> {day(inView).split(" ")[2]}
+          // "14 Dec": the date in view is data (it changes with the date control).
+          <span className="sm:hidden" data-asof-in-view={inView} data-user-content>
+            {day(inView).split(" ").slice(1, 3).join(" ")}
           </span>
         )}
       </Button>
@@ -131,9 +132,10 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
         </KbdGroup>
       </Button>
       {!offline && (
+        // On a phone Reload is in the menu: the first screen keeps its few words for the page.
         <Button
           variant="ghost"
-          className={stack}
+          className={`${stack} max-sm:hidden`}
           aria-label="Reload the data from SCO"
           disabled={loading}
           onClick={() => {

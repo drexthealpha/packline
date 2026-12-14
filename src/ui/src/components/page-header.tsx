@@ -1,11 +1,12 @@
 import type { LucideIcon } from "lucide-react"
 
-export function PageHeader({ icon: Icon, title, description, children, phoneDescription = true }: {
+export function PageHeader({ icon: Icon, title, description, children, phoneDescription = false }: {
   icon: LucideIcon
   title: string
   description: React.ReactNode
   children?: React.ReactNode
-  /** false: the line is left off on phones, where the screen's first action needs the room. */
+  /** Phones leave the line off (the default): the title and the screen's first action say it,
+   * in the few words a first phone screen holds (UX law U2 R1, U3 R3: aim 12). */
   phoneDescription?: boolean
 }) {
   return (

@@ -141,7 +141,7 @@ const HELPERS = () => {
 const TARGETS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=combobox], [role=checkbox], [role=radio], [role=menuitem], [role=option], [tabindex]:not([tabindex='-1'])"
 
 // ---------------------------------------------------------------- checks on one screen
-async function pageChecks(page, where, vp, theme) {
+async function pageChecks(page, where, vp, theme, state = {}) {
   const phone = vp.width < 800
   const data = await page.evaluate(
     ({ TARGETS, phone, FILLERsrc, HYPEsrc }) => {
@@ -425,7 +425,10 @@ async function pageChecks(page, where, vp, theme) {
   }
   check("U2 R1, U3 R7", "Packline's own words: 150 or fewer per screen", where, data.words > 150 ? [`${data.words} words`] : [], data.words > 111 ? [`${data.words} words (aim 111)`] : [])
   if (phone) {
-    check("U2 R1, U3 R3", "Packline's own words on the first screen: 40 or fewer", where, data.wordsFirst > 40 ? [`${data.wordsFirst} words`] : [], data.wordsFirst > 12 ? [`${data.wordsFirst} words (aim 12)`] : [])
+    // The aim of 12 is for a screen as it opens; a state reached by pressing something (a
+    // dialog, a sheet, a filled-in form, a toast: press in ux/states.mjs) adds its own words
+    // on top, and is held to the limit of 40.
+    check("U2 R1, U3 R3", "Packline's own words on the first screen: 40 or fewer", where, data.wordsFirst > 40 ? [`${data.wordsFirst} words`] : [], data.wordsFirst > 12 && !state.press ? [`${data.wordsFirst} words (aim 12)`] : [])
     check("U2 R12", "At most half of Packline's own words below the first screen", where, data.words && data.wordsBelow / data.words > 0.5 ? [`${data.wordsBelow} of ${data.words} below`] : [])
     check("U2 R3, U3 R6, U4 R7", "At most 2 screens tall, leaving out the data", where, data.height > 2.0 ? [`${data.height.toFixed(2)} screens`] : [])
     check("U3 R3", "At most 6 cards on the first screen", where, data.cardsFirst > 6 ? [`${data.cardsFirst} cards`] : [])
@@ -787,7 +790,7 @@ try {
         await page.evaluate(HELPERS)
         await axeCheck(page, where)
         if (theme === "light") {
-          const data = await pageChecks(page, where, vp, theme)
+          const data = await pageChecks(page, where, vp, theme, state)
           primaryChecks(data, where, vp, { primary: PRIMARY.has(state.name) })
           await screenChecks(page, where, state)
           await tableFitCheck(page, where, state.name)

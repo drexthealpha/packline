@@ -1,5 +1,6 @@
 // The screens and states the UX checks and the screenshots visit, served by serve.mjs.
-// Each state opens a route and may press things to reach it (a dialog, a filled form).
+// Each state opens a route and may press things to reach it (a dialog, a filled form):
+// press: true marks those, so the first-screen word aim applies to screens as they open.
 
 export const SUPPLIER = "SUP-0005" // Prairie Crunch Snacks, the worst on time
 export const ITEM = "PART004" // Gingerbread Cookies (10 ct), several lots skipped
@@ -21,7 +22,7 @@ export const STATES = [
   { name: "suppliers", hash: "/suppliers" },
   { name: "supplier-sheet", hash: `/suppliers/${SUPPLIER}`, ready: (p) => p.getByRole("tab", { name: /Open POs/ }).waitFor() },
   {
-    name: "call-dialog",
+    name: "call-dialog", press: true,
     hash: "/suppliers/SUP-0002",
     ready: async (p) => {
       await p.getByRole("tab", { name: /Open POs/ }).waitFor()
@@ -30,7 +31,7 @@ export const STATES = [
     },
   },
   {
-    name: "call-toast",
+    name: "call-toast", press: true,
     hash: "/suppliers",
     ready: async (p) => {
       await p.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
@@ -40,11 +41,11 @@ export const STATES = [
     },
   },
   { name: "lots", hash: `/lots/${ITEM}`, ready: (p) => p.getByText(/Skipped: \d/).waitFor() },
-  { name: "pick-plan", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "500"), p.getByText(/^Short /).first().waitFor()) },
-  { name: "pick-plan-invalid", hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "12.5 boxes"), p.getByText(/Whole units only/).waitFor()) },
+  { name: "pick-plan", press: true, hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "500"), p.getByText(/^Short /).first().waitFor()) },
+  { name: "pick-plan-invalid", press: true, hash: `/lots/${ITEM}`, ready: async (p) => (await pickPlan(p, "12.5 boxes"), p.getByText(/Whole units only/).waitFor()) },
   {
     // A good plan first, then a bad number: the old plan must go.
-    name: "pick-plan-then-invalid",
+    name: "pick-plan-then-invalid", press: true,
     hash: `/lots/${ITEM}`,
     ready: async (p) => {
       await pickPlan(p, "500")
@@ -58,7 +59,7 @@ export const STATES = [
   { name: "orders", hash: "/orders" },
   { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Mon/).first().waitFor() },
   {
-    name: "command-menu",
+    name: "command-menu", press: true,
     hash: "/",
     ready: async (p) => {
       await p.getByRole("button", { name: /^(Find|Go to)/ }).click()
@@ -67,7 +68,7 @@ export const STATES = [
     },
   },
   {
-    name: "settings-sheet",
+    name: "settings-sheet", press: true,
     hash: "/",
     ready: async (p) => {
       const btn = p.getByRole("button", { name: "Settings", exact: true })

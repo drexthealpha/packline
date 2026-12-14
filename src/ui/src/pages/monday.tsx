@@ -249,7 +249,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
-          {onCards.size > 0 && <p className="text-muted-foreground">The others are on their cards above.</p>}
+          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The others are on their cards above.</p>}
         </div>
         {!offline && (
           // On a phone the link is in the menu, marked as a desktop view.
@@ -300,7 +300,9 @@ function ShortThisWeek({ b }: { b: Board }) {
         <CardTitle className="flex items-center gap-2">
           <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf
         </CardTitle>
-        <CardDescription>For store orders due by {by}.</CardDescription>
+        <CardDescription>
+          For store orders due by <span data-user-content>{by}</span>.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {b.week.short.length === 0 ? (
@@ -403,6 +405,7 @@ export default function MondayPage() {
     <div className="grid grid-cols-1 gap-6">
       <PageHeader
         icon={CalendarCheck}
+        phoneDescription
         title="Plan for the day"
         description={
           b ? (
@@ -410,7 +413,9 @@ export default function MondayPage() {
             // organiser allowed, or a preview of the day picked in the menu.
             <>
               <span className="text-foreground font-medium" data-asof-line>
-                {preview ? `Preview of ${day(b.asof)}.` : `Today: ${day(b.asof)} (the contest's today).`}
+                {preview ? "Preview of " : ""}
+                <span data-user-content>{day(b.asof)}</span>
+                {preview ? "." : ": the contest's today."}
               </span>
               <span className="max-sm:hidden">
                 {" "}Most urgent first.{preview ? "" : " The menu previews another day."} Weather: {forecastFrom(b.humidity)}.
@@ -432,7 +437,7 @@ export default function MondayPage() {
               </h2>
               {!preview && (
                 <Badge variant="secondary" className="text-base" data-status>
-                  <CircleCheckBig aria-hidden /> {b.actionItems.filter(isDone).length} of {b.actionItems.length} done
+                  <CircleCheckBig aria-hidden /> <span data-user-content>{b.actionItems.filter(isDone).length}/{b.actionItems.length}</span> done
                 </Badge>
               )}
             </div>

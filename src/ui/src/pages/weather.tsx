@@ -105,7 +105,7 @@ export default function WeatherPage() {
           }
         >
           {spells[0]
-            ? `Next damp spell: ${span(spells[0].start, hourAfter(spells[0].end))}. Cover the candy.`
+            ? <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. Cover the candy.</>
             : "No damp spell in the forecast."}
         </NextStep>
       )}
@@ -187,13 +187,14 @@ export default function WeatherPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ThermometerSun className="size-5" aria-hidden /> Hourly humidity forecast
+              <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
             </CardTitle>
             <CardDescription>
-              Area: inside at {h.rule?.insideC ?? 15} °C. Dashed: outdoors.
+              Area: inside<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          {/* The chart's ticks and labels are the forecast's values: data. */}
+          <CardContent data-user-content>
             {h.readings.length ? <ForecastChart h={h} /> : <EmptyState icon={CloudRain} title="No readings yet">Use "Check the forecast now".</EmptyState>}
           </CardContent>
         </Card>
@@ -307,10 +308,10 @@ export default function WeatherPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <TriangleAlert className="size-5" aria-hidden /> Damp-air issues in SCO
+              <TriangleAlert className="size-5" aria-hidden /> SCO issues
             </CardTitle>
-            <CardDescription>
-              One per spell; it moves with its spell.
+            <CardDescription className="max-sm:hidden">
+              One damp-air issue per spell; it moves with its spell.
             </CardDescription>
           </CardHeader>
           <CardContent>

@@ -256,7 +256,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All ({issues.length})</SelectItem>
+            <SelectItem value="all">All</SelectItem>
             <SelectItem value="open">Open ({issues.filter((i) => i.status !== "closed").length})</SelectItem>
             {(Object.keys(KINDS) as Issue["kind"][]).map((k) =>
               n(k) ? (
@@ -298,10 +298,12 @@ export default function IssuesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ListFilter className="size-5" aria-hidden /> {count(res.data.count, "issue")}
+              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{res.data.count}</span> {res.data.count === 1 ? "issue" : "issues"}
             </CardTitle>
             <CardDescription>
-              {count(all.filter((i) => i.status !== "closed").length, "open issue")}, in {count(rows.length, "row")}: lot issues are grouped by expiry week.{preview ? "" : " Close one here to close it in SCO."}
+              <span data-user-content>{all.filter((i) => i.status !== "closed").length}</span> open, in <span data-user-content>{rows.length}</span> rows
+              <span className="max-sm:hidden">: lot issues are grouped by expiry week.{preview ? "" : " Close one here to close it in SCO."}</span>
+              <span className="sm:hidden">.</span>
             </CardDescription>
           </CardHeader>
           <CardContent>{all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={rows} onChange={changed} readOnly={offline || !!preview} />}</CardContent>

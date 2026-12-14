@@ -36,10 +36,10 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
     <Tabs defaultValue="pos" className="gap-3">
       <TabsList className="w-full">
         <TabsTrigger value="pos">
-          <FileText aria-hidden /> Open POs <Badge variant="secondary">{d.openPOs.length}</Badge>
+          <FileText aria-hidden /> Open POs <Badge variant="secondary" data-user-content>{d.openPOs.length}</Badge>
         </TabsTrigger>
         <TabsTrigger value="late">
-          <ClockAlert aria-hidden /> Late <Badge variant="secondary">{d.late.length}</Badge>
+          <ClockAlert aria-hidden /> Late <Badge variant="secondary" data-user-content>{d.late.length}</Badge>
         </TabsTrigger>
         <TabsTrigger value="weeks">
           <CalendarClock aria-hidden /> Weeks
@@ -81,7 +81,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
           // Every one, oldest first, by PO and carrier: the plan's overdue line for this supplier.
           <div className="text-warning mt-3 grid gap-1" data-overdue>
             <p className="flex items-center gap-2">
-              <Truck className="size-5 shrink-0" aria-hidden /> {count(d.overdueInTransit.length, "shipment")} on the way and past the committed arrival date:
+              <Truck className="size-5 shrink-0" aria-hidden /> Past the committed arrival date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
             </p>
             <p className="pl-7" data-user-content>
               {d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.
@@ -152,10 +152,11 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
           <>
             <SheetHeader className="border-b">
               <SheetTitle className="flex items-center gap-2 pr-28 text-xl">
-                <Truck className="size-5" aria-hidden /> {supplier.name}
+                <Truck className="size-5" aria-hidden /> <span data-user-content>{supplier.name}</span>
               </SheetTitle>
               <SheetDescription className="flex flex-wrap items-center gap-2" asChild>
-                <div>
+                {/* The standing and the advice are the board's, per supplier: data. */}
+                <div data-user-content>
                 <StandingBadge standing={supplier.standing} /> {supplier.advice}
                 </div>
               </SheetDescription>
@@ -179,7 +180,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                 detail={d}
                 trigger={
                   <Button className="max-sm:w-full">
-                    <PhoneOutgoing aria-hidden /> Call {supplier.name}
+                    <PhoneOutgoing aria-hidden /> Call <span data-user-content>{supplier.name}</span>
                   </Button>
                 }
               />
