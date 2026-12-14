@@ -47,11 +47,17 @@ Method TestCallMovesTheBoard()
         &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
         if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), uid_" opened for the test")
     }
+    kill ^Packline("Answers", "2026-12-11")      // put back by Packline.Test.Case
     set card = ..SupplierCard()
     do $$$AssertEquals(card.headline, "Call 3 suppliers today, Cocoa Ridge Chocolatiers first.", "before the call")
     do $$$AssertEquals(card.callsLeft, 3)
+    // One PO answered: Prairie Crunch still owes 13 answers, so it stays on the card.
     set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""ref"":""9c2e279b"",""date"":""2026-12-17""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call logged")
+    do $$$AssertEquals(..SupplierCard().callsLeft, 3, "one answer of 14: still 3 calls")
+    // The rest on time as planned: every order answered, the call line closes.
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""rest"":""onTime""}", .status, , "application/json")
+    do $$$AssertEquals(out.status, "closed", "every order answered")
     set card = ..SupplierCard()
     do $$$AssertEquals(card.headline, "Call 2 suppliers today, Cocoa Ridge Chocolatiers first.", "GET /board after the call")
     do $$$AssertEquals(card.callsLeft, 2, "the menu's badge count")
@@ -160,7 +166,8 @@ Method TestCallCountsForToday()
     set uid = "DO-"_$get(^Packline("AsOf"), "2026-12-11")_"-call-SUP-0005"
     &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
     if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), "call line opened for the test")
-    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test""}", .status, , "application/json")
+    kill ^Packline("Answers", "2026-12-11", "SUP-0005")      // put back by Packline.Test.Case
+    set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test"",""rest"":""onTime""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call logged")
     do $$$AssertEquals(out.uid, "DO-2026-12-11-call-SUP-0005", "it closes today's call line")
     for day = "2026-12-11", "2026-12-14" {
