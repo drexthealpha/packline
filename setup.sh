@@ -193,7 +193,7 @@ echo "  values: curl -u $USER_PW $BASE/packline/kpis"
 if [ "$IPM" = 0 ]; then
   say "Issues SCO raises from its KPIs"
   isc SC <<'OS' | grep -E "^ +[A-Za-z0-9]" || true
-set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask()
+set sc = ##class(Packline.LotIssues).RunKpiTask()
 set sc = ##class(Packline.Setup).WordLotIssues()
 if $system.Status.IsError(sc) { write "  ", $system.Status.GetErrorText(sc), ! }
 halt

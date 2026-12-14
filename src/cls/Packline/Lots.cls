@@ -31,7 +31,7 @@ ClassMethod Window() As %Integer
 ClassMethod ApplyRule() As %Status
 {
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineStock", 0, 0))
-    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
     $$$QuitOnError(..ReopenBack("StockExpiringRate", "TooLate"))
     $$$QuitOnError(..ReopenBack("StockPackFirst", "PackFirst"))
     $$$QuitOnError(##class(Packline.LotIssues).Describe(1))

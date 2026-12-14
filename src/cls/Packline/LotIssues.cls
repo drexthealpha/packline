@@ -11,12 +11,43 @@
 Class Packline.LotIssues
 {
 
+/// Runs SCO's KPI task now (it also runs every minute on its own), then closes any second
+/// issue it raised for one lot (Dedupe).
+ClassMethod RunKpiTask() As %Status
+{
+    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    quit ..Dedupe()
+}
+
+/// When two runs of SCO's KPI task overlap (Packline runs it while its own schedule does),
+/// both can raise an issue for the same lot. The first stays; each later open one is closed
+/// with a note, so there is one issue per lot.
+ClassMethod Dedupe(Output closed As %Integer) As %Status
+{
+    set closed = 0, sc = $$$OK
+    try {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, %EXACT(triggerObjectId) AS kpi, impactedObjectId FROM SC_Data.Issue"
+            _" WHERE triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst') AND status <> 'closed' ORDER BY ID")
+        while rs.%Next() {
+            set key = rs.kpi_"|"_rs.impactedObjectId
+            if '$data(seen(key)) { set seen(key) = rs.uid continue }
+            $$$ThrowOnError(##class(Packline.SCO).CloseIssue(rs.uid, "Closed by Packline: SCO's KPI task raised this lot twice; "_seen(key)_" stays open."))
+            set closed = closed + 1
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 /// Words every open lot issue of the two KPIs that Packline has not worded yet (force: every
-/// open one, after a ship-rule change). Returns how many were worded.
+/// open one, after a ship-rule change). Returns how many were worded. A second issue for one
+/// lot is closed first (Dedupe).
 ClassMethod Describe(force As %Boolean = 0, Output worded As %Integer) As %Status
 {
     set worded = 0, sc = $$$OK
     try {
+        $$$ThrowOnError(..Dedupe())
         set todo = ##class(%DynamicArray).%FromJSON(..Words(force))
         set it = todo.%GetIterator()
         while it.%GetNext(, .w) {

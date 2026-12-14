@@ -68,8 +68,14 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # The expiring line ("mark them down") stands for SCO's own mark-down issues: the ones
         # its StockExpiringRate KPI raised for the lots the line counts.
         lots = {l["lotId"] for l in b["expiring"]["markdown"]}
-        kpi = [r for r in iris.sql.exec("SELECT uid, impactedObjectId, status, resolutionNote FROM SC_Data.Issue"
-                                        " WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate'") if r[1] in lots]
+        # One per lot: its open issue, else its first (a second one SCO raised is closed by
+        # Packline.LotIssues.Dedupe).
+        one = {}
+        for r in iris.sql.exec("SELECT uid, impactedObjectId, status, resolutionNote FROM SC_Data.Issue"
+                               " WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate' ORDER BY ID"):
+            if r[1] in lots and (r[1] not in one or (one[r[1]][2] == "closed" and r[2] != "closed")):
+                one[r[1]] = r
+        kpi = list(one.values())
         status.update({r[0]: {"status": r[2], "note": r[3]} for r in kpi})
         for a in b["actionItems"]:
             if a["kind"] == "expiring":

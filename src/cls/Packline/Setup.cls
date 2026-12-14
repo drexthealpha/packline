@@ -37,7 +37,7 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
     $$$QuitOnError(..Run(data, root))
     $$$QuitOnError(..Kpis(root_"kpi/"))
     write "Issues SCO raises from its KPIs", !
-    $$$QuitOnError(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
     quit ..WordLotIssues()
 }
 

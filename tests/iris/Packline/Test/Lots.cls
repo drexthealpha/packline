@@ -100,7 +100,7 @@ Method TestLotApiArguments()
 /// each KPI's band, and each says its item, units, expiry and next step, not the KPI's text.
 Method TestLotIssuesComeFromKpisWithTheirOwnWords()
 {
-    do $$$AssertStatusOK(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
     do $$$AssertStatusOK(##class(Packline.LotIssues).Describe())
     for kpi = "StockExpiringRate", "StockPackFirst" {
         set band = $case(kpi, "StockPackFirst":"PackFirst", :"TooLate")
@@ -120,7 +120,7 @@ Method TestLotIssuesComeFromKpisWithTheirOwnWords()
     do $$$AssertEquals(data.owner, "Pickers")
     do $$$AssertTrue(data.productId '= "" && (data.quantity > 0) && (data.expirationDate '= ""), "the lot is in issueData")
     // SCO's KPI task keeps the words on its next run.
-    do $$$AssertStatusOK(##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask())
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
     &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND status <> 'closed' AND NOT (description %STARTSWITH 'Pack first: '))
     do $$$AssertEquals(same, 0, "SCO's next KPI run keeps the words")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI'")
