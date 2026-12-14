@@ -33,6 +33,11 @@ Method TestOneOtifNumber()
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
     do $$$AssertEquals(b.suppliers.%Get(0).otifSource, "SCO KPI SupplierOTIF")
     do $$$AssertEquals(b.kpis.%Size(), 8, "eight Business KPIs read back")
+    // The second basis beside it: the same lines by the date their shipments were committed
+    // to arrive (the supplier sheet). The default figure stays SCO's.
+    set it = b.suppliers.%GetIterator(), lines = 0
+    while it.%GetNext(, .s) { set lines = lines + s.linesOtifCommitted }
+    do $$$AssertEquals(lines, 1443, "on time in full by the committed date, from SC_Data")
 }
 
 /// GET /board itself moves on after a call: with the three call lines open the supplier card

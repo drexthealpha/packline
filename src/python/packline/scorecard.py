@@ -27,6 +27,11 @@ STANDINGS = [
 ]
 RULE = ("OTIF: PO lines due before today that arrived in full by the PO's requested date, as a share of all "
         "lines due. Under 60% Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green).")
+# The date a line is judged by. "requested" (the default, SCO's KPI SupplierOTIF): the PO's requested
+# delivery date. "committed": the date the supplier committed to, the earliest committed arrival of
+# the shipments carrying the line; a line with none keeps its requested date. The lines due are the
+# same on both bases, so the two shares sit side by side on one count.
+BASES = ("requested", "committed")
 
 
 def _get(row, key):
@@ -56,13 +61,34 @@ def standing(pct, standings=STANDINGS):
     return {"standing": current[1], "advice": current[2]}
 
 
-def lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
-    """Every PO line due by asof: {"lineId", "supplierId", "due", "ordered", "onTime",
-    "received", "otif"}. onTime: units delivered on or before the due date; received: units
-    delivered by asof."""
+def committed_dates(shipments, shipment_lines):
+    """Each PO line's committed date: the earliest committed arrival (committedTimeOfArrival)
+    of the shipments carrying it. Lines on no shipment, or on shipments with none, are left out."""
+    commit = {_get(s, "uid"): to_date(_get(s, "committedTimeOfArrival")) for s in shipments}
+    out = {}
+    for sl in shipment_lines:
+        d = commit.get(_get(sl, "supplyShipmentId"))
+        lid = _get(sl, "purchaseOrderLineId")
+        if d and (lid not in out or d < out[lid]):
+            out[lid] = d
+    return out
+
+
+def lines(shipments, shipment_lines, purchase_orders, po_lines, asof, basis="requested"):
+    """Every PO line due by asof (its PO's requested date before asof): {"lineId",
+    "supplierId", "due", "ordered", "onTime", "received", "otif"}. onTime: units delivered on
+    or before the date the line is judged by (`basis`, see BASES); received: units delivered
+    by asof."""
+    if basis not in BASES:
+        raise ValueError(f"basis must be one of {BASES}")
     asof = to_date(asof)
     po = {_get(p, "uid"): p for p in purchase_orders}
     delivered = {_get(s, "uid"): to_date(_get(s, "deliveredDateTime")) for s in shipments}
+    committed = committed_dates(shipments, shipment_lines) if basis == "committed" else {}
+
+    def judged_by(lid, p):
+        return committed.get(lid) or (to_date(_get(p, "requestedDeliveryDate")) if p else None)
+
     on_time, received = defaultdict(float), defaultdict(float)
     for sl in shipment_lines:
         day = delivered.get(_get(sl, "supplyShipmentId"))
@@ -71,9 +97,8 @@ def lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
         lid = _get(sl, "purchaseOrderLineId")
         qty = to_number(_get(sl, "quantityShipped"))
         received[lid] += qty
-        p = po.get(_get(sl, "purchaseOrderId"))
-        due = to_date(_get(p, "requestedDeliveryDate")) if p else None
-        if due and day <= due:
+        by = judged_by(lid, po.get(_get(sl, "purchaseOrderId")))
+        if by and day <= by:
             on_time[lid] += qty
     out = []
     for line in po_lines:
@@ -88,14 +113,14 @@ def lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
     return out
 
 
-def otif(suppliers, shipments, shipment_lines, purchase_orders, po_lines, asof):
+def otif(suppliers, shipments, shipment_lines, purchase_orders, po_lines, asof, basis="requested"):
     """Per supplier: {"supplierId", "name", "linesDue", "linesOtif", "otifPct", "missedLate",
     "missedShort", "weeks"}. missedLate: in full by asof but after the due date; missedShort:
     not in full by asof. weeks: OTIF per week due, week 0 = the 7 days before asof."""
     asof_d = to_date(asof)
     names = {_get(s, "uid"): _get(s, "Name") for s in suppliers}
     acc = {sid: {"due": 0, "otif": 0, "late": 0, "short": 0, "weeks": defaultdict(lambda: [0, 0])} for sid in names}
-    for l in lines(shipments, shipment_lines, purchase_orders, po_lines, asof):
+    for l in lines(shipments, shipment_lines, purchase_orders, po_lines, asof, basis):
         a = acc.setdefault(l["supplierId"], {"due": 0, "otif": 0, "late": 0, "short": 0,
                                              "weeks": defaultdict(lambda: [0, 0])})
         w = a["weeks"][(asof_d - l["due"]).days // 7]

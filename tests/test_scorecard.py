@@ -74,3 +74,31 @@ def test_standing_follows_the_one_figure(data):
     for s in board.monday_board(data, "2026-12-11")["suppliers"]:
         assert s["standing"] == scorecard.standing(s["otifPct"])["standing"], s
         assert "score" not in s and "onTimePct" not in s
+
+
+def test_committed_date_is_a_second_basis_on_the_same_lines(data):
+    """CHALLENGES.md: the baseline date matters. On the requested date (the default, SCO's KPI)
+    1,989 of 2,455 lines are on time in full; judged by the date each line's shipment was
+    committed to arrive, 1,443 of the same 2,455 (58.8%): the commitments are often earlier."""
+    args = (data["suppliers"], data["supplyShipments"], data["supplyShipmentLines"], data["purchaseOrders"],
+            data["purchaseOrderLines"], "2026-12-11")
+    req, com = scorecard.otif(*args), scorecard.otif(*args, basis="committed")
+    assert sum(c["linesDue"] for c in req) == sum(c["linesDue"] for c in com) == 2455
+    assert (sum(c["linesOtif"] for c in req), sum(c["linesOtif"] for c in com)) == (1989, 1443)
+    with pytest.raises(ValueError):
+        scorecard.otif(*args, basis="promised")
+    from packline import board
+    s = {x["supplierId"]: x for x in board.monday_board(data, "2026-12-11")["suppliers"]}["SUP-0005"]
+    assert (s["otifPct"], s["otifCommittedPct"]) == (59.4, 57.3)
+
+
+def test_a_line_without_a_commitment_keeps_its_requested_date():
+    ships = [{"uid": "s1", "deliveredDateTime": "2026-12-05 09:00", "committedTimeOfArrival": "2026-12-04 09:00"},
+             {"uid": "s2", "deliveredDateTime": "2026-12-05 09:00", "committedTimeOfArrival": ""}]
+    sl = [{"supplyShipmentId": "s1", "purchaseOrderLineId": "L1", "purchaseOrderId": "P", "quantityShipped": "10"},
+          {"supplyShipmentId": "s2", "purchaseOrderLineId": "L2", "purchaseOrderId": "P", "quantityShipped": "10"}]
+    pos = [{"uid": "P", "SupplierId": "S", "requestedDeliveryDate": "2026-12-05"}]
+    pl = [{"uid": "L1", "purchaseOrderId": "P", "Quantity": "10"}, {"uid": "L2", "purchaseOrderId": "P", "Quantity": "10"}]
+    by = {l["lineId"]: l["otif"] for l in scorecard.lines(ships, sl, pos, pl, "2026-12-11", "committed")}
+    assert by == {"L1": False, "L2": True}      # L1 came a day after its commitment; L2 had none
+    assert all(l["otif"] for l in scorecard.lines(ships, sl, pos, pl, "2026-12-11"))
