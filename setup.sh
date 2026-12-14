@@ -48,6 +48,11 @@ if [ "$MODE" = "--reset" ]; then
   exit 0
 fi
 
+# With --ipm the install downloads and checks the dataset itself, inside IRIS
+# (Packline.Setup.Fetch), unless the files are already in data/dataset.
+if [ "$IPM" = 1 ]; then
+  say "Contest dataset: the IPM install fetches and checks it inside IRIS"
+else
 say "Contest dataset"
 mkdir -p "$DATA_DIR"
 while read -r sum file; do
@@ -57,6 +62,7 @@ while read -r sum file; do
   fi
 done < scripts/dataset.sha256
 echo "17 files in $DATA_DIR, checksums match"
+fi
 [ "$MODE" = "--data-only" ] && exit 0
 
 say "Checks"

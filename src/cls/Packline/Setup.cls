@@ -3,8 +3,9 @@ Class Packline.Setup
 {
 
 /// The IPM install (module.xml, Activate phase): everything setup.sh does inside IRIS.
-/// root: the module folder (the repository; /opt/packline in docker compose), with the
-/// contest CSV files in data/dataset (./setup.sh --data-only downloads and checks them).
+/// root: the module folder (the repository; /opt/packline in docker compose). The contest
+/// CSV files are read from data/dataset when the host has them there; else Fetch downloads
+/// them inside IRIS and checks them against scripts/dataset.sha256, so no host step is needed.
 ClassMethod Ipm(root As %String) As %Status
 {
     // IPM runs this inside its own transaction and commits it after; some steps below
@@ -22,7 +23,10 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
     set root = ##class(%File).NormalizeDirectory(root)
     set csv = root_"data/dataset/"
     if '##class(%File).Exists(csv_"salesOrders.csv") {
-        quit $$$ERROR($$$GeneralError, "no contest data in "_csv_": run ./setup.sh --data-only on the host first")
+        // No dataset on the host: download it here (the module folder may be read-only).
+        set csv = ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"packline-dataset")
+        write "Contest dataset: not in the module folder, downloading it into ", csv, !
+        $$$QuitOnError(..Fetch(csv, root_"scripts/dataset.sha256"))
     }
     // Embedded Python imports the rules as the package packline from mgr/python (docker
     // compose mounts it there; elsewhere it is copied from the module).
@@ -39,6 +43,49 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
     write "Issues SCO raises from its KPIs", !
     $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
     quit ..WordLotIssues()
+}
+
+/// The contest dataset, pinned to the commit the task was published at (as setup.sh).
+Parameter DATAURL = "/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset/";
+
+/// Downloads each file named in shaFile (lines "sha256  name", scripts/dataset.sha256) into
+/// dir, unless a file there already has the right checksum, and checks every download
+/// against its sha256; a mismatch stops the install.
+ClassMethod Fetch(dir As %String, shaFile As %String) As %Status
+{
+    do ##class(%File).CreateDirectoryChain(dir)
+    set list = ##class(%Stream.FileCharacter).%New()
+    $$$QuitOnError(list.LinkToFile(shaFile))
+    set n = 0, sc = $$$OK
+    while 'list.AtEnd {
+        set line = $zstrip(list.ReadLine(), "<>W")
+        continue:line=""
+        set want = $piece(line, " "), name = $piece(line, " ", *), path = dir_name
+        if ..Sha256(path) = want { set n = n + 1 continue }
+        set r = ##class(%Net.HttpRequest).%New(), r.Server = "raw.githubusercontent.com", r.Https = 1
+        set r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config"
+        set sc = r.Get(..#DATAURL_name)
+        if $$$ISOK(sc) && (r.HttpResponse.StatusCode '= 200) set sc = $$$ERROR($$$GeneralError, "HTTP "_r.HttpResponse.StatusCode)
+        quit:$$$ISERR(sc)
+        set f = ##class(%Stream.FileBinary).%New()
+        set sc = f.LinkToFile(path)
+        set:$$$ISOK(sc) sc = f.CopyFromAndSave(r.HttpResponse.Data)
+        quit:$$$ISERR(sc)
+        if ..Sha256(path) '= want { set sc = $$$ERROR($$$GeneralError, "checksum mismatch for "_name) quit }
+        set n = n + 1
+    }
+    if $$$ISERR(sc) quit $$$ERROR($$$GeneralError, "contest dataset: "_$system.Status.GetErrorText(sc)_" (check the internet connection, or run ./setup.sh --data-only on the host)")
+    write "  ", n, " files in ", dir, ", checksums match", !
+    quit $$$OK
+}
+
+/// The file's sha256 in lower-case hex, or "" when there is no such file.
+ClassMethod Sha256(path As %String) As %String
+{
+    quit:'##class(%File).Exists(path) ""
+    set f = ##class(%Stream.FileBinary).%New()
+    quit:$$$ISERR(f.LinkToFile(path)) ""
+    quit $zconvert(##class(%xsd.hexBinary).LogicalToXSD($system.Encryption.SHAHashStream(256, f)), "L")
 }
 
 /// After SCO's KPI task raised its lot issues: each gets its own words (Packline.LotIssues),
