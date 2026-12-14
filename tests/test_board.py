@@ -237,6 +237,10 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # The face: the rule and the share it catches; what expires within 7 days (week 1-7) is
     # the first step under Details.
     assert card["headline"] == f"21-day rule: {round(m['pctUnits'])}% of stock can't go to stores."
+    # And why it is so large: 122,713 of the 122,783 units on hand expire within 90 days.
+    assert card["rule"] == "Why so high: nearly all stock in the data expires within 90 days."
+    bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
+    assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
     assert card["nextStep"] == "Mark them down soonest expiry first, in the order on Issues."
     assert card["details"][0].startswith("Rule used: ")
     assert card["details"][1] == "$344,561 at cost, 50% of the stock's value."

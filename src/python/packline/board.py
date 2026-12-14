@@ -18,7 +18,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
-                    markdown_rule, markdown_summary, markdown_value_line, next_lot)
+                    markdown_rule, markdown_summary, markdown_value_line, markdown_why, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_on_time, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -167,7 +167,9 @@ def plan_cards(items, ctx):
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
-            # The rule it counts by and the size under the other setting lead the details.
+            # On the face: why the share is so large, when the stock is near-dated. The rule it
+            # counts by and the size under the other setting lead the details.
+            card["rule"] = markdown_why(e)
             card["details"] = [d for d in (markdown_rule(e), markdown_value_line(m), first, markdown_first_step(m)) if d] + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order."]
         elif k == "damp":

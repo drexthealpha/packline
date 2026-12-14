@@ -37,8 +37,8 @@ the one thing to do first. **Details** holds the reasons and the numbers. **Done
 card's SCO issue. A red **High** badge means a manager should decide.
 
 **The mark-down card is large on purpose.** Its first line names the rule and the share of stock
-it catches: "21-day rule: 53% of stock can't go to stores." Under **Details**, it shows how many
-units expire within 7 days (21,721) and the share if gift baskets may take lots with over 14 days left (48%).
+it catches: "21-day rule: 53% of stock can't go to stores." The second line says why it is
+so high: nearly all stock in the contest data expires within 90 days.
 
 ## A 5-minute walk for reviewers
 

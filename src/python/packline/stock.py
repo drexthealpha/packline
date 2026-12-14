@@ -134,6 +134,20 @@ def markdown_headline(expiring):
     return f"{w}-day rule: {share} {where}."
 
 
+def markdown_why(expiring):
+    """Why the mark-down is so large, for the card's face, when it is over SCO's warning level
+    and the stock is near-dated: 'Why so high: nearly all stock in the data expires within 90
+    days.' (most, from 75%). None otherwise."""
+    if not (expiring.get("summary") or {}).get("severe"):
+        return None
+    bands = expiring.get("bands") or []
+    total = sum(x["units"] for x in bands)
+    near = sum(x["units"] for x in bands[:4])       # expired, mark down, pack first, 31-90 days
+    if not total or near < 0.75 * total:
+        return None
+    return f"Why so high: {'nearly all' if near >= 0.95 * total else 'most'} stock in the data expires within 90 days."
+
+
 
 def markdown_within(m, days):
     """Units of the mark-down that expire within `days` days: the expiry weeks that end by then."""
