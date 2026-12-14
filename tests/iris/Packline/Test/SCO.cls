@@ -5,7 +5,7 @@ Class Packline.Test.SCO Extends Packline.Test.Case
 
 /// The supplier figure the screens show is OTIF by PO line from SCO's SupplierOTIF KPI; it
 /// must be what the Python scorecard counts on the same data, supplier by supplier, add up
-/// to the KPI's own raw and base values, and match plain SQL on SC_Data.
+/// to the KPI's own value (the share, one decimal), and match plain SQL on SC_Data.
 Method TestOneOtifNumber()
 {
     set kpi = ##class(Packline.SCO).SupplierOTIF()
@@ -20,8 +20,8 @@ Method TestOneOtifNumber()
         set due = due + k.due, otif = otif + k.otif
     }
     set v = ##class(Packline.SCO).KpiValue("SupplierOTIF").values.%Get(0)
-    do $$$AssertEquals(v.details.baseValue, due, "KPI base = all PO lines due")
-    do $$$AssertEquals(v.details.rawValue, otif, "KPI raw = lines on time in full")
+    do $$$AssertEquals(due_"/"_otif, "2455/1989", "PO lines due and on time in full")
+    do $$$AssertEquals(v.value, $fnumber(100 * otif / due, "", 1), "SCO's KPI value is the share, one decimal")
     // The same count in SQL: lines due before Fri 11 Dec, and those whose deliveries by the
     // PO's requested date carried the whole quantity.
     set q = "SELECT COUNT(*) AS due, SUM(CASE WHEN COALESCE((SELECT SUM(sl.quantityShipped) FROM SC_Data.SupplyShipmentLine sl JOIN SC_Data.SupplyShipment sh ON sh.uid = sl.supplyShipmentId"

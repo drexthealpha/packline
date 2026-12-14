@@ -123,7 +123,8 @@ ClassMethod PutKpi(def As %DynamicObject, Output how As %String) As %Status
 
 /// The eight KPIs Packline posts, as SCO reports them:
 /// [{"name", "label", "value", "raw", "base", "watching", "warning"}], and for a percentage
-/// "exact" (raw / base, one decimal) beside SCO's rounded "value".
+/// "exact" (raw / base, one decimal) beside SCO's rounded "value". SupplierOTIF's value
+/// is already that share (81.0).
 ClassMethod Kpis() As %DynamicArray
 {
     set out = []
@@ -136,11 +137,20 @@ ClassMethod Kpis() As %DynamicArray
             set v = ..KpiValue(name).values.%Get(0)
             set row.value = v.value
             if $isobject(v.details) set row.raw = v.details.rawValue, row.base = v.details.baseValue
-            // A percentage: SCO's value is rounded up to a whole number (1,989 of 2,455: 82).
-            // exact is raw / base to one decimal (81.0), the figure every page shows.
+            // A percentage: SCO's value is rounded up to a whole number (64,569 of 122,783: 53).
+            // exact is raw / base to one decimal (52.6), the figure the pages show.
             if (row.valueType = "percentage") && +row.base {
                 do row.%Set("exact", +$fnumber(100 * row.raw / row.base, "", 1), "number")
                 set row.valueIs = "SCO's rounded value; exact is raw / base to one decimal"
+            }
+            // SupplierOTIF is a raw KPI whose measure is the share to one decimal (81.0), so
+            // SCO's own value is the figure the pages show; raw and base are its PO lines.
+            if name = "SupplierOTIF" {
+                set raw = 0, base = 0, it = ..SupplierOTIF().%GetIterator()
+                while it.%GetNext(, .s) { set raw = raw + s.otif, base = base + s.due }
+                set row.raw = raw, row.base = base
+                do row.%Set("exact", +row.value, "number")
+                set row.valueIs = "SCO's value: the share of PO lines on time in full, one decimal"
             }
         } catch ex {
             set row.error = ex.DisplayString()
@@ -150,15 +160,25 @@ ClassMethod Kpis() As %DynamicArray
     quit out
 }
 
-/// PO lines due and on time in full per supplier, worked out as SCO's SupplierOTIF KPI
-/// works out its value (see KpiBreakdown): {"Prairie Crunch Snacks": {"due": 389,
-/// "otif": 231}, ...}. The screens show these, so the supplier table, the standings, the
-/// calls and the KPI are one number.
+/// PO lines due and on time in full per supplier, counted in the cube SCO's SupplierOTIF KPI
+/// reads (its value is the share of these, to one decimal): {"Prairie Crunch Snacks":
+/// {"due": 389, "otif": 231}, ...}. The screens show these, so the supplier table, the
+/// standings, the calls and the KPI are one number.
 ClassMethod SupplierOTIF() As %DynamicObject
 {
-    set out = {}, all = ..KpiBreakdown("SupplierOTIF", "supplier")
-    set it = all.%GetIterator()
-    while it.%GetNext(.name, .row) { do out.%Set(name, {"due":(row.base), "otif":(row.value)}) }
+    set out = {}, cube = ..KpiDefinition("SupplierOTIF").deepseeKpiSpec.cube
+    for pass = "due", "otif" {
+        set filter = "[due].[H1].[flag].&[Yes]"_$select(pass = "otif": ",[otif].[H1].[flag].&[Yes]", 1: "")
+        set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT {[Measures].[%COUNT]} ON 0, NON EMPTY [supplier].[H1].[name].Members ON 1 FROM ["_cube_"] %FILTER ("_filter_")", , .sc)
+        $$$ThrowOnError(sc)
+        for r = 1:1:rs.%GetRowCount() {
+            kill labels
+            do rs.%GetOrdinalLabel(.labels, 2, r)
+            set name = $get(labels(1)), row = out.%Get(name)
+            if '$isobject(row) set row = {"due":0, "otif":0} do out.%Set(name, row)
+            do row.%Set(pass, +rs.%GetOrdinalValue(1, r), "number")
+        }
+    }
     quit out
 }
 

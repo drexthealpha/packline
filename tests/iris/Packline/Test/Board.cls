@@ -12,8 +12,8 @@ Method TestBoardNumbers()
     do $$$AssertEquals(b.expiring.unitsExpired, 5091)
 }
 
-/// One figure reads the same on every screen: SCO's KPI SupplierOTIF (GET /kpis, its exact
-/// share beside SCO's rounded value), the board (GET /board: the supplier table, the call
+/// One figure reads the same on every screen: SCO's KPI SupplierOTIF (GET /kpis, SCO's own
+/// value, the share to one decimal), the board (GET /board: the supplier table, the call
 /// lines), and the IRIS BI tiles (GET /bi), all one decimal; so is the stock share.
 Method TestSameFigureOnEveryScreen()
 {
@@ -24,8 +24,7 @@ Method TestSameFigureOnEveryScreen()
     set o = kpi("SupplierOTIF")
     do $$$AssertEquals(o.raw_"/"_o.base, "1989/2455", "SCO's counts")
     do $$$AssertEquals($fnumber(o.exact, "", 1), "81.0", "exact share, one decimal")
-    do $$$AssertEquals(o.value, 82, "SCO's own value is rounded up")
-    do $$$AssertTrue(o.valueIs [ "rounded", "labelled as SCO's rounded value")
+    do $$$AssertEquals(o.value, "81.0", "SCO's own value is the same share")
     set b = ##class(Packline.Test.API).Call("GET", "/board", "", .code)
     set due = 0, otif = 0, it = b.suppliers.%GetIterator(), worst = ""
     while it.%GetNext(, .s) {

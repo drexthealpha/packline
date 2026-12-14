@@ -1,7 +1,7 @@
 {
   "name": "SupplierOTIF",
   "label": "Supplier OTIF (PO lines on time in full)",
-  "description": "PO lines due before today that arrived in full by the PO requested delivery date, as a share of all PO lines due",
+  "description": "Share of PO lines due before today that arrived in full by the PO requested delivery date, in percent to one decimal",
   "type": "DeepSee",
   "baseObject": "PurchaseOrderLine",
   "status": "Active",
@@ -11,10 +11,9 @@
   "deepseeKpiSpec": {
     "namespace": "SC",
     "cube": "PacklineSupplierOTIF",
-    "kpiMeasure": "%COUNT",
-    "valueType": "percentage",
-    "kpiConditions": ["[otif].[H1].[flag].&[Yes]"],
-    "baseConditions": ["[due].[H1].[flag].&[Yes]"],
+    "kpiMeasure": "otifPct",
+    "valueType": "raw",
+    "kpiConditions": ["[due].[H1].[flag].&[Yes]"],
     "kpiDimensions": [
       { "name": "supplier", "label": "Supplier", "cubeDimension": "[supplier].[H1].[name]" }
     ]
