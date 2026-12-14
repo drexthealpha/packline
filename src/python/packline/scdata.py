@@ -16,6 +16,7 @@ QUERIES = {
         ["uid", "SupplierId", "deliveredDateTime", "committedTimeOfArrival", "requestedTimeOfArrival",
          "estimatedTimeOfArrival", "Status", "CarrierID", "actualShipDate", "parcelTrackingNumber"]),
     "carriers": ("SELECT uid, name FROM SC_Data.Carrier", ["uid", "Name"]),
+    "locations": ("SELECT uid, name FROM SC_Data.Location", ["uid", "Name"]),
     "supplyShipmentLines": (
         "SELECT supplyShipmentId, purchaseOrderId, purchaseOrderLineId, quantityShipped"
         " FROM SC_Data.SupplyShipmentLine",

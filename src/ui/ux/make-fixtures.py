@@ -3,7 +3,8 @@ screenshots run without the SCO container.
 
 Each answer is made by the same `packline` code that Packline.API calls inside IRIS
 (Packline.Board, Packline.Humidity, Packline.Lots), on the contest CSV files and the NWS
-forecast recorded on 10 Dec 2026. The warehouse hour is fixed at 07:00 that morning.
+forecast recorded on 10 Dec 2026, replayed as the stack's recorded mode replays it: against
+the contest's week (mock/weather_mock.py), the warehouse hour at Fri 11 Dec, 07:00.
 
     python3 src/ui/ux/make-fixtures.py        (needs ./setup.sh --data-only once)
 """
@@ -20,7 +21,7 @@ from packline import alerts, board, csvdata, lots, plain, remap, weather, zones,
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
 ASOF = "2026-12-11"
-NOW = "2026-12-10T07:00"
+NOW = weather.CONTEST_NOW
 OUT = os.path.join(HERE, "fixtures")
 
 
@@ -62,19 +63,25 @@ def main():
     if not os.path.exists(os.path.join(sc, "salesOrders.csv")):
         remap.remap_dir(os.path.join(ROOT, "data", "dataset"), sc)
     data = csvdata.load(sc)
-    with open(os.path.join(ROOT, "tests", "fixtures", "nws-hourly-ctp-109-38-2026-12-10.json")) as f:
-        rows = weather.readings(json.load(f))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("weather_mock", os.path.join(ROOT, "mock", "weather_mock.py"))
+    mock = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mock)
+    recorded = mock.shifted(mock.load(mock.HOURLY))      # what the offline mock answers
+    rows = weather.readings(recorded)
+    issued = recorded["properties"].get("generatedAt")
     t = weather.DEFAULT_THRESHOLD
     since = NOW[:11] + "00:00"
 
     hum = weather.summary(rows, t, since=since)
     hum["state"] = alerts.state_at(rows, NOW, t)
     hum["now"] = NOW
+    hum.update(source="mock", issuedAt=issued)
     b = board.monday_board(data, ASOF, hum, zones=zones.summary(zones.generate(), t))
     sco_view(b)
     out = {"board": b}
     out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
-                       "rule": weather.rule(t), "source": "nws",
+                       "rule": weather.rule(t), "source": "mock", "issuedAt": issued,
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "spells": weather.damp_spells(rows, t, since=since)}
@@ -89,7 +96,7 @@ def main():
         for qty in (150, 500):
             plan = lots.pick_plan(inv, item, qty, ASOF)
             ans = dict(res, item=item, picked=plan["picked"], shortfall=plan["shortfall"],
-                       plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "packFirst")} for x in plan["picks"]])
+                       plan=[{k: x[k] for k in ("lotId", "expirationDate", "take", "onHand", "packFirst")} for x in plan["picks"]])
             if plan["shortfall"]:      # Packline.Board.ArrivalsJson on the stack
                 ans["arrivals"] = board.arrivals_for(data, item, ASOF, plan["shortfall"])
             out[f"lots/next?item={item}&qty={qty}&minDays=21"] = ans
@@ -109,7 +116,7 @@ def main():
                        "description": weather.issue_text(s, t), "severity": 1 if s["peak"] >= 80 else 2,
                        "objectType": "Location", "objectId": "LOC-WARE-001", "trigger": "WarehouseHumidityHigh",
                        "status": "open", "note": "", "closed": "", "owner": "Warehouse floor",
-                       "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors, cover candy and cookies."})
+                       "nextStep": "Before " + plain.at(s["start"]) + ": shut the dock doors; while receiving, use one door and shut it between trucks; cover candy and cookies."})
     for s in reversed(weather.outdoor_spells(rows, since=since)):
         issues.append({"uid": weather.outdoor_issue_uid(s), "kind": "outdoor",
                        "description": weather.outdoor_issue_text(s), "severity": weather.OUTDOOR_SEVERITY,
@@ -120,15 +127,15 @@ def main():
         issues.append({"uid": "EXP-" + lot["lotId"], "kind": "packFirst", "description": lots.issue_text(lot),
                        "severity": 3, "objectType": "ProductInventory", "objectId": lot["lotId"],
                        "trigger": "PacklinePackFirst", "status": "open", "note": "", "closed": "",
-                       "owner": "Pickers", "nextStep": f"Pick lot {lot['lotId'][:8]} of {lot['productId']} first.",
+                       "owner": "Pickers", "nextStep": f"Pick these {lot['productId']} units (SCO record {lot['lotId'][:8]}) first for store orders until {plain.day(lot['lastShipDate'])}.",
                        "productId": lot["productId"], "quantity": lot["quantity"],
                        "expirationDate": lot["expirationDate"]})
     # What SCO's KPI task raises for StockExpiringRate (issueKpi): one issue per lot that can
     # no longer go to stores, worded as Packline.API.Issues words it.
     for i, lot in enumerate(b["expiring"]["markdown"]):
         issues.append({"uid": f"KPI-{i + 1:04d}", "kind": "kpi",
-                       "description": f"Too late for stores, mark down: {lot['productId']} lot {lot['lotId'][:8]}, "
-                                      f"{plain.num(lot['quantity'])} units, expires {plain.day(lot['expirationDate'])}.",
+                       "description": f"Too late for stores, mark down: {lot['productId']}, {plain.num(lot['quantity'])} units "
+                                      f"(SCO record {lot['lotId'][:8]}), expires {plain.day(lot['expirationDate'])}.",
                        "severity": 2, "objectType": "ProductInventory", "objectId": lot["lotId"],
                        "trigger": "StockExpiringRate", "status": "open", "note": "", "closed": "",
                        "owner": "Sam", "nextStep": "Mark it down or use it locally. SCO closes this issue by itself once the lot is gone or expired.",

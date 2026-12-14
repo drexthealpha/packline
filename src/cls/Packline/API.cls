@@ -236,7 +236,7 @@ ClassMethod Issues() As %Status
                        "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
                        "closed":(rs.closeTime), "owner":"Sam", "nextStep":"Mark it down or use it locally. SCO closes this issue by itself once the lot is gone or expired."}
             if lot.%Next() {
-                set row.description = "Too late for stores, mark down: "_lot.productId_" lot "_$extract(rs.impactedObjectId, 1, 8)_", "_$fnumber(+lot.quantity, ",")_" units, expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_"."
+                set row.description = "Too late for stores, mark down: "_lot.productId_", "_$fnumber(+lot.quantity, ",")_" units (SCO record "_$extract(rs.impactedObjectId, 1, 8)_"), expires "_##class(Packline.Lots).Day($zdateh(lot.exp, 3))_"."
                 // The page groups the lot issues by expiry week, with a value and a mark-down order.
                 set row.productId = lot.productId, row.quantity = +lot.quantity, row.expirationDate = lot.exp
             }

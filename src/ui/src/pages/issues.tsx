@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
-import { CONTEST_TODAY, count, day, logged, money0 } from "@/lib/format"
+import { CONTEST_TODAY, count, day, logged, money0, recordId } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -58,18 +58,23 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
     const open = list.filter((i) => i.status !== "closed")
     const what = kind === "kpi" ? "too late for stores, still sellable" : "to pack first"
+    // The days its lots really have left (pack first stops at 30), not the whole 7-day bucket.
+    const left = list.map((i) => daysTo(i.expirationDate!, CONTEST_TODAY))
+    const [lo, hi] = [Math.max(Math.min(...left), Number(week.split("-")[0])), Math.min(Math.max(...left), Number(week.split("-")[1]))]
+    const span = lo === hi ? `${lo}` : `${lo}-${hi}`
     out.push({
       ...list[0],
       uid: `group:${key}`,
       kind,
       severity: Math.min(...list.map((i) => i.severity)),
       status: open.length ? "open" : "closed",
-      description: `${count(list.length, "lot")} ${what}, expiring in ${week} days: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
+      description: `${count(list.length, "lot")} ${what}, expiring in ${span} days: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
       objectType: "Week",
-      objectId: `${week} days`,
+      objectId: `${span} days`,
       nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
       note: "",
-      lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}, lot ${i.objectId.slice(0, 8)}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
+      // Each as the floor finds it: item, units, expiry; the SCO record id last (no lot numbers in the data).
+      lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)} (${recordId(i.objectId)})` })),
       units,
       value: total,
       week,
@@ -213,7 +218,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
           row.original.lots ? (
             <span>{row.original.objectId}</span>
           ) : row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
-            <span className="font-mono">lot {row.original.objectId.slice(0, 8)}</span>
+            <span className="font-mono">{recordId(row.original.objectId)}</span>
           ) : row.original.objectType === "Supplier" ? (
             <Link to={`/suppliers/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
               {row.original.objectId}

@@ -52,7 +52,7 @@ ClassMethod Next(item As %String, asof As %String, minDays As %Integer = 21, qty
             if need > 0 {
                 set take = $select(need < lot.quantity: need, 1: lot.quantity)
                 do plan.%Push({"lotId":(lot.lotId), "expirationDate":(lot.expirationDate), "take":(take),
-                               "packFirst":(state = "alert")})
+                               "onHand":(lot.quantity), "packFirst":(state = "alert")})
                 set need = need - take, picked = picked + take
             }
             if (res.lot '= "") && (need <= 0) quit
@@ -105,11 +105,11 @@ ClassMethod RaiseAlertIssues(asof As %String = {$get(^Packline("AsOf"), "2026-12
         set uid = "EXP-"_rs.uid
         continue:##class(Packline.Humidity).IssueExists(uid)
         // Same words as packline.lots.issue_text: plain dates, thousands separators.
-        set text = "Pack first: "_rs.productId_" lot "_$extract(rs.uid, 1, 8)_", "_$fnumber(+rs.quantity, ",")_" units. Expires "
+        set text = "Pack first: "_rs.productId_", "_$fnumber(+rs.quantity, ",")_" units (SCO record "_$extract(rs.uid, 1, 8)_"). Expires "
             _..Day($zdateh(rs.exp, 3))_"; ships to stores until "_..Day($zdateh(lot.lastShipDate, 3))_"."
         // No Business KPI stands behind this rule: raised as an API issue, as the Do first lines are.
         set sc = ##class(Packline.Humidity).NewIssue(uid, text, 3, "ProductInventory", rs.uid, "PacklinePackFirst",
-            "Pickers", "Pick lot "_$extract(rs.uid, 1, 8)_" of "_rs.productId_" first for store orders until "_..Day($zdateh(lot.lastShipDate, 3))_".", "", "API")
+            "Pickers", "Pick these "_rs.productId_" units (SCO record "_$extract(rs.uid, 1, 8)_") first for store orders until "_..Day($zdateh(lot.lastShipDate, 3))_".", "", "API")
         if $$$ISERR(sc) quit
         set raised = raised + 1
     }

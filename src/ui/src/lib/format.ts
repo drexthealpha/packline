@@ -106,5 +106,13 @@ export function span(start: string, end: string): string {
   return `${day(start)} ${start.slice(11, 16)} to ${day(end)} ${end.slice(11, 16)}`
 }
 
-/** Lot and order ids are UUIDs: the first block is enough to find it on the shelf. */
+/** Order, PO and shipment ids are UUIDs: the first block is enough to name one. */
 export const shortId = (id: string) => id.slice(0, 8)
+
+/** A stock row's id is SCO's record id, not a lot number (the data has none): said as such.
+ * The floor finds the case by item, expiry date, quantity and site. */
+export const recordId = (id: string) => `SCO record ${id.slice(0, 8)}`
+export const NO_LOT_NUMBERS = "The data has no lot numbers: find the case by item, expiry date and quantity. The SCO record ID is for SCO only."
+
+/** The end of the plan's week, the day owed POs are due by: asof + 7 days ("Fri 18 Dec"). */
+export const weekEnd = (asof: string, days = 7) => day(new Date(Date.parse(asof) + days * 864e5).toISOString())

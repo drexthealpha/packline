@@ -109,7 +109,7 @@ def pick_plan(inventory, product_id, qty, asof, window=SHIP_WINDOW_DAYS, locatio
             continue
         take = min(need, lot["quantity"])
         picks.append({"lotId": lot["lotId"], "expirationDate": lot["expirationDate"], "take": take,
-                      "packFirst": lot["state"] == "alert"})
+                      "onHand": lot["quantity"], "packFirst": lot["state"] == "alert"})
         need -= take
     return {"productId": product_id, "requested": float(qty), "picked": float(qty) - max(need, 0.0),
             "shortfall": max(need, 0.0), "picks": picks}
@@ -163,7 +163,7 @@ def reached_alert(inventory, asof):
 def issue_text(lot):
     """The SCO issue for one lot to pack first (Packline.Lots.RaiseAlertIssues writes the same)."""
     from . import plain
-    return (f"Pack first: {lot['productId']} lot {lot['lotId'][:8]}, {plain.num(lot['quantity'])} units. "
+    return (f"Pack first: {lot['productId']}, {plain.num(lot['quantity'])} units (SCO record {lot['lotId'][:8]}). "
             f"Expires {plain.day(lot['expirationDate'])}; ships to stores until {plain.day(lot['lastShipDate'])}.")
 
 

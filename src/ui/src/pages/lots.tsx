@@ -43,7 +43,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, lineDone, offline, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
-import { count, day, shortId, units } from "@/lib/format"
+import { NO_LOT_NUMBERS, count, day, recordId, shortId, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
 function NextLotCard({ item, b }: { item: string; b: Board }) {
@@ -58,17 +58,19 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
       {(offline || data) &&
         (lot ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-3" data-user-content>
-            <Fact icon={Hash} label="Lot" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
+            {/* What the floor can match on a case first: expiry, quantity, site. */}
             <Fact icon={CalendarX2} label="Expires" value={day(lot.expirationDate)} />
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
             <Fact icon={Hourglass} label="Ships to stores until" value={day(lot.lastShipDate)} />
+            <Fact icon={Hash} label="SCO record" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />
               <span className="text-muted-foreground flex items-center gap-1">
-                <MapPin className="size-5" aria-hidden /> {lot.location}
+                <MapPin className="size-5" aria-hidden /> {b.sites?.[lot.location] ?? lot.location}
               </span>
               {lot.state === "alert" && <span>Expires within 30 days.</span>}
             </div>
+            <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>
           </div>
         ) : (
           <Alert variant="destructive">
@@ -85,21 +87,21 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
           <Table aria-label="Skipped lots" data-user-content>
             <TableHeader>
               <TableRow>
-                <TableHead>Lot</TableHead>
                 <TableHead>Expires</TableHead>
                 <TableHead className="text-right">Qty</TableHead>
                 <TableHead>Why</TableHead>
+                <TableHead>SCO record</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.skipped.map((l) => (
                 <TableRow key={l.lotId}>
-                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                   <TableCell>{day(l.expirationDate)}</TableCell>
                   <TableCell className="text-right">{units(l.quantity)}</TableCell>
                   <TableCell>
                     <LotStateBadge state={l.state} reason={l.reason} />
                   </TableCell>
+                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -220,7 +222,7 @@ function PickPlan({ item }: { item: string }) {
             <Alert>
               <CircleCheckBig />
               <AlertTitle>Covered from {count(plan.plan.length, "lot")}</AlertTitle>
-              <AlertDescription>Take them in this order.</AlertDescription>
+              <AlertDescription>Take them in this order: each by its expiry date and quantity on hand.</AlertDescription>
             </Alert>
           )}
           {/* Its own scroll box: text at 200% scrolls the table, never the page. */}
@@ -230,20 +232,22 @@ function PickPlan({ item }: { item: string }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>#</TableHead>
-                  <TableHead>Lot</TableHead>
                   <TableHead>Expires</TableHead>
                   <TableHead className="text-right">Take</TableHead>
+                  <TableHead className="text-right">Of</TableHead>
                   <TableHead>Note</TableHead>
+                  <TableHead>SCO record</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {plan.plan.map((p, i) => (
                   <TableRow key={p.lotId}>
                     <TableCell>{i + 1}</TableCell>
-                    <TableCell className="font-mono">{shortId(p.lotId)}</TableCell>
                     <TableCell>{day(p.expirationDate)}</TableCell>
                     <TableCell className="text-right font-medium">{units(p.take)}</TableCell>
+                    <TableCell className="text-right">{p.onHand != null ? units(p.onHand) : ""}</TableCell>
                     <TableCell>{p.packFirst ? <LotStateBadge state="alert" /> : null}</TableCell>
+                    <TableCell className="font-mono">{shortId(p.lotId)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -299,7 +303,7 @@ function WriteOff({ b }: { b: Board }) {
   const preview = !!useAsOf()
   const done = !preview && b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks))
   const copy = () => {
-    const text = b.writeOff.map((l) => `${l.name}\tlot ${shortId(l.lotId)}\texpired ${day(l.expirationDate)}\t${units(l.quantity)}`).join("\n")
+    const text = b.writeOff.map((l) => `${l.name}\texpired ${day(l.expirationDate)}\t${units(l.quantity)} units\t${b.sites?.[l.location] ?? l.location}\t${recordId(l.lotId)}`).join("\n")
     navigator.clipboard?.writeText(text).then(
       () => toast.success(`Pull list copied: ${count(b.writeOff.length, "lot")}`),
       () => toast.error("Could not copy: select the rows instead"),
@@ -336,26 +340,31 @@ function WriteOff({ b }: { b: Board }) {
         {b.writeOff.length === 0 ? (
           <EmptyState icon={PackageCheck} title="Nothing expired on the shelf" />
         ) : (
+          <>
+          <p className="text-muted-foreground mb-2" data-user-content>
+            All at {[...new Set(b.writeOff.map((l) => b.sites?.[l.location] ?? l.location))].join(", ")}. {NO_LOT_NUMBERS}
+          </p>
           <Table aria-label="Expired lots to pull" data-user-content>
             <TableHeader>
               <TableRow>
                 <TableHead>Item</TableHead>
-                <TableHead>Lot</TableHead>
                 <TableHead>Expired</TableHead>
                 <TableHead className="text-right">Qty</TableHead>
+                <TableHead>SCO record</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {b.writeOff.map((l) => (
                 <TableRow key={l.lotId}>
                   <TableCell>{l.name}</TableCell>
-                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                   <TableCell>{day(l.expirationDate)}</TableCell>
                   <TableCell className="text-right font-medium">{units(l.quantity)}</TableCell>
+                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
+          </>
         )}
       </CardContent>
     </Card>
@@ -385,7 +394,10 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
           {due.slice(0, 4).map((p) => (
             <li key={p.productId}>
               <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
-                {p.name}, lot {shortId(p.lot!.lotId)}, {units(p.lot!.quantity)} units: ships until {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}
+                <span className="grid">
+                  <span>{p.name}: ships until {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}</span>
+                  <span className="text-muted-foreground">{units(p.lot!.quantity)} units expiring {day(p.lot!.expirationDate)}, {recordId(p.lot!.lotId)}</span>
+                </span>
               </Button>
             </li>
           ))}
