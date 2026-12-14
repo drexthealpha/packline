@@ -39,6 +39,58 @@ Method TestUserThroughTheGateway()
     do $$$AssertEquals(..Get("/packline/board", "superuser", "SYS"), 200, "superuser still works")
 }
 
+/// Both write actions over curl with Basic auth as the user from packline.env, as the
+/// README shows them: the request goes on to SCO's REST API as that user, and SCO keeps the
+/// result. Done closes the line's issue (SCO's closeissue); a call with a new date writes the
+/// PO's committed date and closes the supplier's call line. Each answer is 200 and says what
+/// SCO now keeps. (The base class puts the issues and the date back.)
+Method TestWritesWithBasicAuth()
+{
+    do ..Env(.user, .pw)
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
+    set uid = ""
+    for i = 0:1:b.actionItems.%Size() - 1 { set a = b.actionItems.%Get(i) if a.kind = "pull" set uid = a.uid }
+    do $$$AssertTrue(uid '= "", "the plan has the pull card")
+    quit:uid=""
+    do ##class(Packline.Actions).Undo(uid)
+    kill ^Packline("SCOVia")
+    set out = ..Post("/packline/issues/"_uid_"/done", {}, user, pw, .code)
+    do $$$AssertEquals(code, 200, "Done as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
+    do $$$AssertEquals($extract($get(^Packline("SCOVia")), 1, 4), "REST", "it went through SCO's REST API as "_user)
+    &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(status, "closed", "SCO closed "_uid)
+    do $$$AssertEquals(note, "Done in Packline by "_user, "with the note")
+    do $$$AssertEquals($select($isobject(out): out.status, 1: ""), "closed", "the answer says closed")
+    // A call with a new date for PO 9c2e279b (Prairie Crunch, SUP-0005), as README step 4.
+    do ##class(Packline.Actions).Undo("DO-2026-12-11-call-SUP-0005")
+    set out = ..Post("/packline/suppliers/SUP-0005/call", {"ref":"9c2e279b", "date":"2026-12-18", "note":"test"}, user, pw, .code)
+    do $$$AssertEquals(code, 200, "call as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
+    &sql(SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') INTO :d FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH '9c2e279b')
+    do $$$AssertEquals(d, "2026-12-18", "SC_Data: the PO's new committed date")
+    &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    do $$$AssertEquals(status, "closed", "SCO closed the call line")
+    if $isobject(out) {
+        do $$$AssertEquals(out.status, "closed", "the answer says the call is logged")
+        do $$$AssertEquals(out.savedInSco.value, "2026-12-18", "and what SCO kept")
+    }
+}
+
+/// A POST with a JSON body through the web gateway with Basic auth: the parsed answer (or its
+/// text) and the HTTP status in code.
+ClassMethod Post(path As %String, body As %DynamicObject, user As %String, pw As %String, Output code As %Integer)
+{
+    set req = ##class(%Net.HttpRequest).%New(), code = 0
+    set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80), req.Timeout = 60
+    set req.Username = user, req.Password = pw, req.ContentType = "application/json"
+    do req.EntityBody.Write(body.%ToJSON())
+    quit:$$$ISERR(req.Post(path)) ""
+    set code = req.HttpResponse.StatusCode, text = ""
+    if $isobject(req.HttpResponse.Data) { while 'req.HttpResponse.Data.AtEnd { set text = text_req.HttpResponse.Data.Read(32000) } }
+    else { set text = req.HttpResponse.Data }
+    try { set out = ##class(%DynamicObject).%FromJSON(text) } catch { set out = text }
+    quit out
+}
+
 /// PACKLINE_USER and PACKLINE_PASSWORD from packline.env (defaults sam, packline-demo).
 ClassMethod Env(Output user As %String, Output pw As %String)
 {

@@ -215,7 +215,7 @@ ClassMethod CloseOnce(uid As %String, note As %String) As %Status [ Private ]
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.KPI.IssueApiImpl).CloseIssue(uid, {"comment":(note)}, .code)
-    if $get(code) >= 400 quit $$$ERROR($$$GeneralError, "SCO did not close "_uid_": "_$select($isobject(res):res.%ToJSON(), 1:code))
+    if $get(code) >= 400 quit $$$ERROR($$$GeneralError, "SCO did not close "_uid_": "_..Reason($select($isobject(res): res, 1: code)))
     quit $$$OK
 }
 
@@ -305,7 +305,7 @@ ClassMethod ReopenIssue(uid As %String) As %Status
 
 ClassMethod RestStatus(code As %Integer, res) As %Status [ Private ]
 {
-    if code >= 400 quit $$$ERROR($$$GeneralError, "SCO answered "_code_": "_$select($isobject(res): res.%ToJSON(), 1: $extract(res, 1, 300)))
+    if code >= 400 quit $$$ERROR($$$GeneralError, "SCO answered "_code_": "_..Reason(res))
     if $isobject(res) && res.%IsA("%DynamicObject") && (res.Status = "Error") quit $$$ERROR($$$GeneralError, "SCO: "_res.Message)
     quit $$$OK
 }
@@ -313,12 +313,32 @@ ClassMethod RestStatus(code As %Integer, res) As %Status [ Private ]
 ClassMethod Status(res) As %Status [ Private ]
 {
     if $isobject(%response) && (+%response.Status >= 400) {
-        quit $$$ERROR($$$GeneralError, "SCO answered "_%response.Status_": "_$select($isobject(res):res.%ToJSON(), 1:$get(res)))
+        quit $$$ERROR($$$GeneralError, "SCO answered "_+%response.Status_": "_..Reason($get(res)))
     }
     if $isobject(res) && res.%IsA("%DynamicObject") && (res.Status = "Error") {
         quit $$$ERROR($$$GeneralError, "SCO: "_res.Message)
     }
     quit $$$OK
+}
+
+/// SCO's reason in one line, from its error answer ({"summary"}, {"errors": [{"error"}]} or
+/// {"Message"}), not the raw JSON.
+ClassMethod Reason(res) As %String
+{
+    if $isobject(res) && res.%IsA("%DynamicObject") {
+        set t = res.summary
+        if (t = "") && $isobject(res.errors) && res.errors.%Size() set t = res.errors.%Get(0).error
+        if t = "" set t = res.Message
+        if t = "" set t = res.%ToJSON()
+    } elseif $isobject(res) {
+        set t = res.%ToJSON()
+    } else {
+        set t = res
+    }
+    set t = $zstrip(t, "<>W")
+    // "ERROR #8730: Requested resource not available." reads as its words alone.
+    if t ? 1"ERROR #"1.N1": ".E set t = $piece(t, ": ", 2, *)
+    quit $extract($zstrip(t, ">", "."), 1, 300)
 }
 
 }

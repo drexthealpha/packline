@@ -49,9 +49,11 @@ After a fresh `./setup.sh`:
 1. **Plan**: card 1 reads "82 store orders are late". **Short on the shelf** below reads
    "104 short now", "4,380 on the way", "91% likely in today".
 2. On card 2 (pull expired stock), tap **Done**. Reload: it stays done, because SCO closed its issue.
+   By curl: `curl -u sam:packline-demo -X POST localhost:52773/packline/issues/DO-2026-12-11-pull/done`
 3. **Issues**: it is closed there. SCO also raised one issue per lot to mark down or pick first.
 4. **Suppliers**: on Prairie Crunch Snacks tap **Call**. Give PO 9c2e279b a new date and tap
-   **Log the call**: the row says "Called".
+   **Log the call**: the row says "Called". By curl:
+   `curl -u sam:packline-demo -d '{"ref":"9c2e279b","date":"2026-12-17"}' -H 'Content-Type: application/json' localhost:52773/packline/suppliers/SUP-0005/call`
 5. **Check that date in SCO.** Pages show an id's first 8 characters; use the full id, or
    `%STARTSWITH` in SQL (`uid = '9c2e279b'` finds nothing):
 

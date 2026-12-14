@@ -333,7 +333,7 @@ ClassMethod SupplierCall(id As %String) As %Status
         set sc = ##class(Packline.SCO).Redate(id, body.ref, body.date, .what, .saved)
         if $$$ISERR(sc) {
             set text = $system.Status.GetErrorText(sc)
-            if text [ "no open PO" { do ..Fail(..#HTTP400BADREQUEST, $piece(text, ": ", 2, *)) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the new date: "_text) }
+            if text [ "no open PO" { do ..Fail(..#HTTP400BADREQUEST, $piece(text, ": ", 2, *)) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the new date: "_$piece(text, ": ", 2, *)_". No call was logged.") }
             quit $$$OK
         }
         set note = $zstrip(note_$select(note = "": "", 1: " ")_"New date "_$zdate(d, 11)_" "_$piece($zdate(d, 2), " ", 1, 2)_" for "_what_", saved in SCO.", "<>W")
@@ -582,14 +582,26 @@ ClassMethod NoRoute(url As %String, method As %String) As %Boolean
 /// already, so that is a 500).
 ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %DynamicObject = "") As %Status [ Private ]
 {
+    // What SCO now keeps for the issue, any kind (the mark-down lot issues SCO's KPI raises too),
+    // read back after the change, so the answer says what was saved even when a step failed.
+    set status = "", note = ""
+    &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
+    if SQLCODE set status = "", note = ""
     if $$$ISERR(sc) {
-        do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the change: "_$system.Status.GetErrorText(sc))
+        set why = $zstrip($piece($system.Status.GetErrorText(sc), ": ", 2, *), ">", ".")
+        set now = $select(status = "": "is not in SCO", 1: "is "_status_" in SCO")
+        if $isobject(saved) {
+            set text = "The new date "_saved.value_" was saved in SCO ("_saved.object_" "_$extract(saved.uid, 1, 8)_", "_saved.field_"), but the call was not logged: "_why_". The call issue "_now_"."
+        } else {
+            set text = "SCO did not take the change: "_why_". The issue "_now_"."
+        }
+        set %response.Status = ..#HTTP500INTERNALSERVERERROR
+        set out = {"error":(text), "uid":(uid), "status":(status)}
+        if $isobject(saved) set out.savedInSco = saved
+        write out.%ToJSON()
         quit $$$OK
     }
-    // What SCO now keeps for the issue, any kind (the mark-down lot issues SCO's KPI raises too).
-    set status = want, note = ""
-    &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
-    if SQLCODE set status = want, note = ""
+    if status = "" set status = want
     set out = {"uid":(uid), "status":(status), "note":(note)}
     if $isobject(saved) set out.savedInSco = saved
     write out.%ToJSON()

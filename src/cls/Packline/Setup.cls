@@ -209,10 +209,12 @@ ClassMethod WebApps(ns As %String) As %Status
 }
 
 /// The resources Packline's own role holds: the SC database (the data and Packline's code
-/// both live there), IRIS's temporary database, and SCO's data and BI APIs (issues, purchase
-/// orders, KPI values, close issue). No portal, no development, no other namespace. Users()
-/// adds SCO's two SQL roles for its dictionary and KPIs, and SQL rights on SC_Data and Packline.
-Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RU";
+/// both live there), IRIS's temporary database, and SCO's data and BI APIs. SC_BI_API needs
+/// W because SCO's POST /closeissue/:uid checks SC_BI_API:WRITE (Done and a logged call both
+/// close an issue); R reads KPI values, U runs the damp-air issue analysis. No portal, no
+/// development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
+/// KPIs, and SQL rights on SC_Data and Packline.
+Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_BI_API:RWU";
 
 /// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
 /// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new
