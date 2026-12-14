@@ -396,6 +396,20 @@ export async function signOut(): Promise<void> {
   setSignedOut(true)
 }
 
+// One check before the first request: a page opened without a sign-in (a typed address, a
+// bookmark) shows the form without asking the API for data first, so no 401 reaches the
+// browser's console. The page paints at once; only its data waits for this answer.
+let session: Promise<void> | undefined
+function sessionChecked(): Promise<void> {
+  session ??= fetch("me", { credentials: "same-origin" })
+    .then((r) => (r.ok ? (r.json() as Promise<{ user?: string }>) : null))
+    .then((b) => {
+      if (b && !b.user) setSignedOut(true)
+    })
+    .catch(() => undefined)
+  return session
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (offline) {
     if (path === "board") return window.BOARD as T
@@ -404,6 +418,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     if (detail) return detail as T
     throw new OfflineError(path.startsWith("lots") ? "The live lot lookup" : "This view")
   }
+  await sessionChecked()
+  if (signedOut) throw new Error("Sign in first.")
   // Relative to /packline/: the page and the API share one web application.
   const res = await fetch(path, { credentials: "same-origin", ...init })
   const text = await res.text()

@@ -45,6 +45,8 @@ export function serve(port = 0) {
         return m[2] === "call" ? void setTimeout(answer, 300) : answer()
       }
     }
+    // Who is signed in: the screens are checked as Sam.
+    if (path === "me") return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ user: "sam" }))
     const key = path + url.search
     const body = API[key] ?? API[path]
     res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" })

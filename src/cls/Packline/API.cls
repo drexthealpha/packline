@@ -3,7 +3,7 @@
 ///   GET  /suppliers, /lots/PART004, ...      from a browser: sent on to /#/suppliers, the page (ToPage)
 ///   GET  /assets/<file>                      their script and style files (src/web/assets)
 ///   POST /signin {"user", "password"}        sign the browser's session in (the page's own form); POST /signout
-///   GET  /me                                 who is signed in
+///   GET  /me                                 who is signed in ("" when nobody)
 ///   GET  /info                               routes and snapshot date
 ///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2 (minDays: the ship rule in Settings)
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
@@ -78,7 +78,7 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
         set pContinue = 0
     } elseif ..NoRoute(pUrl, pMethod) {
         set pContinue = 0
-    } elseif ($username = "UnknownUser") && '((pUrl = "/") || ($extract(pUrl, 1, 8) = "/assets/") || (pUrl = "/signin")) {
+    } elseif ($username = "UnknownUser") && '((pUrl = "/") || ($extract(pUrl, 1, 8) = "/assets/") || (pUrl = "/signin") || (pUrl = "/me")) {
         set pContinue = 0
         do ..Fail(..#HTTP401UNAUTHORIZED, "Sign in first.")
     }
@@ -114,10 +114,11 @@ ClassMethod SignOut() As %Status
     quit $$$OK
 }
 
-/// Who is signed in (401 when nobody: OnPreDispatch).
+/// Who is signed in: {"user": ""} when nobody, so the page asks this first and shows its
+/// sign-in form without a 401 in the browser's console.
 ClassMethod Me() As %Status
 {
-    write {"user":($username)}.%ToJSON()
+    write {"user":($select($username = "UnknownUser": "", 1: $username))}.%ToJSON()
     quit $$$OK
 }
 
