@@ -99,6 +99,9 @@ def test_every_place_names_the_temperature_the_fit_computes():
     cool = plain.num(fit.typical_c(fits, weather.WAREHOUSE_TEMP_C), 1)
     setting = plain.num(weather.WAREHOUSE_TEMP_C, 1)
     kpi = json.load(open(os.path.join(ROOT, "kpi", "WarehouseHumidityHigh.json")))["description"]
-    assert f"chocolate room, {cool} C" in kpi and f"the {setting} C setting" in kpi
+    assert f"warmed to the chocolate room, {cool} C" in kpi and f"{setting} C" not in kpi
+    # Kept short: with a 200-character description SCO CE 2026.1-1.7.3's KPI task raised no
+    # damp-air issue at all; with this one it raises one per spell.
+    assert len(kpi) <= 120
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     assert f"chocolate room {cool} °C" in readme
