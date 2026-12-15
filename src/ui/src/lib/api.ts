@@ -86,7 +86,7 @@ export type Supplier = {
   /** Where the OTIF counts come from: SCO's SupplierOTIF KPI on the stack. */
   otifSource?: string
   /** The last call logged in SCO (a closed call issue). */
-  lastCall?: { when: string | null; note: string | null } | null
+  lastCall?: { when: string | null; loggedAt?: string | null; note: string | null } | null
   /** Every order the call asks about has an answer today: Monday's call line for it is closed. */
   called?: boolean
   /** Orders the call asks about (POs owed this week, shipments past their PO date), and how many have an answer today. */

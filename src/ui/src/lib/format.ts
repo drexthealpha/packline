@@ -100,6 +100,8 @@ export function when(iso: string | null | undefined): string {
  * "Thu 10 Dec" (as many days before the contest's today as before the real today). */
 export function logged(iso: string | null | undefined): string {
   if (!iso) return ""
+  // A day already on the pages' calendar (a call's "when"): today, or that day.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso === TODAY ? "today" : day(iso)
   const d = local(iso)
   if (!d) return iso
   const back = Math.round((Date.parse(local(new Date())!.slice(0, 10)) - Date.parse(d.slice(0, 10))) / 864e5)

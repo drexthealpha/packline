@@ -12,6 +12,7 @@ Class Packline.Board
 ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String [ Language = python ]
 {
     import json
+    import re
     import iris
     from packline import alerts, board, scdata, weather, zones
 
@@ -119,7 +120,11 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             calls = [dict(v, uid=k) for k, v in status.items() if v.get("status") == "closed"
                      and (k.endswith("-call-" + s["supplierId"]) or k.startswith("CALL-") and ("-" + s["supplierId"] + "-") in k)]
             calls.sort(key=lambda c: c.get("closed") or "")
-            s["lastCall"] = {"when": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None
+            # "when" is Packline's day the call was logged on (its line's uid holds it: DO-<day>-
+            # call-..., CALL-<day>-...), as every page counts days; "loggedAt", the server's clock.
+            s["lastCall"] = ({"when": re.search(r"\d{4}-\d{2}-\d{2}", calls[-1]["uid"]).group(0)
+                              if re.search(r"\d{4}-\d{2}-\d{2}", calls[-1]["uid"]) else today,
+                              "loggedAt": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None)
             # One rule for "who to call" on Monday and Suppliers: called today, every order it
             # asks about answered (its call line closed); a supplier with no call line, called.
             line = status.get("DO-" + today + "-call-" + s["supplierId"])
