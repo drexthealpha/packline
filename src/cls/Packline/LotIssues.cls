@@ -51,7 +51,7 @@ ClassMethod HoldSco() As %Boolean
 {
     set id = $order(^Packline("HeldScoTask", ""), 1, since)
     if id '= "" {
-        quit:$system.SQL.Functions.DATEDIFF("mi", since, $zdatetime($horolog, 3)) < 15 0
+        quit:($system.SQL.Functions.DATEDIFF("mi", since, $zdatetime($horolog, 3)) < 15) 0
         try { do ##class(Packline.Setup).ReleaseScoTasks() } catch { quit }
     }
     try { set sc = ##class(Packline.Setup).HoldScoTasks() } catch { set sc = $$$ERROR($$$GeneralError, "no right to suspend a task") }
