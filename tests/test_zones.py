@@ -160,3 +160,14 @@ def test_the_feed_says_sample_until_real_readings_come():
     assert zones.summary(rows)["feed"] == {"state": "sample", "yours": 0, "rows": len(rows), "last": None}
     assert zones.summary(rows, yours=1, last="2026-12-15 10:00")["feed"]["state"] == "mixed"
     assert zones.feed_state(rows, len(rows)) == "yours"
+
+
+def test_a_reading_sent_without_a_temperature_is_summed_up():
+    """The README's Task 3 readings carry no temperature: SC_Data.ZoneReading then holds NULL,
+    which Embedded Python reads as "". The Weather page's summary still answers, with no
+    temperature for that zone's last reading."""
+    rows = zones.generate()
+    sent = [{"uid": f"CANDY-202612110{h}", "zoneId": "CANDY", "zoneName": "Candy aisle", "locationId": zones.LOCATION,
+             "readingTime": f"2026-12-11 0{h}:00", "relativeHumidity": 72, "temperatureC": ""} for h in (8, 9)]
+    z = next(z for z in zones.summary(rows + sent, yours=2)["zones"] if z["zoneId"] == "CANDY")
+    assert z["last"]["tempC"] is None and z["last"]["rh"] == 72

@@ -79,11 +79,13 @@ ClassMethod SwitchForecast(to As %String, Output changes As %DynamicObject) As %
     set ^Packline("WeatherBase") = new
     set sc = ..Check(, .changes)
     if $$$ISERR(sc) || ($get(^Packline("WeatherHours", ..Home())) = 0) {
-        set why = $select($$$ISERR(sc): $system.Status.GetErrorText(sc), 1: "no hours came back")
+        // The raw reason goes to the event log (the Weather page's hourly check counts it);
+        // Sam gets one plain sentence.
+        do ##class(Packline.ProductionErrors).LogFetchError($select($$$ISERR(sc): $system.Status.GetErrorText(sc), 1: "the weather source answered with no hours"))
         do ..DropForecast()
         set ^Packline("WeatherBase") = was
         do ..Check(, .changes)
-        quit $$$ERROR($$$GeneralError, $select(to = "live": "The live forecast could not be fetched", 1: "The recorded forecast could not be read")_" ("_why_"). Still using the "_$select(was = "": "live", 1: "recorded")_" forecast.")
+        quit $$$ERROR($$$GeneralError, $select(to = "live": "The live forecast could not be fetched: the weather site did not answer", 1: "The recorded forecast could not be read")_". Still using the "_$select(was = "": "live", 1: "recorded")_" forecast.")
     }
     quit $$$OK
 }
@@ -131,7 +133,7 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
         # The outdoor hour SCO holds for a reading's hour (the forecast in use), else the recorded one.
         for t, c in iris.sql.exec("SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
                                   "FROM SC_Data.WeatherReading WHERE locationId = ?", loc):
-            if c is not None:
+            if c not in (None, ""):         # SQL NULL reads as ""
                 outdoor[t.replace(" ", "T")] = float(c)
     out = json.dumps(fit.zone_fits(sensors, outdoor))
     g["Fit", loc] = out

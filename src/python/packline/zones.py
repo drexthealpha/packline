@@ -152,7 +152,8 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
         lr = rs[-1]
         zones.append({"zoneId": zid, "name": rs[0]["zoneName"], "stores": stored.get(zid, ""), "storage": storage,
                       "readings": len(rs), "last": {"time": hourly[-1]["time"], "rh": int(lr["relativeHumidity"]),
-                                                   "tempC": float(lr["temperatureC"])},
+                                                   # A sensor may send no temperature (SQL NULL reads as "").
+                                                   "tempC": None if lr.get("temperatureC") in (None, "") else float(lr["temperatureC"])},
                       "hoursDamp": sum(1 for h in hourly if h["inRH"] >= threshold),
                       "peak": max(h["inRH"] for h in hourly), "spells": spells})
         first = min(first or hourly[0]["time"], hourly[0]["time"])

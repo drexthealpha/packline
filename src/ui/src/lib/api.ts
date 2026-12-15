@@ -332,7 +332,7 @@ export type Zone = {
   stores: string
   storage: boolean
   readings: number
-  last: { time: string; rh: number; tempC: number }
+  last: { time: string; rh: number; tempC: number | null }
   hoursDamp: number
   peak: number
   spells: ZoneSpell[]

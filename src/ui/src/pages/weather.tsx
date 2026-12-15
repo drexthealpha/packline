@@ -295,7 +295,7 @@ export default function WeatherPage() {
                         <span className="text-muted-foreground block text-sm">{z.stores}</span>
                       </TableCell>
                       <TableCell className="text-right">
-                        {z.last.rh}%<span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>
+                        {z.last.rh}%{z.last.tempC != null && <span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>}
                       </TableCell>
                       <TableCell className="text-right">{z.hoursDamp}</TableCell>
                       <TableCell className="whitespace-normal">
