@@ -74,8 +74,8 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       objectId: `${span} days`,
       nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
       note: "",
-      // Each as the floor finds it: item, units, expiry; the SCO record id last (no lot numbers in the data).
-      lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)} (${recordId(i.objectId)})` })),
+      // Each as the floor finds it: item, units, expiry (no lot numbers in the data; the SCO record is on Lots).
+      lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
       units,
       value: total,
       week,
@@ -234,7 +234,10 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
           row.original.lots ? (
             <span>{row.original.objectId}</span>
           ) : row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
-            <span className="font-mono">{recordId(row.original.objectId)}</span>
+            <details>
+              <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+              <span className="font-mono">{recordId(row.original.objectId)}</span>
+            </details>
           ) : row.original.objectType === "Supplier" ? (
             <Link to={`/suppliers/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
               {row.original.objectId}

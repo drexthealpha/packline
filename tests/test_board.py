@@ -135,8 +135,11 @@ def test_action_items_match_the_sentences(data):
     # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
     # arrivals cover is an info line, not a line to act on.
     assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
-    assert b["covered"] == ["104 Candy Canes (12 ct) short now; 94% likely in by Sat 12 Dec, so no extra order. "
-                            "Separately, one shipment from Cocoa Ridge Chocolatiers is 1 day late: ask on that call."]
+    # One story with the late-orders card (the 31 orders that wait) and the call card (the
+    # late delivery it chases): short now, on the way, so no extra order.
+    assert b["covered"] == ["104 Candy Canes (12 ct) short now and 31 late store orders wait on them; 94% likely in "
+                            "by Sat 12 Dec, so no extra order. One delivery on the way, from Cocoa Ridge Chocolatiers, "
+                            "is 1 day late: ask for a firm date on that call."]
     calls = [a["ref"] for a in b["actionItems"] if a["kind"] == "call"]
     assert calls and all(r.startswith("SUP-") for r in calls)
 
@@ -477,7 +480,20 @@ def test_late_orders_say_what_holds_them_up(data):
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
-                                "Candy Canes (12 ct). Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec.")
+                                "Candy Canes (12 ct), which are on the way: no extra order. "
+                                "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec.")
+
+
+def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
+    """The plan's damp card and the Issues page show one severity for a spell: the one its SCO
+    issue gets (zones.spell_issue, from issues.damp_severity): a High badge on both."""
+    from packline import weather, zones
+    hum = weather.summary(weather.readings(weather_payload))
+    b = board.monday_board(data, "2026-12-11", hum)
+    sp = hum["spells"][0]
+    sco = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"))["severity"]
+    card = next(c for c in b["cards"] if c["kind"] == "damp")
+    assert card["severity"] == sco == (1 if sp["peak"] >= 80 else 2)
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):

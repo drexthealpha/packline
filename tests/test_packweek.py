@@ -105,7 +105,7 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     assert "5b2b1e26" not in text and "this week:" not in text
     # Covered by what is due this week: not a card to act on, an info line, and its overdue
     # shipment is asked about on the first supplier call.
-    assert not any(a["kind"] == "short" for a in b["actionItems"]) and "one shipment from Cocoa Ridge Chocolatiers is 1 day late: ask on that call" in b["covered"][0]
+    assert not any(a["kind"] == "short" for a in b["actionItems"]) and "One delivery on the way, from Cocoa Ridge Chocolatiers, is 1 day late: ask for a firm date on that call." in b["covered"][0]
     sup = next(c for c in b["cards"] if c["kind"] == "suppliers")
     assert sup["nextStep"] == "Ask for a firm date and tracking number on the overdue FedEx shipment due Thu 10 Dec."
     assert sup["details"][0] == "The shipment: PO 2f68421d (FedEx d9882c88)."

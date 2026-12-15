@@ -326,4 +326,21 @@ Method TestKpiLoads()
     do $$$AssertEquals(kpi.%data(1, "LateStoreOrders"), 82)
 }
 
+/// The damp-air line points at the issue SCO's KPI raised for the spell (an SCO uid): its
+/// status on the board is that issue's, and the plan card's severity is the issue's too, so
+/// Plan and Issues show the same badge.
+Method TestDampLineTakesItsScoIssue()
+{
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 1))
+    set it = b.actionItems.%GetIterator(), item = ""
+    while it.%GetNext(, .a) { set:a.kind="damp" item = a }
+    if '$isobject(item) do $$$LogMessage("no damp spell ahead in this forecast: nothing to compare") quit
+    set uid = item.uid
+    &sql(SELECT status, severity INTO :status, :sev FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(SQLCODE, 0, "the damp line's uid is an SCO issue")
+    do $$$AssertEquals(item.status, status, "its status is the SCO issue's")
+    set it = b.cards.%GetIterator()
+    while it.%GetNext(, .c) { if c.kind = "damp" do $$$AssertEquals(c.severity, sev, "the card's severity is the SCO issue's") }
+}
+
 }

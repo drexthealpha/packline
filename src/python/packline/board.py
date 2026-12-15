@@ -13,7 +13,7 @@ from .dates import to_date
 from .common import (NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
-                     damp_uid, fit, line_issues, sco_description)
+                     damp_severity, damp_uid, fit, line_issues, sco_description)
 from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, revenue_by_product,  # noqa: F401
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
@@ -104,17 +104,21 @@ def short_next_step(r):
 PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6}
 
 
-def covered_text(r, by, called=()):
+def covered_text(r, by, called=(), waiting=0):
     """The plan's info line for a part short on the shelf that this week's arrivals cover:
-    not a card, since nothing needs ordering; its overdue arrival is chased on the call."""
-    out = f"{plain.num(r['gap'])} {r['name']} short now, covered by deliveries due by {plain.day(by)}."
+    not a card, since nothing needs ordering. It tells the same story as the late-orders card
+    (the orders that wait on the part) and the call card (its one late delivery, chased on
+    that call): short now, on the way, so no extra order."""
+    held = f" and {plain.count(waiting, 'late store order')} wait on them" if waiting else ""
+    out = f"{plain.num(r['gap'])} {r['name']} short now{held}; covered by deliveries due by {plain.day(by)}, so no extra order."
     if r.get("coverPlan"):
-        out = f"{plain.num(r['gap'])} {r['name']} short now; {cover.text(r['coverPlan'])}."
+        out = f"{plain.num(r['gap'])} {r['name']} short now{held}; {cover.text(r['coverPlan'])}."
     late = next((c for c in r["cover"] if c["overdue"]), None)
     if late:
         # The PO and tracking numbers are in the table and on the supplier sheet, not here.
-        where = "ask on that call" if late.get("supplierId") in called else "chase it"
-        out += (f" Separately, one shipment from {late['supplier']} is {plain.count(late['daysOverdue'], 'day')} late: {where}.")
+        where = "ask for a firm date on that call" if late.get("supplierId") in called else "chase it"
+        out += (f" One delivery on the way, from {late['supplier']}, is "
+                f"{plain.count(late['daysOverdue'], 'day')} late: {where}.")
     return out
 
 
@@ -450,7 +454,10 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              # A short part that what is due this week covers is less severe.
                              "severity": 2 if k == "short" and not short_rows[r]["shortfall"]
                              # A mark-down at SCO's warning level is a manager's decision: high.
-                             else 1 if k == "expiring" and expiring["summary"]["severe"] else SEVERITY[k]})
+                             else 1 if k == "expiring" and expiring["summary"]["severe"]
+                             # A damp spell: the severity its SCO issue has (one rule, issues.damp_severity).
+                             else damp_severity(humidity["spells"][0]["peak"]) if k == "damp"
+                             else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]
     by_name = {s["supplierId"]: s for s in suppliers}
@@ -460,7 +467,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                                       "suppliers": by_name, "chase": chase_card, "by": by,
                                       "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"])}
                                                      for r in week["atRisk"] if r.get("coverPlan")]})
-    covered = [covered_text(r, by, {s["supplierId"] for s in to_call})
+    covered = [covered_text(r, by, {s["supplierId"] for s in to_call},
+                            sum(1 for o in late["orders"] if any(p["productId"] == r["productId"] for p in o.get("short") or ())))
                for r in week["atRisk"] if not r["shortfall"]]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "cards": cards, "covered": covered,

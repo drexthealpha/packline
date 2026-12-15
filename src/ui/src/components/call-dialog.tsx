@@ -34,7 +34,8 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: S
   const part = due ? due.filter((p) => p.partShipped).length : s.partShippedDueSoon ?? 0
   if (n) lines.push(`Confirm a ship date for ${n === 1 ? "the PO" : `each of the ${n} POs`} owed by ${by}: ${count(left, "unit")} still to ship${part ? `, ${part} of them part-shipped balances` : ""}.`)
   // Oldest first, by PO and carrier (as the plan's overdue line names them): what they know it by.
-  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the PO date: ${d.overdueInTransit.map((t) => `${shipRef(t)} ${count(t.daysLate, "day")}`).join(", ")}.`)
+  // The PO and tracking numbers of each are in the answer list below, not in the points.
+  if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the PO date, the oldest ${count(Math.max(...d.overdueInTransit.map((t) => t.daysLate)), "day")} late.`)
   return lines
 }
 
@@ -58,7 +59,14 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
       {chase.map((c) => (
         <li key={(c.shipmentId ?? "") + c.poId} className="flex items-start gap-2">
           <Truck className="mt-1 size-5 shrink-0" aria-hidden />
-          {`Chase ${shipRef(c)}: ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}
+          {/* What it is on the face; its PO and tracking numbers under Details. */}
+          <span className="grid">
+            <span>{`Chase the ${c.kind === "shipment" && c.carrier ? `${c.carrier} shipment` : "PO"} of ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}</span>
+            <details>
+              <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+              <span className="font-mono">{shipRef(c)}</span>
+            </details>
+          </span>
         </li>
       ))}
     </ul>

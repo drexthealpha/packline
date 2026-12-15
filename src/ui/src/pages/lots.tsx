@@ -414,7 +414,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
               <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
                 <span className="grid">
                   <span>{p.name}: ships until {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}</span>
-                  <span className="text-muted-foreground">{units(p.lot!.quantity)} units expiring {day(p.lot!.expirationDate)}, {recordId(p.lot!.lotId)}</span>
+                  <span className="text-muted-foreground">{units(p.lot!.quantity)} units expiring {day(p.lot!.expirationDate)}</span>
                 </span>
               </Button>
             </li>

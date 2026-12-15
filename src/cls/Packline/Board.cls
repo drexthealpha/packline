@@ -86,6 +86,11 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             if a["kind"] == "expiring":
                 a["uids"] = [r[0] for r in kpi]
                 a["uid"] = a["uids"][0] if a["uids"] else None
+        # A line that points at an issue SCO raised itself (a damp spell's, from its KPI) has
+        # an SCO uid Statuses() does not list: its status and note come from that issue.
+        for u in {u for a in b["actionItems"] for u in a["uids"]} - set(status):
+            for r in iris.sql.exec("SELECT status, resolutionNote FROM SC_Data.Issue WHERE uid = ?", u):
+                status[u] = {"status": r[0], "note": r[1]}
         # A line is done when every SCO issue it stands for is closed.
         for a in b["actionItems"]:
             sts = [status.get(u) or {} for u in a["uids"]]

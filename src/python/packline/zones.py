@@ -232,7 +232,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
     the stock stored in that zone."""
     import json
-    from .issues import sco_description
+    from .issues import damp_severity, sco_description
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
     stored = {z[0]: z[2] for z in ZONES}
     if spell["zoneId"] == ESTIMATE:
@@ -249,7 +249,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    return {"description": sco_description("", text), "severity": 1 if spell["peak"] >= 80 else 2,
+    return {"description": sco_description("", text), "severity": damp_severity(spell["peak"]),
             "issueData": json.dumps(data)}
 
 
