@@ -103,6 +103,10 @@ SCO parts (KPIs in `kpi/`):
 - **Task 4**: cubes `PacklineStock`, `PacklineStoreOrders`, `PacklineRevenue`; KPIs `StockExpiringRate`,
   `StockPackFirst`, `LateStoreOrders`, `RevenueByBasket`; IRIS BI dashboard in `src/dfi`.
 
+**About the pipeline**: SCO Community Edition has no Data Integration builder (its `SC.*` classes hold none).
+SCO's Data Integration wizard generates these same four classes (message, file service, DTL, process) from
+CSV files or SQL, not HTTP, so the forecast fetch writes the CSV file the service polls.
+
 How the numbers are worked out:
 
 - **OTIF** (on time in full, KPI `SupplierOTIF`): of the 2,455 PO lines due before Fri 11 Dec, 1,989 (81.0%)

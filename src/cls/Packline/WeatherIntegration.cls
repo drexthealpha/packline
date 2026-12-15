@@ -1,7 +1,10 @@
-/// The forecast into SCO's own data model through an SCO Data Integration pipeline, the kind
-/// SCO's Data Integration builds: a CSV file source, a request message, a business service
-/// that reads the file (file inbound adapter), a DTL that maps each column onto SCO's class,
-/// and a business process that upserts the record. The pipeline (src/di, package
+/// The forecast into SCO's own data model through an SCO Data Integration pipeline, in the shape
+/// SCO's Data Integration wizard generates: a CSV file source, a request message, a business
+/// service that reads the file (file inbound adapter, source kept, each file read once), a DTL
+/// that maps each column onto SCO's class, and a business process that upserts the record.
+/// SCO Community Edition ships no generator for these (none of its SC.* classes builds a
+/// pipeline), and the wizard's sources are CSV files and SQL, not HTTP: so Load writes the
+/// fetched forecast as the CSV file the service polls. The pipeline (src/di, package
 /// Packline.Integration) runs in SCO's own production; its target is the custom object
 /// WeatherReading (SC_Data.WeatherReading, defined through SCO's data model API, Define).
 /// Load writes each fetch as that CSV file and waits until the pipeline has taken it in.
