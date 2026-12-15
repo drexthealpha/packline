@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, CloudDownload, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse, Workflow } from "lucide-react"
+import { Check, CloudDownload, Cpu, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse, Workflow } from "lucide-react"
 import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
@@ -13,7 +13,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
+import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones, type ZoneFeed } from "@/lib/api"
 import { TERMS, WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, hourAfter, logged, span } from "@/lib/format"
 
 const config = {
@@ -55,6 +55,19 @@ function ForecastChart({ h }: { h: Humidity }) {
 function hourlyLine(e: ProductionErrors) {
   const msgs = e.erroredMessages ? `${e.erroredMessages} of ${count(e.messages, "message")} failed` : `all ${count(e.messages, "message")} went through`
   return `${count(e.warnings, "warning")}; ${msgs}.`
+}
+
+/** The inside-sensor card: sample data (generated, not measured) or the user's readings. */
+function feedTitle(f?: ZoneFeed): string {
+  if (!f) return "…"
+  return f.state === "sample" ? "Sample data" : f.state === "yours" ? "Your readings" : `${f.yours.toLocaleString("en-US")} yours`
+}
+
+function feedLine(f?: ZoneFeed): string {
+  if (!f) return "loading"
+  if (f.state === "sample") return "Generated, not measured. Send real readings to /zones/readings."
+  const sent = f.last ? ` Last sent ${logged(f.last)}.` : ""
+  return f.state === "yours" ? `Every hour is from your sensors.${sent}` : `Hours from your sensors; the other ${(f.rows - f.yours).toLocaleString("en-US")} are sample data.${sent}`
 }
 
 export default function WeatherPage() {
@@ -173,6 +186,19 @@ export default function WeatherPage() {
             <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? `open: ${aheadN} for spells ahead, ${sensedN} for past sensor spells` : "open"}</CardContent>
           </Card>
           {!offline && (
+            // Inside humidity rests on the zone sensors: sample data until real readings come.
+            <Card className="gap-2 py-4" data-zone-feed={zones.data?.feed?.state ?? ""}>
+              <CardHeader className="px-4">
+                <CardDescription>Inside sensors</CardDescription>
+                <CardAction>
+                  <Cpu className="text-muted-foreground size-5" aria-hidden />
+                </CardAction>
+                <CardTitle className="text-2xl">{feedTitle(zones.data?.feed)}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-muted-foreground px-4">{feedLine(zones.data?.feed)}</CardContent>
+            </Card>
+          )}
+          {!offline && (
             <Card className="gap-2 py-4">
               <CardHeader className="px-4">
                 <CardDescription>Hourly checks: errors, {errs.data?.days ?? 7} days</CardDescription>
@@ -281,7 +307,7 @@ export default function WeatherPage() {
         {!offline && (
           <CardContent className="grid gap-3 border-t pt-6">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>Sample zone sensors</span>
+              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>{zones.data?.feed?.state === "yours" ? "Zone sensors: your readings" : zones.data?.feed?.state === "mixed" ? "Zone sensors: yours and sample" : "Sample zone sensors"}</span>
             </h3>
             {zones.data && (
               <p className="text-muted-foreground" data-user-content>

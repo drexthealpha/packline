@@ -120,3 +120,12 @@ def test_a_real_sensor_reading_becomes_a_zone_reading_row():
         rows, err = zones.readings_from(bad)
         assert rows is None and err.startswith((why, "reading")) or why in err, err
         assert zones.READING_EXAMPLE in err
+
+
+def test_the_feed_says_sample_until_real_readings_come():
+    """GET /zones says where the readings come from: the generated sample, the user's own
+    (POST /zones/readings), or both, so the Weather page can label them."""
+    rows = zones.generate()
+    assert zones.summary(rows)["feed"] == {"state": "sample", "yours": 0, "rows": len(rows), "last": None}
+    assert zones.summary(rows, yours=1, last="2026-12-15 10:00")["feed"]["state"] == "mixed"
+    assert zones.feed_state(rows, len(rows)) == "yours"

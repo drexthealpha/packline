@@ -332,7 +332,9 @@ export type Zone = {
   peak: number
   spells: ZoneSpell[]
 }
-export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string }
+/** Where the zone readings come from: the generated sample, the user's own (POST /zones/readings), or both. */
+export type ZoneFeed = { state: "sample" | "mixed" | "yours"; yours: number; rows: number; last: string | null }
+export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed }
 
 export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; said: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
 export type ProductionErrors = { days: number; messages: number; erroredMessages: number; errors: number; warnings: number; errorKinds: number; groups: ErrorGroup[]; text: string; production?: string }

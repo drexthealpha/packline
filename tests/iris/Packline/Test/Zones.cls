@@ -62,7 +62,14 @@ Method TestSensorReadingsRoute()
     do $$$AssertEquals(status, 400, "not JSON")
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
     do $$$AssertEquals(n, 2, "the bad readings wrote nothing")
+    // GET /zones tells the user's readings from the sample's (the Weather page's label).
+    set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
+    do $$$AssertEquals(z.feed.state, "mixed", "your readings beside the sample")
+    do $$$AssertTrue(z.feed.yours >= 2, "at least the two sent here: "_z.feed.yours)
     &sql(DELETE FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
+    kill ^Packline("ZoneFeed", "TESTZONE-2026121107"), ^Packline("ZoneFeed", "TESTZONE-2026121108")
+    set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
+    do $$$AssertEquals(z.feed.yours, 0, "deleted again: only sample hours (or earlier walks') "_z.feed.yours)
 }
 
 }

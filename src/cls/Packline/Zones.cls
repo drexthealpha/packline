@@ -82,6 +82,10 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
             # SCO stamps recordCreatedTime and lastUpdatedTime itself.
             iris.sql.exec("INSERT INTO SC_Data.ZoneReading (uid, " + ", ".join(given) + ") VALUES (?, "
                           + ", ".join("?" for _ in given) + ")", r["uid"], *vals)
+    # Which hours are the user's own readings, not the sample's (the Weather page says so).
+    feed = iris.gref("^Packline")
+    for r in rows:
+        feed.set(["ZoneFeed", r["uid"]], str(iris.cls("%Library.UTC").NowLocal())[:16])
     return json.dumps({"saved": len(rows), "replaced": replaced, "uids": [r["uid"] for r in rows]})
 }
 
@@ -99,11 +103,21 @@ ClassMethod Json() As %String [ Language = python ]
     threshold = int(iris.cls("Packline.Humidity").Threshold())
     rows = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
-        rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4]}
+        rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5]}
                 for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), "
-                                       "relativeHumidity, temperatureC FROM SC_Data.ZoneReading WHERE locationId = ?",
+                                       "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?",
                                        zones.LOCATION)]
-    return json.dumps(zones.summary(rows, threshold))
+    # The hours a real sensor sent (Save) that are still there; the rest are the sample's.
+    feed, here = iris.gref("^Packline"), {r["uid"] for r in rows}
+    yours, last, key = 0, None, ""
+    while True:
+        key = feed.order(["ZoneFeed", key])
+        if key is None:
+            break
+        if key in here:
+            yours += 1
+            last = max(last or "", feed.get(["ZoneFeed", key]) or "")
+    return json.dumps(zones.summary(rows, threshold, yours=yours, last=last))
 }
 
 }
