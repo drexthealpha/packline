@@ -17,7 +17,7 @@ import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board
 import { TODAY, count, day, logged, money0, recordId, spellPlace } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
-  doFirst: { label: "Do first", icon: CalendarCheck },
+  doFirst: { label: "Plan task", icon: CalendarCheck },
   damp: { label: "Damp air", icon: Droplets },
   outdoor: { label: "Outdoor humidity", icon: CloudFog },
   packFirst: { label: "Pack first", icon: Hourglass },

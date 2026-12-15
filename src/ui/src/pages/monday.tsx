@@ -611,7 +611,7 @@ export default function MondayPage() {
           <section aria-labelledby="do-first" className="grid grid-cols-1 gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="do-first" className="text-xl font-semibold">
-                Do first
+                Tasks, in order
               </h2>
               {!preview && (
                 <Badge variant="secondary" className="text-base" data-status>

@@ -45,8 +45,9 @@ ClassMethod Load(dataDir As %String) As %Status
 
 ClassMethod Write(dataDir As %String) As %String [ Language = python ]
 {
+    import iris
     from packline import zones
-    return zones.write_csv(dataDir)
+    return zones.write_csv(dataDir, location=iris.cls("Packline.Humidity").Home() or zones.LOCATION)
 }
 
 /// A real sensor's readings (POST /packline/zones/readings), written into SC_Data.ZoneReading:
@@ -61,7 +62,7 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
         data = json.loads(body)
     except ValueError:
         return json.dumps({"error": "the body is not JSON, e.g. " + zones.READING_EXAMPLE})
-    rows, err = zones.readings_from(data)
+    rows, err = zones.readings_from(data, iris.cls("Packline.Humidity").Home() or zones.LOCATION)
     if err:
         return json.dumps({"error": err})
     if not iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
@@ -106,7 +107,7 @@ ClassMethod Json() As %String [ Language = python ]
         rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5]}
                 for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), "
                                        "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?",
-                                       zones.LOCATION)]
+                                       iris.cls("Packline.Humidity").Home() or zones.LOCATION)]
     # The hours a real sensor sent (Save) that are still there; the rest are the sample's.
     feed, here = iris.gref("^Packline"), {r["uid"] for r in rows}
     yours, last, key = 0, None, ""

@@ -32,11 +32,11 @@ def test_the_wet_front_shows_in_the_candy_aisle_only():
     assert [z["zoneId"] for z in s["zones"]] == ["DOCK", "CANDY", "COOKIE", "CHOC"]
     candy = by["CANDY"]["spells"]
     assert [(x["start"], x["end"]) for x in candy] == [("2026-12-09T10:00", "2026-12-09T14:00")]
-    assert candy[0]["text"].startswith("Wed 9 Dec, 10:00-15:00, peak ")
+    assert candy[0]["text"].startswith("Wed 9 Dec, 10:00-15:00, peak ") and candy[0]["text"].endswith("(sample, not measured).")
     assert by["COOKIE"]["spells"] == [] and by["CHOC"]["spells"] == []
     assert len(by["DOCK"]["spells"]) == 5 and not by["DOCK"]["storage"]   # weekday receiving hours
     dock = next(z for z in s["zones"] if z["zoneId"] == "DOCK")
-    assert s["text"] == ("Sample data, not measured. Damp inside last week: Candy aisle 1 spell. Check the stock stored there. Receiving dock: "
+    assert s["text"] == ("Sample data, not measured, so no SCO issue. Damp inside last week: Candy aisle 1 spell. Receiving dock: "
                          f"{len(dock['spells'])} damp spells, {dock['hoursDamp']} damp hours, normal while the doors "
                          "are open for receiving.")
 
@@ -52,45 +52,49 @@ def _est(start_hour, damp, n=8, day="2030-01-07"):
     return [{"time": f"{day}T{h:02d}:00", "inRH": 82 if h in damp else 30} for h in range(start_hour, start_hour + n)]
 
 
-def test_the_9_dec_candy_spell_is_one_open_issue_on_its_first_reading():
-    """The week's own readings, no forecast: one spell, the candy aisle's, open (measured, so
-    the floor checks the candy), keyed by its first reading's record."""
-    rows = zones.inside_rows([], zones.generate())
+def test_generated_sample_readings_open_no_issue():
+    """The generated week never reaches SCO's damp-air KPI: its 9 Dec candy-aisle spell shows on
+    the Weather page as sample data, and opens no SCO issue (an event that did not happen)."""
+    assert zones.inside_rows([], zones.generate()) == []
+    assert zones.damp_keys(zones.inside_rows([], zones.generate()), "2026-12-11T07:00") == []
+    # With the forecast: only the forecast's spell, never a zone's.
+    est = _est(10, {12, 13, 14, 15})
+    keys = zones.damp_keys(zones.inside_rows(est, zones.generate()), "2030-01-07T06:00")
+    assert [(k["zoneId"], k["source"]) for k in keys] == [("ALL", "forecast")]
+
+
+def test_the_same_hours_sent_by_a_real_sensor_are_one_open_issue_on_its_first_reading():
+    """The week's hours sent through POST /zones/readings ("sent"): one spell, the candy
+    aisle's, open (measured, so the floor checks the candy), keyed by its first reading."""
+    sent = [dict(r, sent=True) for r in zones.generate()]
+    rows = zones.inside_rows([], sent)
     assert {r["zoneId"] for r in rows} == {"CANDY", "COOKIE", "CHOC"}      # the dock raises nothing
+    assert {r["source"] for r in rows} == {"sensor"}
     spells = zones.damp_keys(rows, "2026-12-11T07:00")
     assert spells == [{"key": "CANDY-2026120910", "zoneId": "CANDY", "zoneName": "Candy aisle",
                        "start": "2026-12-09T10:00", "end": "2026-12-09T14:00", "hours": 5, "peak": 65,
-                       "source": "sample sensor", "state": "open"}]
+                       "source": "sensor", "state": "open"}]
     w = zones.spell_issue(spells[0])
-    # The week is generated: the issue says sample, never "measured" (and is low severity).
-    assert w["description"] == "Sample sensor data, not measured: damp air in the candy aisle Wed 9 Dec, 10:00-15:00, up to 65%."
-    assert w["severity"] == 3 and "measured in" not in w["description"]
-    assert len(w["description"]) <= 128 and len(w["issueData"]) <= 512
-    # The same hours sent by a real sensor (POST /zones/readings): measured.
-    sent = [dict(r, sent=True) for r in zones.generate()]
-    real = zones.damp_keys(zones.inside_rows([], sent), "2026-12-11T07:00")
-    assert real[0]["source"] == "sensor"
-    w = zones.spell_issue(real[0])
     assert w["description"].startswith("Damp air measured in the candy aisle Wed 9 Dec, 10:00-15:00: up to 65% (sensor).")
-    # One sample hour in the spell: still sample.
+    assert len(w["description"]) <= 128 and len(w["issueData"]) <= 512
+    # One hour of the spell still the sample's: that hour counts for nothing, so the spell
+    # is cut in two runs of 2 hours each, under the 3-hour rule: no issue.
     mixed = [dict(r, sent=not (r["zoneId"] == "CANDY" and r["readingTime"].startswith("2026-12-09 12"))) for r in zones.generate()]
-    assert zones.damp_keys(zones.inside_rows([], mixed), "2026-12-11T07:00")[0]["source"] == "sample sensor"
+    assert zones.damp_keys(zones.inside_rows([], mixed), "2026-12-11T07:00") == []
 
 
-def test_every_text_from_sample_readings_says_sample():
-    """The Plan's damp details, the Weather page's basis line and zone summary, and the SOP all
-    call the generated readings sample data; only real readings are "measured"."""
+def test_texts_say_where_the_damp_air_figures_come_from():
+    """The Plan's damp details and the Weather page's basis line: the sample readings raise no
+    issue; real readings are "measured"; the forecast's figure is an estimate."""
     from packline import board, weather
-    k = zones.damp_keys(zones.inside_rows([], zones.generate()), "2026-12-11T07:00")
-    assert board.measured_lines({"measured": k}) == [
-        "Sample sensor (not measured): Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%; its own low-severity SCO issue."]
-    assert weather.basis_line().endswith("(sample data, not measured).")
-    assert weather.basis_line(feed="yours").endswith("(your readings).")
-    sop = weather.damp_sop(dict(k[0]), [], zone="Candy aisle", stored="candy")
-    assert sop["rootCause"].startswith("The candy aisle sample sensor data (generated, not measured) shows up to 65%")
-    real = dict(k[0], source="sensor")
-    assert board.measured_lines({"measured": [real]})[0].startswith("Measured: Candy aisle damp")
-    assert weather.damp_sop(real, [], zone="Candy aisle", stored="candy")["rootCause"].startswith("The candy aisle sensor read")
+    assert weather.basis_line().endswith("Past hours: only readings a real sensor sends; the sample ones raise no issue.")
+    assert weather.basis_line(feed="yours").endswith("Past hours: your sensors' readings.")
+    sent = [dict(r, sent=True) for r in zones.generate()]
+    k = zones.damp_keys(zones.inside_rows([], sent), "2026-12-11T07:00")
+    assert board.measured_lines({"measured": k})[0].startswith("Measured: Candy aisle damp")
+    assert weather.damp_sop(k[0], [], zone="Candy aisle", stored="candy")["rootCause"].startswith("The candy aisle sensor read")
+    t = weather.issue_text({"start": "2026-12-15T00:00", "end": "2026-12-16T05:00", "peak": 94}, 60, 12)
+    assert t == "Damp air Tue 15 Dec 00:00 to Wed 16 Dec 06:00: about 94% humidity inside at 12 °C, estimated from forecast."
 
 
 def test_a_reading_beats_the_estimate_for_its_zone_and_hour():
@@ -99,14 +103,14 @@ def test_a_reading_beats_the_estimate_for_its_zone_and_hour():
     only = zones.damp_keys(zones.inside_rows(est, []), "2030-01-07T06:00")
     assert [(s["key"], s["zoneId"], s["source"]) for s in only] == [("ALL-2030010712", "ALL", "forecast")]
     # Dry readings in every storage zone for those hours: the readings count, so no spell.
-    dry = [{"zoneId": z, "readingTime": f"2030-01-07 {h}:00:00", "relativeHumidity": 45}
+    dry = [{"zoneId": z, "readingTime": f"2030-01-07 {h}:00:00", "relativeHumidity": 45, "sent": True}
            for z in ("CANDY", "COOKIE", "CHOC") for h in range(12, 16)]
     assert zones.damp_keys(zones.inside_rows(est, dry), "2030-01-07T06:00") == []
     # Dry readings in the candy aisle alone: the other zones still have the estimate's spell.
     candy = [r for r in dry if r["zoneId"] == "CANDY"]
     assert [s["zoneId"] for s in zones.damp_keys(zones.inside_rows(est, candy), "2030-01-07T06:00")] == ["ALL"]
     # A dock reading counts for nothing: the dock holds no stock.
-    dock = [{"zoneId": "DOCK", "readingTime": f"2030-01-07 0{h}:00:00", "relativeHumidity": 90} for h in range(1, 5)]
+    dock = [{"zoneId": "DOCK", "readingTime": f"2030-01-07 0{h}:00:00", "relativeHumidity": 90, "sent": True} for h in range(1, 5)]
     assert zones.inside_rows([], dock) == []
 
 

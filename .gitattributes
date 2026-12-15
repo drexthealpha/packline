@@ -1,0 +1,3 @@
+# The built pages are generated from src/ui (npm run build); pytest and npm run check:build
+# check they match the source.
+src/web/** linguist-generated=true

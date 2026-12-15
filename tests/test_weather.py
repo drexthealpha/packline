@@ -59,7 +59,29 @@ def test_since_drops_past_hours(weather_payload):
     assert all(s["start"] >= "2026-12-12T00:00" for s in later)
 
 
-def test_fetch_through_the_offline_mock(weather_payload):
+def _locations(dataset):
+    import csv, os
+    return list(csv.DictReader(open(os.path.join(dataset, "locations.csv"), encoding="utf-8")))
+
+
+def test_the_warehouse_and_its_coordinates_come_from_the_location_data(dataset):
+    """No coordinates in the code: the forecast point is the dataset's own Location record
+    (Packline.Humidity.Warehouses reads SC_Data.Location the same way)."""
+    import inspect
+    assert weather.warehouses(_locations(dataset)) == [
+        {"id": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "lat": 40.26407, "lon": -76.79541}]
+    assert "40.26" not in inspect.getsource(weather) and "76.79" not in inspect.getsource(weather)
+    # Separate latitude/longitude fields win; a moved or second warehouse follows its record.
+    two = [{"uid": "W2", "Name": "North", "type": "Warehouse", "latitude": "41.5", "longitude": "-75.1",
+            "coordinates": "1, 2"},
+           {"uid": "W3", "type": "Warehouse", "status": "Inactive", "coordinates": "40, -76"},
+           {"uid": "W4", "type": "Warehouse", "coordinates": "not here"},
+           {"uid": "C1", "type": "Customer", "coordinates": "40, -76"}]
+    assert weather.warehouses(two) == [{"id": "W2", "name": "North", "lat": 41.5, "lon": -75.1},
+                                       {"id": "W4", "name": "W4", "lat": None, "lon": None}]
+
+
+def test_fetch_through_the_offline_mock(weather_payload, dataset):
     import importlib.util, os
     spec = importlib.util.spec_from_file_location(
         "weather_mock", os.path.join(os.path.dirname(__file__), "..", "mock", "weather_mock.py"))
@@ -68,7 +90,8 @@ def test_fetch_through_the_offline_mock(weather_payload):
     server = mock.serve(port=0, shift=False)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        got = weather.fetch(base=f"http://127.0.0.1:{server.server_address[1]}")
+        home = weather.warehouses(_locations(dataset))[0]
+        got = weather.fetch(home["lat"], home["lon"], base=f"http://127.0.0.1:{server.server_address[1]}")
         assert weather.readings(got) == weather.readings(weather_payload)
     finally:
         server.shutdown()
@@ -266,7 +289,7 @@ def test_duplicates_from_before_are_closed():
     assert weather.issue_of(spell, issues) == issues[1]["uid"]
 
 
-def test_mock_later_answers_as_an_hour_from_now(weather_payload):
+def test_mock_later_answers_as_an_hour_from_now(weather_payload, dataset):
     import importlib.util, os
     spec = importlib.util.spec_from_file_location(
         "weather_mock", os.path.join(os.path.dirname(__file__), "..", "mock", "weather_mock.py"))
@@ -276,8 +299,9 @@ def test_mock_later_answers_as_an_hour_from_now(weather_payload):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         root = f"http://127.0.0.1:{server.server_address[1]}"
-        now = weather.readings(weather.fetch(base=root))
-        later = weather.readings(weather.fetch(base=root + "/later/1"))
+        home = weather.warehouses(_locations(dataset))[0]
+        now = weather.readings(weather.fetch(home["lat"], home["lon"], base=root))
+        later = weather.readings(weather.fetch(home["lat"], home["lon"], base=root + "/later/1"))
         assert later == _moved(now, 1)
     finally:
         server.shutdown()
@@ -332,9 +356,9 @@ def test_check_reply_says_what_zeros_mean():
     """POST /humidity/check right after setup raises nothing new: setup already raised each
     spell's issue. The answer counts the damp-air issues open in SCO and says so in a sentence
     (the README's Task 3 expected result)."""
-    after_setup = weather.check_reply({"raised": 0, "updated": 0, "closed": 0, "open": 2, "outdoor": {"raised": 0}})
-    assert after_setup == {"issuesRaised": 0, "issuesUpdated": 0, "issuesClosed": 0, "watchRaised": 0, "dampIssuesOpen": 2,
-                           "summary": "Forecast fetched: nothing new. The 2 damp-air issues open in SCO already cover every "
+    after_setup = weather.check_reply({"raised": 0, "updated": 0, "closed": 0, "open": 1, "outdoor": {"raised": 0}})
+    assert after_setup == {"issuesRaised": 0, "issuesUpdated": 0, "issuesClosed": 0, "watchRaised": 0, "dampIssuesOpen": 1,
+                           "summary": "Forecast fetched: nothing new. The 1 damp-air issue open in SCO already covers every "
                                       "damp spell (one issue each, raised by setup or an earlier check)."}
     moved = weather.check_reply({"raised": 1, "updated": 0, "closed": 1, "open": 1})
     assert moved["summary"] == "Forecast fetched: 1 new damp-air issue raised; 1 issue closed. 1 damp-air issue open in SCO."

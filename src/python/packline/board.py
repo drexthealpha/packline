@@ -10,7 +10,7 @@ from datetime import timedelta
 from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
-from .common import (DAMP_MORE, DAMP_STEP, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
+from .common import (DAMP_MORE, DAMP_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
@@ -224,7 +224,7 @@ def plan_cards(items, ctx):
                                            rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
                                            setting_line(setting, fit.get("fitted")) if setting is not None else None,
                                            ctx["humidity"].get("basis")) if d] + [
-                f"Up to {sp['peak']}% humidity inside{dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
+                f"Up to about {sp['peak']}% humidity inside ({ESTIMATED}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -264,9 +264,9 @@ def card_figure(card, ctx):
         units, words = markdown_reach(ctx["expiring"])
         return {"value": plain.num(units), "label": f"units {words}"}
     if k == "damp":
+        # A modelled figure (forecast air brought indoors), never shown as a measurement.
         sp = ctx["humidity"]["spells"][0]
-        start = plain.span(sp["start"], plain.hour_after(sp["end"])).split(" to ")[0]
-        return {"value": f"{sp['peak']}%", "label": f"humidity inside from {start}"}
+        return {"value": f"about {sp['peak']}%", "label": f"humidity inside {plain.day(sp['start'])}, {ESTIMATED}"}
     if k == "short":
         r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
         if r:
@@ -344,18 +344,17 @@ def calls_logged(b):
 
 
 def measured_lines(humidity):
-    """The damp spells the zone sensors measured, one line each, with what to check: each is
-    its own SCO issue, raised by the KPI WarehouseHumidityHigh like the forecast's.
-    A spell from the generated sample readings says so, never "Measured" (zones.is_sample)."""
-    from .zones import ZONES, is_sample
+    """The damp spells real zone sensors measured (readings sent to POST /zones/readings; the
+    generated sample week raises none), one line each, with what to check: each is its own SCO
+    issue, raised by the KPI WarehouseHumidityHigh like the forecast's."""
+    from .zones import ZONES
     stored = {z[0]: z[2] for z in ZONES}
     out = []
     for m in (humidity or {}).get("measured") or ():
         if m.get("state") != "open":
             continue
         when = f"{m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to {m['peak']}%"
-        out.append(f"Sample sensor (not measured): {when}; its own low-severity SCO issue." if is_sample(m) else
-                   f"Measured: {when}: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue).")
+        out.append(f"Measured: {when}: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue).")
     return out
 
 
@@ -507,7 +506,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. {DAMP_STEP}"))
+                     f"about {sp['peak']}% humidity inside at {plain.num(inside, 1)} °C ({ESTIMATED}){dew}. {DAMP_STEP}"))
     todo.sort(key=lambda t: PRIORITY[t[0]])
     action_items = []
     for k, r, t in todo:

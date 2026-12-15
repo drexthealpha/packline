@@ -114,7 +114,7 @@ def main():
         if a["uid"] == "DO-2026-12-11-call-SUP-0005":
             a["status"] = "closed"
     out["board@closed:DO-2026-12-11-call-SUP-0005"] = board.calls_logged(called)
-    out["humidity"] = {"location": weather.WAREHOUSE["id"], "threshold": t, "now": NOW,
+    out["humidity"] = {"location": weather.HOME, "threshold": t, "now": NOW,
                        "rule": weather.rule(t, inside), "source": "mock", "issuedAt": issued, "fit": fit_view,
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,

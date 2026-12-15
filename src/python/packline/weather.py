@@ -22,10 +22,14 @@ import urllib.parse
 import urllib.request
 
 from . import plain
-from .common import DAMP_MORE, DAMP_STEP
+from .common import DAMP_MORE, DAMP_STEP, ESTIMATED
 
-# CrunchCo Distribution Center, LOC-WARE-001 (dataset/locations.csv).
-WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
+# The warehouse and where it is come from SCO's own location data (SC_Data.Location, loaded
+# from the dataset's locations.csv): Packline.Humidity.Warehouses reads it through
+# warehouses() below, and the forecast is fetched for each warehouse's coordinates. No
+# coordinates live in the code. HOME is only the id offline code (tests, the screen
+# fixtures, the sample sensor week) files its rows under: the dataset's one warehouse.
+HOME = "LOC-WARE-001"
 # The warehouse's own air temperature, and the humidity inside at that temperature that
 # starts an alert (hard candy and cookies take up water above about 60%). Sam's settings.
 WAREHOUSE_TEMP_C = 15
@@ -54,8 +58,37 @@ def _get_json(url, timeout):
         return json.load(resp)
 
 
-def fetch(lat=WAREHOUSE["lat"], lon=WAREHOUSE["lon"], base=None, timeout=20):
-    """The hourly forecast for a point. With `base`, both calls go to that server."""
+def warehouses(locations):
+    """The warehouses in SCO's location data: each location of type Warehouse that is not
+    inactive, by id, as [{"id", "name", "lat", "lon"}]. locations: rows as dicts, from
+    SC_Data.Location or locations.csv (keys in any case: uid or ID, name, type, status,
+    latitude, longitude, coordinates). lat and lon come from latitude and longitude, else from
+    the "lat, lon" text in coordinates; both None when the data has neither (that warehouse
+    gets no forecast, only its zone sensors)."""
+    def num(v):
+        try:
+            return None if v in (None, "") else float(v)
+        except (TypeError, ValueError):
+            return None
+    out = []
+    for raw in locations:
+        r = {str(k).lower(): v for k, v in raw.items()}
+        if str(r.get("type") or "").strip().lower() != "warehouse" or str(r.get("status") or "").strip() == "Inactive":
+            continue
+        lat, lon = num(r.get("latitude")), num(r.get("longitude"))
+        if lat is None or lon is None:
+            parts = str(r.get("coordinates") or "").split(",")
+            lat, lon = (num(parts[0]), num(parts[1])) if len(parts) == 2 else (None, None)
+            if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                lat = lon = None
+        uid = r.get("uid") or r.get("id")
+        out.append({"id": uid, "name": r.get("name") or uid, "lat": lat, "lon": lon})
+    return sorted(out, key=lambda w: w["id"])
+
+
+def fetch(lat, lon, base=None, timeout=20):
+    """The hourly forecast for a point (a warehouse's coordinates from warehouses()). With
+    `base`, both calls go to that server."""
     root = (base or API).rstrip("/")
     point = _get_json(f"{root}/points/{lat:.4f},{lon:.4f}", timeout)
     hourly = point["properties"]["forecastHourly"]
@@ -201,7 +234,7 @@ def outdoor_issue_text(spell, inside_c=WAREHOUSE_TEMP_C):
             f"{inside} at {plain.num(inside_c, 1)} °C. Damp-air issues are the alert.")
 
 
-def outdoor_issue_uid(spell, location=WAREHOUSE["id"]):
+def outdoor_issue_uid(spell, location=HOME):
     """HUMO-<location>-<start hour>: apart from the damp issues (HUM-), found by window too."""
     return f"HUMO-{location}-" + spell["start"].replace(":", "")
 
@@ -283,16 +316,17 @@ def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
             f"(default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
 
 
-FEED_WORDS = {"sample": "sample data, not measured", "mixed": "your readings, else sample data",
-              "yours": "your readings"}
+FEED_WORDS = {"sample": "only readings a real sensor sends; the sample ones raise no issue",
+              "mixed": "your sensors' readings; the sample ones raise no issue",
+              "yours": "your sensors' readings"}
 
 
 def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="sample"):
     """Which hours the damp-air rule reads from where, in one plain line (card and README).
     feed: where the zone readings come from (zones.feed_state): only "yours" drops "sample"."""
     warm = f"about {plain.num(inside_c, 1)} °C, fitted" if fitted else f"{plain.num(inside_c, 1)} °C"
-    return (f"Hours ahead: forecast air warmed to {warm}. Past hours: a zone's sensor reading "
-            f"where it has one ({FEED_WORDS.get(feed, FEED_WORDS['sample'])}).")
+    return (f"Hours ahead: forecast air warmed to {warm}. Past hours: "
+            f"{FEED_WORDS.get(feed, FEED_WORDS['sample'])}.")
 
 
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
@@ -302,10 +336,11 @@ def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TE
 
 
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
-    """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
+    """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters). The
+    humidity inside is a model of the forecast, and says so; the step is the issue's nextStep."""
     inside_c = spell.get("inC", inside_c)
-    return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. {DAMP_STEP}")
+    return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: about "
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C, {ESTIMATED}.")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell
@@ -401,7 +436,7 @@ def plan_issues(spells, issues, now, what="damp spell", text=None):
     return plan
 
 
-def issue_uid(spell, location=WAREHOUSE["id"]):
+def issue_uid(spell, location=HOME):
     """The uid a new damp-spell issue gets (HUM-<location>-<start hour>)."""
     return f"HUM-{location}-" + spell["start"].replace(":", "")
 
@@ -426,10 +461,7 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     if zone:
         when = plain.span(start, plain.hour_after(end)) if start and end else "last week"
         goods = stored or "stock"
-        # Generated readings (zones.is_sample) are said to be sample data, never a reading.
-        sample = "sample" in (spell.get("source") or "")
-        read = (f"The {zone.lower()} sample sensor data (generated, not measured) shows" if sample
-                else f"The {zone.lower()} sensor read")
+        read = f"The {zone.lower()} sensor read"
         return {
             "rootCause": (f"{read} up to {peak}% humidity {when}, at or over the "
                           f"{threshold}% damp line for {plain.count(spell.get('hours') or 0, 'hour')} in a row."),

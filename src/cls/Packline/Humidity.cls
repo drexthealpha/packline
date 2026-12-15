@@ -17,28 +17,18 @@ Class Packline.Humidity
 {
 
 /// The warehouses Packline checks, from SCO's location data: every location of type
-/// Warehouse that is not inactive, by id, as JSON [{"id", "name", "lat", "lon"}]. lat and lon
-/// come from the latitude and longitude fields, else from the "lat, lon" text in coordinates;
-/// both are null when the data has neither (that warehouse gets no forecast, only its zone
-/// sensors).
+/// Warehouse that is not inactive, by id, as JSON [{"id", "name", "lat", "lon"}], with the
+/// coordinates SCO holds for it (packline.weather.warehouses). The forecast is fetched for
+/// those coordinates; a warehouse without any gets no forecast, only its zone sensors.
 ClassMethod Warehouses() As %String [ Language = python ]
 {
     import iris, json
-    out = []
-    for uid, name, lat, lon, coords in iris.sql.exec(
-            "SELECT uid, name, latitude, longitude, coordinates FROM SC_Data.Location "
-            "WHERE type = 'Warehouse' AND (status IS NULL OR status <> 'Inactive') ORDER BY uid"):
-        if lat in (None, "") or lon in (None, ""):
-            lat = lon = None
-            parts = (coords or "").split(",")
-            if len(parts) == 2:
-                try:
-                    lat, lon = float(parts[0]), float(parts[1])
-                except ValueError:
-                    lat = lon = None
-        out.append({"id": uid, "name": name or uid, "lat": None if lat is None else float(lat),
-                    "lon": None if lon is None else float(lon)})
-    return json.dumps(out)
+    from packline import weather
+    cols = ("uid", "name", "type", "status", "latitude", "longitude", "coordinates")
+    rows = [dict(zip(cols, r)) for r in iris.sql.exec(
+        "SELECT uid, name, type, status, latitude, longitude, coordinates FROM SC_Data.Location "
+        "WHERE type = 'Warehouse' AND (status IS NULL OR status <> 'Inactive') ORDER BY uid")]
+    return json.dumps(weather.warehouses(rows))
 }
 
 /// The warehouse the pages show: the first in Warehouses, or "" when SCO has none.

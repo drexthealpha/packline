@@ -117,7 +117,14 @@ ClassMethod WordLotIssues() As %Status
     try { do ##class(Packline.Humidity).WordIssues() } catch ex { set sc2 = ex.AsStatus() }
     set kpi = ##class(Packline.Humidity).#KPI
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
-    write "  WarehouseHumidityHigh: ", +$get(n), " open issue(s), one per damp spell", !
+    write "  WarehouseHumidityHigh: ", +$get(n), " open issue(s), one per damp spell (forecast, or readings sent to /zones/readings)", !
+    // Each rests on a forecast hour or a real sensor's reading, never on the generated sample week.
+    &sql(SELECT COUNT(*) INTO :bad FROM SC_Data.Issue i WHERE i.triggerType = 'KPI' AND i.triggerObjectId = :kpi AND i.status <> 'closed'
+         AND NOT EXISTS (SELECT 1 FROM SC_Data.InsideHumidity h WHERE h.uid = i.impactedObjectId AND h.source IN ('estimate', 'sensor')))
+    if +$get(bad) {
+        write "ISSUES WRONG: ", bad, " damp-air issue(s) rest on no forecast hour or sensor reading", !
+        set sc2 = $$$ERROR($$$GeneralError, bad_" damp-air issue(s) rest on no forecast hour or sensor reading")
+    }
     quit $select($$$ISERR(sc): sc, 1: sc2)
 }
 

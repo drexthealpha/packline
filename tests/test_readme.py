@@ -220,3 +220,14 @@ def test_task_3_expected_result_is_what_the_check_answers():
     row = next(l for l in README.splitlines() if l.startswith("| 3 Humidity alerts"))
     assert f'`"issuesRaised":{reply["issuesRaised"]}`' in row and f'`"dampIssuesOpen":{reply["dampIssuesOpen"]}`' in row
     assert reply["dampIssuesOpen"] == sum(1 for i in routes["issues"]["issues"] if i["kind"] == "damp" and i["status"] == "open")
+
+
+def test_damp_card_face_is_quoted_as_an_estimate():
+    """Card 2's figure is a model of the forecast, not a reading: the plan shows it as one
+    ("about ...% ... estimated from forecast"), and the README quotes that face exactly."""
+    import json
+    cards = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["board"]["cards"]
+    damp = next(c for c in cards if c["kind"] == "damp")
+    face = f"{damp['figure']['value']} {damp['figure']['label']}"
+    assert face.startswith("about ") and face.endswith("estimated from forecast")
+    assert f'Card 2 reads "{face}"' in README.replace("\n   ", " ")

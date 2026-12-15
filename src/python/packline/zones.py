@@ -21,7 +21,7 @@ from .common import DAMP_MORE, DAMP_STEP
 SEED = 11
 END = "2026-12-11T06:00"          # the last reading: Fri 11 Dec 2026, 06:00
 HOURS = 168
-LOCATION = weather.WAREHOUSE["id"]
+LOCATION = weather.HOME       # offline default; on the stack, Packline.Humidity.Home()
 FILE = "zoneReadings.csv"
 COLUMNS = ["uid", "zoneId", "zoneName", "locationId", "readingTime", "relativeHumidity", "temperatureC"]
 
@@ -51,8 +51,9 @@ def _dock_extra(t):
     return extra
 
 
-def generate(seed=SEED):
-    """The readings, oldest first, as dicts with COLUMNS. Same seed, same rows."""
+def generate(seed=SEED, location=LOCATION):
+    """The readings, oldest first, as dicts with COLUMNS, filed under location (the warehouse
+    SCO's location data names first). Same seed, same rows."""
     rnd = random.Random(seed)
     rows = []
     for t in _hours():
@@ -62,26 +63,26 @@ def generate(seed=SEED):
             rh = base + share * extra + rnd.uniform(-2, 2)
             tc = temp + (night if zid == "DOCK" else 0) + rnd.uniform(-0.4, 0.4)
             stamp = t.strftime("%Y-%m-%d %H:%M:%S")
-            rows.append({"uid": f"{zid}-{t:%Y%m%d%H}", "zoneId": zid, "zoneName": name, "locationId": LOCATION,
+            rows.append({"uid": f"{zid}-{t:%Y%m%d%H}", "zoneId": zid, "zoneName": name, "locationId": location,
                          "readingTime": stamp, "relativeHumidity": int(round(rh)), "temperatureC": round(tc, 1)})
     return rows
 
 
-def write_csv(out_dir, rows=None):
+def write_csv(out_dir, rows=None, location=LOCATION):
     """Writes out_dir/zoneReadings.csv; returns its path."""
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, FILE)
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS)
         w.writeheader()
-        w.writerows(rows if rows is not None else generate())
+        w.writerows(rows if rows is not None else generate(location=location))
     return path
 
 
 READING_EXAMPLE = '{"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 71, "temperatureC": 14.8}'
 
 
-def readings_from(body):
+def readings_from(body, location=LOCATION):
     """A real sensor feed (POST /packline/zones/readings): one reading or a list of them, as
     ZoneReading rows, or the reason they cannot be saved. Each is {"zone", "time" (warehouse
     local, to the hour), "humidity" (%), "temperatureC" (optional)}. A row's uid is its zone and
@@ -112,7 +113,7 @@ def readings_from(body):
         if tc is not None and (isinstance(tc, bool) or not isinstance(tc, (int, float)) or not -40 <= tc <= 60):
             return None, f"{where}temperatureC must be a number from -40 to 60, or left out, e.g. {READING_EXAMPLE}"
         rows.append({"uid": f"{zone}-{hour:%Y%m%d%H}", "zoneId": zone, "zoneName": names.get(zone, zone),
-                     "locationId": LOCATION, "readingTime": f"{hour:%Y-%m-%d %H}:00:00",
+                     "locationId": location, "readingTime": f"{hour:%Y-%m-%d %H}:00:00",
                      "relativeHumidity": int(round(rh)), "temperatureC": None if tc is None else round(float(tc), 1)})
     return rows, None
 
@@ -131,6 +132,7 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
     each with what to check. rows: readings as generate() or SC_Data.ZoneReading give them.
     feed: how many hours are the user's own readings (yours), of how many, and the state."""
     sent = last
+    state = feed_state(rows, yours)
     stored = {z[0]: z[2] for z in ZONES}
     by_zone = {}
     for r in sorted(rows, key=lambda r: (r["zoneId"], r["readingTime"])):
@@ -142,8 +144,11 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
         storage = zid != "DOCK"
         for s in spells:
             when = plain.span(s["start"], plain.hour_after(s["end"]))
-            s["text"] = (f"{when}, peak {s['peak']}%: check the {stored.get(zid, 'stock')} cases put away that day."
-                         if storage else f"{when}, peak {s['peak']}%: move pallets in from the dock sooner.")
+            if state == "sample":       # generated: nothing to check, and no SCO issue
+                s["text"] = f"{when}, peak {s['peak']}% (sample, not measured)."
+            else:
+                s["text"] = (f"{when}, peak {s['peak']}%: check the {stored.get(zid, 'stock')} cases put away that day."
+                             if storage else f"{when}, peak {s['peak']}%: move pallets in from the dock sooner.")
         lr = rs[-1]
         zones.append({"zoneId": zid, "name": rs[0]["zoneName"], "stores": stored.get(zid, ""), "storage": storage,
                       "readings": len(rs), "last": {"time": hourly[-1]["time"], "rh": int(lr["relativeHumidity"]),
@@ -159,7 +164,8 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
         text = "No zone readings loaded."
     elif damp:
         text = "Damp inside last week: " + "; ".join(
-            f"{z['name']} {plain.count(len(z['spells']), 'spell')}" for z in damp) + ". Check the stock stored there."
+            f"{z['name']} {plain.count(len(z['spells']), 'spell')}" for z in damp) + (
+            "." if state == "sample" else ". Check the stock stored there.")
     else:
         text = f"No storage zone was at {threshold}% or more for {min_hours} hours last week."
     # The dock too, so its damp hours in the table are not left unexplained.
@@ -167,9 +173,9 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
         if not z["storage"] and z["spells"]:
             text += (f" {z['name']}: {plain.count(len(z['spells']), 'damp spell')}, {z['hoursDamp']} damp hours,"
                      f" normal while the doors are open for receiving.")
-    state = feed_state(rows, yours)
     if zones and state != "yours":     # the generated week is never told as a measurement
-        text = {"sample": "Sample data, not measured. ", "mixed": "Partly sample data. "}[state] + text
+        text = {"sample": "Sample data, not measured, so no SCO issue. ",
+                "mixed": "Partly sample data; only your readings raise SCO issues. "}[state] + text
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text,
             "feed": {"state": state, "yours": yours, "rows": len(rows), "last": sent}}
 
@@ -193,16 +199,16 @@ def hour_uid(zone, time, location=LOCATION):
     return ("" if location == LOCATION else location + "-") + f"{zone}-{stamp}"
 
 
-SAMPLE = "sample"       # InsideHumidity.source of a generated (sample) zone reading
-SENSOR = "sensor"       # ... of a reading a real sensor sent (POST /packline/zones/readings)
+SENSOR = "sensor"       # InsideHumidity.source of a reading a real sensor sent (POST /packline/zones/readings)
 
 
 def inside_rows(estimate, sensors, location=LOCATION):
-    """The InsideHumidity records: estimate, the forecast hours ({"time", "inRH"}, as
-    Packline.Humidity.Rows gives them); sensors, zone readings ({"zoneId", "zoneName",
-    "readingTime", "relativeHumidity", "sent"}). Only the storage zones' readings are kept.
-    A reading is "sensor" only when a real sensor sent it ("sent": true, from POST
-    /packline/zones/readings); the generated week is "sample", so no text calls it measured."""
+    """The InsideHumidity records, the hours SCO's damp-air KPI reads: estimate, the forecast
+    hours ({"time", "inRH"}, as Packline.Humidity.Rows gives them); sensors, zone readings
+    ({"zoneId", "zoneName", "readingTime", "relativeHumidity", "sent"}). Only readings a real
+    sensor sent ("sent": true, from POST /packline/zones/readings) for a storage zone are kept.
+    The generated sample week stays in ZoneReading for the Weather page, labelled "sample",
+    but never reaches SCO's KPI: an event that did not happen opens no issue."""
     names = {z[0]: z[1] for z in ZONES}
     out = [{"uid": hour_uid(ESTIMATE, r["time"], location), "zoneId": ESTIMATE, "zoneName": ESTIMATE_NAME,
             "locationId": location, "readingTime": r["time"][:16].replace("T", " ") + ":00",
@@ -212,8 +218,9 @@ def inside_rows(estimate, sensors, location=LOCATION):
     out += [{"uid": hour_uid(r["zoneId"], r["readingTime"], location), "zoneId": r["zoneId"],
              "zoneName": r.get("zoneName") or names.get(r["zoneId"], r["zoneId"]), "locationId": location,
              "readingTime": r["readingTime"][:16].replace("T", " ") + ":00",
-             "relativeHumidity": int(r["relativeHumidity"]), "source": SENSOR if r.get("sent") else SAMPLE}
-            for r in sensors if r["zoneId"] in keep and r.get("relativeHumidity") not in (None, "")]
+             "relativeHumidity": int(r["relativeHumidity"]), "source": SENSOR}
+            for r in sensors if r.get("sent") and r["zoneId"] in keep
+            and r.get("relativeHumidity") not in (None, "")]
     return out
 
 
@@ -244,13 +251,10 @@ def damp_keys(rows, now, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.
                   for t in hours]
         for s in _runs(series, threshold, min_hours):
             recs = [h["rec"] for h in s]
-            sensed = [r for r in recs if r["source"] in (SENSOR, SAMPLE)]
+            sensed = [r for r in recs if r["source"] == SENSOR]
             if sensed:
                 key, zone, name = sensed[0]["uid"], zid, names.get(zid, zid)
-                # "sensor" only when every reading came from a real sensor; one sample hour
-                # makes the spell a sample one, so its words never claim a measurement.
-                kind = SENSOR if all(r["source"] == SENSOR for r in sensed) else "sample sensor"
-                source = kind if len(sensed) == len(recs) else kind + " and forecast"
+                source = SENSOR if len(sensed) == len(recs) else SENSOR + " and forecast"
             else:
                 start, end = s[0]["time"], s[-1]["time"]
                 if (start, end) in whole:       # the same spell, met in another zone
@@ -290,15 +294,10 @@ def _runs(series, threshold, min_hours):
     return runs
 
 
-def is_sample(spell):
-    """A zone spell with any generated (sample) reading in it: its words say so."""
-    return "sample" in (spell.get("source") or "")
-
-
 def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD):
     """The words of the issue SCO's damp-air KPI raised for one spell: {"description",
     "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
-    the stock stored in that zone; a sample one says it is sample data (low severity)."""
+    the stock stored in that zone (only readings a real sensor sent make one)."""
     import json
     from .issues import damp_severity, sco_description
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
@@ -307,12 +306,6 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
         text = weather.issue_text(spell, threshold, inside_c)
         owner = "Warehouse floor"
         step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
-    elif is_sample(spell):
-        text = (f"Sample sensor data, not measured: damp air in the {spell['zoneName'].lower()} {when}, "
-                f"up to {spell['peak']}%.")
-        owner = "Warehouse floor"
-        step = (f"Sample data, so nothing to check. With real readings: check the "
-                f"{stored.get(spell['zoneId'], 'stock')} cases in the {spell['zoneName'].lower()}, then close this issue.")
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
                 f"(sensor). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
@@ -322,9 +315,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    # A sample spell is low severity: nothing real was damp.
-    return {"description": sco_description("", text), "severity": 3 if is_sample(spell) and spell["zoneId"] != ESTIMATE
-            else damp_severity(spell["peak"]),
+    return {"description": sco_description("", text), "severity": damp_severity(spell["peak"]),
             "issueData": json.dumps(data)}
 
 

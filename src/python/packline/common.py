@@ -40,6 +40,9 @@ OWNER = {"short": "Purchasing", "chase": "Purchasing", "call": "Sam", "pull": "W
 # What to do about damp air, in one wording for every screen and SCO issue that says it: the
 # plan card's step, the Weather page, the damp-air issue, its SOP option and the zone issue.
 DAMP_STEP = "Keep dock doors shut and cover candy and cookies."
+# Humidity inside from the forecast is a model (outdoor air brought to the warehouse's
+# temperature), not a reading: every figure of it says so on its face.
+ESTIMATED = "estimated from forecast"
 DAMP_MORE = "While receiving, use one door and shut it between trucks; move soft goods off the outer wall."
 
 

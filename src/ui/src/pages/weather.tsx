@@ -65,7 +65,7 @@ function feedTitle(f?: ZoneFeed): string {
 
 function feedLine(f?: ZoneFeed): string {
   if (!f) return "loading"
-  if (f.state === "sample") return "Generated, not measured. Send real readings to /zones/readings."
+  if (f.state === "sample") return "Generated, not measured: raises no SCO issue. Real readings go to /zones/readings."
   const sent = f.last ? ` Last sent ${logged(f.last)}.` : ""
   return f.state === "yours" ? `Every hour is from your sensors.${sent}` : `Hours from your sensors; the other ${(f.rows - f.yours).toLocaleString("en-US")} are sample data.${sent}`
 }
@@ -184,7 +184,7 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? `open: ${aheadN} for spells ahead, ${sensedN} for past ${zones.data?.feed?.state === "yours" ? "sensor" : "sample sensor"} spells` : "open"}</CardContent>
+            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? (sensedN ? `open: ${aheadN} for spells ahead, ${sensedN} measured by sensors` : "open, for spells ahead; sample readings raise none") : "open"}</CardContent>
           </Card>
           {!offline && (
             // Inside humidity rests on the zone sensors: sample data until real readings come.
@@ -243,7 +243,7 @@ export default function WeatherPage() {
               <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
             </CardTitle>
             <CardDescription>
-              Area: inside<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.
+              Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.
               <span className="max-sm:hidden" data-legend> {TERMS.dewPoint}</span>
             </CardDescription>
           </CardHeader>
@@ -262,7 +262,7 @@ export default function WeatherPage() {
           {(h?.basis ?? board.data?.humidity?.basis) && <CardDescription data-user-content data-basis>{h?.basis ?? board.data?.humidity?.basis}</CardDescription>}
           {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
             <CardDescription key={m.key} data-user-content data-measured>
-              {m.source.includes("sample") ? "Sample sensor (not measured)" : "Measured"}: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
+              Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
             </CardDescription>
           ))}
           {(h?.outdoor ?? board.data?.humidity?.outdoor) && <CardDescription data-user-content>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</CardDescription>}
@@ -281,7 +281,7 @@ export default function WeatherPage() {
                   <TableHead>From</TableHead>
                   <TableHead>Until</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
-                  <TableHead className="text-right">Peak</TableHead>
+                  <TableHead className="text-right">Est. peak</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

@@ -778,7 +778,7 @@ try {
       new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.__lcp = e.startTime))).observe({ type: "largest-contentful-paint", buffered: true })
     })
     await page.goto(`${base}#/`)
-    await page.getByRole("heading", { name: "Do first" }).waitFor()
+    await page.getByRole("heading", { name: "Tasks, in order" }).waitFor()
     await page.waitForTimeout(3000)
     const m = await page.evaluate(() => ({ cls: window.__cls, lcp: window.__lcp, fcp: performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0 }))
     await ctx.close()

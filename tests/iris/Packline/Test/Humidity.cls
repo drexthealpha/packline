@@ -120,49 +120,50 @@ Method TestSensorReadingBeatsEstimate()
     &sql(SELECT description INTO :desc FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertTrue($extract(desc, 1, 28) = "Damp air measured in the can", desc)
 
-    // The same hours from the sample (not sent by a sensor): the issue says sample, not measured.
+    // The same hours from the generated sample (not sent by a sensor): they never reach the
+    // KPI's object InsideHumidity, so SCO raises nothing for an event that did not happen.
     do ..Clean()
     for h = 2:1:4 { do ..Sensor("CANDY", "2030-01-07 0"_h_":00:00", 66, 0) }
     set r = ..Raise("2030-01-07T06:00")
-    do $$$AssertEquals(r.raised, 1, "three damp sample hours: one issue")
-    do $$$AssertEquals(..Open(.l), 1)
-    set data = {}.%FromJSON($list(l(1), 3)), uid = $list(l(1), 1)
-    do $$$AssertEquals(data.source, "sample sensor")
-    &sql(SELECT description, severity INTO :desc, :sev FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertTrue($extract(desc, 1, 33) = "Sample sensor data, not measured:", desc)
-    do $$$AssertTrue(desc '[ "measured in", desc)
-    do $$$AssertEquals(sev, 3, "a sample spell is low severity")
+    do $$$AssertEquals(r.raised, 0, "three damp sample hours: no issue")
+    do $$$AssertEquals(..Open(), 0)
+    set loc = ..#LOC
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE locationId = :loc AND zoneId = 'CANDY')
+    do $$$AssertEquals(n, 0, "sample readings are not in SCO's InsideHumidity")
 }
 
-/// The contest week's own zone readings: the candy-aisle damp spell of Wed 9 Dec, 10:00 to
-/// 15:00, is an issue SCO's KPI raised on its first reading, CANDY-2026120910.
-Method TestCandyAisleSpellOf9Dec()
+/// The contest week's generated zone readings open no SCO issue: their candy-aisle damp spell
+/// of Wed 9 Dec, 10:00 to 15:00, shows on the Weather page as sample data, and SCO's KPI never
+/// sees it. The plan's damp-air card says so, and gives its figure as an estimate.
+Method TestSampleWeekOpensNoIssue()
 {
     set kpi = ..#KPI
-    &sql(SELECT status, issueData, description INTO :st, :raw, :desc FROM SC_Data.Issue
-         WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND impactedObjectId = 'CANDY-2026120910')
-    do $$$AssertEquals(SQLCODE, 0, "SCO raised an issue for the candy-aisle spell")
-    quit:SQLCODE
-    do $$$AssertEquals(st, "open", "open until the floor has checked the candy")
-    set data = {}.%FromJSON(raw)
-    // The window as the description says it: the hour the spell is over ("until"), not its last hour.
-    do $$$AssertEquals(data.start_"/"_data.until_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T15:00/65/sample sensor")
-    do $$$AssertTrue(desc [ "10:00-15:00", desc)
-    do $$$AssertTrue(desc [ "candy aisle", desc)
-    // The contest week's readings are generated: the issue says so, and never "measured".
-    do $$$AssertTrue($extract(desc, 1, 33) = "Sample sensor data, not measured:", desc)
-    // The plan's damp-air card says which hours come from where, and lists the measured spell.
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue
+         WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND impactedObjectId = 'CANDY-2026120910' AND status <> 'closed')
+    do $$$AssertEquals(n, 0, "no open issue for the sample candy-aisle spell")
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE source NOT IN ('estimate', 'sensor'))
+    do $$$AssertEquals(n, 0, "SCO's InsideHumidity holds forecast estimates and real readings only")
+    // The Weather page still shows the spell, labelled sample.
+    set z = ##class(%DynamicObject).%FromJSON(##class(Packline.Zones).Json()), candy = ""
+    set it = z.zones.%GetIterator()
+    while it.%GetNext(, .x) { set:x.zoneId="CANDY" candy = x }
+    do $$$AssertTrue($isobject(candy) && (candy.spells.%Size() = 1), "the candy aisle's sample spell is shown")
+    do:$isobject(candy)&&candy.spells.%Size() $$$AssertTrue(candy.spells.%Get(0).text [ "(sample, not measured)", candy.spells.%Get(0).text)
+    do $$$AssertTrue(z.text [ "Sample data, not measured, so no SCO issue.", z.text)
+    // The plan's damp-air card: which hours come from where, and its figure an estimate.
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
     set it = b.cards.%GetIterator()
     while it.%GetNext(, .c) { set:c.kind="damp" card = c }
     do $$$AssertTrue($isobject(card), "a damp-air card")
     quit:'$isobject(card)
+    do $$$AssertTrue($extract(card.figure.value, 1, 6) = "about ", card.figure.value)
+    do $$$AssertTrue(card.figure.label [ "estimated from forecast", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "(sample data, not measured)", all)
+    do $$$AssertTrue(all [ "the sample ones raise no issue", all)
     do $$$AssertTrue(all [ "Inside temperature fitted on sample sensor data", all)
     do $$$AssertTrue(all [ "on 6 held-back hours; fitted on 19.", all)
-    do $$$AssertTrue(all [ "Sample sensor (not measured): Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
+    do $$$AssertTrue(all '[ "Candy aisle damp", all)
 }
 
 /// The warehouses come from SCO's location data, each with its own coordinates: the contest

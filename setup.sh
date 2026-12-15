@@ -173,7 +173,7 @@ say "Weather source"
 # a proxy or firewall can let the host through and still stop the container.
 if [ "$WEATHER_MODE" = live ] && ! dc exec -T sco /usr/irissys/bin/irispython -c "
 import urllib.request as u
-u.urlopen(u.Request('https://api.weather.gov/points/40.2641,-76.7954',
+u.urlopen(u.Request('https://api.weather.gov/',
           headers={'User-Agent': 'packline-weather-client'}), timeout=15)" >/dev/null 2>&1; then
   echo "api.weather.gov cannot be reached from the container: using the recorded forecast instead"
   WEATHER_MODE=recorded
@@ -296,7 +296,7 @@ if $system.Status.IsError(sc) { write "  ", $system.Status.GetErrorText(sc), ! }
 halt
 OS
   grep -E "^ +[A-Za-z0-9]|^ISSUES WRONG" "$LOG" || true
-  grep -q "^ISSUES WRONG" "$LOG" && fail "SCO's KPI task left lots without their issue." "Run ./setup.sh --reset and ./setup.sh again; if it happens again, look at: docker compose logs sco"
+  grep -q "^ISSUES WRONG" "$LOG" && fail "SCO's issues do not match the data (see ISSUES WRONG above)." "Run ./setup.sh --reset and ./setup.sh again; if it happens again, look at: docker compose logs sco"
 fi
 release
 

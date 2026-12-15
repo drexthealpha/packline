@@ -12,7 +12,7 @@ readings inside the warehouse, so the zone check has something to read. The page
 | Made by | `src/python/packline/zones.py` (`generate`, seed 11); `PYTHONPATH=src/python python3 -m packline zones --out DIR` writes `DIR/zoneReadings.csv` |
 | Checksum | sha256 `8ab48d10200b702ac06cb4376955a3b507480d299a045c06577a388965131a72` (checked by `tests/test_zones.py`) |
 | Loaded by | `setup.sh` and `./setup.sh --ipm` (`Packline.Setup.Run` calls `Packline.Zones.Load`): the custom object `ZoneReading` is defined in SCO's data model, then the file is loaded into `SC_Data.ZoneReading` |
-| Used by | SCO's issue KPI `WarehouseHumidityHigh`: setup copies the storage zones' readings into SCO's custom object `InsideHumidity`, where a reading beats the forecast's estimate for its zone and hour (`packline.zones.damp_keys`); the candy-aisle spell is an SCO issue on record `CANDY-2026120910`. The zones' temperatures also calibrate the damp-air rule (`src/python/packline/fit.py`). Also `GET /packline/zones` and the Weather page's "Zone sensors" table |
+| Used by | `GET /packline/zones` and the Weather page's "Zone sensors" table, labelled "sample". The zones' temperatures also calibrate the damp-air rule (`src/python/packline/fit.py`). **It opens no SCO issue**: only the forecast and readings sent to `POST /packline/zones/readings` reach SCO's custom object `InsideHumidity`, which the issue KPI `WarehouseHumidityHigh` reads (`packline.zones.inside_rows`) |
 | Licence | Same as the repository (MIT) |
 
 ## Columns
@@ -42,21 +42,21 @@ So the week holds one damp spell in a storage zone (the candy aisle, Wed 9 Dec, 
 rule as the forecast (60% or more for 3 hours, `^Packline("HumidityThreshold")`). The dock's
 readings raise nothing: it holds no stock, and it is damp whenever the doors are open.
 
-## What the candy-aisle spell raises
+## What the candy-aisle spell raises: nothing in SCO
 
-After `./setup.sh`, one SCO issue raised by SCO's own KPI engine (test:
-`Packline.Test.Humidity` `TestCandyAisleSpellOf9Dec`; `tests/test_zones.py`):
+The spell is shown on the Weather page as sample data, and opens no SCO issue: an issue for an
+event that never happened would send the floor to check candy for nothing (tests:
+`Packline.Test.Humidity` `TestSampleWeekOpensNoIssue`; `tests/test_zones.py`). After
+`./setup.sh` this query returns no rows:
 
 ```bash
-printf "SELECT impactedObjectType, impactedObjectId, triggerObjectId, status, description FROM SC_Data.Issue WHERE triggerObjectId = 'WarehouseHumidityHigh' AND impactedObjectId %%STARTSWITH 'CANDY-'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
+printf "SELECT impactedObjectId, status FROM SC_Data.Issue WHERE triggerObjectId = 'WarehouseHumidityHigh' AND impactedObjectId %%STARTSWITH 'CANDY-'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
 ```
 
-| impactedObjectType | impactedObjectId | triggerObjectId | status | description |
-|---|---|---|---|---|
-| InsideHumidity | CANDY-2026120910 | WarehouseHumidityHigh | open | Damp air measured in the candy aisle Wed 9 Dec, 10:00-15:00: up to 65% (sensor). Check the candy cases stored there. |
-
-It stays open until the floor has checked the candy and closes it; SCO's engine does not raise
-it again for that record.
+The same hours sent by a real sensor do raise one: three damp hours in a row for a storage
+zone, sent to `POST /packline/zones/readings`, then `POST /packline/humidity/check`, give an
+issue on that zone's first reading, "Damp air measured in the candy aisle ...". It stays open
+until the floor has checked the stock and closes it.
 
 ## Limits
 
