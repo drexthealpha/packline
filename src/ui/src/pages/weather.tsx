@@ -243,8 +243,7 @@ export default function WeatherPage() {
               <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
             </CardTitle>
             <CardDescription>
-              Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.
-              <span className="max-sm:hidden" data-legend> {TERMS.dewPoint}</span>
+              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.</span>
             </CardDescription>
           </CardHeader>
           {/* The chart's ticks and labels are the forecast's values: data. */}

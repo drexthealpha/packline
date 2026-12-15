@@ -71,10 +71,15 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
               </span>
               {lot.state === "alert" && <span>Expires within 30 days.</span>}
             </div>
-            <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>
-            <div className="col-span-full">
-              <ShipRule b={b} />
-            </div>
+            {/* How to find the case and why lots are skipped: under Skipped when there are any. */}
+            {!(data && data.skipped.length > 0) && (
+              <>
+                <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>
+                <div className="col-span-full">
+                  <ShipRule b={b} />
+                </div>
+              </>
+            )}
           </div>
         ) : (
           <Alert variant="destructive">
@@ -85,6 +90,12 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
         ))}
       {data && data.skipped.length > 0 && (
         <Fold icon={<SkipForward className="size-5 shrink-0" aria-hidden />} title={<>Skipped: <span data-user-content>{count(data.skipped.length, "older lot")}</span></>}>
+          {lot && (
+            <div className="text-muted-foreground mb-2 grid gap-2">
+              <p>{NO_LOT_NUMBERS}</p>
+              <ShipRule b={b} />
+            </div>
+          )}
           <Table aria-label="Skipped lots" data-user-content>
             <TableHeader>
               <TableRow>
