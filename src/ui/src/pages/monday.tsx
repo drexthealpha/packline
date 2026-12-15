@@ -221,8 +221,9 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
         )}
       </div>
       {/* On a phone the main action of the page is a full-width button; on the other cards the
-          button and Done share one row, so the cards stay short. */}
-      <CardContent className={cn("gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17", primary ? "grid grid-cols-1" : "flex")}>
+          button and Done share one row, so the cards stay short, unless Done waits for a later
+          day: its longer label then takes a row of its own, so neither button is squeezed. */}
+      <CardContent className={cn("gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17", primary || (later && !preview) ? "grid grid-cols-1" : "flex")}>
         <Button asChild variant={primary ? "default" : "outline"} size="sm" className="max-sm:flex-1" data-primary={primary || undefined}>
           <Link to={link?.to ?? k.link(card.ref)}>
             {link?.go ?? k.go} <ArrowRight />
