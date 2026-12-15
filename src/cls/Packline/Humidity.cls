@@ -122,14 +122,17 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
     if not again and g["Fit", loc]:
         return g["Fit", loc]
     sensors, outdoor = [], fit.recorded_outdoor()
-    exists = iris.cls("%Dictionary.CompiledClass")._ExistsId
-    if exists("SC.Data.ZoneReading"):
-        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3], "uid": r[4]}
-                   for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC, uid "
-                                          "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL", loc)]
-        sent = [r["uid"] for r in sensors if g.get(["ZoneFeed", r["uid"]]) is not None]
+    # Plain loops: iris.cls inside a comprehension can answer "Class not found" here.
+    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        rows = iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC, uid "
+                             "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL", loc)
+        sent = []
+        for r in rows:
+            sensors.append({"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3], "uid": r[4]})
+            if g.get(["ZoneFeed", r[4]]) is not None:
+                sent.append(r[4])
         sensors = fit.calibration_readings(sensors, sent)
-    if sensors and exists("SC.Data.WeatherReading"):
+    if sensors and iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
         # The outdoor hour SCO holds for a reading's hour (the forecast in use), else the recorded one.
         for t, c in iris.sql.exec("SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
                                   "FROM SC_Data.WeatherReading WHERE locationId = ?", loc):

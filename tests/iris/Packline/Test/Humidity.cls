@@ -235,7 +235,7 @@ Method TestSetPointUntilRealReadingsCalibrate()
     do ..Clean()
     set loc = ..#LOC, ^Packline("Fit", loc) = ""
     for h = 0:1:15 {
-        set t = "2026-12-20 "_$translate($justify(h + 6, 2), " ", "0")_":00", out = 3 + (h # 5)
+        set t = "2026-12-20 "_$translate($justify(h + 6, 2), " ", "0")_":00:00", out = 3 + (h # 5)
         set wid = loc_"-W-"_h, uid = loc_"-C-"_h
         &sql(INSERT INTO SC_Data.WeatherReading (uid, locationId, readingTime, relativeHumidity, dewPointC, temperatureC, rainPct, source)
              VALUES (:wid, :loc, :t, 80, 0, :out, 0, 'test'))
