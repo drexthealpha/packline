@@ -37,6 +37,12 @@ OWNER = {"short": "Purchasing", "chase": "Purchasing", "call": "Sam", "pull": "W
          "late": "Dispatch", "damp": "Warehouse floor"}
 
 
+# What to do about damp air, in one wording for every screen and SCO issue that says it: the
+# plan card's step, the Weather page, the damp-air issue, its SOP option and the zone issue.
+DAMP_STEP = "Keep dock doors shut and cover candy and cookies."
+DAMP_MORE = "While receiving, use one door and shut it between trucks; move soft goods off the outer wall."
+
+
 NEXT_STEP = {
     "short": "Chase the overdue shipment (carrier, shipment id) or PO for a firm date; if what is due within 7 days does not cover the gap, order now.",
     "chase": "Ask each supplier or carrier for a new date; log what they say with Call on the supplier.",
@@ -44,7 +50,7 @@ NEXT_STEP = {
     "pull": "Use the pull list on Lots; book the lots as write-off.",
     "expiring": "Mark down the lots in the order on the Issues page (soonest expiry, then value); pack the lots at their alert date first.",
     "late": "Ship the oldest late store orders first; tell the stores the new date.",
-    "damp": "Cover candy and cookies, move soft goods off the outer wall, and bring each delivery in from the dock at once.",
+    "damp": f"{DAMP_STEP} {DAMP_MORE}",
 }
 
 

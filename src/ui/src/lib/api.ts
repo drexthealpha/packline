@@ -196,7 +196,7 @@ export type OutdoorHigh = {
   issue?: boolean
   spells?: { start: string; end: string; hours: number; peak: number; insidePeak: number | null; issue?: string | null }[]
 }
-export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string }
+export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string; /** What to do, worded once on the server for every screen. */ advice?: string }
 export type Kpi = { name: string; label?: string; value?: number; raw?: number; base?: number; watching?: number; warning?: number; valueType?: string; error?: string }
 export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recovering" | "NoData"; [k: string]: unknown }
 

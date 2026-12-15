@@ -10,7 +10,7 @@ from datetime import timedelta
 from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
-from .common import (NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
+from .common import (DAMP_MORE, DAMP_STEP, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
@@ -199,18 +199,17 @@ def plan_cards(items, ctx):
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
             from .weather import rule_face, rule_line, setting_line
-            card["nextStep"] = "Keep dock doors shut."
+            card["nextStep"] = DAMP_STEP
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
             # Each zone's fitted inside temperature (fit.py), then the setting the others keep.
             fit = ctx["humidity"].get("fit") or {}
             setting = fit.get("settingC", inside)
-            card["details"] = [d for d in (rule_face(ctx["humidity"]), "While receiving, use one door and shut it between trucks.",
+            card["details"] = [d for d in (rule_face(ctx["humidity"]), DAMP_MORE,
                                            rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
                                            setting_line(setting, fit.get("fitted")) if setting is not None else None,
                                            ctx["humidity"].get("basis")) if d] + [
-                f"Up to {sp['peak']}% humidity inside{dew}; {forecast_words(ctx['humidity'])}.",
-                a["nextStep"]] + measured_lines(ctx["humidity"])
+                f"Up to {sp['peak']}% humidity inside{dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -444,8 +443,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. Keep dock doors shut; "
-                     f"while receiving, use one door and shut it between trucks."))
+                     f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. {DAMP_STEP}"))
     # What Sam acts on today comes first: an order that cannot wait, then the stores already
     # waiting, the expired stock on the shelf, the supplier calls, the damp air coming, and the
     # mark-down.

@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 from . import plain
+from .common import DAMP_MORE, DAMP_STEP
 
 # CrunchCo Distribution Center, LOC-WARE-001 (dataset/locations.csv).
 WAREHOUSE = {"id": "LOC-WARE-001", "lat": 40.264070, "lon": -76.795410}
@@ -221,7 +222,7 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
     v = (threshold - 0.5) / 100 * _vapour(inside_c) / 6.112
     dew = math.ceil(round(10 * 243.12 * math.log(v) / (17.62 - math.log(v)), 6)) / 10
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
-            "dewC": round(dew, 1),
+            "dewC": round(dew, 1), "advice": DAMP_STEP,
             "text": (f"Cold air dries out as it warms. So each hour counts by its humidity once inside at "
                      f"{plain.num(inside_c, 1)} °C. {threshold}% or more for {min_hours} hours is a damp spell "
                      f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
@@ -299,7 +300,7 @@ def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters)."""
     inside_c = spell.get("inC", inside_c)
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. One dock door only, shut between trucks.")
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C. {DAMP_STEP}")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell
@@ -448,7 +449,7 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
         "recommendation": f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock.",
         "options": [
             {"n": "1", "name": "Seal the dock", "recommended": 1, "feasibility": 9, "hours": 1,
-             "description": "Keep dock doors shut; while receiving, use one door and shut it between trucks. Cover candy and cookies, move soft goods off the outer wall."},
+             "description": f"{DAMP_STEP} {DAMP_MORE}"},
             {"n": "2", "name": f"Warm the air to {WARM_C} °C", "recommended": 0, "feasibility": 6, "hours": 0,
              "description": (f"Raise the heating to {WARM_C} °C for the spell: humidity inside falls to about "
                              f"{warm}%" + (", still damp: only with option 1, not instead." if warm >= threshold else ".")

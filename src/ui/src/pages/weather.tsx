@@ -116,7 +116,7 @@ export default function WeatherPage() {
           }
         >
           {spells[0]
-            ? <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. Cover the candy.</>
+            ? <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}</>
             : "No damp spell in the forecast."}
         </NextStep>
       )}

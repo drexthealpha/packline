@@ -16,6 +16,7 @@ import random
 from datetime import datetime, timedelta
 
 from . import plain, weather
+from .common import DAMP_MORE, DAMP_STEP
 
 SEED = 11
 END = "2026-12-11T06:00"          # the last reading: Fri 11 Dec 2026, 06:00
@@ -277,8 +278,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     if spell["zoneId"] == ESTIMATE:
         text = weather.issue_text(spell, threshold, inside_c)
         owner = "Warehouse floor"
-        step = (f"Before {plain.at(spell['start'])}: shut the dock doors; while receiving, use one door and "
-                f"shut it between trucks; cover candy and cookies.")
+        step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
                 f"(sensor). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
