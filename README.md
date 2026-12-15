@@ -55,8 +55,8 @@ Figures from a plain `./setup.sh`; with `--live` the damp-air ones follow the li
    **Short on the shelf** reads "104 short now" and "4,530 on the way" for Candy Canes.
 3. **Tick off a task.** On card 4 (pull expired stock), tap **Done**. **Issues** lists it under
    **Show all 71, closed too**. Of the 71 issues, 65 are SCO's own (one per lot or damp spell).
-4. **Call a supplier.** On **Suppliers**, Prairie Crunch, tap **Call**, give PO 9c2e279b a new date, **Log the call**: "1 of 14 answered".
-   **Call** again, **Rest on time as planned**: "14 of 14 answered".
+4. **Call a supplier.** On **Suppliers**, Prairie Crunch, tap **Call**, give PO 9c2e279b a new date, **Log the call**: "1 of 14 orders answered".
+   **Call** again, **Rest on time as planned**: "14 of 14 orders answered".
 
    ![The call window](docs/call.png)
 5. **See the date in SCO.** The purchase order now holds the new date (commands below).
@@ -168,7 +168,7 @@ Optional, the screens (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx 
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | IPM Package Deployment | Not claimed: local install only (`./setup.sh --ipm`) | |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py`; Weather's "Weather check" line | + |
+| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
 | First Article on Developer Community | | |
