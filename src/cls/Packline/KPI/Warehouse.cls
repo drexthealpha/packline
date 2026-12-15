@@ -13,8 +13,9 @@ XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 <property name="PctExpired" displayName="% stock expired" format="#.#"/>
 <property name="LateStoreOrders" displayName="Late store orders" format="#"/>
 <property name="PartsShort" displayName="Parts short this week" format="#"/>
-<property name="WorstOTIF" displayName="Worst supplier OTIF %" format="#.#"/>
-<property name="WorstSupplier" displayName="Worst supplier"/>
+<property name="WorstOTIF" displayName="Worst on time so far, OTIF %" format="#.#"/>
+<property name="WorstSupplier" displayName="Worst on time so far"/>
+<property name="CallFirst" displayName="Call first"/>
 <property name="Revenue" displayName="Revenue booked" format="$#,#"/>
 <property name="RevenueShipped" displayName="Revenue shipped" format="$#,#"/>
 </kpi>
@@ -36,6 +37,11 @@ Method %OnLoadKPI() As %Status
     // The board lists the suppliers worst on time first: the tile names the supplier too.
     set ..%data(1, "WorstOTIF") = $select(b.suppliers.%Size():b.suppliers.%Get(0).otifPct, 1:"")
     set ..%data(1, "WorstSupplier") = $select(b.suppliers.%Size():b.suppliers.%Get(0).name, 1:"")
+    // Whom the plan calls first (rank 1 on its call list): a supplier holding an overdue
+    // shipment of a short item comes before the worst on time, so the two can differ.
+    set ..%data(1, "CallFirst") = ""
+    set it = b.suppliers.%GetIterator()
+    while it.%GetNext(, .s) { if s.callRank = 1 set ..%data(1, "CallFirst") = s.name quit }
     set ..%data(1, "Revenue") = b.revenue.total
     set ..%data(1, "RevenueShipped") = b.revenue.shipped
     quit $$$OK

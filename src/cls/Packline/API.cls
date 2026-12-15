@@ -463,8 +463,9 @@ ClassMethod BiTiles() As %Status
     set out = []
     for i = 1:1:$order(list(""), -1) {
         set name = list(i)
-        // The worst supplier's name goes with its OTIF tile ("who"), not as a tile of its own.
-        continue:name="WorstSupplier"
+        // The worst supplier's name goes with its OTIF tile ("who"), not as a tile of its own;
+        // whom to call first is on the plan's supplier card.
+        continue:(name="WorstSupplier")||(name="CallFirst")
         set row = {"name":(name), "label":($get(list(i, "caption"), name)), "format":($get(list(i, "format")))}
         do row.%Set("value", $get(kpi.%data(1, name)), "number")
         if name = "WorstOTIF" do row.%Set("who", $get(kpi.%data(1, "WorstSupplier")))

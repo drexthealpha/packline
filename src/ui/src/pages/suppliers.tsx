@@ -64,6 +64,8 @@ export default function SuppliersPage() {
   // The plan's call list (board.CALL_RULE, callRank), in its order, less those called today.
   // Calls are for today, not in a preview.
   const preview = useAsOf()
+  // Lowest on time so far: the dashboard's "Worst on time so far".
+  const worst = b?.suppliers.filter((s) => s.otifPct != null).reduce<(typeof b.suppliers)[number] | undefined>((w, s) => (!w || s.otifPct! < w.otifPct! ? s : w), undefined)
   const toCall = preview ? undefined : b?.suppliers.filter((s) => s.callRank && !s.called).sort((a, c) => a.callRank! - c.callRank!)[0]
   // The table in the same order as the call list: those still to call today by their place on
   // it, under their reason's heading, then the rest, lowest on time first. A column header
@@ -199,6 +201,12 @@ export default function SuppliersPage() {
         >
           {/* Why, from the board's one call rule; the button names the supplier. */}
           Call this supplier first. Why: <span data-user-content>{toCall.callWhy}</span>.
+          {worst && worst.supplierId !== toCall.supplierId && (
+            // The dashboard names the worst on time; this line says why the call list starts elsewhere.
+            <span className="text-muted-foreground block text-sm" data-call-vs-worst>
+              Worst on time so far: <span data-user-content>{worst.name}</span>, {pct(worst.otifPct)}. Overdue short items go first.
+            </span>
+          )}
         </NextStep>
       )}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -210,9 +218,9 @@ export default function SuppliersPage() {
             <CardHeader>
               <CardTitle>On time in full</CardTitle>
               {/* What OTIF and the standing words mean, where they first appear. */}
-              <CardDescription data-legend>
+              {/* On a phone the definition is one tap away, under "How OTIF and standings work". */}
+              <CardDescription data-legend className="max-sm:hidden">
                 {TERMS.otif}
-                <span className="max-sm:hidden"> {TERMS.bands}{b.suppliers[0]?.otifSource?.startsWith("SCO") ? " As SCO's supplier on-time KPI counts it." : ""}</span>
               </CardDescription>
 
               {/* The standing and call rules in full, folded: the table says the result. */}
@@ -258,9 +266,9 @@ export default function SuppliersPage() {
                 }
               />
               {/* What the "Still to ship" column counts, next to the table: a call answers the
-                  questions, the orders still have to come. */}
+                  questions, but the orders still have to come. */}
               <p className="text-muted-foreground mt-3" data-legend-ship>
-                Still to ship: orders due by {weekEnd(b.asof ?? TODAY)}. A logged call gives each a date; the goods still have to come.
+                Still to ship: orders due by {weekEnd(b.asof ?? TODAY)}.
               </p>
             </CardContent>
           </Card>

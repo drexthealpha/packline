@@ -10,10 +10,11 @@
     <dataProperty name="" label="% expired" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="PctExpired"/>
     <override name="scoreCard">{backgroundStyle:'fill:#ffffff;',stripeStyle:'fill:#ffffff;',gridStyle:'stroke:#e3e8e3;',columnHeaderStyle:'fill:#4b5a50;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;font-weight:600;',valueLabelStyle:'fill:#156141;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:18px;font-weight:700;',_type:'scoreCard'}</override>
   </widget>
-  <widget name="Orders" type="scoreCardWidget" subtype="regular" title="Orders and suppliers" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="5" colSpanL="5" rowSpanL="3" showToolbar="false" colorToolbar="#ffffff" opacityToolbar="1" backgroundColor="#ffffff" opacity="1">
+  <widget name="Orders" type="scoreCardWidget" subtype="regular" title="Orders and suppliers: call first for an overdue item we are short of" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="5" colSpanL="5" rowSpanL="3" showToolbar="false" colorToolbar="#ffffff" opacityToolbar="1" backgroundColor="#ffffff" opacity="1">
     <dataProperty name="" label="Late store orders" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="LateStoreOrders"/>
     <dataProperty name="" label="Parts short" width="" align="" subtype="" style="" display="value" format="#" valueColumn="false" dataValue="PartsShort"/>
-    <dataProperty name="" label="Worst supplier" width="" align="" subtype="" style="" display="value" format="" valueColumn="false" dataValue="WorstSupplier"/>
+    <dataProperty name="" label="Call first" width="" align="" subtype="" style="" display="value" format="" valueColumn="false" dataValue="CallFirst"/>
+    <dataProperty name="" label="Worst on time so far" width="" align="" subtype="" style="" display="value" format="" valueColumn="false" dataValue="WorstSupplier"/>
     <dataProperty name="" label="Its OTIF %" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="WorstOTIF"/>
     <override name="scoreCard">{backgroundStyle:'fill:#ffffff;',stripeStyle:'fill:#ffffff;',gridStyle:'stroke:#e3e8e3;',columnHeaderStyle:'fill:#4b5a50;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;font-weight:600;',valueLabelStyle:'fill:#156141;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:18px;font-weight:700;',_type:'scoreCard'}</override>
   </widget>

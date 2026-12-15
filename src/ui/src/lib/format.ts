@@ -69,8 +69,8 @@ export function setToday(d: string) {
 /** Short explanations of the words a first-time reader may not know, shown where they first
  * appear (a one-line legend, or a tooltip on the word). The bands are scorecard.py's. */
 export const TERMS = {
-  otif: "OTIF, on time in full: the share of a supplier's PO lines that arrived complete by the date asked for.",
-  bands: "Supplier standing by OTIF: Watch 80 to 90%, Poor 60 to 80%, Very poor under 60% (90% or more: Reliable).",
+  otif: "OTIF (on time in full): the share of PO lines that came in full by the date asked for.",
+  bands: "Standing: Reliable 90% or more, Watch 80 to 90%, Poor 60 to 80%, Very poor under 60%.",
   dewPoint: "Dew point: the temperature at which the air's moisture turns to water. Air near its dew point is damp.",
 } as const
 
