@@ -9,6 +9,7 @@ from datetime import timedelta
 
 from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
+from .weather import no_damp_note
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
 from .common import (DAMP_MORE, DAMP_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, ship_ref, split_first)
@@ -202,7 +203,7 @@ def plan_cards(items, ctx):
             # The face is the headline and one step (two lines on a phone). Why the share is so
             # large, the rule it counts by and the size under the other setting are the first
             # lines under Details.
-            card["details"] = [d for d in (markdown_first_step(m), markdown_context(e), markdown_rule(e),
+            card["details"] = [d for d in (markdown_context(e), markdown_first_step(m), markdown_rule(e),
                                            markdown_value_line(m), first) if d] + markdown_options(e) + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order, soonest expiry first."]
         elif k == "damp":
@@ -213,18 +214,20 @@ def plan_cards(items, ctx):
             # One plain sentence on the face, so the hours of high outdoor humidity outside the
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
-            from .weather import rule_face, rule_line, setting_line
+            from .weather import estimate_words, rule_face, rule_line, setting_line
             card["nextStep"] = DAMP_STEP
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
-            # Each zone's fitted inside temperature (fit.py), then the setting the others keep.
+            # The chocolate room set point (a setting), or each zone's temperature calibrated
+            # on real readings (fit.py) where those have arrived.
             fit = ctx["humidity"].get("fit") or {}
             setting = fit.get("settingC", inside)
             card["details"] = [d for d in (rule_face(ctx["humidity"]), DAMP_MORE,
-                                           rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
+                                           rule_line(ctx["humidity"]),
                                            setting_line(setting, fit.get("fitted")) if setting is not None else None,
+                                           *(fit.get("lines") or ()),
                                            ctx["humidity"].get("basis")) if d] + [
-                f"Up to about {sp['peak']}% humidity inside ({ESTIMATED}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
+                f"Up to about {sp['peak']}% humidity inside ({estimate_words(sp.get('inC', setting), fit.get('fitted'))}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -265,8 +268,12 @@ def card_figure(card, ctx):
         return {"value": plain.num(units), "label": f"units {words}"}
     if k == "damp":
         # A modelled figure (forecast air brought indoors), never shown as a measurement.
-        sp = ctx["humidity"]["spells"][0]
-        return {"value": f"about {sp['peak']}%", "label": f"humidity inside {plain.day(sp['start'])}, {ESTIMATED}"}
+        sp, fit = ctx["humidity"]["spells"][0], ctx["humidity"].get("fit") or {}
+        at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
+        # Ten words at most on a face (screen check S6): the day is on the Done button and in
+        # the headline; "from forecast" in the Details line (estimate_words).
+        at_words = f"at about {plain.num(at, 1)} °C" if fit.get("fitted") else f"at {plain.num(at, 1)} °C set point"
+        return {"value": f"about {sp['peak']}%", "label": f"humidity inside, estimated {at_words}"}
     if k == "short":
         r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
         if r:
@@ -551,6 +558,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
             "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity,
+            # No damp spell ahead: the Plan says so where the damp-air card would be.
+            "dampNote": no_damp_note(humidity) if humidity is not None else None,
             # The ship rule every lot count above uses (task 2's 21-day boundary, a setting).
             "shipRule": {"windowDays": window, "day21Ships": window != SHIP_WINDOW_DAYS,
                          "basketNearDated": bool(basket_near_dated),

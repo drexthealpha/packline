@@ -42,8 +42,8 @@ services:
       - ./webgateway:/webgateway-shared
 
   # The recorded weather: a National Weather Service forecast recorded 10 Dec, on the same
-  # paths, replayed against the contest's week from Fri 11 Dec. Started by `./setup.sh` (the
-  # default); `./setup.sh --live` uses api.weather.gov instead.
+  # paths, replayed against the contest's week from Fri 11 Dec. `./setup.sh` always starts it,
+  # so the Settings panel can switch between it (the default) and api.weather.gov at any time.
   weather-mock:
     profiles: ["offline"]
     image: python:3.12.8-alpine

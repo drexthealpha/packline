@@ -111,47 +111,112 @@ def test_issue_count_on_day_one_is_current():
     assert lots == sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst", "damp"))
 
 
-def test_markdown_first_line_in_readme_is_the_cards(data):
-    """The mark-down card's face, as the README quotes it, is what the plan shows; the larger
-    figure, its share and its cause are the card's Details and rule."""
-    from packline import board
-    text = README.replace("\n", " ")
-    quoted = re.search(r'shows "(\d[\d,]* units to mark down this week)"', text).group(1)
-    card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
-    assert quoted == f"{card['figure']['value']} {card['figure']['label']}"
-    units, share = re.search(r"([\d,]+) units \(([\d.]+)% of stock\) can't reach stores in time", text).groups()
-    assert f"The {units} units are {share}% of stock" in card["details"][1]
-    assert card["headline"] == f"{quoted}." and card["rule"].startswith(f"{units} units can't reach stores in time")
-    lots = re.search(r'this week" \((\d+) lots\)', text).group(1)
-    assert f"Price these {lots} lots down today" in card["nextStep"]
-    cause = re.search(r"(\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
-    assert f"Why so many: {cause};" in card["rule"]
+def _routes():
+    import json
+    return json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
+
+
+def _card_text(c):
+    """Everything a card shows: its face (number and words), headline, next step, rule,
+    Details lines and the arrival-chance tables' labels."""
+    parts = [f"{c['figure']['value']} {c['figure']['label']}" if c.get("figure") else "", c["headline"],
+             c["nextStep"], c.get("rule") or "", *c["details"]]
+    parts += [t["label"] + ". " + t["basis"] for t in c.get("oddsTables") or ()]
+    parts += [line["text"] for line in c.get("lines") or ()]
+    return " | ".join(parts)
+
+
+# What the README may call a card in brackets, by the card's kind.
+CARD_WORDS = {"mark-down": "expiring", "damp air": "damp", "pull expired stock": "pull",
+              "late store orders": "late", "supplier calls": "suppliers"}
+
+
+def _clause(text, start):
+    """The text after a card mention up to the end of its sentence (". " outside quotes)."""
+    inside, i = False, start
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            inside = not inside
+        elif not inside and text.startswith(". ", i):
+            return text[start:i]
+        i += 1
+    return text[start:]
+
+
+def test_every_card_reference_is_what_the_plan_shows():
+    """Every "card N" in the README is checked against the Plan as the stack shows it (the
+    screen fixtures, which test_ui keeps equal to the code on the contest data): each quote in
+    the sentence is on that card (face, Details, chances), each kind word in brackets is that
+    card's kind, and "High" is that card's severity. A mention with nothing to check fails, so
+    no pointer can drift. All mismatches are listed at once."""
+    cards = _routes()["board"]["cards"]
+    text = re.sub(r"\s*\n\s*", " ", README)
+    bad, seen = [], 0
+    for m in re.finditer(r"\b[Cc]ards? (\d+)((?:,? (?:and )?\d+)*)\b", text):
+        nums = [int(m.group(1))] + [int(n) for n in re.findall(r"\d+", m.group(2))]
+        clause = _clause(text, m.end())
+        where = f'"{m.group(0)}{clause[:50]}"'
+        seen += 1
+        if any(n < 1 or n > len(cards) for n in nums):
+            bad.append(f"{where}: the Plan has {len(cards)} cards")
+            continue
+        checks = 0
+        shown = " | ".join(_card_text(cards[n - 1]) for n in nums)
+        for q in re.findall(r'"([^"]+)"', clause):
+            checks += 1
+            if q not in shown:
+                bad.append(f'{where}: "{q}" is not on card(s) {nums}')
+        kinds = re.search(r"\(([^)]*)\)", clause)
+        if kinds and all(w.strip() in CARD_WORDS for w in kinds.group(1).split(",")):
+            words = [w.strip() for w in kinds.group(1).split(",")]
+            checks += 1
+            if [CARD_WORDS[w] for w in words] != [cards[n - 1]["kind"] for n in nums]:
+                bad.append(f"{where}: ({kinds.group(1)}) but the cards are {[cards[n - 1]['kind'] for n in nums]}")
+        if re.match(r"\s*(are|is) High\b", clause):
+            checks += 1
+            if any(cards[n - 1]["severity"] != 1 for n in nums):
+                bad.append(f"{where}: not all High")
+        if not checks:
+            bad.append(f"{where}: nothing to check it against (quote the card, or name its kind in brackets)")
+    assert seen >= 5 and not bad, "\n".join(bad)
+
+
+def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
+    """The README defines the expiry figures once, before the walk, in the words the mark-down
+    card's Details use, and the dashboard step repeats the same numbers at one decimal."""
+    routes = _routes()
+    card = next(c for c in routes["board"]["cards"] if c["kind"] == "expiring")
+    tiles = {t["name"]: t["value"] for t in routes["bi"]["tiles"]}
+    words = README.split("## Words used on the pages", 1)[1].split("## Try it", 1)[0]
+    words = re.sub(r"\s*\n\s*", " ", words).replace("**", "")
+    expired = int(routes["board"]["expiring"]["unitsExpired"])
+    want = (f"expired: {expired:,} units, to pull; expire within 21 days: {tiles['UnitsLate']:,.0f} units "
+            f"({tiles['PctExpiring']:.1f}% of stock), too late for stores; of those, {tiles['MarkDownWeek']:,.0f} "
+            "expire within 7 days: mark them down this week")
+    assert want in words
+    assert card["details"][0] == (f"Expired: {expired:,} units, to pull. Expire within 21 days: {tiles['UnitsLate']:,.0f} units "
+                                  f"({tiles['PctExpiring']:.1f}% of stock), too late for stores. Of those, "
+                                  f"{tiles['MarkDownWeek']:,.0f} expire within 7 days: mark them down this week.")
+    assert card["headline"] == f"{tiles['MarkDownWeek']:,.0f} units to mark down this week."
+    # One precision: the KPI answer's value is the share to one decimal, as the pages show it.
+    k = next(k for k in routes["kpis"]["kpis"] if k["name"] == "StockExpiringRate")
+    assert k["value"] == tiles["PctExpiring"] == 52.6 and k["scoValue"] == 53
+    assert "53%" not in README and "Short on the shelf" in words
 
 
 def test_walk_step_1_numbers_are_the_boards(data):
-    """Step 1 of the walk: the numbers it promises are the board's on the contest data."""
+    """Step 1 of the walk: the Short on the shelf row it quotes is the board's on the contest
+    data, and the Cocoa Ridge chance it quotes is that arrival's (card 3's Details)."""
     from packline import board, plain
     b = board.monday_board(data, "2026-12-11")
-    text = README.replace("\n   ", " ")
-    late = next(c for c in b["cards"] if c["kind"] == "late")
-    # The card numbers the walk gives are the positions on the stack's plan (the screen
-    # fixtures, with the recorded forecast's damp spell): High cards first.
-    import json
-    cards = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["board"]["cards"]
-    on_stack = [c["kind"] for c in cards]
-    assert [i + 1 for i, c in enumerate(cards) if c["severity"] == 1] == [1, 2] and on_stack[:2] == ["expiring", "damp"]
-    assert "cards 1 and 2 are High (mark-down, damp air)" in text
-    n = on_stack.index("late") + 1
-    assert f'card {n} reads "{late["figure"]["value"]} {late["figure"]["label"]}"' in text
-    assert f"Card {n}'s Details: the overdue Cocoa Ridge shipment" in text
-    assert f"On card {on_stack.index('pull') + 1} (pull expired stock), tap **Done**" in text
+    text = re.sub(r"\s*\n\s*", " ", README)
     r = b["week"]["short"][0]
-    assert f'"{plain.num(r["gap"])} short now"' in text and f'"{plain.num(r["arriving"])} on the way"' in text
-    assert f'"{r["when"]}"' in text
+    assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
-    assert f"the overdue Cocoa Ridge shipment is {cocoa['chance']}% likely by Saturday" in text
-    assert cocoa["expected"] == "2026-12-12" and cocoa["oddsRows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
-    assert any(d.startswith("- 440 from Cocoa Ridge") and f"{cocoa['chance']}% likely by Sat 12 Dec" in d for d in late["details"])
+    assert f'counting the overdue Cocoa Ridge shipment as "{cocoa["chance"]}% likely by Sat 12 Dec"' in text
+    assert cocoa["oddsRows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
+    assert f'"{r["when"]}"' in text
 
 
 def test_setup_turns_journalling_back_on():
@@ -222,12 +287,29 @@ def test_task_3_expected_result_is_what_the_check_answers():
     assert reply["dampIssuesOpen"] == sum(1 for i in routes["issues"]["issues"] if i["kind"] == "damp" and i["status"] == "open")
 
 
-def test_damp_card_face_is_quoted_as_an_estimate():
-    """Card 2's figure is a model of the forecast, not a reading: the plan shows it as one
-    ("about ...% ... estimated from forecast"), and the README quotes that face exactly."""
-    import json
-    cards = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["board"]["cards"]
-    damp = next(c for c in cards if c["kind"] == "damp")
+ESTIMATE = "estimated from forecast at the 12 °C set point"
+
+
+def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
+    """Card 2's figure is a model of the forecast at the chocolate room set point, not a
+    reading: the plan shows it as one, and the README quotes that face exactly."""
+    damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['value']} {damp['figure']['label']}"
-    assert face.startswith("about ") and face.endswith("estimated from forecast")
-    assert f'Card 2 reads "{face}"' in README.replace("\n   ", " ")
+    assert face.startswith("about ") and face.endswith("estimated at 12 °C set point")
+    assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; forecast recorded Thu 10 Dec, replayed from Fri 11 Dec.")
+               for d in damp["details"])
+    assert f'Card 2 reads "{face}"; Details: "{ESTIMATE}"' in re.sub(r"\s*\n\s*", " ", README)
+
+
+def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
+    """Sam switches the forecast in Settings; the setup flag appears only in the reviewer
+    section and the setup notes. With no damp spell the Plan says so (weather.no_damp_note)."""
+    head = README.split("## Try it in 5 minutes", 1)[0]
+    assert "--live" not in head and "Settings" in head and "No damp air forecast for the next 7 days" in head
+    sheet = open(os.path.join(ROOT, "src", "ui", "src", "components", "settings-sheet.tsx")).read()
+    assert "Live (updated every hour)" in sheet and "Recorded 10 Dec forecast (for the demo)" in sheet
+
+
+def test_screen_tests_are_optional():
+    tests = README.split("## Tests", 1)[1].split("\n## ", 1)[0]
+    assert "Optional" in tests and "Playwright" in tests and "no Docker" in tests

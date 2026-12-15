@@ -2,8 +2,9 @@
 # Packline setup: checks, dataset, SCO Community Edition, Packline, data load, KPIs.
 #   ./setup.sh              everything (needs Docker), with the forecast recorded 10 Dec: the
 #                           README's reviewer steps' exact figures
-#   ./setup.sh --live       the same, with the live forecast from api.weather.gov (the recorded
-#                           one if the container cannot reach it)
+#   ./setup.sh --live       the same, starting on the live forecast from api.weather.gov (the
+#                           recorded one if the container cannot reach it). Sam switches the
+#                           forecast later in Settings; --recorded sets the default choice.
 #   ./setup.sh --today      today is the server's date instead of Fri 11 Dec (with --live too)
 #   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
@@ -40,10 +41,10 @@ for arg in "$@"; do
   case "$arg" in
     --ipm) IPM=1 ;;
     --live) WEATHER_MODE=live ;;
-    --offline) WEATHER_MODE=recorded ;;      # earlier name of the default
+    --recorded|--offline) WEATHER_MODE=recorded ;;      # the default (--offline: earlier name)
     --today) ASOF=clock ;;
     --reset|--stop|--start|--data-only) MODE=$arg ;;
-    *) printf 'Unknown option %s. Options: --live --today --ipm --data-only --stop --start --reset\n' "$arg"; exit 2 ;;
+    *) printf 'Unknown option %s. Options: --live --recorded --today --ipm --data-only --stop --start --reset\n' "$arg"; exit 2 ;;
   esac
 done
 
@@ -73,7 +74,7 @@ fi
 
 # Stop and start again without losing anything: the IRIS data lives in external/ (a bind
 # mount), so stopping the containers keeps every issue, logged call and setting. --start
-# restarts the containers this folder's install created (the weather mock too, if it ran).
+# restarts the containers this folder's install created (the weather mock too).
 if [ "$MODE" = "--stop" ]; then
   command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
   say "Stopping Packline's containers (the data in external/ stays)"
@@ -145,7 +146,9 @@ docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Star
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
 echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok"
 
-dc()  { if [ "$WEATHER_MODE" = recorded ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
+# The weather mock (the recorded forecast) runs with either choice, so Sam can switch the
+# forecast in Settings without a restart.
+dc()  { docker compose --profile offline "$@"; }
 isc() { dc exec -T sco iris session IRIS -U "$1"; }
 
 say "Durable folder for IRIS, owned by its user 51773 (no sudo: done inside the container)"
@@ -178,11 +181,11 @@ u.urlopen(u.Request('https://api.weather.gov/',
   echo "api.weather.gov cannot be reached from the container: using the recorded forecast instead"
   WEATHER_MODE=recorded
 fi
+docker compose --profile offline up -d weather-mock
 if [ "$WEATHER_MODE" = recorded ]; then
-  docker compose --profile offline up -d weather-mock
-  echo "Weather: recorded forecast (api.weather.gov, recorded 10 Dec), from the weather-mock container. Live: ./setup.sh --live"
+  echo "Weather: recorded forecast (api.weather.gov, recorded 10 Dec), from the weather-mock container. Live: Settings, or ./setup.sh --live"
 else
-  echo "Weather: live forecast from api.weather.gov, fetched every hour"
+  echo "Weather: live forecast from api.weather.gov, fetched every hour (the recorded one stays ready in Settings)"
 fi
 if [ "$ASOF" = clock ]; then echo "Today: the server's date (--today)"; else echo "Today: Fri 11 Dec 2026, the contest snapshot (the server's date: ./setup.sh --today)"; fi
 
@@ -321,7 +324,7 @@ halt
 OS
 say "Done"
 if [ "$WEATHER_MODE" = recorded ]; then
-  echo "Weather:         recorded forecast (10 Dec), the README's reviewer-step figures; live: ./setup.sh --live"
+  echo "Weather:         recorded forecast (10 Dec), the README's reviewer-step figures; live: Settings or ./setup.sh --live"
 else
   echo "Weather:         live forecast from api.weather.gov"
 fi

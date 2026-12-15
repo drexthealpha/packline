@@ -198,16 +198,21 @@ def markdown_share(expiring):
 
 
 def markdown_context(expiring):
-    """The card's second line under Details: what the first number counts. 'The 64,569 units
-    are 52.6% of stock: lots with too few days left for the 21-day rule.' Why it is so large
-    (markdown_why) is on the card's face. None when the face already is that share."""
-    if not this_week(expiring.get("summary") or {}):
-        return None
+    """The card's second line under Details: the expiry figures, each once, in one story.
+    'Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units (52.6% of stock), too
+    late for stores. Of those, 21,721 expire within 7 days: mark them down this week.' The same
+    words are the README's. None when no lot expires this week (the face is then the share)."""
     m = expiring.get("summary") or {}
-    units, _ = markdown_reach(expiring)
+    week = this_week(m)
+    if not week:
+        return None
+    units, words = markdown_reach(expiring)
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    share = f" are {plain.pct(m['pctUnits'])} of stock:" if m.get("pctUnits") else " are"
-    return f"The {plain.num(units)} units{share} lots with too few days left for the {w}-day rule."
+    share = f" ({plain.pct(m['pctUnits'])} of stock)" if m.get("pctUnits") else ""
+    soon = (f"Expire within {w} days: {plain.num(units)} units{share}, too late for stores." if words == REACH
+            else f"Fit no store or basket: {plain.num(units)} units{share}.")
+    gone = f"Expired: {plain.num(expiring['unitsExpired'])} units, to pull. " if expiring.get("unitsExpired") else ""
+    return f"{gone}{soon} Of those, {plain.num(week['units'])} expire within 7 days: mark them down this week."
 
 
 WHY_SHARE = 0.95       # the share of units on hand whose last expiry day markdown_why names

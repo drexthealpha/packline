@@ -187,6 +187,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     do ..NewJournal()
     $$$QuitOnError(..WebApps(ns))
     $$$QuitOnError(..Users(appDir_"packline.env"))
+    // The chocolate room set point the damp-air rule uses until Sam changes it in Settings.
+    set ^Packline("SetPointEnv") = ..Env(appDir_"packline.env", "PACKLINE_SET_POINT_C", 12)
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
     write "Adding the custom object WeatherReading to SCO's data model", !
@@ -378,6 +380,21 @@ ClassMethod WebApps(ns As %String) As %Status
 /// KPIs, and SQL rights on SC_Data and Packline, which Packline's own SQL needs; an SQL client
 /// on IRIS's port 1972 signed in as this user has those rights too.
 Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,%DeepSee_Portal:U";
+
+/// One value from packline.env (KEY=value lines), or the default when it is not there.
+ClassMethod Env(envFile As %String, key As %String, default As %String = "") As %String
+{
+    set out = default
+    quit:'##class(%File).Exists(envFile) out
+    set f = ##class(%Stream.FileCharacter).%New()
+    quit:$$$ISERR(f.LinkToFile(envFile)) out
+    while 'f.AtEnd {
+        set line = $zstrip(f.ReadLine(), "<>W")
+        continue:(line = "")||($extract(line) = "#")
+        set:$piece(line, "=")=key out = $piece(line, "=", 2, *)
+    }
+    quit out
+}
 
 /// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
 /// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new

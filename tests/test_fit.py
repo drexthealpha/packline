@@ -1,5 +1,6 @@
-"""Each zone's inside temperature, fitted from its own sensor history (packline.fit), and the
-one convention for a damp spell's end: the hour it is over, on cards, descriptions and issueData."""
+"""The chocolate room set point the damp-air rule uses, the optional calibration of each zone's
+temperature from real sensor readings (packline.fit), and the one convention for a damp
+spell's end: the hour it is over, on cards, descriptions and issueData."""
 import json
 import os
 
@@ -30,41 +31,50 @@ def test_a_zone_with_too_few_hours_keeps_the_setting():
     pairs = [(f"2030-01-01T{h:02d}:00", float(h), 12.0 + h) for h in range(10)]   # 8 fitted, under 12
     f = fit.zone_fit(pairs)
     assert "offset" not in f and f["hours"] == 8
-    assert fit.temp_at(f, 5.0, 15) == 15
-    assert fit.warehouse_c({"X": f}, 5.0, 15) == 15
-    assert fit.lines({"X": dict(f, name="X")}, 15) == ["Inside temperature: the 15 °C setting (no zone has 12 sensor hours to fit)."]
+    assert fit.temp_at(f, 5.0, 12) == 12
+    assert fit.warehouse_c({"X": f}, 5.0, 12) == 12
+    assert fit.lines({"X": dict(f, name="X")}, 12) == [
+        "Calibration: none yet. Once your zone sensors send temperatures, a zone with "
+        "12 hours of them uses its own measured temperature."]
 
 
-def test_the_sample_sensors_fit_on_19_hours_and_the_chocolate_room_is_coolest():
-    """The sensors (sample data, to Fri 11 Dec 06:00) overlap the recorded forecast's own hours
-    from Thu 10 Dec 06:00: 25 hours per storage zone, 19 fitted and 6 held back. Each zone's
-    temperature hardly follows the outdoor air (slopes near 0), so the fit reads the zone's
-    own level: candy aisle 14.9, cookie aisle 15, chocolate room 12 °C, within 0.3 °C on the
-    held-back hours. Hours ahead use the coolest, the chocolate room."""
-    fits = fit.zone_fits(zones.generate(), fit.recorded_outdoor(RECORDED))
-    assert set(fits) == {"CANDY", "COOKIE", "CHOC"}          # the dock holds no stock
-    for f in fits.values():
-        assert (f["hours"], f["held"]) == (19, 6) and abs(f["slope"]) < 0.05 and f["maeC"] < 0.3
-    assert fit.typical_c(fits, 15) == 12.0
-    lines = fit.lines(fits, 15)
-    assert lines[0].startswith("Inside temperature fitted on sample sensor data")
+def test_the_sample_week_is_never_fitted_only_readings_a_sensor_sent():
+    """The generated sensor week is not a basis: calibration takes only the hours a real sensor
+    sent (their uids, as POST /zones/readings saves them). With none, every zone keeps the set
+    point, and the card says so."""
+    sample = zones.generate()
+    assert fit.calibration_readings(sample, []) == []
+    fits = fit.zone_fits(fit.calibration_readings(sample, []), fit.recorded_outdoor(RECORDED))
+    assert not fit.any_fitted(fits) and fit.typical_c(fits, 12) == 12
+    assert fit.lines(fits, 12)[0].startswith("Calibration: none yet.")
+
+
+def test_readings_a_sensor_sent_calibrate_their_zone():
+    """Once a zone has 12 or more hours of real readings with temperatures, its fit is used and
+    shown as calibrated; here the sample week's chocolate room hours stand in for a real feed
+    (their uids marked as sent): 19 fitted, 6 held back, about 12 °C."""
+    sample = [dict(r, uid=f"{r['zoneId']}-{r['readingTime']}") for r in zones.generate()]
+    sent = [r["uid"] for r in sample if r["zoneId"] == "CHOC"]
+    fits = fit.zone_fits(fit.calibration_readings(sample, sent), fit.recorded_outdoor(RECORDED))
+    f = fits["CHOC"]
+    assert (f["hours"], f["held"]) == (19, 6) and f["maeC"] < 0.3
+    assert "offset" not in fits["CANDY"] and fit.typical_c(fits, 12) == 12.0
+    lines = fit.lines(fits, 12)
+    assert lines[0].startswith("Inside temperature calibrated on your sensor readings")
     assert lines[1] == "Chocolate room 12 °C: off by 0.18 °C on 6 held-back hours; fitted on 19."
+    assert weather.setting_line(12, True) == "A zone without its own readings uses the 12 °C chocolate room set point."
 
 
-def test_hours_ahead_use_the_fit_and_the_spell_follows_it():
-    """At the 15 °C setting the recorded Tuesday spell is 20 hours, peak 78%; at the chocolate
-    room's fitted 12 °C the same air is damp for 30 hours, peak 94%."""
+def test_hours_ahead_use_the_set_point_and_a_calibration_moves_them():
+    """At the 12 °C set point the recorded Tuesday spell is 30 hours, peak 94%; at 15 °C the
+    same air is damp for 20 hours, peak 78%: the set point is what the figure rests on."""
     payload = json.load(open(RECORDED))
     rows = weather.to_contest(weather.readings(payload), 1)
-    before = weather.spells_ahead(rows, now=weather.CONTEST_NOW)
-    assert [(s["hours"], s["peak"]) for s in before] == [(20, 78)]
-    fits = fit.zone_fits(zones.generate(), fit.recorded_outdoor(RECORDED))
-    after = weather.spells_ahead(fit.apply(rows, fits, 15), now=weather.CONTEST_NOW)
-    assert [(s["start"], s["end"], s["hours"], s["peak"], s["inC"]) for s in after] == [
-        ("2026-12-15T00:00", "2026-12-16T05:00", 30, 94, 12.0)]
-    # No zone fitted: the setting, the same answer as before.
-    same = weather.spells_ahead(fit.apply(rows, {}, 15), now=weather.CONTEST_NOW)
-    assert [dict(s, inC=None) for s in same] == [dict(s, inC=None) for s in before] and same[0]["inC"] == 15
+    at_set_point = weather.spells_ahead(fit.apply(rows, {}, 12), now=weather.CONTEST_NOW)
+    assert [(s["start"], s["end"], s["hours"], s["peak"], s["inC"]) for s in at_set_point] == [
+        ("2026-12-15T00:00", "2026-12-16T05:00", 30, 94, 12)]
+    warmer = weather.spells_ahead(fit.apply(rows, {}, 15), now=weather.CONTEST_NOW)
+    assert [(s["hours"], s["peak"]) for s in warmer] == [(20, 78)]
 
 
 def test_a_spell_ends_at_the_same_hour_on_the_card_the_description_and_the_issue():
@@ -91,20 +101,20 @@ def test_a_moved_window_moves_until_too(key):
     assert moved[key] == {"start": "2026-12-12T06:00", "until": "2026-12-13T02:00"}[key]
 
 
-def test_every_place_names_the_temperature_the_fit_computes():
-    """The damp-air KPI SCO shows, the README and the fit agree: hours ahead are judged at the
-    coolest zone's fitted temperature (the chocolate room), and the setting is what a zone
-    with too few sensor hours keeps. No text names a temperature the fit does not compute."""
-    fits = fit.zone_fits(zones.generate(), fit.recorded_outdoor(RECORDED))
-    cool = plain.num(fit.typical_c(fits, weather.WAREHOUSE_TEMP_C), 1)
-    setting = plain.num(weather.WAREHOUSE_TEMP_C, 1)
+def test_every_place_names_the_set_point():
+    """The damp-air KPI SCO shows, the README and the rule agree: hours ahead are judged at the
+    chocolate room set point, a setting (12 °C by default, PACKLINE_SET_POINT_C), and no text
+    calls it fitted on the sample week."""
+    sp = plain.num(weather.WAREHOUSE_TEMP_C, 1)
     kpi = json.load(open(os.path.join(ROOT, "kpi", "WarehouseHumidityHigh.json")))["description"]
-    assert f"warmed to the chocolate room, {cool} C" in kpi and f"{setting} C" not in kpi
+    assert f"chocolate room set point, {sp} C" in kpi and "fitted" not in kpi
     # Kept short: with a 200-character description SCO CE 2026.1-1.7.3's KPI task raised no
     # damp-air issue at all; with this one it raises one per spell.
     assert len(kpi) <= 120
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
-    assert f"chocolate room {cool} °C" in readme
+    assert f"chocolate room set point, {sp} °C" in readme and "placeholder" not in readme
+    env = open(os.path.join(ROOT, "packline.env")).read()
+    assert f"PACKLINE_SET_POINT_C={sp}" in env
 
 
 def test_issue_kpi_descriptions_fit_scos_issue_field():

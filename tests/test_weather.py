@@ -6,17 +6,20 @@ from packline import weather
 def test_readings_parse(weather_payload):
     rows = weather.readings(weather_payload)
     assert len(rows) == 156
-    assert rows[0] == {"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0, "dewC": -1.7, "inRH": 32,
+    assert rows[0] == {"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0, "dewC": -1.7, "inRH": 39,
                        "rainPct": 0}
     assert all(0 <= r["rh"] <= 100 and 0 <= r["inRH"] <= 100 for r in rows)
 
 
 def test_inside_humidity_from_the_dew_point():
-    assert weather.inside_rh(15) == 100          # dew point at the warehouse temperature
-    assert weather.inside_rh(-1.7) == 32         # 0 C air at 89% outside is dry inside
-    # The rule's dew point is the lowest 0.1 °C reading that counts: 7.2 °C gives 60%, 7.1 59%.
-    assert weather.rule()["dewC"] == 7.2 and "dew point 7.2 °C or more" in weather.rule()["text"]
-    assert (weather.inside_rh(7.2), weather.inside_rh(7.1)) == (60, 59)
+    assert weather.WAREHOUSE_TEMP_C == 12        # the chocolate room set point, by default
+    assert weather.inside_rh(12) == 100          # dew point at the set point
+    assert weather.inside_rh(-1.7) == 39         # 0 C air at 89% outside is dry inside
+    # The rule's dew point is the lowest 0.1 °C reading that counts: 4.4 °C gives 60%, 4.3 59%.
+    assert weather.rule()["dewC"] == 4.4 and "dew point 4.4 °C or more" in weather.rule()["text"]
+    assert (weather.inside_rh(4.4), weather.inside_rh(4.3)) == (60, 59)
+    # At another setting, the same rule (15 °C: 7.2 °C).
+    assert weather.rule(inside_c=15)["dewC"] == 7.2 and (weather.inside_rh(7.2, 15), weather.inside_rh(7.1, 15)) == (60, 59)
     assert weather.inside_rh(None) is None
 
 
@@ -30,7 +33,7 @@ def test_the_rule_ignores_cold_damp_nights(weather_payload):
     assert len(spells) == 1 and spells[0]["start"].startswith("2026-12-14")
     assert spells[0]["dewC"] >= weather.rule()["dewC"]
     text = weather.issue_text(spells[0])
-    assert len(text) <= 128 and "inside at 15 °C" in text
+    assert len(text) <= 128 and "inside at 12 °C" in text
 
 
 def test_spells_group_hours(weather_payload):
@@ -129,18 +132,18 @@ def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
 def test_why_52_hours_at_85_raise_one_issue(weather_payload):
     """The judge's question, answered from the recorded week (the same 156 hours SQL reads
     from SC_Data.WeatherReading): 52 hours at 85% or more
-    outdoors; 14 of them lie in the one damp spell (Tue 15 Dec 06:00 to Wed 16 Dec 02:00),
-    which is an issue; the other 38 are cold air at 29 to 58% once at 15 °C inside, under the
-    60% line, so the rule raises nothing for them. The damp card says so in one line."""
+    outdoors; 24 of them lie in the one damp spell (30 hours, at its own dates from Mon 14 Dec
+    00:00), which is an issue; the other 28 are cold air at 36 to 58% once at the 12 °C set
+    point, under the 60% line, so the rule raises nothing for them. The damp card says so."""
     rows = weather.readings(weather_payload)
     s = weather.summary(rows)
     o = s["outdoor"]
-    assert (len(rows), o["hours"], o["dampInside"], o["dryInside"]) == (156, 52, 14, [29, 58])
+    assert (len(rows), o["hours"], o["dampInside"], o["dryInside"]) == (156, 52, 24, [36, 58])
     sp = s["spells"]
-    assert len(sp) == 1 and sp[0]["hours"] == 20 and sp[0]["peak"] == 78
+    assert len(sp) == 1 and sp[0]["hours"] == 30 and sp[0]["peak"] == 94
     line = weather.rule_line(s)
-    assert line == ("Rule: 60% humidity or more inside for 3 hours in a row. 38 of 52 hours at 85% or more outdoors are "
-                    "cold air, 29 to 58% inside: no issue.")
+    assert line == ("Rule: 60% humidity or more inside for 3 hours in a row. 28 of 52 hours at 85% or more outdoors are "
+                    "cold air, 36 to 58% inside: no issue.")
 
 
 def test_outdoor_watch_is_off_by_default_damp_alert_is_not(weather_payload):
@@ -363,3 +366,16 @@ def test_check_reply_says_what_zeros_mean():
     moved = weather.check_reply({"raised": 1, "updated": 0, "closed": 1, "open": 1})
     assert moved["summary"] == "Forecast fetched: 1 new damp-air issue raised; 1 issue closed. 1 damp-air issue open in SCO."
     assert weather.check_reply({})["summary"] == "Forecast fetched: no damp spell, so no damp-air issue is open."
+
+
+def test_no_damp_spell_is_said_not_left_out(weather_payload):
+    """With no damp spell ahead (a live forecast of dry weather), the Plan says so where the
+    damp-air card would be, with the hours it looked at and their peak inside; with no
+    forecast at all it says that. With a spell there is no note."""
+    rows = weather.readings(weather_payload)
+    assert weather.no_damp_note(weather.summary(rows)) is None
+    dry = weather.summary([dict(r, inRH=min(r["inRH"], 55)) for r in rows])
+    note = weather.no_damp_note(dry)
+    assert note == "No damp air forecast for the next 7 days: inside, the air stays at about 55% or less, under the 60% line."
+    assert weather.no_damp_note(weather.summary([])).startswith("No weather forecast yet")
+    assert weather.no_damp_note({"error": "no table"}).startswith("No weather forecast yet")

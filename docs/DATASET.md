@@ -12,7 +12,7 @@ readings inside the warehouse, so the zone check has something to read. The page
 | Made by | `src/python/packline/zones.py` (`generate`, seed 11); `PYTHONPATH=src/python python3 -m packline zones --out DIR` writes `DIR/zoneReadings.csv` |
 | Checksum | sha256 `8ab48d10200b702ac06cb4376955a3b507480d299a045c06577a388965131a72` (checked by `tests/test_zones.py`) |
 | Loaded by | `setup.sh` and `./setup.sh --ipm` (`Packline.Setup.Run` calls `Packline.Zones.Load`): the custom object `ZoneReading` is defined in SCO's data model, then the file is loaded into `SC_Data.ZoneReading` |
-| Used by | `GET /packline/zones` and the Weather page's "Zone sensors" table, labelled "sample". The zones' temperatures also calibrate the damp-air rule (`src/python/packline/fit.py`). **It opens no SCO issue**: only the forecast and readings sent to `POST /packline/zones/readings` reach SCO's custom object `InsideHumidity`, which the issue KPI `WarehouseHumidityHigh` reads (`packline.zones.inside_rows`) |
+| Used by | `GET /packline/zones` and the Weather page's "Zone sensors" table, labelled "sample". The sample week does not calibrate the damp-air rule: that uses the chocolate room set point (12 °C, a setting), and only readings a real sensor sends with temperatures calibrate it (`src/python/packline/fit.py`). **It opens no SCO issue**: only the forecast and readings sent to `POST /packline/zones/readings` reach SCO's custom object `InsideHumidity`, which the issue KPI `WarehouseHumidityHigh` reads (`packline.zones.inside_rows`) |
 | Licence | Same as the repository (MIT) |
 
 ## Columns

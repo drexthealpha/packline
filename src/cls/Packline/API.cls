@@ -24,7 +24,7 @@
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
-///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships", "basketNearDated"}   change them (400 on a bad value)
+///   POST /settings {"setPointC", "humidityThreshold", "outdoorIssue", "day21Ships", "basketNearDated", "forecast"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route (a known item with no shippable lot is a 200 with
 /// "lot": null and the skipped lots), 405 a method the route does not take, 502 the
@@ -469,7 +469,7 @@ ClassMethod Settings() As %Status
 
 ClassMethod SettingsNow() As %DynamicObject
 {
-    set out = {"warehouseTempC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold())}
+    set out = {"setPointC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold()), "forecast":(##class(Packline.Humidity).Forecast())}
     do out.%Set("outdoorIssue", ##class(Packline.Humidity).OutdoorIssue(), "boolean")
     do out.%Set("day21Ships", ##class(Packline.Lots).Window() = 20, "boolean")
     do out.%Set("basketNearDated", ##class(Packline.Lots).BasketNearDated(), "boolean")
@@ -489,14 +489,27 @@ ClassMethod SaveSettings() As %Status
     if err '= "" do ..Fail(..#HTTP400BADREQUEST, err) quit $$$OK
     set rule = $data(vals("Day21Ships")) && (+vals("Day21Ships") '= +$get(^Packline("Day21Ships")))
     set basket = $data(vals("BasketNearDated")) && (+vals("BasketNearDated") '= +$get(^Packline("BasketNearDated")))
+    // The forecast choice is not a plain global: switching it fetches the other forecast.
+    set forecast = $get(vals("Forecast")), switch = (forecast '= "") && (forecast '= ##class(Packline.Humidity).Forecast())
+    kill vals("Forecast")
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
         quit:key=""
         set ^Packline(key) = v
     }
+    if switch {
+        set sc = ##class(Packline.Humidity).SwitchForecast(forecast, .changes)
+        set:$$$ISERR(sc) weather = $system.Status.GetErrorText(sc)
+    } else {
+        set sc = ##class(Packline.Humidity).Recheck(.changes)
+    }
     set out = ..SettingsNow()
-    set sc = ##class(Packline.Humidity).Recheck(.changes)
+    if $data(weather) {
+        // The switch failed and the old forecast is back: said in plain words.
+        set out.weather = {"error":($piece(weather, ": ", 2, *))}
+        set sc = $$$OK
+    }
     set out.issues = $select($$$ISOK(sc):changes, 1:{"error":($system.Status.GetErrorText(sc))})
     if rule {
         set sc = ##class(Packline.Lots).ApplyRule()
@@ -523,7 +536,7 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
     } else {
         set text = $get(content)
     }
-    set example = "; send JSON like {""warehouseTempC"": 15, ""humidityThreshold"": 60, ""outdoorIssue"": true, ""day21Ships"": false}"
+    set example = "; send JSON like {""setPointC"": 12, ""humidityThreshold"": 60, ""outdoorIssue"": true, ""day21Ships"": false, ""forecast"": ""recorded""}"
     quit:$zconvert($zstrip($piece(type, ";"), "<>W"), "L")'="application/json" "the body must be JSON (Content-Type: application/json)"_example
     try {
         set obj = ##class(%DynamicAbstractObject).%FromJSON(text)
@@ -534,9 +547,12 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
     set it = obj.%GetIterator(), n = 0
     while it.%GetNext(.key, .v) {
         set n = n + 1, t = obj.%GetTypeOf(key)
-        if key = "warehouseTempC" {
-            return:(t'="number")||(v<0)||(v>30) "warehouseTempC must be a number from 0 to 30 (degrees C)"
-            set vals("WarehouseTempC") = $normalize(+v, 1)   // shown with one decimal everywhere
+        if key = "setPointC" {
+            return:(t'="number")||(v<0)||(v>30) "setPointC must be a number from 0 to 30 (degrees C)"
+            set vals("SetPointC") = $normalize(+v, 1)   // shown with one decimal everywhere
+        } elseif key = "forecast" {
+            return:(t'="string")||'$listfind($lb("live", "recorded"), v) "forecast must be ""live"" or ""recorded"""
+            set vals("Forecast") = v
         } elseif key = "humidityThreshold" {
             return:(t'="number")||(v'=(v\1))||(v<40)||(v>95) "humidityThreshold must be a whole number from 40 to 95 (%)"
             set vals("HumidityThreshold") = +v

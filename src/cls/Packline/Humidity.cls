@@ -8,8 +8,11 @@
 /// (SC_Data.Location, see Warehouses), each with its own coordinates where the data has them.
 /// Settings (globals, so Sam can change them without a deploy):
 ///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
-///   ^Packline("WarehouseTempC")     default 15 (the warehouse's air temperature, C)
-///   ^Packline("WeatherBase")        another server answering the same paths (the offline mock)
+///   ^Packline("SetPointC")          the chocolate room set point, C: the coolest room, where
+///                                   damp air settles first (Settings; default from packline.env
+///                                   PACKLINE_SET_POINT_C, kept in ^Packline("SetPointEnv"), else 12)
+///   ^Packline("WeatherBase")        the recorded forecast's server (the weather-mock container);
+///                                   "" for the live forecast. Sam switches it in Settings.
 ///   ^Packline("OutdoorIssue")       default 0: 1 also raises one low-severity watch issue per
 ///                                   spell of outdoor humidity at 85% or more (HUMO-...). Off by
 ///                                   default: that cold air is dry once inside, so Sam cannot act
@@ -52,14 +55,61 @@ ClassMethod Threshold() As %Integer
     quit +$get(^Packline("HumidityThreshold"), 60)
 }
 
+/// The chocolate room set point the damp-air rule warms the forecast air to (C).
 ClassMethod InsideC() As %Numeric
 {
-    quit +$get(^Packline("WarehouseTempC"), 15)
+    quit +$get(^Packline("SetPointC"), $get(^Packline("SetPointEnv"), 12))
 }
 
-/// Each storage zone's inside temperature fitted from its own sensor history against outdoor
-/// temperature (packline.fit), as JSON {zoneId: fit}. Worked out once per location and kept in
-/// ^Packline("Fit", loc); Check and Recheck work it out again.
+/// The forecast in use: "recorded" (the forecast recorded 10 Dec, replayed) or "live".
+ClassMethod Forecast() As %String
+{
+    quit $select($get(^Packline("WeatherBase"))'="": "recorded", 1: "live")
+}
+
+/// Switches the forecast to "live" or "recorded" and fetches it at once (Check), so the
+/// damp-air issues follow. The hours of the other forecast are dropped first. When the new
+/// one cannot be fetched, the old choice is put back and fetched again, and the error says so.
+ClassMethod SwitchForecast(to As %String, Output changes As %DynamicObject) As %Status
+{
+    set was = $get(^Packline("WeatherBase")), changes = {"raised":0, "updated":0, "closed":0}
+    set new = $select(to = "recorded": ..#RECORDED, 1: "")
+    quit:new=was $$$OK
+    do ..DropForecast()
+    set ^Packline("WeatherBase") = new
+    set sc = ..Check(, .changes)
+    if $$$ISERR(sc) || ($get(^Packline("WeatherHours", ..Home())) = 0) {
+        set why = $select($$$ISERR(sc): $system.Status.GetErrorText(sc), 1: "no hours came back")
+        do ..DropForecast()
+        set ^Packline("WeatherBase") = was
+        do ..Check(, .changes)
+        quit $$$ERROR($$$GeneralError, $select(to = "live": "The live forecast could not be fetched", 1: "The recorded forecast could not be read")_" ("_why_"). Still using the "_$select(was = "": "live", 1: "recorded")_" forecast.")
+    }
+    quit $$$OK
+}
+
+/// The recorded forecast's server: the weather-mock container setup starts.
+Parameter RECORDED = "http://weather-mock:8080";
+
+/// Forgets the stored forecast hours and the live forecast's day shift (a switch of source).
+ClassMethod DropForecast() [ Language = python ]
+{
+    import iris
+    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
+        try:
+            iris.sql.exec("DELETE FROM SC_Data.WeatherReading")
+        except Exception:
+            pass        # nothing stored (SQLCODE 100)
+    g = iris.gref("^Packline")
+    g.kill(["WeatherShift"])
+}
+
+/// Optional calibration (packline.fit): each storage zone's inside temperature fitted from the
+/// readings a real sensor sent (POST /zones/readings, kept in ^Packline("ZoneFeed")) against
+/// the outdoor temperature of the same hour, as JSON {zoneId: fit}. The generated sample week
+/// is never used, so a fresh install has no fit and every hour uses the chocolate room set
+/// point (InsideC). Worked out once per location and kept in ^Packline("Fit", loc); Check,
+/// Recheck and a new reading (Packline.Zones.Save) work it out again.
 ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Language = python ]
 {
     import iris, json
@@ -69,18 +119,27 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
     g = iris.gref("^Packline")
     if not again and g["Fit", loc]:
         return g["Fit", loc]
-    sensors = []
-    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
-        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3]}
-                   for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
-                                          "FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
-    out = json.dumps(fit.zone_fits(sensors))
+    sensors, outdoor = [], fit.recorded_outdoor()
+    exists = iris.cls("%Dictionary.CompiledClass")._ExistsId
+    if exists("SC.Data.ZoneReading"):
+        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3], "uid": r[4]}
+                   for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC, uid "
+                                          "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL", loc)]
+        sent = [r["uid"] for r in sensors if g.get(["ZoneFeed", r["uid"]]) is not None]
+        sensors = fit.calibration_readings(sensors, sent)
+    if sensors and exists("SC.Data.WeatherReading"):
+        # The outdoor hour SCO holds for a reading's hour (the forecast in use), else the recorded one.
+        for t, c in iris.sql.exec("SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
+                                  "FROM SC_Data.WeatherReading WHERE locationId = ?", loc):
+            if c is not None:
+                outdoor[t.replace(" ", "T")] = float(c)
+    out = json.dumps(fit.zone_fits(sensors, outdoor))
     g["Fit", loc] = out
     return out
 }
 
-/// The inside temperature sentences name: the coolest storage zone's fitted value, else the
-/// setting (packline.fit.typical_c).
+/// The inside temperature sentences name: the coolest calibrated zone's value, else the
+/// chocolate room set point (packline.fit.typical_c).
 ClassMethod TempC(loc As %String = "") As %Numeric [ Language = python ]
 {
     import iris, json
@@ -263,7 +322,7 @@ ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
             for r in iris.sql.exec(
         "SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, temperatureC, dewPointC, rainPct "
         "FROM SC_Data.WeatherReading WHERE locationId = ? ORDER BY readingTime", loc)]
-    # Each hour at the coolest storage zone's fitted temperature (zones without a fit: the setting).
+    # Each hour at the chocolate room set point, or the coolest zone's calibrated temperature.
     return json.dumps(fit.apply(rows, json.loads(me.Fits(loc)), inside))
 }
 

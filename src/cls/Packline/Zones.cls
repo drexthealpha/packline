@@ -87,6 +87,8 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
     feed = iris.gref("^Packline")
     for r in rows:
         feed.set(["ZoneFeed", r["uid"]], str(iris.cls("%Library.UTC").NowLocal())[:16])
+    # Real readings arrived: the calibration (Packline.Humidity.Fits) is worked out again.
+    feed.kill(["Fit"])
     return json.dumps({"saved": len(rows), "replaced": replaced, "uids": [r["uid"] for r in rows]})
 }
 

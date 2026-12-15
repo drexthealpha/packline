@@ -166,6 +166,15 @@ def no_lot_reason(skipped, item, window=SHIP_WINDOW_DAYS):
     return "No lot can ship: " + ", ".join(parts) + "."
 
 
+def date_words(window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
+    """What each date of a lot in the answer means, one line each (the API documents itself)."""
+    return {"expirationDate": "the day the lot expires",
+            "lastShipDate": f"the last day the lot can still go to stores: the last day it has more than {window} days left",
+            "removalDate": "the day after that: from then on the lot is too short-dated for stores (mark down or pull)",
+            "alertDate": f"{alert} days before expiry: from then on the lot is packed first",
+            "daysLeft": "days from today to expiry"}
+
+
 def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None):
     """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None, then with
     "reason": no_lot_reason), "skipped" (each with its reason)} and, when qty > 0, a pick plan
@@ -175,7 +184,8 @@ def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None
     res = next_lot(inventory, item, asof, window)
     out = {"item": item, "asof": res["asof"], "minDays": window,
            "lot": _api_lot(res["lot"]) if res["lot"] else None,
-           "skipped": [_api_lot(l) for l in res["skipped"]]}
+           "skipped": [_api_lot(l) for l in res["skipped"]],
+           "dates": date_words(window)}
     if res["lot"] is None:
         out["reason"] = no_lot_reason(res["skipped"], item, window)
     if qty and qty > 0:

@@ -7,12 +7,14 @@ Each period has startTime with its UTC offset (local time for the office),
 relativeHumidity.value in percent and dewpoint.value in degrees C.
 
 The rule: outdoor humidity alone says little in December. Air at 0 C and 90% holds
-little water; warmed to the warehouse's 15 C setting it is at about 35%. What makes candy canes
-sticky is the water the air carries, its dew point. So each hour is judged by the
-humidity the outdoor air would have inside the warehouse, at the warehouse's own
-temperature: 60% or more for 3 hours in a row is a damp spell (dew point about 7 C or
-more at 15 C; fit.py sets the hours ahead at the coolest zone's fitted
-temperature instead, 12 C on the sample sensors). Only warm, wet fronts reach it. `base` points both calls at another server that
+little water; warmed to the chocolate room's 12 C set point it is at about 44%. What makes
+candy canes sticky is the water the air carries, its dew point. So each hour is judged by the
+humidity the outdoor air would have inside, at the coolest room's temperature: the
+chocolate room set point, a setting (default 12 C, PACKLINE_SET_POINT_C in packline.env).
+60% or more for 3 hours in a row is a damp spell (dew point about 4.4 C or more at 12 C).
+Once real zone readings with temperatures arrive (POST /zones/readings), fit.py calibrates
+each zone's temperature from them; until then the set point is used. Only warm, wet fronts
+reach it. `base` points both calls at another server that
 answers the same paths: the offline mock in docker-compose.yml.
 Only fetch() touches the network; readings() is tested on a recorded response.
 """
@@ -30,9 +32,10 @@ from .common import DAMP_MORE, DAMP_STEP, ESTIMATED
 # coordinates live in the code. HOME is only the id offline code (tests, the screen
 # fixtures, the sample sensor week) files its rows under: the dataset's one warehouse.
 HOME = "LOC-WARE-001"
-# The warehouse's own air temperature, and the humidity inside at that temperature that
-# starts an alert (hard candy and cookies take up water above about 60%). Sam's settings.
-WAREHOUSE_TEMP_C = 15
+# The chocolate room set point (the coolest room, where damp air condenses first), and the
+# humidity inside at that temperature that starts an alert (hard candy and cookies take up
+# water above about 60%). Sam's settings; setup takes the set point from packline.env.
+WAREHOUSE_TEMP_C = 12
 DEFAULT_THRESHOLD = 60
 # One today on every page, Fri 11 Dec, the day the stock data stops. Recorded weather (the
 # offline mock) is replayed against the contest's week from Fri 11 Dec 07:00
@@ -251,7 +254,7 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
     """The alert rule in the words the screens show. An hour counts when its inside humidity,
     rounded to a whole percent (inside_rh), reaches the threshold, from a dew point read to
     0.1 °C: so the dew point named is the lowest such reading that counts (7.2 °C at 60%
-    and 15 °C: 59.6% inside, shown and counted as 60%)."""
+    and 15 °C: 59.6% inside, shown and counted as 60%; 4.4 °C at the 12 °C set point)."""
     v = (threshold - 0.5) / 100 * _vapour(inside_c) / 6.112
     dew = math.ceil(round(10 * 243.12 * math.log(v) / (17.62 - math.log(v)), 6)) / 10
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
@@ -308,12 +311,12 @@ def rule_face(humidity):
 
 
 def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
-    """The warehouse temperature the rule assumes, and that it is a setting (Details). With a
-    fit (fit.py) the setting is only the fallback for zones without enough sensor hours."""
+    """The temperature the rule assumes, and that it is a setting (Details). Once real zone
+    readings calibrate a zone (fit.py), the set point is only what the other zones keep."""
     if fitted:
-        return f"A zone without enough sensor hours uses the {plain.num(inside_c, 1)} °C setting."
-    return (f"Inside temperature assumed: {plain.num(inside_c, 1)} °C. Change it under Settings "
-            f"(default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
+        return f"A zone without its own readings uses the {plain.num(inside_c, 1)} °C chocolate room set point."
+    return (f"Inside temperature: the chocolate room set point, {plain.num(inside_c, 1)} °C, the coolest room, "
+            f"where damp air settles first. Change it under Settings (default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
 
 
 FEED_WORDS = {"sample": "only readings a real sensor sends; the sample ones raise no issue",
@@ -324,15 +327,39 @@ FEED_WORDS = {"sample": "only readings a real sensor sends; the sample ones rais
 def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="sample"):
     """Which hours the damp-air rule reads from where, in one plain line (card and README).
     feed: where the zone readings come from (zones.feed_state): only "yours" drops "sample"."""
-    warm = f"about {plain.num(inside_c, 1)} °C, fitted" if fitted else f"{plain.num(inside_c, 1)} °C"
-    return (f"Hours ahead: forecast air warmed to {warm}. Past hours: "
-            f"{FEED_WORDS.get(feed, FEED_WORDS['sample'])}.")
+    ahead = f"forecast air at about {plain.num(inside_c, 1)} °C, calibrated on your sensors" if fitted else "the forecast"
+    return f"Hours ahead: {ahead}. Past hours: {FEED_WORDS.get(feed, FEED_WORDS['sample'])}."
+
+
+def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):
+    """How a modelled inside humidity is labelled wherever it is shown: from the forecast, at
+    the set point (or at the temperature real readings calibrated)."""
+    at = f"at about {plain.num(inside_c, 1)} °C (calibrated)" if fitted else f"at the {plain.num(inside_c, 1)} °C set point"
+    return f"{ESTIMATED} {at}"
 
 
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
+    ahead = [r for r in rows if (not since or r["time"] >= since) and r.get("inRH") is not None]
     return {"source": "nws", "threshold": threshold, "rule": rule(threshold, inside_c),
             "readings": len(rows), "spells": damp_spells(rows, threshold, since=since),
+            # The hours the check looked at: so a forecast with no damp spell can say so.
+            "ahead": {"hours": len(ahead), "until": ahead[-1]["time"] if ahead else None,
+                      "peakInside": max((r["inRH"] for r in ahead), default=None)},
             "outdoor": outdoor_high(rows, since, threshold=threshold, issue=outdoor_issue)}
+
+
+def no_damp_note(humidity):
+    """What the Plan says in place of the damp-air card when no damp spell is forecast (or no
+    forecast is in yet), in plain words, so the card never just disappears. None with a spell."""
+    h = humidity or {}
+    if h.get("spells"):
+        return None
+    if h.get("error") or not (h.get("ahead") or {}).get("hours"):
+        return "No weather forecast yet, so no damp-air check today. It is fetched every hour."
+    a, r = h["ahead"], h.get("rule") or {}
+    days = max(1, math.ceil(a["hours"] / 24))
+    return (f"No damp air forecast for the next {plain.count(days, 'day')}: inside, the air stays at "
+            f"about {a['peakInside']}% or less, under the {r.get('threshold', DEFAULT_THRESHOLD)}% line.")
 
 
 def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):

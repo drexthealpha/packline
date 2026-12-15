@@ -1,20 +1,21 @@
-"""Each zone's inside temperature, fitted from its own sensor history against the outdoor air.
+"""Optional calibration: each zone's inside temperature, fitted from real sensor readings
+against the outdoor air.
 
-The damp-air rule warms outdoor air to the warehouse's inside temperature (weather.inside_rh).
-Instead of one fixed setting (15 C), each storage zone's temperature is fitted by least squares
-on the hours its sensor has outdoor values for:
+The damp-air rule warms outdoor air to the coolest room's temperature (weather.inside_rh). By
+default that is the chocolate room set point, a stated setting (12 C; PACKLINE_SET_POINT_C in
+packline.env, or the Settings panel). This module runs only on readings a real sensor sent
+through POST /zones/readings with a temperature: the generated sample week is never fitted.
+Once a zone has MIN_HOURS of them, its temperature is fitted by least squares:
 
     inside temperature = offset + slope x outdoor temperature
 
 The last quarter of those hours is held back: the fit is made on the rest and its error is the
-mean absolute error on the held-back hours. A zone needs MIN_HOURS fitted hours; a zone with
-fewer keeps the setting. Hours ahead use, hour by hour, the coolest storage zone's value:
-damp air reaches the line there first (warehouse_c).
+mean absolute error on the held-back hours. A zone with fewer hours keeps the set point. Hours
+ahead use, hour by hour, the coolest zone's value: damp air reaches the line there first
+(warehouse_c).
 
-The outdoor values for the sensor week are the hours of the recorded National Weather Service
-forecast of Thu 10 Dec 06:00 that fall in it (tests/fixtures), at their own dates: the only
-outdoor hours that overlap the sensors. The sensors are Packline's sample data (zones.py), so
-the fit is labelled as fitted on sample sensor data wherever it is shown.
+The outdoor value for a reading's hour is the forecast hour SCO holds for it (WeatherReading),
+or the recorded National Weather Service forecast of Thu 10 Dec 06:00 (tests/fixtures).
 """
 import json
 import os
@@ -72,6 +73,13 @@ def recorded_outdoor(path=None):
         return {r["time"]: r["tempC"] for r in weather.readings(json.load(f)) if r.get("tempC") is not None}
 
 
+def calibration_readings(sensors, sent):
+    """The readings calibration may use: those a real sensor sent (their uid is in sent, the
+    hours POST /zones/readings saved). The generated sample week is left out."""
+    sent = set(sent or ())
+    return [r for r in sensors if r.get("uid") in sent]
+
+
 def zone_fits(sensors, outdoor=None, zones=None):
     """Per zone, its fit (zone_fit) and name: {zoneId: {..., "name"}}. sensors: readings with
     zoneId, zoneName, readingTime and temperatureC; outdoor: {hour: C} (recorded_outdoor);
@@ -126,20 +134,18 @@ def any_fitted(fits):
 
 
 def lines(fits, default):
-    """The fit under the damp-air card's Details: per zone, its inside temperature, error on
-    the held-back hours and hours fitted; the zones that keep the setting."""
+    """The calibration under the damp-air card's Details: none yet (the set point is used), or
+    per zone its inside temperature, error on the held-back hours and hours fitted."""
     fitted = [f for f in (fits or {}).values() if "offset" in f]
     if not fitted:
-        return [f"Inside temperature: the {plain.num(default, 1)} °C setting (no zone has {MIN_HOURS} sensor hours to fit)."]
+        return [f"Calibration: none yet. Once your zone sensors send temperatures, a zone with "
+                f"{MIN_HOURS} hours of them uses its own measured temperature."]
 
     def at(f):
         return temp_at(f, sum(f["outdoor"]) / 2, default)
-    out = ["Inside temperature fitted on sample sensor data, per zone, against outdoor temperature. "
+    out = ["Inside temperature calibrated on your sensor readings, per zone, against outdoor temperature. "
            "Hours ahead use the coolest zone."]
     for f in sorted(fitted, key=at):
         out.append(f"{f['name']} {plain.num(round(at(f), 1), 1)} °C: off by {plain.num(f['maeC'], 2)} °C "
                    f"on {f['held']} held-back hours; fitted on {f['hours']}.")
-    rest = [f["name"] for f in (fits or {}).values() if "offset" not in f]
-    if rest:
-        out.append(f"{', '.join(rest)}: too few hours, {plain.num(default, 1)} °C setting.")
     return out

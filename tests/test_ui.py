@@ -83,9 +83,10 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(weather_payload)
-    # Each hour at the coolest storage zone's fitted temperature, as Packline.Humidity.Rows.
+    # Each hour at the chocolate room set point, as Packline.Humidity.Rows: the sample sensor
+    # week is never a calibration (fit.calibration_readings keeps only readings a sensor sent).
     from packline import fit, zones
-    fits = fit.zone_fits(zones.generate())
+    fits = fit.zone_fits(fit.calibration_readings(zones.generate(), []))
     inside = fit.typical_c(fits, weather.WAREHOUSE_TEMP_C)
     rows = fit.apply(weather.readings(recorded), fits, weather.WAREHOUSE_TEMP_C)
     now = weather.CONTEST_NOW
@@ -94,8 +95,8 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     hum["now"] = now
     hum.update(source="mock", issuedAt=recorded["properties"]["generatedAt"])
     view = zones.recorded_view(rows, now)
-    hum.update(spells=view["spells"], measured=view["measured"], basis=weather.basis_line(inside, True),
-               fit={"zones": fits, "fitted": True, "settingC": weather.WAREHOUSE_TEMP_C,
+    hum.update(spells=view["spells"], measured=view["measured"], basis=weather.basis_line(inside, False),
+               fit={"zones": fits, "fitted": False, "settingC": weather.WAREHOUSE_TEMP_C,
                     "lines": fit.lines(fits, weather.WAREHOUSE_TEMP_C)})
     fresh = json.loads(json.dumps(board.monday_board(data, "2026-12-11", hum)))
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
@@ -205,3 +206,36 @@ def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
     assert "[Measures].[otifPct]" in xml and "[supplier].[All supplier]" in xml
     kpi = json.load(open(os.path.join(ROOT, "kpi", "SupplierOTIF.json")))["deepseeKpiSpec"]
     assert kpi["kpiMeasure"] == "otifPct" and kpi["kpiConditions"] == ["[due].[H1].[flag].&[Yes]"]
+
+
+# Words a warehouse manager should never meet on a page: command-line flags, setup commands,
+# HTTP verbs, "API", and camelCase field names (removalDate, warehouseTempC).
+DEV_WORDS = re.compile(r"(?<![\w/-])--[a-z]|\./setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b")
+# The API's own notes for developers, never shown on a page: the KPI answer's note, the lot
+# answer's date glossary, and the raw error texts behind the plain one ("said").
+API_NOTES = {"valueIs", "dates"}
+RAW_ERRORS = {"example", "kind", "label"}
+
+
+def test_page_text_has_no_command_or_field_words():
+    """Every sentence the server writes for a page (the recorded answers: cards, Details, issue
+    texts, the damp-air and lot lines) is in plain words. npm run check:ux checks the rendered
+    pages, tooltips included, with the same pattern (ux/laws.mjs, U2 R19)."""
+    routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
+    bad = []
+
+    def walk(o, path):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in API_NOTES or (path[:1] == ["production/errors"] and k in RAW_ERRORS):
+                    continue
+                walk(v, path + [k])
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, path)
+        elif isinstance(o, str) and " " in o and DEV_WORDS.search(o):
+            bad.append(f"{'.'.join(path)}: {o[:100]}")
+    walk(routes, [])
+    assert not bad, "\n".join(bad[:20])
+    laws = open(os.path.join(UI, "ux", "laws.mjs"), encoding="utf-8").read()
+    assert "U2 R19" in laws and "DEV_WORDS" in laws

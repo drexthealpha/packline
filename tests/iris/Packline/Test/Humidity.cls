@@ -12,8 +12,8 @@ Parameter LOC = "LOC-TEST-HUM";
 Parameter KPI = "WarehouseHumidityHigh";
 
 /// Eight hourly readings from start ("2030-01-07 10:00:00") in SCO's WeatherReading, the
-/// copy the rules read: dry, then four damp hours (dew point 12 C: about 82% inside at
-/// 15 C), then dry again.
+/// copy the rules read: dry, then four damp hours (dew point 12 C: 100% inside at the
+/// 12 C set point), then dry again.
 Method Forecast(start As %String)
 {
     set loc = ..#LOC
@@ -157,12 +157,14 @@ Method TestSampleWeekOpensNoIssue()
     do $$$AssertTrue($isobject(card), "a damp-air card")
     quit:'$isobject(card)
     do $$$AssertTrue($extract(card.figure.value, 1, 6) = "about ", card.figure.value)
-    do $$$AssertTrue(card.figure.label [ "estimated from forecast", card.figure.label)
+    do $$$AssertTrue(card.figure.label [ "estimated at 12 °C set point", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
     do $$$AssertTrue(all [ "the sample ones raise no issue", all)
-    do $$$AssertTrue(all [ "Inside temperature fitted on sample sensor data", all)
-    do $$$AssertTrue(all [ "on 6 held-back hours; fitted on 19.", all)
+    do $$$AssertTrue(all [ "Inside temperature: the chocolate room set point, 12 °C", all)
+    do $$$AssertTrue(all [ "Calibration: none yet.", all)
+    do $$$AssertTrue(all [ "estimated from forecast at the 12 °C set point", all)
+    do $$$AssertTrue(all '[ "fitted on", all)
     do $$$AssertTrue(all '[ "Candy aisle damp", all)
 }
 
@@ -214,23 +216,36 @@ Method Clean()
     set k = like for { set k = $order(^Packline("ZoneFeed", k)) quit:k=""  quit:$extract(k, 1, $length(like))'=like  kill ^Packline("ZoneFeed", k) }
 }
 
-/// Each storage zone's inside temperature is fitted from the warehouse's own sensor readings
-/// (sample data) against the recorded outdoor hours they overlap: 19 hours fitted and 6 held
-/// back per zone. The coolest, the chocolate room at 12 C, is what hours ahead are judged at;
-/// each hour SCO holds carries it (inC), and the forecast's damp issue names it.
-Method TestZoneFitFromSensors()
+/// The sample sensor week is never a calibration: every zone keeps the chocolate room set
+/// point, and each hour SCO holds carries it (inC). Readings a real sensor sent, with
+/// temperatures, calibrate their zone once it has 12 hours (here 16 at 13 C in the test
+/// location's chocolate room, against the outdoor hours SCO holds).
+Method TestSetPointUntilRealReadingsCalibrate()
 {
     set fits = ##class(%DynamicObject).%FromJSON(##class(Packline.Humidity).Fits("LOC-WARE-001", 1))
     for z = "CANDY", "COOKIE", "CHOC" {
         set f = fits.%Get(z)
-        do $$$AssertTrue($isobject(f) && (f.hours = 19) && (f.held = 6) && (f.maeC < 0.3), z_" fitted: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
+        do $$$AssertTrue($isobject(f) && (f.offset = ""), z_" not fitted on the sample week: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
     }
-    do $$$AssertEquals(##class(Packline.Humidity).TempC("LOC-WARE-001"), 12, "the coolest zone, the chocolate room")
+    do $$$AssertEquals(##class(Packline.Humidity).TempC("LOC-WARE-001"), ##class(Packline.Humidity).InsideC(), "the set point")
+    do $$$AssertEquals(##class(Packline.Humidity).InsideC(), 12, "12 C by default")
     set rows = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Rows("LOC-WARE-001"))
-    do $$$AssertTrue(rows.%Size() && (rows.%Get(0).inC < 12.2) && (rows.%Get(0).inC >= 12), "each hour at the fitted temperature")
-    // A location whose zones have too few sensor hours keeps the setting.
+    do $$$AssertTrue(rows.%Size() && (rows.%Get(0).inC = 12), "each hour at the set point")
+    // Real readings with temperatures: the zone is calibrated.
     do ..Clean()
-    do $$$AssertEquals(##class(Packline.Humidity).TempC(..#LOC), ##class(Packline.Humidity).InsideC())
+    set loc = ..#LOC, ^Packline("Fit", loc) = ""
+    for h = 0:1:15 {
+        set t = "2026-12-20 "_$translate($justify(h + 6, 2), " ", "0")_":00", out = 3 + (h # 5)
+        set wid = loc_"-W-"_h, uid = loc_"-C-"_h
+        &sql(INSERT INTO SC_Data.WeatherReading (uid, locationId, readingTime, relativeHumidity, dewPointC, temperatureC, rainPct, source)
+             VALUES (:wid, :loc, :t, 80, 0, :out, 0, 'test'))
+        &sql(INSERT INTO SC_Data.ZoneReading (uid, zoneId, zoneName, locationId, readingTime, relativeHumidity, temperatureC) VALUES (:uid, 'CHOC', 'Chocolate room', :loc, :t, 50, 13))
+        do $$$AssertEquals(SQLCODE, 0, "reading "_t)
+        set ^Packline("ZoneFeed", uid) = "2026-12-20 08:00"
+    }
+    set f = ##class(%DynamicObject).%FromJSON(##class(Packline.Humidity).Fits(loc, 1)).%Get("CHOC")
+    do $$$AssertTrue($isobject(f) && (f.offset '= "") && (f.hours = 12) && (f.held = 4), "calibrated on the sent readings: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
+    do $$$AssertEquals(##class(Packline.Humidity).TempC(loc), 12, "the set point is still the coolest (13 C measured)")
     do ..Clean()
 }
 

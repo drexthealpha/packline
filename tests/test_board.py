@@ -246,10 +246,13 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     assert b["expiring"]["horizon"] == "2027-01-27"
     assert card["rule"] == ("64,569 units can't reach stores in time. Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027; "
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} of it today.")
-    assert card["details"][1] == f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule."
+    # The expiry figures, each once, in one story (the README says the same): expired, expiring
+    # within the 21-day rule, and of those, this week's mark-down.
+    assert card["details"][0] == (f"Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units ({plain.pct(m['pctUnits'])} of stock), "
+                                  "too late for stores. Of those, 21,721 expire within 7 days: mark them down this week.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
-    assert card["details"][0] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
+    assert card["details"][1] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
     assert card["details"][2].startswith("Rule used: ")
     assert card["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
     assert any(d.startswith("Biggest lots: ") for d in card["details"])
@@ -284,7 +287,7 @@ def test_action_texts_read_plainly(data, weather_payload):
         assert not re.search(r"(?<![\w,.])\d{4,}(?![\w%])", t), t   # 5091 -> 5,091 (not ids)
     damp = next(a["text"] for a in b["actionItems"] if a["kind"] == "damp")
     assert re.search(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}[, ]+\d\d:\d\d", damp), damp
-    assert "inside at 15 °C" in damp
+    assert "inside at 12 °C" in damp
 
 
 def test_one_sco_issue_per_event(data, weather_payload):
@@ -523,7 +526,7 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     from packline import weather
     b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
     cards = b["cards"]
-    assert [c["kind"] for c in cards] == ["expiring", "late", "pull", "suppliers", "damp"]
+    assert [c["kind"] for c in cards] == ["expiring", "damp", "late", "pull", "suppliers"]
     # High first, by the severity each card's SCO issue has (the order a reader sees the badges in).
     assert [c["severity"] for c in cards] == sorted(c["severity"] for c in cards)
     # One headline: the sentence GET /board gives says what the card's face shows.
@@ -535,12 +538,12 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
         assert c["owner"] and c["nextStep"] and len(re.findall(r"[.!?](\s|$)", c["headline"])) == 1, c["headline"]
         assert len(c["headline"].split()) <= 16, c["headline"]
         assert board.split_first(c["nextStep"])[1] == "", c["nextStep"]     # one sentence
-    sup = cards[3]
+    sup = cards[4]
     assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
     assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
     assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
-    assert cards[1]["headline"] == "82 store orders are late."
-    assert "$4,909.04 still to ship." in cards[1]["details"][-1]
+    assert cards[2]["headline"] == "82 store orders are late."
+    assert "$4,909.04 still to ship." in cards[2]["details"][-1]
     # Few numbers on a card's face (headline and next step); the rest are under Details.
     for c in cards:
         face = c["headline"] + " " + c["nextStep"]
@@ -606,8 +609,8 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["details"][1].startswith("The 64,569 units are 52.6% of stock: lots with too few days left for the 21-day rule.")
-    assert on["details"][1].startswith("The 59,586 units are 48.5% of stock: lots with too few days left for the 21-day rule.")
+    assert "Expire within 21 days: 64,569 units (52.6% of stock), too late for stores." in off["details"][0]
+    assert "Fit no store or basket: 59,586 units (48.5% of stock)." in on["details"][0]
     assert off["rule"].startswith("64,569 units can't reach stores in time.")
     assert on["rule"].startswith("59,586 units fit no store or basket.")
     assert off["headline"] == on["headline"] == "21,721 units to mark down this week."

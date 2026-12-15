@@ -189,13 +189,20 @@ Method TestWeatherDownIs502()
 /// is a 400 that changes nothing.
 Method TestSettings()
 {
-    for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" set was(g) = $get(^Packline(g), "<none>")
+    for g = "SetPointC", "HumidityThreshold", "OutdoorIssue" set was(g) = $get(^Packline(g), "<none>")
     &sql(SELECT MAX(ID) INTO :lastAnalysis FROM SC_Core_Data_Internal.IssueAnalysis)
     try {
         set out = ..Call("GET", "/settings", "", .status)
         do $$$AssertEquals(status, 200, "GET /settings")
         do $$$AssertEquals(out.humidityThreshold, ##class(Packline.Humidity).Threshold())
-        for body = "{""humidityThreshold"":101}", "{""humidityThreshold"":55.5}", "{""humidityThreshold"":""60""}", "{""warehouseTempC"":-3}", "{""outdoorIssue"":1}", "{""colour"":""red""}", "{}", "[1]", "{not json" {
+        do $$$AssertEquals(out.setPointC, ##class(Packline.Humidity).InsideC(), "the chocolate room set point")
+        do $$$AssertEquals(out.forecast, ##class(Packline.Humidity).Forecast(), "the forecast in use")
+        // Choosing the forecast already in use changes nothing and fetches nothing.
+        set before = ^Packline("WeatherFetched")
+        set out = ..Call("POST", "/settings", "{""forecast"":"""_##class(Packline.Humidity).Forecast()_"""}", .status, , "application/json")
+        do $$$AssertEquals(status, 200, "the same forecast again")
+        do $$$AssertEquals(^Packline("WeatherFetched"), before, "no fetch for the same choice")
+        for body = "{""humidityThreshold"":101}", "{""humidityThreshold"":55.5}", "{""humidityThreshold"":""60""}", "{""setPointC"":-3}", "{""outdoorIssue"":1}", "{""forecast"":""cloudy""}", "{""forecast"":1}", "{""warehouseTempC"":12}", "{""colour"":""red""}", "{}", "[1]", "{not json" {
             set out = ..Call("POST", "/settings", body, .status, , "application/json")
             do $$$AssertEquals(status, 400, "settings "_body_" is 400")
             do $$$AssertTrue($isobject(out) && (out.error '= ""), "with an error message")
@@ -204,28 +211,28 @@ Method TestSettings()
         do $$$AssertEquals(status, 400, "settings as text/plain is 400")
         // A bad value next to a good one: nothing is set.
         set before = $get(^Packline("HumidityThreshold"))
-        do ..Call("POST", "/settings", "{""humidityThreshold"":58,""warehouseTempC"":99}", .status, , "application/json")
+        do ..Call("POST", "/settings", "{""humidityThreshold"":58,""setPointC"":99}", .status, , "application/json")
         do $$$AssertEquals($get(^Packline("HumidityThreshold")), before, "nothing set when one value is bad")
-        set out = ..Call("POST", "/settings", "{""humidityThreshold"":58,""warehouseTempC"":12.5,""outdoorIssue"":false}", .status, , "application/json")
+        set out = ..Call("POST", "/settings", "{""humidityThreshold"":58,""setPointC"":12.5,""outdoorIssue"":false}", .status, , "application/json")
         do $$$AssertEquals(status, 200, "good settings")
         do $$$AssertEquals(^Packline("HumidityThreshold"), 58)
-        do $$$AssertEquals(^Packline("WarehouseTempC"), 12.5)
+        do $$$AssertEquals(^Packline("SetPointC"), 12.5)
         do $$$AssertEquals(^Packline("OutdoorIssue"), 0)
-        do $$$AssertEquals(out.warehouseTempC, 12.5, "the answer shows them")
+        do $$$AssertEquals(out.setPointC, 12.5, "the answer shows them")
         do $$$AssertEquals(out.outdoorIssue, 0)
         // Saving re-ran the damp-air check. The issues name the inside temperature the hours
-        // were judged at: each zone's fit, the setting only where a zone has too few hours.
+        // were judged at: the set point (no zone is calibrated by real readings here).
         do $$$AssertTrue($isobject(out.issues) && (out.issues.error = ""), "the check ran again on save")
         set inside = ##class(Packline.Humidity).TempC()
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT description FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUM-LOC-WARE-001-' AND status <> 'closed'")
         while rs.%Next() { do $$$AssertTrue(rs.description [ ("at "_inside_" °C"), "issue updated at once: "_rs.description) }
         // 15.55 is kept as 15.6, as every page shows it.
-        set out = ..Call("POST", "/settings", "{""warehouseTempC"":15.55}", .status, , "application/json")
-        do $$$AssertEquals(out.warehouseTempC, 15.6)
+        set out = ..Call("POST", "/settings", "{""setPointC"":15.55}", .status, , "application/json")
+        do $$$AssertEquals(out.setPointC, 15.6)
     } catch ex {
         do $$$AssertTrue(0, "error: "_ex.DisplayString())
     }
-    for g = "WarehouseTempC", "HumidityThreshold", "OutdoorIssue" {
+    for g = "SetPointC", "HumidityThreshold", "OutdoorIssue" {
         if was(g) = "<none>" { kill ^Packline(g) } else { set ^Packline(g) = was(g) }
     }
     // and the issues back to the settings as they were, without the SOP runs the test's
