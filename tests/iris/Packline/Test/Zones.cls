@@ -7,9 +7,11 @@ Class Packline.Test.Zones Extends Packline.Test.Case
 Method TestReadingsLoaded()
 {
     do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("SC.Data.ZoneReading"), "ZoneReading is in SCO's data model")
-    do $$$AssertEquals(##class(Packline.Loader).Count("ZoneReading"), 672, "4 zones x 168 hours")
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001' AND zoneId IN ('DOCK', 'CANDY', 'COOKIE', 'CHOC') AND readingTime BETWEEN '2026-12-04 07:00:00' AND '2026-12-11 06:00:00')
+    do $$$AssertEquals(n, 672, "4 zones x 168 hours")
+    set all = ##class(Packline.Loader).Count("ZoneReading")
     do $$$AssertStatusOK(##class(Packline.Zones).Load($system.Util.ManagerDirectory()_"packline-test-zones"))
-    do $$$AssertEquals(##class(Packline.Loader).Count("ZoneReading"), 672, "loading again adds nothing")
+    do $$$AssertEquals(##class(Packline.Loader).Count("ZoneReading"), all, "loading again adds nothing")
 }
 
 /// The zone readings are sample data: a check on the Weather page, not a card. The plan
@@ -23,7 +25,7 @@ Method TestNoCardFromSampleData()
     do $$$AssertStatusOK(##class(Packline.Actions).Raise("2026-12-11"))
     // An install from before this change had one: the hourly re-check closes it.
     do $$$AssertStatusOK(##class(Packline.Actions).Reconcile("2026-12-11"))
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE uid %STARTSWITH 'DO-2026-12-11-zone' AND status <> 'closed'")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'", ##class(Packline.Actions).Line()_"2026-12-11-zone")
     do rs.%Next()
     do $$$AssertEquals(rs.n, 0, "and no open zone issue in SCO")
 }
@@ -35,9 +37,15 @@ Method TestZonesRoute()
     do $$$AssertEquals(status, 200)
     do $$$AssertEquals(out.zones.%Size(), 4)
     do $$$AssertEquals(out.zones.%Get(1).zoneId, "CANDY")
-    do $$$AssertEquals(out.zones.%Get(1).spells.%Size(), 1, "one damp spell in the candy aisle")
-    do $$$AssertEquals(out.zones.%Get(1).spells.%Get(0).start, "2026-12-09T10:00")
-    do $$$AssertEquals(out.zones.%Get(0).spells.%Size(), 5, "the dock: five weekdays of receiving")
+    set candy = out.zones.%Get(1), dock = out.zones.%Get(0)
+    do $$$AssertTrue($isobject(..Spell(candy, "2026-12-09T10:00")), "the candy aisle's sample damp spell")
+    if '..SentReadings() {
+        do $$$AssertEquals(candy.spells.%Size(), 1, "one damp spell in the candy aisle")
+        do $$$AssertEquals(dock.spells.%Size(), 5, "the dock: five weekdays of receiving")
+    } else {
+        do $$$LogMessage("sensor readings were sent (the README walk): the spell counts are checked on a fresh install")
+        do $$$AssertTrue(dock.spells.%Size() >= 5, "the dock: five weekdays of receiving")
+    }
 }
 
 /// POST /zones/readings: a real sensor's readings go into SC_Data.ZoneReading, by zone and
@@ -46,6 +54,7 @@ Method TestZonesRoute()
 Method TestSensorReadingsRoute()
 {
     set type = "application/json"
+    set yours = ##class(Packline.Test.API).Call("GET", "/zones", "", .status).feed.yours
     set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", {"zone":"TESTZONE","time":"2026-12-11 07:00","humidity":71,"temperatureC":14.8}.%ToJSON(), .status, , type)
     do $$$AssertEquals(status, 201)
     do $$$AssertEquals(out.saved_"/"_out.replaced, "1/0", "one new reading")
@@ -65,11 +74,11 @@ Method TestSensorReadingsRoute()
     // GET /zones tells the user's readings from the sample's (the Weather page's label).
     set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
     do $$$AssertEquals(z.feed.state, "mixed", "your readings beside the sample")
-    do $$$AssertTrue(z.feed.yours >= 2, "at least the two sent here: "_z.feed.yours)
+    do $$$AssertEquals(z.feed.yours, yours + 2, "the two sent here beside any sent before")
     &sql(DELETE FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
     kill ^Packline("ZoneFeed", "TESTZONE-2026121107"), ^Packline("ZoneFeed", "TESTZONE-2026121108")
     set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
-    do $$$AssertEquals(z.feed.yours, 0, "deleted again: only sample hours (or earlier walks') "_z.feed.yours)
+    do $$$AssertEquals(z.feed.yours, yours, "deleted again: the readings sent before the test are still there")
 }
 
 }

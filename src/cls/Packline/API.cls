@@ -323,11 +323,11 @@ ClassMethod Issues() As %Status
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'WXUP-'"
-        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC")
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH ? OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'WXUP-'"
+        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC", ##class(Packline.Actions).Line())
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", "WXUP":"upload", :"")
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", "DOTEST":"doFirst", "WXUP":"upload", :"")
         if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", "WarehouseHumidityHigh":"damp", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
@@ -677,7 +677,7 @@ ClassMethod IssueExists(uid As %String, canRaise As %Boolean = 0) As %Boolean
 {
     quit:uid="" 0
     quit:##class(Packline.Humidity).IssueExists(uid) 1
-    quit:'canRaise||($extract(uid, 1, 3)'="DO-") 0
+    quit:'canRaise||($extract(uid, 1, $length(##class(Packline.Actions).Line()))'=##class(Packline.Actions).Line()) 0
     quit $isobject(##class(Packline.Actions).Item(uid))
 }
 

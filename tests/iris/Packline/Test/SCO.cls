@@ -45,14 +45,8 @@ Method TestOneOtifNumber()
 /// /suppliers/SUP-0005/call, GET /board says 2, without the page recounting anything.
 Method TestCallMovesTheBoard()
 {
-    // The start this test needs: today's call lines open (the base class puts back what the
-    // reviewer had).
-    for sup = "SUP-0003", "SUP-0005", "SUP-0002" {
-        set uid = "DO-2026-12-11-call-"_sup
-        &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
-        if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), uid_" opened for the test")
-    }
-    kill ^Packline("Answers", "2026-12-11")      // put back by Packline.Test.Case
+    // The start this test needs, today's call lines open with no answer yet, is the sandbox's
+    // (Packline.Test.Case): the reviewer's own lines and answers stay as they are.
     set card = ..SupplierCard()
     do $$$AssertEquals(card.headline, "Call 3 suppliers today, Cocoa Ridge Chocolatiers first.", "before the call")
     do $$$AssertEquals(card.callsLeft, 3)
@@ -85,9 +79,10 @@ ClassMethod SupplierCard() As %DynamicObject
 Method TestDoneRoundTrip()
 {
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
-    // The last line with an issue of its own ("DO-"), whichever kind that is.
-    set uid = ""
-    for i = 0:1:b.actionItems.%Size() - 1 { if $extract(b.actionItems.%Get(i).uid, 1, 3) = "DO-" set uid = b.actionItems.%Get(i).uid }
+    // The last line with an issue of its own (in the sandbox, "DOTEST-"), whichever kind.
+    set uid = "", line = ##class(Packline.Actions).Line()
+    for i = 0:1:b.actionItems.%Size() - 1 { if $extract(b.actionItems.%Get(i).uid, 1, $length(line)) = line set uid = b.actionItems.%Get(i).uid }
+    do $$$AssertEquals($extract(uid, 1, 7), "DOTEST-", "the test's own line, not the plan's")
     do $$$AssertStatusOK(##class(Packline.Actions).Done(uid, "unit test"))
     set st = ##class(Packline.Actions).Statuses(uid).%Get(uid)
     do $$$AssertEquals(st.status, "closed")
@@ -102,7 +97,7 @@ Method TestDoneRoundTrip()
 /// with a note, and leaves the lines still on the board open.
 Method TestReconcileClosesCleared()
 {
-    set uid = "DO-2026-12-11-short-PART999"
+    set line = ##class(Packline.Actions).Line(), uid = line_"2026-12-11-short-PART999"
     set data = {"owner":"Purchasing", "nextStep":"test", "raisedBy":"Packline"}
     set body = {"uid":(uid), "description":"Short this week: test line no longer on the board", "severity":1,
         "impactedObjectType":"Product", "impactedObjectId":"PART001", "triggerType":"API", "triggerObjectId":"PacklineDoFirst", "issueData":(data.%ToJSON())}
@@ -112,7 +107,7 @@ Method TestReconcileClosesCleared()
     set keep = ""
     for i = 0:1:b.actionItems.%Size() - 1 {
         set u = b.actionItems.%Get(i).uid
-        if ($extract(u, 1, 3) = "DO-") && (##class(Packline.Actions).Statuses(u).%Get(u).status '= "closed") { set keep = u quit }
+        if ($extract(u, 1, $length(line)) = line) && (##class(Packline.Actions).Statuses(u).%Get(u).status '= "closed") { set keep = u quit }
     }
     do $$$AssertStatusOK(##class(Packline.Actions).Reconcile("2026-12-11", .closed))
     do $$$AssertTrue(closed >= 1, "closed "_closed)
@@ -138,12 +133,20 @@ Method TestMarkDownLineClosesKpiIssues()
         &sql(SELECT triggerType, triggerObjectId INTO :type, :kpi FROM SC_Data.Issue WHERE uid = :uid)
         do $$$AssertTrue((SQLCODE = 0) && (type = "KPI") && (kpi = "StockExpiringRate"), uid_" is a StockExpiringRate issue")
     }
-    set uid = line.uids.%Get(0)
+    // Done and Undo on a mark-down issue: a copy the test files (same lot, same KPI name), so
+    // the issue SCO raised for the lot stays as the reviewer left it.
+    set lot = line.uids.%Get(0)
+    &sql(SELECT description, impactedObjectType, impactedObjectId, issueData INTO :desc, :otype, :oid, :data FROM SC_Data.Issue WHERE uid = :lot)
+    set uid = "DOTEST-markdown-"_$job
+    set body = {"uid":(uid), "description":(desc), "severity":2, "impactedObjectType":(otype),
+        "impactedObjectId":(oid), "triggerType":"API", "triggerObjectId":"StockExpiringRate", "issueData":(data)}
+    do $$$AssertStatusOK(##class(Packline.SCO).CreateIssue(body))
     set out = ##class(Packline.Test.API).Call("POST", "/issues/"_uid_"/done", "{""note"":""unit test""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "Done on a mark-down issue")
     do $$$AssertEquals(out.status, "closed")
     set out = ##class(Packline.Test.API).Call("POST", "/issues/"_uid_"/undo", "{}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "Undo on a mark-down issue")
+    do $$$AssertEquals(out.status, "open")
 }
 
 /// Every call is kept: a second call to the same supplier is its own closed issue, even
@@ -166,21 +169,18 @@ Method TestCallsAreKept()
 /// 14 Dec shows neither.
 Method TestCallCountsForToday()
 {
-    // The start this test needs: today's call line still open. A reviewer may have logged
-    // the call already; the base class closes it again after the test.
-    set uid = "DO-"_##class(Packline.Today).Date()_"-call-SUP-0005"
-    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
-    if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), "call line opened for the test")
-    kill ^Packline("Answers", "2026-12-11", "SUP-0005")      // put back by Packline.Test.Case
+    // The start this test needs, today's call line open, is the sandbox's (DOTEST-).
+    set line = ##class(Packline.Actions).Line()
     set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call?asof=2026-12-14", "{""note"":""unit test"",""rest"":""onTime""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call logged")
-    do $$$AssertEquals(out.uid, "DO-2026-12-11-call-SUP-0005", "it closes today's call line")
+    do $$$AssertEquals(out.uid, line_"2026-12-11-call-SUP-0005", "it closes today's call line")
     for day = "2026-12-11", "2026-12-14" {
         set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(day, 1))
         set it = b.suppliers.%GetIterator()
         while it.%GetNext(, .s) { quit:s.supplierId="SUP-0005" }
         set it = b.actionItems.%GetIterator(), line = ""
-        while it.%GetNext(, .a) { if a.uid = ("DO-"_day_"-call-SUP-0005") set line = a quit }
+        set want = ##class(Packline.Actions).Line()_day_"-call-SUP-0005", line = ""
+        while it.%GetNext(, .a) { if a.uid = want set line = a quit }
         do $$$AssertTrue($isobject(line), day_": Monday has a call line for Prairie Crunch")
         do $$$AssertEquals(+s.called, day = "2026-12-11", day_": Suppliers counts the call today only")
         if $isobject(line) do $$$AssertEquals(line.status = "closed", day = "2026-12-11", day_": Monday's call line agrees")

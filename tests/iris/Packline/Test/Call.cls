@@ -1,23 +1,25 @@
 /// A supplier call stays open until every order the call card asked about has an answer:
 /// each PO owed by Fri 18 Dec and each shipment past its PO date. One call can answer several
 /// at once, with a date for each or "on time as planned". Works on Prairie Crunch Snacks
-/// (SUP-0005), whose card asks about 11 POs and 3 overdue shipments; Packline.Test.Case puts
-/// the reviewer's call line, answers and dates back after each test.
+/// (SUP-0005), whose card asks about 11 POs and 3 overdue shipments. The call line and its
+/// answers are the test's own (the sandbox of Packline.Test.Case); the PO dates a call writes
+/// are put back after each test.
 /// Run with scripts/test-iris.sh.
 Class Packline.Test.Call Extends Packline.Test.Case
 {
 
 Parameter SUP = "SUP-0005";
 
-Parameter LINE = "DO-2026-12-11-call-SUP-0005";
+/// The sandbox's call line for the supplier (DOTEST-2026-12-11-call-SUP-0005).
+Method Line() As %String
+{
+    quit ##class(Packline.Actions).Line()_"2026-12-11-call-"_..#SUP
+}
 
-/// The call line open, with no answers yet, as on a fresh install.
+/// The call line open, with no answers yet, as on a fresh install: the sandbox starts so.
 Method Fresh()
 {
-    set line = ..#LINE
-    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :line)
-    if SQLCODE = 0, st = "closed" do $$$AssertStatusOK(##class(Packline.SCO).ReopenIssue(line))
-    kill ^Packline("Answers", ##class(Packline.Today).Date(), ..#SUP)
+    do $$$AssertEquals($extract(..Line(), 1, 7), "DOTEST-", "the test's own call line")
 }
 
 Method Post(body As %String, Output status As %Integer) As %DynamicObject
@@ -27,7 +29,7 @@ Method Post(body As %String, Output status As %Integer) As %DynamicObject
 
 Method LineStatus() As %String
 {
-    set line = ..#LINE
+    set line = ..Line()
     &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :line)
     quit $get(st)
 }
@@ -56,7 +58,8 @@ Method TestOneDateKeepsTheCallOpen()
     &sql(SELECT TO_CHAR(committedDeliveryDate,'YYYY-MM-DD') INTO :d FROM SC_Data.PurchaseOrder WHERE uid = '9c2e279b-358d-4d10-88ce-0f309e8a6ee4')
     do $$$AssertEquals(d, "2026-12-17", "the date is in SCO's PO")
     do $$$AssertEquals(..CallsLeft(), before, "the plan still counts the supplier")
-    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    set line = ..Line()
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
     set step = {}.%FromJSON(raw).nextStep
     do $$$AssertTrue(step [ "1 of 14 answered", step)
 }
@@ -74,7 +77,8 @@ Method TestOneCallAnswersSeveral()
     do $$$AssertEquals(r.status, "closed", "the call line is closed")
     do $$$AssertEquals(..LineStatus(), "closed")
     do $$$AssertTrue(r.note [ "On time as planned: 12 orders", r.note)
-    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    set line = ..Line()
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
     do $$$AssertEquals({}.%FromJSON(raw).nextStep, "14 of 14 answered: nothing left to confirm.")
     do $$$AssertEquals(r.savedInSco.object, "SupplyShipment", "the shipment's new arrival is in SCO")
     do $$$AssertEquals(..CallsLeft(), before - 1, "one call fewer on the plan")
@@ -93,13 +97,14 @@ Method TestSecondCallRestOnTimeLeavesCurrentText()
     do $$$AssertEquals(r.status, "closed", "the second call closes the line")
     do $$$AssertEquals(r.answered_"/"_r.asked, "14/14")
     do $$$AssertTrue(r.note [ "On time as planned: 13 orders", r.note)
-    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    set line = ..Line()
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
     set step = {}.%FromJSON(raw).nextStep
     do $$$AssertEquals(step, "14 of 14 answered: nothing left to confirm.", "SCO's issue record")
     // The Issues page reads the same.
     set list = ##class(Packline.Test.API).Call("GET", "/issues", "", .code)
     set it = list.issues.%GetIterator(), row = ""
-    while it.%GetNext(, .i) { if i.uid = ..#LINE set row = i quit }
+    while it.%GetNext(, .i) { if i.uid = ..Line() set row = i quit }
     do $$$AssertTrue($isobject(row), "the line is on the Issues page")
     do $$$AssertEquals(row.status, "closed")
     do $$$AssertTrue(row.nextStep '[ "Still to confirm", row.nextStep)

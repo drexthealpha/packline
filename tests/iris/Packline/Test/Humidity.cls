@@ -93,6 +93,25 @@ Method TestSCORaisesOneIssuePerSpell()
     do $$$AssertEquals(..Open(), 0)
     &sql(SELECT resolutionType INTO :how FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(how, "noLongerValid", "closed by SCO's KPI engine")
+    do ..Clean()
+}
+
+/// A new set point (Settings) reaches the words of a damp-air issue: the hours are judged at
+/// it. On the test location, so the warehouse's issues keep their words.
+Method TestSetPointReachesTheWords()
+{
+    do ..Clean()
+    do ..Forecast("2030-01-07 10:00:00")
+    set ^Packline("SetPointC") = 12.5      // put back by Packline.Test.Case
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(..Open(.l), 1, "one spell, one issue")
+    if $data(l(1)) {
+        set uid = $list(l(1)), inside = ##class(Packline.Humidity).TempC(..#LOC)
+        &sql(SELECT description INTO :desc FROM SC_Data.Issue WHERE uid = :uid)
+        do $$$AssertEquals(inside, 12.5, "judged at the new set point")
+        do $$$AssertTrue(desc [ ("at "_inside_" °C"), desc)
+    }
+    do ..Clean()
 }
 
 /// Where a zone has a reading for an hour, the reading counts, not the estimate: dry readings
@@ -147,8 +166,13 @@ Method TestSampleWeekOpensNoIssue()
     set z = ##class(%DynamicObject).%FromJSON(##class(Packline.Zones).Json()), candy = ""
     set it = z.zones.%GetIterator()
     while it.%GetNext(, .x) { set:x.zoneId="CANDY" candy = x }
-    do $$$AssertTrue($isobject(candy) && (candy.spells.%Size() = 1), "the candy aisle's sample spell is shown")
-    do:$isobject(candy)&&candy.spells.%Size() $$$AssertTrue(candy.spells.%Get(0).text [ "(sample, not measured)", candy.spells.%Get(0).text)
+    set spell = $select($isobject(candy): ..Spell(candy, "2026-12-09T10:00"), 1: "")
+    do $$$AssertTrue($isobject(spell), "the candy aisle's sample spell is shown")
+    // Readings a sensor sent (the README walk) are measured: the page and the card say so
+    // then, and these words are checked on a fresh install.
+    if ..SentReadings() do $$$LogMessage("sensor readings were sent: the sample-only wording is checked on a fresh install") quit
+    do:$isobject(spell) $$$AssertTrue(spell.text [ "(sample, not measured)", spell.text)
+    do $$$AssertTrue(candy.spells.%Size() = 1, "one spell, the sample's")
     do $$$AssertTrue(z.text [ "Sample data, not measured, so no SCO issue.", z.text)
     // The plan's damp-air card: which hours come from where, and its figure an estimate.
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
@@ -291,6 +315,7 @@ Method TestOutdoorWatchIssuePerSpell()
         do $$$AssertStatusOK(ex.AsStatus(), "outdoor watch issue")
     }
     kill ^Packline("OutdoorIssue")
+    do ..Clean()
 }
 
 Method OnAfterAllTests() As %Status

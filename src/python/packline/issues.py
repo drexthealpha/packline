@@ -3,9 +3,14 @@
 from .dates import to_date
 
 
+# The prefix of a line's uid: "DO-"; in the ObjectScript tests' sandbox, their own (set by
+# Packline.Board for its process, so the tests' lines are never the reviewer's).
+LINE = "DO-"
+
+
 def action_uid(kind, ref, asof):
     """The SCO issue uid of one "Do first" line: the same line on the same day is one issue."""
-    return f"DO-{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
+    return f"{LINE}{to_date(asof).isoformat()}-{kind}" + (f"-{ref}" if ref else "")
 
 
 def damp_uid(spell, location="LOC-WARE-001"):

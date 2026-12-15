@@ -1,15 +1,17 @@
 /// The base of every Packline test. The tests run in the live SC namespace, beside what a
-/// reviewer has done on the pages (a call logged, a card ticked off, a setting changed), so
-/// each test puts back what it found:
-///   before each test, the Packline settings (^Packline) and the state of every Packline
-///   issue in SCO (DO-, CALL-, HUM-, HUMO-, and the lot issues SCO's KPIs raise) are noted;
-///   after it, the settings are set back, a DO- or CALL- issue the test made is deleted, and
-///   every noted issue the test changed gets its old status, note and text back, and a date
-///   a test wrote into a purchase order or shipment (a call's new date) is put back.
-///   Zone readings a sensor sent outside the sample week (POST /zones/readings, as the README
-///   walk does) are set aside during the test, so it meets the sample alone, and put back.
-/// A test that needs a starting state (a call line still open) sets it itself, and this
-/// puts the reviewer's state back after.
+/// reviewer has done on the pages (sensor readings sent, a call logged, a card ticked off),
+/// so they keep to records of their own and never hide or change the reviewer's:
+///   each test runs in a sandbox (Packline.Actions.Sandbox): the plan lines it files, ticks
+///   or calls about are its own "DOTEST-" issues, and a call's answers are kept in a
+///   process-private global, so the reviewer's "DO-" lines and answers are not touched;
+///   the damp-air and weather tests use locations of their own (LOC-TEST-HUM, ...);
+///   before each test, every SCO issue, the Packline settings (^Packline), the call answers
+///   and the dates a call writes into SCO are noted; after it, the test's own issues
+///   (DOTEST-, and the CALL- issues it logged) are deleted, a setting or date it changed is
+///   put back, and an issue it did not create that has changed fails the test (and is put
+///   back). scripts/test-iris.sh checks the whole run the same way from outside.
+/// A test that needs a starting state (a call line still open) gets it from the sandbox,
+/// which starts empty: no line ticked, no answer yet, as on a fresh install.
 Class Packline.Test.Case Extends %UnitTest.TestCase
 {
 
@@ -19,13 +21,14 @@ Parameter SETTINGS = "WeatherBase,OutdoorIssue,HumidityThreshold,SetPointC,Day21
 /// The dates a supplier call writes into SCO, put back as they were.
 Parameter DATES = "PurchaseOrder.committedDeliveryDate,SupplyShipment.updatedEta";
 
-/// The issue columns a test may change, put back as they were.
+/// The issue columns noted before each test, compared and put back after it.
 Parameter COLUMNS = "status,resolutionNote,resolutionType,resolutionUser,closeTime,lastUpdatedTime,description,severity,issueData";
 
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     kill ^||PacklineTest
-    // The answers the reviewer's calls have had (Packline.Actions.Answer).
+    do ##class(Packline.Actions).Sandbox(1)
+    // The answers the reviewer's calls have had (Packline.Actions.Answer): compared after.
     merge ^||PacklineTest("answers") = ^Packline("Answers")
     for i = 1:1:$length(..#SETTINGS, ",") {
         set g = $piece(..#SETTINGS, ",", i)
@@ -37,8 +40,8 @@ Method OnBeforeOneTest(testname As %String) As %Status
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_col_" AS d FROM SC_Data."_table_" WHERE "_col_" IS NOT NULL")
         while rs.%Next() { set ^||PacklineTest("date", table, rs.uid) = rs.d }
     }
-    do ..SetAsideReadings()
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue WHERE "_..Where())
+    set ^||PacklineTest("start") = $zdatetime($ztimestamp, 3)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue")
     while rs.%Next() {
         set row = ""
         for i = 1:1:$length(..#COLUMNS, ",") set row = row_$lb(rs.%GetData(i + 1))
@@ -49,27 +52,37 @@ Method OnBeforeOneTest(testname As %String) As %Status
 
 Method OnAfterOneTest(testname As %String) As %Status
 {
-    kill ^Packline("Answers")
-    merge ^Packline("Answers") = ^||PacklineTest("answers")
+    do ##class(Packline.Actions).Sandbox(0)
+    // The reviewer's call answers: a test keeps its own in the sandbox.
+    if ..Differ() {
+        do $$$AssertFailure(testname_" changed the call answers in ^Packline(""Answers"")")
+        kill ^Packline("Answers") merge ^Packline("Answers") = ^||PacklineTest("answers")
+    }
     for i = 1:1:$length(..#SETTINGS, ",") {
         set g = $piece(..#SETTINGS, ",", i)
         if $data(^||PacklineTest("set", g)) { set ^Packline(g) = ^||PacklineTest("set", g) } else { kill ^Packline(g) }
     }
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue WHERE "_..Where())
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue")
     while rs.%Next() {
         set uid = rs.uid
         if '$data(^||PacklineTest("issue", uid), was) {
-            // Made by the test: a "Do first" line or a call. (Other new issues, such as the
-            // hourly check's, are not the test's to delete.)
-            if ($extract(uid, 1, 3) = "DO-") || ($extract(uid, 1, 5) = "CALL-") set gone(uid) = ""
+            // The test's own: its sandbox lines, and the calls it logged (closed by this user).
+            if $extract(uid, 1, 7) = "DOTEST-" set gone(uid) = "" continue
+            if ($extract(uid, 1, 5) = "CALL-") && (rs.resolutionNote [ ("by "_$username)) set gone(uid) = "" continue
+            // Anything else is not the test's to delete (an hourly check's issue, say).
+            do $$$LogMessage("new issue during "_testname_", left as it is: "_uid)
             continue
         }
-        set now = ""
-        for c = 1:1:$length(..#COLUMNS, ",") set now = now_$lb(rs.%GetData(c + 1))
-        if now '= was set back(uid) = was
+        // What a reviewer sees of an issue: open or closed, how, when, how severe, its text.
+        // (SCO's own workflow may update the rest of a live issue while the tests run.)
+        set now = $lb(rs.status, rs.resolutionType, rs.closeTime, rs.severity, rs.description)
+        if now '= $lb($list(was, 1), $list(was, 3), $list(was, 5), $list(was, 8), $list(was, 7)) {
+            set back(uid) = was
+            do $$$AssertFailure(testname_" changed issue "_uid_" ("_$listget(was, 1)_" -> "_rs.status_"), which it did not create")
+        }
     }
     set uid = ""
-    for { set uid = $order(gone(uid)) quit:uid=""  &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid) }
+    for { set uid = $order(gone(uid)) quit:uid=""  do ##class(Packline.Test.Workflow).DeleteIssue(uid) }
     set sets = ""
     for c = 1:1:$length(..#COLUMNS, ",") set sets = sets_$select(c > 1: ", ", 1: "")_$piece(..#COLUMNS, ",", c)_" = ?"
     set st = ##class(%SQL.Statement).%New()
@@ -101,58 +114,40 @@ Method OnAfterOneTest(testname As %String) As %Status
             if res.%SQLCODE < 0 do $$$AssertTrue(0, "could not put back "_table_" "_uid_": "_res.%Message)
         }
     }
-    // What the reviewer did on the pages reads as before the test.
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status FROM SC_Data.Issue WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-'")
-    while rs.%Next() {
-        if '$data(^||PacklineTest("issue", rs.uid), was) { do $$$AssertFailure(testname_" left "_rs.uid_" behind") continue }
-        if $listget(was, 1) '= rs.status do $$$AssertTrue(0, testname_" left "_rs.uid_" "_rs.status_", was "_$listget(was, 1))
-    }
-    do ..PutBackReadings()
     kill ^||PacklineTest
-    // The answers the reviewer's calls have had (Packline.Actions.Answer).
-    merge ^||PacklineTest("answers") = ^Packline("Answers")
     quit $$$OK
 }
 
-/// The issues the tests can touch.
-ClassMethod Where() As %String
+/// 1 when the call answers differ from those noted before the test.
+ClassMethod Differ() As %Boolean
 {
-    quit "uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'"
-        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst'))"
-}
-
-
-/// The columns of a zone reading (SC_Data.ZoneReading), as Packline.Zones defines them.
-Parameter READING = "uid,zoneId,zoneName,locationId,readingTime,relativeHumidity,temperatureC";
-
-/// Sets aside every zone reading outside the sample (packline.zones: four zones, the 168
-/// hours to Fri 11 Dec 06:00), such as the README walk's CANDY reading for 11 Dec 07:00.
-ClassMethod SetAsideReadings()
-{
-    quit:'##class(%Dictionary.CompiledClass).%ExistsId("SC.Data.ZoneReading")
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT "_..#READING_" FROM SC_Data.ZoneReading"
-        _" WHERE readingTime > '2026-12-11 06:00:00' OR readingTime < '2026-12-04 07:00:00' OR zoneId NOT IN ('DOCK', 'CANDY', 'COOKIE', 'CHOC')")
-    while rs.%Next() {
-        set row = ""
-        for c = 1:1:$length(..#READING, ",") set row = row_$lb(rs.%GetData(c))
-        set ^||PacklineTest("reading", rs.uid) = row
-    }
-    set uid = ""
-    for { set uid = $order(^||PacklineTest("reading", uid)) quit:uid=""  &sql(DELETE FROM SC_Data.ZoneReading WHERE uid = :uid) }
-}
-
-/// Puts back the readings SetAsideReadings set aside (one the test wrote with that uid goes).
-Method PutBackReadings()
-{
-    set uid = ""
+    kill a, b
+    merge a = ^Packline("Answers"), b = ^||PacklineTest("answers")
+    set x = "a", y = "b"
     for {
-        set uid = $order(^||PacklineTest("reading", uid), 1, row) quit:uid=""
-        &sql(DELETE FROM SC_Data.ZoneReading WHERE uid = :uid)
-        set args = $listlength(row)
-        for c = 1:1:args set args(c) = $listget(row, c)
-        set res = ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO SC_Data.ZoneReading ("_..#READING_") VALUES (?, ?, ?, ?, ?, ?, ?)", args...)
-        if res.%SQLCODE < 0 do $$$AssertTrue(0, "could not put back zone reading "_uid_": "_res.%Message)
+        set x = $query(@x), y = $query(@y)
+        quit:(x = "")||(y = "")
+        return:($piece(x, "(", 2, *) '= $piece(y, "(", 2, *))||(@x '= @y) 1
     }
+    quit (x '= "") || (y '= "")
+}
+
+/// How many zone readings a sensor sent to the warehouse (POST /zones/readings, as the
+/// README walk does). The tests leave them where they are; a check that needs the generated
+/// sample week alone says so and checks what it can.
+ClassMethod SentReadings() As %Integer
+{
+    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
+    while rs.%Next() { set:$data(^Packline("ZoneFeed", rs.uid)) n = n + 1 }
+    quit n
+}
+
+/// The sample spell starting at `start` among a zone's spells (GET /zones), or "".
+ClassMethod Spell(zone As %DynamicObject, start As %String) As %DynamicObject
+{
+    set it = zone.spells.%GetIterator()
+    while it.%GetNext(, .s) { return:s.start=start s }
+    quit ""
 }
 
 }

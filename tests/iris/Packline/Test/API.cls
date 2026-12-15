@@ -191,6 +191,7 @@ Method TestSettings()
 {
     for g = "SetPointC", "HumidityThreshold", "OutdoorIssue" set was(g) = $get(^Packline(g), "<none>")
     &sql(SELECT MAX(ID) INTO :lastAnalysis FROM SC_Core_Data_Internal.IssueAnalysis)
+    set lastAnalysis = +$get(lastAnalysis)
     try {
         set out = ..Call("GET", "/settings", "", .status)
         do $$$AssertEquals(status, 200, "GET /settings")
@@ -213,32 +214,32 @@ Method TestSettings()
         set before = $get(^Packline("HumidityThreshold"))
         do ..Call("POST", "/settings", "{""humidityThreshold"":58,""setPointC"":99}", .status, , "application/json")
         do $$$AssertEquals($get(^Packline("HumidityThreshold")), before, "nothing set when one value is bad")
-        set out = ..Call("POST", "/settings", "{""humidityThreshold"":58,""setPointC"":12.5,""outdoorIssue"":false}", .status, , "application/json")
-        do $$$AssertEquals(status, 200, "good settings")
-        do $$$AssertEquals(^Packline("HumidityThreshold"), 58)
-        do $$$AssertEquals(^Packline("SetPointC"), 12.5)
-        do $$$AssertEquals(^Packline("OutdoorIssue"), 0)
-        do $$$AssertEquals(out.setPointC, 12.5, "the answer shows them")
-        do $$$AssertEquals(out.outdoorIssue, 0)
-        // Saving re-ran the damp-air check. The issues name the inside temperature the hours
-        // were judged at: the set point (no zone is calibrated by real readings here).
-        do $$$AssertTrue($isobject(out.issues) && (out.issues.error = ""), "the check ran again on save")
-        set inside = ##class(Packline.Humidity).TempC()
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT description FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUM-LOC-WARE-001-' AND status <> 'closed'")
-        while rs.%Next() { do $$$AssertTrue(rs.description [ ("at "_inside_" °C"), "issue updated at once: "_rs.description) }
+        // New values are read as given (stored by SaveSettings as CheckSettings returns them);
         // 15.55 is kept as 15.6, as every page shows it.
-        set out = ..Call("POST", "/settings", "{""setPointC"":15.55}", .status, , "application/json")
-        do $$$AssertEquals(out.setPointC, 15.6)
+        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""humidityThreshold"":58,""setPointC"":12.5,""outdoorIssue"":false}", "application/json", .v), "")
+        do $$$AssertEquals(v("HumidityThreshold")_"/"_v("SetPointC")_"/"_v("OutdoorIssue"), "58/12.5/0")
+        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""setPointC"":15.55}", "application/json", .v), "")
+        do $$$AssertEquals(v("SetPointC"), 15.6)
+        // Saving re-runs the damp-air check on the warehouse's issues at once. Saved here with
+        // the values in use, so the reviewer's issues stay as they are: nothing changes in SCO.
+        // (Packline.Test.Humidity checks a new set point reaches an issue's words, on a
+        // location of its own.)
+        set th = ##class(Packline.Humidity).Threshold(), sp = ##class(Packline.Humidity).InsideC(), oi = ##class(Packline.Humidity).OutdoorIssue()
+        set body = {"humidityThreshold":(+th), "setPointC":(+sp)}
+        do body.%Set("outdoorIssue", oi, "boolean")
+        set out = ..Call("POST", "/settings", body.%ToJSON(), .status, , "application/json")
+        do $$$AssertEquals(status, 200, "good settings")
+        do $$$AssertEquals(out.setPointC_"/"_out.humidityThreshold, sp_"/"_th, "the answer shows them")
+        do $$$AssertTrue($isobject(out.issues) && (out.issues.error = ""), "the check ran again on save")
+        do $$$AssertEquals(out.issues.raised + out.issues.updated + out.issues.closed, 0, "same values: no issue changed")
     } catch ex {
         do $$$AssertTrue(0, "error: "_ex.DisplayString())
     }
     for g = "SetPointC", "HumidityThreshold", "OutdoorIssue" {
         if was(g) = "<none>" { kill ^Packline(g) } else { set ^Packline(g) = was(g) }
     }
-    // and the issues back to the settings as they were, without the SOP runs the test's
-    // settings set off on them
-    do ##class(Packline.Humidity).Recheck()
-    do ##class(Packline.Test.Workflow).DeleteAnalysesAfter(+$get(lastAnalysis))
+    &sql(SELECT COUNT(*) INTO :runs FROM SC_Core_Data_Internal.IssueAnalysis WHERE ID > :lastAnalysis)
+    do $$$AssertEquals(runs, 0, "no SOP run set off on the warehouse's issues")
 }
 
 /// Bad arguments are 400; a method the route does not take is 405 with an Allow header.
@@ -258,7 +259,7 @@ Method TestBadArgumentsAndMethods()
 /// How many calls to this supplier SCO holds (open line closed, or its own CALL- issue).
 ClassMethod Calls(supplierId As %String) As %Integer
 {
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :supplierId AND (uid %STARTSWITH 'CALL-' OR (uid %STARTSWITH 'DO-' AND status = 'closed')))
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :supplierId AND (uid %STARTSWITH 'CALL-' OR ((uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'DOTEST-') AND status = 'closed')))
     quit +$get(n)
 }
 

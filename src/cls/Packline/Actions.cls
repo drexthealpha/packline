@@ -7,6 +7,41 @@
 Class Packline.Actions
 {
 
+/// The uid prefix of the plan's lines in SCO: "DO-". The ObjectScript tests set a prefix of
+/// their own for their process only (Sandbox), so every line a test files, ticks or calls
+/// about is the test's own issue, and the reviewer's lines and answers are never touched.
+ClassMethod Line() As %String
+{
+    quit $get(^||PacklineSandbox("line"), "DO-")
+}
+
+/// Starts (on = 1) or ends a test sandbox in this process: lines are filed as "DOTEST-" and a
+/// call's answers are kept in a process-private global. Nothing else sees either.
+ClassMethod Sandbox(on As %Boolean = 1)
+{
+    kill ^||PacklineSandbox
+    set:on ^||PacklineSandbox("line") = "DOTEST-"
+}
+
+/// Where the call answers live: ^Packline("Answers"), or the sandbox's own copy.
+ClassMethod AnswersRef() As %String
+{
+    quit $select($data(^||PacklineSandbox("line")): $name(^||PacklineSandbox("Answers")), 1: $name(^Packline("Answers")))
+}
+
+/// The number of answers each supplier's call has had on one day, as JSON {supplierId: n}.
+ClassMethod AnswerCounts(asof As %String) As %String
+{
+    set ref = ..AnswersRef(), out = {}, sup = ""
+    for {
+        set sup = $order(@ref@(asof, sup)) quit:sup=""
+        set n = 0, k = ""
+        for { set k = $order(@ref@(asof, sup, k)) quit:k=""  set n = n + 1 }
+        do out.%Set(sup, n)
+    }
+    quit out.%ToJSON()
+}
+
 /// Raises the issue of every "Do first" line that has none yet. Returns how many were new.
 ClassMethod Raise(asof As %String = {##class(Packline.Today).Date()}, Output raised As %Integer) As %Status
 {
@@ -16,7 +51,7 @@ ClassMethod Raise(asof As %String = {##class(Packline.Today).Date()}, Output rai
         set it = b.actionItems.%GetIterator()
         while it.%GetNext(, .item) {
             // Lines about an event with its own issue (a damp spell's HUM-, SCO's lot issues) point at it: not filed again.
-            continue:$extract(item.uid, 1, 3)'="DO-"
+            continue:$extract(item.uid, 1, $length(..Line()))'=..Line()
             continue:##class(Packline.Humidity).IssueExists(item.uid)
             $$$ThrowOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
             set raised = raised + 1
@@ -42,7 +77,7 @@ ClassMethod Reconcile(asof As %String = {##class(Packline.Today).Date()}, Output
             set u = item.uids.%GetIterator()
             while u.%GetNext(, .uid) { set want(uid) = 1 }
         }
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'", "DO-"_asof_"-")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE uid %STARTSWITH ? AND status <> 'closed'", ..Line()_asof_"-")
         while rs.%Next() {
             continue:$data(want(rs.uid))
             set one = ##class(Packline.SCO).CloseIssue(rs.uid, "Cleared: no longer on the Monday board when Packline checked at "_$zdatetime($horolog, 3, 2)_".")
@@ -66,7 +101,7 @@ ClassMethod Body(item As %DynamicObject) As %DynamicObject [ Language = python ]
 ClassMethod Done(uid As %String, note As %String = "") As %Status
 {
     if '##class(Packline.Humidity).IssueExists(uid) {
-        if $extract(uid, 1, 3) '= "DO-" quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
+        if $extract(uid, 1, $length(..Line())) '= ..Line() quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
         set item = ..Item(uid)
         if '$isobject(item) quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
         $$$QuitOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
@@ -96,7 +131,7 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
     set asof = ##class(Packline.Today).Date()   // a call always counts for today
     set note = $extract("Call logged by "_$username_$select(note = "": ".", 1: ": "_note), 1, 500)
     set progress = ##class(%DynamicObject).%FromJSON(..Progress(supplierId))
-    set line = "DO-"_asof_"-call-"_supplierId, open = 0
+    set line = ..Line()_asof_"-call-"_supplierId, open = 0
     if ##class(Packline.Humidity).IssueExists(line) {
         &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :line)
         set open = (status '= "closed")
@@ -199,14 +234,16 @@ ClassMethod Note(given As %String, asks As %String) As %String [ Language = pyth
 ClassMethod Answers(supplierId As %String) As %DynamicObject
 {
     set asof = ##class(Packline.Today).Date(), out = {}, ref = ""
-    for { set ref = $order(^Packline("Answers", asof, supplierId, ref), 1, v) quit:ref=""  do out.%Set(ref, $list(v)) }
+    set root = ..AnswersRef()
+    for { set ref = $order(@root@(asof, supplierId, ref), 1, v) quit:ref=""  do out.%Set(ref, $list(v)) }
     quit out
 }
 
 /// Records one answer the supplier gave on a call: a date, or "onTime" (on time as planned).
 ClassMethod Answer(supplierId As %String, ref As %String, value As %String)
 {
-    set ^Packline("Answers", ##class(Packline.Today).Date(), supplierId, ref) = $lb(value, $username, $zdatetime($ztimestamp, 3))
+    set root = ..AnswersRef()
+    set @root@(##class(Packline.Today).Date(), supplierId, ref) = $lb(value, $username, $zdatetime($ztimestamp, 3))
 }
 
 /// The call's progress: asked, answered, and the labels still open, as JSON.
@@ -245,7 +282,7 @@ ClassMethod Statuses(prefix As %String = "") As %DynamicObject
     set out = {}
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, status, resolutionNote, COALESCE(closeTime, lastUpdatedTime) AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'")
+        _" WHERE uid %STARTSWITH ? OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'", ..Line())
     while rs.%Next() {
         continue:(prefix'="")&&($extract(rs.uid, 1, $length(prefix))'=prefix)
         set row = {"status":(rs.status), "note":(rs.resolutionNote), "closed":(rs.closeTime)}

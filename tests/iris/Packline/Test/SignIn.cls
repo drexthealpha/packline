@@ -114,18 +114,21 @@ ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %
 
 /// Both write actions over curl with Basic auth as the user from packline.env, as the
 /// README shows them: the user has no SCO API rights, so Packline makes the call in-process
-/// for it, and SCO keeps the result. Done closes the line's issue (SCO's closeissue); a call with a new date and the rest
-/// on time writes the PO's committed date and closes the supplier's call line. Each answer is 200 and says what
-/// SCO now keeps. (The base class puts the issues and the date back.)
+/// for it, and SCO keeps the result. Done closes an issue (SCO's closeissue); a call with a
+/// new date writes the PO's committed date and is kept as a closed call issue. Each answer is
+/// 200 and says what SCO now keeps. The requests go through the web gateway, outside the
+/// test's sandbox, so the test acts only on records of its own: an issue it files for the
+/// Done, and a supplier with no call line on the plan (Sweet Valley, SUP-0006) for the call;
+/// it deletes the issues and the answer again, and the base class puts the PO's date back.
 Method TestWritesWithBasicAuth()
 {
     do ..Env(.user, .pw)
-    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
-    set uid = ""
-    for i = 0:1:b.actionItems.%Size() - 1 { set a = b.actionItems.%Get(i) if a.kind = "pull" set uid = a.uid }
-    do $$$AssertTrue(uid '= "", "the plan has the pull card")
-    quit:uid=""
-    do ##class(Packline.Actions).Undo(uid)
+    set uid = "DOTEST-2026-12-11-pull-http-"_$job
+    set data = {"owner":"Warehouse floor", "nextStep":"test", "raisedBy":"Packline"}
+    set body = {"uid":(uid), "description":"Pull expired stock: unit test over HTTP", "severity":2,
+        "impactedObjectType":"Location", "impactedObjectId":"LOC-WARE-001", "triggerType":"API", "triggerObjectId":"PacklineDoFirst",
+        "issueData":(data.%ToJSON())}
+    do $$$AssertStatusOK(##class(Packline.SCO).CreateIssue(body))
     kill ^Packline("SCOVia")
     set out = ..Post("/packline/issues/"_uid_"/done", {}, user, pw, .code)
     do $$$AssertEquals(code, 200, "Done as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
@@ -134,20 +137,26 @@ Method TestWritesWithBasicAuth()
     do $$$AssertEquals(status, "closed", "SCO closed "_uid)
     do $$$AssertEquals(note, "Done in Packline by "_user, "with the note")
     do $$$AssertEquals($select($isobject(out): out.status, 1: ""), "closed", "the answer says closed")
-    // A call with a new date for PO 9c2e279b (Prairie Crunch, SUP-0005) and the rest on time
-    // as planned, as README step 4: every order the call asks about answered, so it closes.
-    do ##class(Packline.Actions).Undo("DO-2026-12-11-call-SUP-0005")
-    kill ^Packline("Answers", "2026-12-11", "SUP-0005")    // put back by Packline.Test.Case
-    set out = ..Post("/packline/suppliers/SUP-0005/call", {"ref":"9c2e279b", "date":"2026-12-18", "note":"test", "rest":"onTime"}, user, pw, .code)
+    do ##class(Packline.Test.Workflow).DeleteIssue(uid)
+    // A call with a new date for one PO, as README step 4 does it: SCO keeps the date and
+    // the call.
+    set sup = "SUP-0006", today = ##class(Packline.Today).Date()
+    &sql(SELECT MAX(ID) INTO :last FROM SC_Data.Issue)
+    kill was merge was = ^Packline("Answers", today, sup)
+    set out = ..Post("/packline/suppliers/"_sup_"/call", {"ref":"a36c54a0", "date":"2026-12-18", "note":"test"}, user, pw, .code)
     do $$$AssertEquals(code, 200, "call as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
-    &sql(SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') INTO :d FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH '9c2e279b')
+    &sql(SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') INTO :d FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH 'a36c54a0')
     do $$$AssertEquals(d, "2026-12-18", "SC_Data: the PO's new committed date")
-    &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
-    do $$$AssertEquals(status, "closed", "SCO closed the call line")
     if $isobject(out) {
-        do $$$AssertEquals(out.status, "closed", "the answer says the call is logged")
-        do $$$AssertEquals(out.savedInSco.value, "2026-12-18", "and what SCO kept")
+        do $$$AssertEquals(out.savedInSco.value, "2026-12-18", "the answer says what SCO kept")
+        do $$$AssertEquals($extract(out.uid, 1, 5), "CALL-", "the call is its own issue (no call line for "_sup_")")
+        &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :out.uid)
+        do $$$AssertEquals(status, "closed", "SCO keeps the call, closed")
     }
+    // The test's call and its answer go again.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE ID > ? AND uid %STARTSWITH 'CALL-' AND impactedObjectId = ?", +last, sup)
+    while rs.%Next() { do ##class(Packline.Test.Workflow).DeleteIssue(rs.uid) }
+    kill ^Packline("Answers", today, sup) merge ^Packline("Answers", today, sup) = was
 }
 
 /// A POST with a JSON body through the web gateway with Basic auth: the parsed answer (or its
