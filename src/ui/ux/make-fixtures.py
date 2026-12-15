@@ -62,8 +62,9 @@ def sco_view(b):
             k["exact"] = float(k["value"])
             k["valueIs"] = "SCO's value: the share of PO lines on time in full, one decimal"
         elif k.get("base"):
-            k["exact"] = round(100 * k["raw"] / k["base"], 1)
-            k["valueIs"] = "SCO's rounded value; exact is raw / base to one decimal"
+            k["scoValue"], k["value"] = k["value"], round(100 * k["raw"] / k["base"], 1)
+            k["exact"] = k["value"]
+            k["valueIs"] = "the share to one decimal (raw / base), as every page shows it; scoValue is SCO's own whole-number rounding"
     b["revenue"]["source"] = "SCO KPI RevenueByBasket"
     for s in sup:
         s["otifSource"] = "SCO KPI SupplierOTIF"
@@ -82,9 +83,10 @@ def main():
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(mock.load(mock.HOURLY))      # what the offline mock answers
-    # Packline.Humidity.Rows: each hour at the coolest storage zone's fitted temperature.
+    # Packline.Humidity.Rows: each hour at the chocolate room set point (the sample sensor week
+    # is never a calibration: only readings a sensor sent are, and on a fresh install none are).
     setting = weather.WAREHOUSE_TEMP_C
-    fits = fit.zone_fits(zones.generate())
+    fits = fit.zone_fits(fit.calibration_readings(zones.generate(), []))
     inside = fit.typical_c(fits, setting)
     rows = fit.apply(weather.readings(recorded), fits, setting)
     issued = recorded["properties"].get("generatedAt")
@@ -201,8 +203,8 @@ def main():
              ("RevenueShipped", "Revenue shipped", "$#,#", b["revenue"]["shipped"])]
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
                  "tiles": [{"name": n, "label": l, "format": f, "value": v} for n, l, f, v in tiles]}
-    out["settings"] = {"warehouseTempC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
-                       "day21Ships": False, "basketNearDated": False}   # GET and POST /settings
+    out["settings"] = {"setPointC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
+                       "day21Ships": False, "basketNearDated": False, "forecast": "recorded"}   # GET and POST /settings
 
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "api.json"), "w", encoding="utf-8") as f:

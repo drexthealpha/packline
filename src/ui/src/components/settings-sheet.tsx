@@ -12,17 +12,20 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Spinner } from "@/components/ui/spinner"
 import { refreshAll, saveSettings, useApi, type Settings } from "@/lib/api"
 
-/** The settings, stored in IRIS (^Packline): the warehouse's air temperature, the humidity
- * inside that counts as damp, whether outdoor 85%+ spells raise a watch issue, and the ship
- * rule (task 2's 21-day boundary, which the organisers have not settled).
+/** The settings, stored in IRIS (^Packline): which forecast is used (live or the recorded
+ * one), the chocolate room set point, the humidity inside that counts as damp, whether
+ * outdoor 85%+ spells raise a watch issue, and the ship rule (task 2's 21-day boundary,
+ * which the organisers have not settled).
  * The API checks each value (400 on a bad one, and then nothing is changed). */
 /** The API names its fields; Sam reads the labels on this sheet. */
-const LABELS: Record<string, string> = { warehouseTempC: "Warehouse air temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take" }
-const inLabels = (msg: string) => msg.replace(/\b(warehouseTempC|humidityThreshold|outdoorIssue|day21Ships|basketNearDated)\b/g, (k) => LABELS[k])
+const LABELS: Record<string, string> = { setPointC: "Chocolate room set point", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take", forecast: "Weather forecast" }
+// An error names the setting as the sheet does, and drops the example the API adds for developers.
+const inLabels = (msg: string) => msg.replace(/; send JSON like .*$/, "").replace(/\b(setPointC|humidityThreshold|outdoorIssue|day21Ships|basketNearDated|forecast)\b/g, (k) => LABELS[k])
 
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
   const [temp, setTemp] = React.useState("")
+  const [forecast, setForecast] = React.useState("recorded")
   const [threshold, setThreshold] = React.useState("")
   const [outdoor, setOutdoor] = React.useState("no")
   const [day21, setDay21] = React.useState("skip")
@@ -31,7 +34,8 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
   const [failed, setFailed] = React.useState<string | null>(null)
   React.useEffect(() => {
     if (!res.data) return
-    setTemp(String(res.data.warehouseTempC))
+    setTemp(String(res.data.setPointC))
+    setForecast(res.data.forecast === "live" ? "live" : "recorded")
     setThreshold(String(res.data.humidityThreshold))
     setOutdoor(res.data.outdoorIssue ? "yes" : "no")
     setDay21(res.data.day21Ships ? "ships" : "skip")
@@ -46,14 +50,21 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     try {
       // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
       const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
-      const out = await saveSettings({ warehouseTempC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships", basketNearDated: basket === "near" })
-      // Saving re-runs the damp-air check on the stored forecast, and a new ship rule rebuilds
-      // the stock numbers, so the SCO issues change too.
-      toast.success("Settings saved in IRIS", {
-        description: out.issues?.error || out.lots?.error
-          ? "The pages use them now; the SCO issues follow at the next hourly check."
-          : "The pages and the SCO issues use them now.",
-      })
+      const switching = forecast !== res.data?.forecast
+      const out = await saveSettings({ setPointC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships", basketNearDated: basket === "near", forecast: forecast as Settings["forecast"] })
+      // Saving re-runs the damp-air check (on the other forecast, fetched now, when that changed),
+      // and a new ship rule rebuilds the stock numbers, so the SCO issues change too.
+      if (out.weather?.error) {
+        toast.error("The other settings are saved; the forecast did not change", { description: out.weather.error })
+      } else {
+        toast.success("Settings saved", {
+          description: out.issues?.error || out.lots?.error
+            ? "The pages use them now; the SCO issues follow at the next hourly check."
+            : switching
+              ? `Now using the ${out.forecast === "live" ? "live forecast" : "recorded 10 Dec forecast"}. The pages and the SCO issues follow it.`
+              : "The pages and the SCO issues use them now.",
+        })
+      }
       onOpenChange(false)
       refreshAll() // the open page (the damp card, the Weather page, Issues) shows the new settings at once
     } catch (err) {
@@ -70,7 +81,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           <SheetTitle className="flex items-center gap-2 text-xl">
             <SettingsIcon className="size-5" aria-hidden /> Settings
           </SheetTitle>
-          <SheetDescription>When the air counts as damp, and which lots can still ship.</SheetDescription>
+          <SheetDescription>Which forecast to use, when the air counts as damp, and which lots can still ship.</SheetDescription>
         </SheetHeader>
         {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the settings" />}
         {/* Opened again, the form waits for the stored values: the last answer may be old, and
@@ -79,10 +90,25 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
         {res.data && !res.loading && (
           <form onSubmit={(e) => void save(e)} className="grid gap-5 overflow-y-auto p-4" noValidate data-settings>
             <div className="grid gap-2">
-              <Label htmlFor="set-temp">Warehouse air temperature (°C)</Label>
+              <Label htmlFor="set-forecast">Weather forecast</Label>
+              <Select value={forecast} onValueChange={setForecast}>
+                <SelectTrigger id="set-forecast" className="w-full" aria-describedby="set-forecast-help">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="live">Live (updated every hour)</SelectItem>
+                  <SelectItem value="recorded">Recorded 10 Dec forecast (for the demo)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p id="set-forecast-help" className="text-muted-foreground text-sm">
+                Saving fetches it and checks for damp air again. The badge at the top says which one is in use.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-temp">Chocolate room set point (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. Used for a storage zone without enough sensor hours to fit its own temperature.
+                0 to 30. The coolest room, where damp air settles first: the forecast air is judged at this temperature.
               </p>
             </div>
             <div className="grid gap-2">

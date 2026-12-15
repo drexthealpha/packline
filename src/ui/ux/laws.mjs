@@ -42,6 +42,9 @@ const PURPOSE = {
   "No such page": "This page does not exist",
 }
 
+// U2 R19: no command-line or developer words on a page Sam sees (flags, setup commands, HTTP
+// verbs, "API", camelCase field names): the same pattern as tests/test_ui.py's DEV_WORDS.
+const DEV_WORDS = /(?<![\w/-])--[a-z]|\.\/setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b/
 // U2 R6: hype words; U2 R4: filler openers.
 const HYPE = /\b(revolutionary|world-class|best-in-class|cutting-edge|seamless|game-chang\w*|trillion|kardashev|vision(ary)?|amazing|powerful|blazing)\b/i
 const FILLER = /^(welcome|introducing|the|our|we)\b/i
@@ -144,7 +147,7 @@ const TARGETS = "a[href], button, input:not([type=hidden]), select, textarea, su
 async function pageChecks(page, where, vp, theme, state = {}) {
   const phone = vp.width < 800
   const data = await page.evaluate(
-    ({ TARGETS, phone, FILLERsrc, HYPEsrc }) => {
+    ({ TARGETS, phone, FILLERsrc, HYPEsrc, DEVsrc }) => {
       const U = window.__ux
       const out = {}
       window.scrollTo(0, 0)
@@ -305,6 +308,9 @@ async function pageChecks(page, where, vp, theme, state = {}) {
       out.prose = prose
       // U2 R6 hype, U2 R4 filler openers on headings and buttons.
       out.hype = (prose.match(new RegExp(HYPEsrc, "gi")) ?? [])
+      // U2 R7: visible text, tooltips and accessible names, without code-like words.
+      const said = [...U.texts().map(({ t }) => t), ...[...document.querySelectorAll("[title], [aria-label]")].map((el) => `${el.getAttribute("title") ?? ""} ${el.getAttribute("aria-label") ?? ""}`)]
+      out.devWords = [...new Set(said.filter((t) => new RegExp(DEVsrc).test(t)).map((t) => t.trim().slice(0, 80)))]
       out.filler = [...document.querySelectorAll("h1, h2, h3, button, [data-slot=card-title]")]
         .filter((el) => U.visible(el) && new RegExp(FILLERsrc, "i").test(el.innerText.trim()))
         .map((el) => U.label(el))
@@ -377,7 +383,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
       // U2 R16, U2 rule list 14: the main action carries both a word and an icon.
       return out
     },
-    { TARGETS, phone, FILLERsrc: FILLER.source, HYPEsrc: HYPE.source },
+    { TARGETS, phone, FILLERsrc: FILLER.source, HYPEsrc: HYPE.source, DEVsrc: DEV_WORDS.source },
   )
 
   check("U5 R7, U2 R11, U7 R8", "No text under 16 px; inputs 16 px or more", where, data.small)
@@ -398,6 +404,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
   check("U3 R16", "Exactly one h1 of 12 words or fewer, matching the reviewed purpose", where,
     data.h1.length !== 1 ? [`${data.h1.length} h1 elements`] : data.h1[0] === "dialog" ? [] : data.h1[0].split(/\s+/).length > 12 ? [`h1 has more than 12 words`] : !PURPOSE[data.h1[0]] ? [`no reviewed purpose for "${data.h1[0]}"`] : [])
   check("U2 R6", "No hype words", where, data.hype)
+  check("U2 R19", "No command-line or developer words (flags, field names, API)", where, data.devWords)
   check("U2 R4", "Headings and buttons do not open with filler", where, data.filler)
   check("U2 R5", "Headings of 8 words or fewer", where, data.longHeadings)
   check("U2 R9", "Sentences: 20 words at most, 15 on average", where,

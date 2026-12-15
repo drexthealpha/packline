@@ -283,9 +283,12 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
         </Button>
         {!preview && (
           later ? (
-            <Button variant="outline" size="sm" disabled data-later title="It can be ticked off once it has started">
-              <Check /> Done from {day(card.startsOn)}
-            </Button>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Button variant="outline" size="sm" disabled data-later>
+                <Check /> Mark done from {day(card.startsOn)}
+              </Button>
+              <span className="text-muted-foreground text-sm">when the damp air starts</span>
+            </span>
           ) : (
           <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the card's issues in SCO"}>
             {busy ? <Spinner /> : done ? <Undo2 /> : <Check />} {done ? "Not done" : "Done"}
@@ -471,7 +474,7 @@ function ShortThisWeek({ b }: { b: Board }) {
           <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf
         </CardTitle>
         <CardDescription>
-          For store orders due by <span data-user-content>{by}</span>.
+          Parts that store orders due by <span data-user-content>{by}</span> need, beyond the stock that can still ship to stores.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -629,6 +632,12 @@ export default function MondayPage() {
                   <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>
+            )}
+            {/* No damp spell forecast: said where the damp-air card would be, never just left out. */}
+            {b.dampNote && !preview && (
+              <p className="text-muted-foreground flex items-start gap-2" data-damp-note data-user-content>
+                <Droplets className="mt-0.5 size-5 shrink-0" aria-hidden /> {b.dampNote}
+              </p>
             )}
             {/* A gap this week's arrivals cover is a row of "Short on the shelf" below, with
                 its date and the late delivery to chase: not repeated here as a line of its own. */}

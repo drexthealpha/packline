@@ -50,13 +50,6 @@ function ForecastChart({ h }: { h: Humidity }) {
   )
 }
 
-/** The hourly checks in one short line: the warnings beside the error count, and whether SCO's
- * production passed every message. The full sentence and each kind are under Details. */
-function hourlyLine(e: ProductionErrors) {
-  const msgs = e.erroredMessages ? `${e.erroredMessages} of ${count(e.messages, "message")} failed` : `all ${count(e.messages, "message")} went through`
-  return `${count(e.warnings, "warning")}; ${msgs}.`
-}
-
 /** The inside-sensor card: sample data (generated, not measured) or the user's readings. */
 function feedTitle(f?: ZoneFeed): string {
   if (!f) return "…"
@@ -76,6 +69,7 @@ export default function WeatherPage() {
   const issues = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const zones = useApi<Zones>(offline ? null : "zones")
   const errs = useApi<ProductionErrors>(offline ? null : "production/errors")
+  const [checksOpen, setChecksOpen] = React.useState(false)
   const [checking, setChecking] = React.useState(false)
   const preview = useAsOf()
   const h = hum.data
@@ -118,7 +112,7 @@ export default function WeatherPage() {
       <PageHeader
         icon={CloudRain}
         title="Weather"
-        description={`Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 15} °C for ${rule?.minHours ?? 3} hours.`}
+        description={`Damp air: ${threshold}% or more inside at ${rule?.insideC ?? 12} °C for ${rule?.minHours ?? 3} hours.`}
       />
       {!offline && !preview && (
         <NextStep
@@ -199,41 +193,6 @@ export default function WeatherPage() {
               <CardContent className="text-muted-foreground px-4">{feedLine(zones.data?.feed)}</CardContent>
             </Card>
           )}
-          {!offline && (
-            <Card className="gap-2 py-4">
-              <CardHeader className="px-4">
-                <CardDescription>Hourly checks: errors, {errs.data?.days ?? 7} days</CardDescription>
-                <CardAction>
-                  <Workflow className="text-muted-foreground size-5" aria-hidden />
-                </CardAction>
-                <CardTitle className="text-2xl">{errs.data ? errs.data.errors : errs.error ? "n/a" : "…"}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-muted-foreground px-4">
-                {errs.data ? hourlyLine(errs.data) : errs.error ? "could not load" : "loading"}
-                {errs.data && (
-                  <details>
-                    <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
-                    {errs.data.text}
-                    {errs.data.groups.length > 0 && (
-                      <ul aria-label="Errors and warnings by kind" className="mt-2 grid gap-2">
-                        {errs.data.groups.slice(0, 4).map((g) => (
-                          // A plain sentence; the raw text is in the API and the tooltip only.
-                          <li key={g.component + g.type + g.kind} className="break-words" title={`${g.component}: ${g.label}`}>
-                            <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
-                              {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
-                            </Badge>{" "}
-                            <span className="text-foreground">{g.said}</span>
-                            {/* Both weather modes run on the contest's calendar: the day only, as calls are shown. */}
-                            <span className="block text-sm">last logged {logged(g.last)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </details>
-                )}
-              </CardContent>
-            </Card>
-          )}
         </div>
       )}
       {h && (
@@ -243,7 +202,7 @@ export default function WeatherPage() {
               <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
             </CardTitle>
             <CardDescription>
-              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.</span>
+              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 12} °C</span>. Dashed: outdoors.</span>
             </CardDescription>
           </CardHeader>
           {/* The chart's ticks and labels are the forecast's values: data. */}
@@ -317,7 +276,7 @@ export default function WeatherPage() {
             )}
             {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
             {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
-            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Run ./setup.sh again.</EmptyState>}
+            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Your zone sensors have sent nothing yet.</EmptyState>}
             {zones.data && zones.data.zones.length > 0 && (
               <Table aria-label="Sample humidity readings by zone" data-user-content>
                 <TableHeader>
@@ -414,6 +373,39 @@ export default function WeatherPage() {
             )}
           </CardContent>
         </Card>
+      )}
+      {!offline && (
+        // Whether the hourly forecast check is working (the production's errors by kind): a
+        // fold at the end, as Sam needs it only when an alert looks wrong.
+        <details className="text-muted-foreground rounded-xl border px-4" data-hourly-checks open={checksOpen} onToggle={(e) => setChecksOpen((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-medium">
+            <Workflow className="size-5" aria-hidden /> Hourly check:
+            <span className="font-normal" data-user-content>{errs.data ? `${count(errs.data.errors, "error")}, ${count(errs.data.days, "day")}` : errs.error ? "could not load" : "…"}</span>
+          </summary>
+          {/* Drawn only while open, as the other folds. */}
+          {checksOpen && <div className="grid gap-2 pb-4">
+            <p>If the hourly check cannot fetch the forecast, damp-air alerts keep using the last one. Errors here say so.</p>
+            {errs.data && (
+              <>
+                <p data-user-content>{errs.data.text}</p>
+                {errs.data.groups.length > 0 && (
+                  <ul aria-label="Errors and warnings by kind" className="grid gap-2">
+                    {errs.data.groups.slice(0, 4).map((g) => (
+                      <li key={g.component + g.type + g.kind} className="break-words">
+                        <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
+                          {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
+                        </Badge>{" "}
+                        <span className="text-foreground">{g.said}</span>
+                        {/* Both weather modes run on the contest's calendar: the day only, as calls are shown. */}
+                        <span className="block text-sm">last logged {logged(g.last)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>}
+        </details>
       )}
     </div>
   )

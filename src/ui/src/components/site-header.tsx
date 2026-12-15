@@ -53,7 +53,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
-      title={live ? `Live forecast from api.weather.gov, refreshed hourly: ${forecastFrom(humidity)}, so every page has one today, as for the stock and orders.` : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed as the contest's week, from ${day(TODAY)}: the README walk's figures. For the live forecast, install with ./setup.sh --live. Stock and orders are the contest data.`}
+      title={live ? `Live forecast from api.weather.gov, refreshed hourly: ${forecastFrom(humidity)}, so every page has one today, as for the stock and orders.` : `Weather: not live. A National Weather Service forecast recorded${humidity.issuedAt ? ` on ${day(humidity.issuedAt.slice(0, 10))}` : ""} is replayed as the contest's week, from ${day(TODAY)}: for the demo. Switch to the live forecast in Settings. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       {/* The one word is the forecast's state, a value that changes with the data. */}

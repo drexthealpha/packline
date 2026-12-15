@@ -62,7 +62,9 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
             {/* What the floor can match on a case first: expiry, quantity, site. */}
             <Fact icon={CalendarX2} label="Expires" value={day(lot.expirationDate)} />
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
-            <Fact icon={Hourglass} label="Ships to stores until" value={day(lot.lastShipDate)} />
+            {/* Stores take a lot only while it has more than the rule's days left, so this is
+                weeks before it expires: said under the date. */}
+            <Fact icon={Hourglass} label="Ships to stores until" value={<>{day(lot.lastShipDate)}<span className="text-muted-foreground block text-sm font-normal">the last day with over {b.shipRule.windowDays} days left</span></>} />
             <Fact icon={Hash} label="SCO record" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />

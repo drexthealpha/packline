@@ -246,6 +246,8 @@ export type Board = {
    * a lot can have and still be too late for stores. Every lot count uses it. */
   shipRule: { windowDays: number; day21Ships: boolean; basketNearDated?: boolean; text: string }
   humidity: { threshold: number; spells: Spell[]; basis?: string; measured?: MeasuredSpell[]; state?: AlertState; rule?: DampRule; now?: string; source?: string | null; fetchedAt?: string | null; issuedAt?: string | null; realDay?: string | null; outdoor?: OutdoorHigh; error?: string } | null
+  /** No damp spell forecast: the line the Plan shows where the damp-air card would be. */
+  dampNote?: string | null
   supplierDetails?: Record<string, SupplierDetail>
   /** Packline's eight Business KPIs as SCO reports them (null off the stack, and in a preview). */
   kpis?: Kpi[] | null
@@ -547,7 +549,7 @@ export function withAsOf(path: string, d: string | null): string {
 }
 
 // ---------------------------------------------------------------- settings
-export type Settings = { warehouseTempC: number; humidityThreshold: number; outdoorIssue: boolean; day21Ships: boolean; basketNearDated: boolean; issues?: { error?: string }; lots?: { error?: string } }
+export type Settings = { setPointC: number; humidityThreshold: number; outdoorIssue: boolean; day21Ships: boolean; basketNearDated: boolean; forecast: "live" | "recorded"; issues?: { error?: string }; lots?: { error?: string }; weather?: { error?: string } }
 export const saveSettings = (s: Partial<Settings>) =>
   api<Settings>("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
 

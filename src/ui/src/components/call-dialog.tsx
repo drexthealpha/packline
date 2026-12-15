@@ -117,12 +117,12 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
       const progress = r.asked ? `${r.answered} of ${count(r.asked, "order")} answered.` : ""
       if (r.status === "open") {
         toast.success("Call logged in SCO; the call stays open", {
-          description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
+          description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? " Saved in SCO." : ""}`,
         })
       } else {
         toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", {
           // The full id, ready to copy (the pages show its first 8 characters): what SQL needs.
-          description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? ` Full id: ${r.savedInSco.uid}.` : ""}`,
+          description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? " Saved in SCO." : ""}`,
           action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
         })
       }
