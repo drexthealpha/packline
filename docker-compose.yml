@@ -6,7 +6,8 @@
 services:
   sco:
     image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
-    # amd64 even on an arm64 host (emulated there): Embedded Python fails in SCO's arm64 image.
+    # Needs x86-64. Embedded Python fails in SCO's arm64 image, so every host gets the amd64 one:
+    # on an arm64 host (Apple silicon) that means emulation, untested with Packline.
     platform: linux/amd64
     hostname: sco
     ports:

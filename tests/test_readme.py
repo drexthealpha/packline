@@ -164,3 +164,28 @@ def test_ports_can_be_overridden_with_todays_defaults():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEB_PORT=${PACKLINE_WEB_PORT:-52773}" in setup and "SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}" in setup
     assert "BASE=http://localhost:$WEB_PORT" in setup and "PACKLINE_WEB_PORT" in README
+
+
+def test_walk_step_8_figures_are_the_dashboards():
+    """Step 8: the figures the reviewer checks on the IRIS BI dashboard are the ones it shows on
+    the stack: the KPI tiles (Packline/Warehouse, as GET /bi and the screen fixtures give them),
+    the supplier table's totals (the OTIF KPI's lines) and the damp hours per day of the spell."""
+    import json
+    from datetime import datetime, timedelta
+    routes = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]
+    tiles = {t["name"]: t["value"] for t in routes["bi"]["tiles"]}
+    step = README.split("\n8. ", 1)[1].split("\n## ", 1)[0].replace("\n   ", " ")
+    assert f"{tiles['MarkDownWeek']:,.0f} to mark down this week" in step
+    assert f"{tiles['UnitsLate']:,.0f} can't reach stores in time" in step
+    assert f"{tiles['PctExpiring']:.1f}% of stock" in step and f"{tiles['LateStoreOrders']} late store orders" in step
+    sup = routes["board"]["suppliers"]
+    otif, due = sum(s["linesOtif"] for s in sup), sum(s["linesDue"] for s in sup)
+    assert f"{otif:,} of {due:,} PO lines on time in full (Task 1's {100 * otif / due:.1f}%)" in step
+    spell = routes["board"]["humidity"]["spells"][0]
+    start = datetime.fromisoformat(spell["start"])
+    per_day = {}
+    for h in range(spell["hours"]):
+        d = start + timedelta(hours=h)
+        per_day[d.day] = per_day.get(d.day, 0) + 1
+    assert "Damp hours: " + ", ".join(f"{n} on {d} Dec" for d, n in sorted(per_day.items())) in step
+    assert "**Back to Packline**" in step

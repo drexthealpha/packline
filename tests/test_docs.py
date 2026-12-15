@@ -1,0 +1,81 @@
+"""What the docs say about how Packline runs is what the files do: the containers, the platform,
+the way to and from the IRIS BI dashboard."""
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _read(*path):
+    return open(os.path.join(ROOT, *path), encoding="utf-8").read()
+
+
+def _services():
+    """The service names under docker-compose.yml's services: (two-space indented keys)."""
+    compose = _read("docker-compose.yml").split("\nservices:\n", 1)[1]
+    return re.findall(r"^  ([a-z][\w-]*):\s*$", compose, re.M)
+
+
+def test_architecture_picture_names_every_container_compose_runs():
+    """docs/architecture.svg (the source of architecture.png) names each compose service as a
+    container, says how many there are, and claims no single container."""
+    svg = _read("docs", "architecture.svg")
+    services = _services()
+    assert services == ["sco", "webgateway", "weather-mock"]
+    words = {1: "one", 2: "two", 3: "three", 4: "four"}
+    assert f"runs {words[len(services)]} containers: {', '.join(services[:-1])} and {services[-1]}" in svg
+    for s in services:
+        assert f">Container {s}" in svg, s
+    assert not re.search(r"one (Docker )?container", svg, re.I)
+    # The PNG the README shows is rendered from this SVG at 1.5x (rsvg-convert -z 1.5, as the
+    # SVG says): its size follows the SVG's, so a re-drawn SVG without a re-render shows here.
+    import struct
+    with open(os.path.join(ROOT, "docs", "architecture.png"), "rb") as f:
+        w, h = struct.unpack(">II", f.read(24)[16:24])
+    sw, sh = map(int, re.search(r'<svg[^>]* width="(\d+)" height="(\d+)"', svg).groups())
+    assert (w, h) == (round(sw * 1.5), round(sh * 1.5))
+    assert "docs/architecture.png" in _read("README.md") and "rsvg-convert -z 1.5" in svg
+
+
+def test_platform_statement_agrees_with_compose():
+    """One statement about arm64: compose asks for the amd64 image on every host, and both the
+    README's platform line and compose's comment say arm64 hosts are untested under emulation.
+    Neither says arm64 works or is "Not supported" while the other says it is emulated."""
+    compose = _read("docker-compose.yml")
+    readme = _read("README.md")
+    assert re.search(r"^    platform: linux/amd64$", compose, re.M)
+    # The comment block right above the platform line.
+    lines = compose.splitlines()
+    at = lines.index("    platform: linux/amd64")
+    block = []
+    while lines[at - 1 - len(block)].strip().startswith("#"):
+        block.insert(0, lines[at - 1 - len(block)].strip("# "))
+    comment = " ".join(block)
+    line = next(l for l in readme.splitlines() if "arm64" in l)
+    for text in (comment, line):
+        assert "untested" in text and "emulat" in text, text
+        assert "Embedded Python" in text, text
+    assert "Not supported" not in readme and "x86-64" in readme
+    assert not re.search(r"arm64[^.\n]*\bworks\b", readme + compose)
+
+
+def test_bi_dashboard_has_a_way_back_and_the_apps_name():
+    """The IRIS BI dashboard reads as part of Packline: its tab title follows the pages'
+    "<page> · Packline", a "Back to Packline" button in its first widget returns to the Plan,
+    and the pages open it in the same tab without IRIS's portal bar, under one label."""
+    xml = _read("src", "dfi", "Packline", "Warehouse.dashboard.xml")
+    assert 'title="Warehouse dashboard · Packline"' in xml
+    first = re.search(r'<widget name="Today".*?</widget>', xml, re.S).group(0)
+    assert 'showToolbar="true"' in first
+    assert re.search(r'<control name="BackToPackline" action="navigate" target="" targetProperty="/packline/" '
+                     r'location="widget"[^>]*label="Back to Packline"', first)
+    api = _read("src", "ui", "src", "lib", "api.ts")
+    url = re.search(r'export const BI_DASHBOARD = "([^"]+)"', api).group(1)
+    assert "DASHBOARD=Packline/Warehouse.dashboard" in url and "EMBED=1" in url
+    for page in (("components", "app-sidebar.tsx"), ("pages", "monday.tsx")):
+        src = _read("src", "ui", "src", *page)
+        link = re.search(r"<a href=\{BI_DASHBOARD\}[^>]*>", src).group(0)
+        assert "_blank" not in link, page
+        assert "Warehouse dashboard" in src, page
+    readme = _read("README.md")
+    assert "**Warehouse dashboard**" in readme and "**Back to Packline**" in readme
