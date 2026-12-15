@@ -21,7 +21,7 @@ import {
 import { SettingsSheet } from "@/components/settings-sheet"
 import { Input } from "@/components/ui/input"
 import { BI_DASHBOARD, callsLeft, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
-import { PAGES, knownPath, pageFor } from "@/lib/nav"
+import { IT_PAGE, PAGES, knownPath, pageFor } from "@/lib/nav"
 import { TODAY, day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
@@ -155,6 +155,17 @@ export function AppSidebar() {
                     Warehouse dashboard<span className="md:hidden"> (desktop view)</span>
                   </span>
                 </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+          {!offline && (
+            // What IT needs when the weather check fails: off Sam's pages, at the foot of the menu.
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={pathname === IT_PAGE.path}>
+                <NavLink to={IT_PAGE.path} onClick={() => setOpenMobile(false)}>
+                  <IT_PAGE.icon aria-hidden />
+                  <span>{IT_PAGE.title}</span>
+                </NavLink>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

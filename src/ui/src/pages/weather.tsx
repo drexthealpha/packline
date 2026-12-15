@@ -1,10 +1,12 @@
 import * as React from "react"
-import { Check, CloudDownload, Cpu, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse, Workflow } from "lucide-react"
+import { Check, CircleCheckBig, CloudDownload, Cpu, CloudRain, Droplets, Gauge, ShieldCheck, ThermometerSun, TriangleAlert, Warehouse } from "lucide-react"
+import { Link } from "react-router"
 import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
 import { AlertStateBadge, SeverityBadge } from "@/components/badges"
 import { NextStep } from "@/components/next-step"
+import { ReadingForm } from "@/components/reading-form"
 import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading, TableSkeleton } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
@@ -14,7 +16,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones, type ZoneFeed } from "@/lib/api"
-import { TERMS, WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, hourAfter, logged, span } from "@/lib/format"
+import { TERMS, count, day, hour, hourAfter, logged, span } from "@/lib/format"
 
 const config = {
   inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
@@ -50,16 +52,17 @@ function ForecastChart({ h }: { h: Humidity }) {
   )
 }
 
-/** The inside-sensor card: none connected yet, or the readings your sensors sent. */
+/** The readings-inside tile: none yet, or how many hours came in, and how (meter or sensor). */
 function feedTitle(f?: ZoneFeed): string {
   if (!f) return "…"
-  return f.state === "none" ? "None connected" : "Your readings"
+  return f.state === "none" ? "None yet" : count(f.rows, "hour")
 }
 
 function feedLine(f?: ZoneFeed): string {
   if (!f) return "loading"
-  if (f.state === "none") return "Damp-air alerts use the weather forecast."
-  return `${f.rows.toLocaleString("en-US")} hours sent.${f.last ? ` Last sent ${logged(f.last)}.` : ""}`
+  if (f.state === "none") return "Type one in below."
+  const how = [f.meter ? `${f.meter} from your meter` : "", f.sensor ? `${f.sensor} from sensors` : ""].filter(Boolean).join(", ")
+  return `${how || "Read inside"}.${f.last ? ` Last ${logged(f.last)}.` : ""}`
 }
 
 export default function WeatherPage() {
@@ -68,8 +71,9 @@ export default function WeatherPage() {
   const issues = useApi<{ count: number; issues: Issue[] }>(offline ? null : "issues")
   const zones = useApi<Zones>(offline ? null : "zones")
   const errs = useApi<ProductionErrors>(offline ? null : "production/errors")
-  const [checksOpen, setChecksOpen] = React.useState(false)
   const [checking, setChecking] = React.useState(false)
+  const [readingOpen, setReadingOpen] = React.useState(false)
+  const wc = errs.data?.weatherCheck
   const preview = useAsOf()
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
@@ -127,6 +131,22 @@ export default function WeatherPage() {
             : "No damp spell in the forecast."}
         </NextStep>
       )}
+      {/* Is the damp-air warning current? The hourly check's failures (InterSystems Ideas
+          DPI-I-772, errors counted by kind), said for Sam; the counts by kind are on For IT. */}
+      {!offline && wc && (
+        <p className={wc.state === "failing" ? "text-destructive flex items-start gap-2" : "text-muted-foreground flex items-start gap-2"} data-weather-check={wc.state} role={wc.state === "failing" ? "alert" : undefined}>
+          {wc.state === "failing" ? <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> : <CircleCheckBig className="mt-0.5 size-5 shrink-0" aria-hidden />}
+          <span>
+            <span className="font-medium">Weather check: </span>
+            <span data-user-content>{wc.text}</span>{" "}
+            {wc.state === "failing" && (
+              <Link to="/it" className="inline-flex min-h-12 items-center underline underline-offset-4">
+                What IT sees
+              </Link>
+            )}
+          </span>
+        </p>
+      )}
       {hum.error && <ErrorState error={hum.error} onRetry={hum.reload} title="Could not load the forecast" />}
       {!offline && !h && !hum.error && <Loading what="the forecast" tiles={3} cards={1} />}
       <Card>
@@ -149,7 +169,7 @@ export default function WeatherPage() {
                   <TableHead>From</TableHead>
                   <TableHead>Until</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
-                  <TableHead className="text-right">Est. peak</TableHead>
+                  <TableHead className="text-right">Peak, estimate</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -194,11 +214,11 @@ export default function WeatherPage() {
         {!offline && (
           <CardContent className="grid gap-3 border-t pt-6">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Warehouse className="size-5" aria-hidden /> <span>Zone sensors</span>
+              <Warehouse className="size-5" aria-hidden /> <span>Readings inside</span>
             </h3>
             {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
             {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
-            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No sensors connected">Damp-air alerts use the weather forecast.</EmptyState>}
+            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No readings yet" />}
             {zones.data && zones.data.zones.length > 0 && (
               <Table aria-label="Humidity readings by zone" data-user-content>
                 <TableHeader>
@@ -218,6 +238,8 @@ export default function WeatherPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         {z.last.rh}%{z.last.tempC != null && <span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>}
+                        {/* Where the number comes from, in plain words: a reading, not the estimate. */}
+                        <span className="text-muted-foreground block text-sm" data-reading-from>{hour(z.last.time)}, {z.last.from ?? "sensor"}</span>
                       </TableCell>
                       <TableCell className="text-right">{z.hoursDamp}</TableCell>
                       <TableCell className="whitespace-normal">
@@ -248,6 +270,24 @@ export default function WeatherPage() {
                   {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
                   {zones.data.text}
                 </p>
+              </details>
+            )}
+            {!preview && h && (
+              // A handheld meter's reading, typed in: folded, as Sam opens it only with the meter in hand.
+              <details className="group" data-reading-fold open={readingOpen} onToggle={(e) => setReadingOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center gap-2 font-medium underline underline-offset-4">
+                  <Gauge className="size-5" aria-hidden /> Type in a meter reading
+                </summary>
+                {readingOpen && <ReadingForm
+                now={h.now}
+                threshold={threshold}
+                onSaved={() => {
+                  zones.reload()
+                  hum.reload()
+                  issues.reload()
+                  board.reload()
+                }}
+              />}
               </details>
             )}
           </CardContent>
@@ -283,21 +323,14 @@ export default function WeatherPage() {
               {/* One "now": live or recorded, in one short line; the clock the times are in under Details. */}
               {h && (
                 <>
+                  {/* Which forecast, in plain words: the recorded one is moved onto the contest's
+                      week, as the contest data ends Fri 11 Dec; the technical line is on For IT. */}
                   <p className="text-muted-foreground mt-1" data-forecast-what>
                     {h.source === "mock"
-                      ? `A real National Weather Service forecast, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, shown as this week.`
+                      ? `Recorded forecast for the warehouse, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"} and moved onto the contest week. Live, in Settings, uses today's.`
                       : "Live forecast."}{" "}
                     Now: {hour(h.now)}.
                   </p>
-                  <details className="text-muted-foreground">
-                    <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
-                    <p data-forecast-line>
-                      {h.source === "mock"
-                        ? `Forecast: issued${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""} for the warehouse's grid point and shown as the contest's week; now is ${hour(h.now)}. Not live.`
-                        : `Forecast: ${forecastFrom(h)}${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}; now is ${hour(h.now)}.`}{" "}
-                      {h.source === "mock" ? "Live, in Settings, uses today's forecast. " : ""}Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
-                    </p>
-                  </details>
                 </>
               )}
             </CardContent>
@@ -326,7 +359,7 @@ export default function WeatherPage() {
             // Zone sensors: none until one sends readings; the forecast drives the alerts meanwhile.
             <Card className="gap-2 py-4" data-zone-feed={zones.data?.feed?.state ?? ""}>
               <CardHeader className="px-4">
-                <CardDescription>Inside sensors</CardDescription>
+                <CardDescription>Readings inside</CardDescription>
                 <CardAction>
                   <Cpu className="text-muted-foreground size-5" aria-hidden />
                 </CardAction>
@@ -388,39 +421,6 @@ export default function WeatherPage() {
             )}
           </CardContent>
         </Card>
-      )}
-      {!offline && (
-        // Whether the hourly forecast check is working (the production's errors by kind): a
-        // fold at the end, as Sam needs it only when an alert looks wrong.
-        <details className="text-muted-foreground rounded-xl border px-4" data-hourly-checks open={checksOpen} onToggle={(e) => setChecksOpen((e.currentTarget as HTMLDetailsElement).open)}>
-          <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-medium">
-            <Workflow className="size-5" aria-hidden /> Hourly check:
-            <span className="font-normal" data-user-content>{errs.data ? `${count(errs.data.errors, "error")}, ${count(errs.data.days, "day")}` : errs.error ? "could not load" : "…"}</span>
-          </summary>
-          {/* Drawn only while open, as the other folds. */}
-          {checksOpen && <div className="grid gap-2 pb-4">
-            <p>If the hourly check cannot fetch the forecast, damp-air alerts keep using the last one. Errors here say so.</p>
-            {errs.data && (
-              <>
-                <p data-user-content>{errs.data.text}</p>
-                {errs.data.groups.length > 0 && (
-                  <ul aria-label="Errors and warnings by kind" className="grid gap-2">
-                    {errs.data.groups.slice(0, 4).map((g) => (
-                      <li key={g.component + g.type + g.kind} className="break-words">
-                        <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
-                          {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
-                        </Badge>{" "}
-                        <span className="text-foreground">{g.said}</span>
-                        {/* Both weather modes run on the contest's calendar: the day only, as calls are shown. */}
-                        <span className="block text-sm">last logged {logged(g.last)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-          </div>}
-        </details>
       )}
     </div>
   )

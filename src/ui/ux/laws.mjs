@@ -39,6 +39,7 @@ const PURPOSE = {
   Weather: "When damp air comes",
   Orders: "Which store orders are late",
   Issues: "What Packline raised in SCO",
+  "For IT": "Why the weather check failed",
   "No such page": "This page does not exist",
 }
 
@@ -436,7 +437,9 @@ async function pageChecks(page, where, vp, theme, state = {}) {
     // dialog, a sheet, a filled-in form, a toast: press in ux/states.mjs) adds its own words
     // on top, and is held to the limit of 40.
     check("U2 R1, U3 R3", "Packline's own words on the first screen: 40 or fewer", where, data.wordsFirst > 40 ? [`${data.wordsFirst} words`] : [], data.wordsFirst > 12 && !state.press ? [`${data.wordsFirst} words (aim 12)`] : [])
-    check("U2 R12", "At most half of Packline's own words below the first screen", where, data.words && data.wordsBelow / data.words > 0.5 ? [`${data.wordsBelow} of ${data.words} below`] : [])
+    // Also for a screen as it opens: a form opened lower down (the Weather page's meter reading)
+    // is where Sam scrolled to, so a pressed state is held to the 150-word limit above instead.
+    check("U2 R12", "At most half of Packline's own words below the first screen", where, !state.press && data.words && data.wordsBelow / data.words > 0.5 ? [`${data.wordsBelow} of ${data.words} below`] : [])
     check("U2 R3, U3 R6, U4 R7", "At most 2 screens tall, leaving out the data", where, data.height > 2.0 ? [`${data.height.toFixed(2)} screens`] : [])
     check("U3 R3", "At most 6 cards on the first screen", where, data.cardsFirst > 6 ? [`${data.cardsFirst} cards`] : [])
   }
@@ -465,7 +468,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //      an opened Details shows at most 2 sentences of 18 words or fewer, everything else
 //      one more click away under "More about this" (closed); below 640 px the first card
 //      takes at most half the screen's height, so the plan is scanned, not read
-const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
+const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues", it: "For IT" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux
@@ -558,8 +561,27 @@ async function screenChecks(page, where, state) {
     }
     return out
   })
+  // "More about this", opened as Sam opens it: a few lines, not a page (review of 15 Dec 2026:
+  // "Card 1's Details hold 13 lines"). Its paragraphs, list items and tables count one each,
+  // MORE_ITEMS at most; the rest belongs on the page the card's button opens.
+  const MORE_ITEMS = 8
+  const moreShut = await page.locator("[data-action-card] details[data-card-more]:not([open]) > summary").all()
+  for (const s of moreShut) await s.click({ timeout: 1000 }).catch(() => {})
+  if (moreShut.length) await page.waitForTimeout(150)
+  many.push(...(await page.evaluate((cap) => {
+    const U = window.__ux
+    const out = []
+    for (const box of document.querySelectorAll("[data-action-card] details[data-card-more][open]")) {
+      const name = box.closest("[data-action-card]")?.getAttribute("data-card-kind")
+      const items = [...box.querySelectorAll(":scope > div p, :scope > div li, :scope > div table")]
+        .filter((el) => U.visible(el) && !el.parentElement.closest("table"))
+      if (items.length > cap) out.push(`${name} card: "More about this" holds ${items.length} lines (want ${cap} or fewer)`)
+    }
+    return out
+  }, MORE_ITEMS)))
+  for (const s of moreShut) await s.click({ timeout: 1000 }).catch(() => {})
   for (const s of shut) await s.click({ timeout: 1000 }).catch(() => {})
-  if (shut.length) await page.waitForTimeout(150)
+  if (shut.length || moreShut.length) await page.waitForTimeout(150)
   // On a phone the first card is compact: at most half the screen, Details closed.
   const tall = await page.evaluate(() => {
     if (window.innerWidth >= 640 || document.querySelector("[role=dialog]")) return null

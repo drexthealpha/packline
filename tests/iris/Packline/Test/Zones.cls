@@ -24,7 +24,7 @@ Method TestZonesRoute()
     do $$$AssertEquals(status, 200)
     if ..SentReadings() do $$$LogMessage("sensor readings were sent (the README walk): the empty answer is checked on a fresh install") quit
     do $$$AssertEquals(out.zones.%Size(), 0)
-    do $$$AssertEquals(out.text, "No sensors connected. Damp-air alerts use the weather forecast.")
+    do $$$AssertEquals(out.text, "No readings yet. Damp-air alerts use the forecast estimate.")
     do $$$AssertEquals(out.feed.state, "none")
 }
 
@@ -50,10 +50,20 @@ Method TestSensorReadingsRoute()
     do $$$AssertEquals(status, 400, "not JSON")
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
     do $$$AssertEquals(n, 2, "the bad readings wrote nothing")
+    // A handheld meter reading typed in on the Weather page takes the same path, marked as such.
+    set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", {"zone":"TESTZONE","time":"2026-12-11 08:00","humidity":67,"source":"meter"}.%ToJSON(), .status, , type)
+    do $$$AssertEquals(status_"/"_out.replaced, "201/1", "the meter reading replaces the 08:00 hour")
+    &sql(SELECT relativeHumidity, source INTO :rh, :src FROM SC_Data.ZoneReading WHERE uid = 'TESTZONE-2026121108')
+    do $$$AssertEquals(rh_"/"_src, "67/meter", "kept with how it was taken")
+    set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", {"zone":"TESTZONE","time":"2026-12-11 08:00","humidity":67,"source":"guess"}.%ToJSON(), .status, , type)
+    do $$$AssertEquals(status, 400, "an unknown source")
     // GET /zones counts them (the Weather page's sensor card).
     set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
     do $$$AssertEquals(z.feed.state, "yours", "your readings")
     do $$$AssertEquals(z.feed.yours, yours + 2, "the two sent here beside any sent before")
+    set it = z.zones.%GetIterator(), last = ""
+    while it.%GetNext(, .zz) { set:zz.zoneId="TESTZONE" last = zz.last }
+    do $$$AssertEquals($select($isobject(last):last.from, 1:""), "your meter reading", "the page says where the number comes from")
     &sql(DELETE FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
     kill ^Packline("ZoneFeed", "TESTZONE-2026121107"), ^Packline("ZoneFeed", "TESTZONE-2026121108"), ^Packline("Fit")
     set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)

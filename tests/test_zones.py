@@ -13,8 +13,8 @@ def _sent(zone, day, hours, rh, temp=None):
 
 def test_no_sensor_connected_says_so():
     s = zones.summary([])
-    assert s["text"] == "No sensors connected. Damp-air alerts use the weather forecast." == zones.NO_SENSORS
-    assert s["zones"] == [] and s["feed"] == {"state": "none", "yours": 0, "rows": 0, "last": None}
+    assert s["text"] == "No readings yet. Damp-air alerts use the forecast estimate." == zones.NO_SENSORS
+    assert s["zones"] == [] and s["feed"] == {"state": "none", "yours": 0, "rows": 0, "last": None, "meter": 0, "sensor": 0}
 
 
 def test_sent_readings_are_summed_up_per_zone():
@@ -26,7 +26,7 @@ def test_sent_readings_are_summed_up_per_zone():
     assert by["CANDY"]["spells"][0]["text"] == "Wed 9 Dec, 10:00-15:00, peak 65%: check the candy cases put away that day."
     assert by["CHOC"]["spells"] == []
     assert s["text"] == "Damp inside: Candy aisle 1 spell. Check the stock stored there."
-    assert s["feed"] == {"state": "yours", "yours": 10, "rows": 10, "last": "2026-12-15 10:00"}
+    assert s["feed"] == {"state": "yours", "yours": 10, "rows": 10, "last": "2026-12-15 10:00", "meter": 0, "sensor": 10}
 
 
 def test_threshold_setting_counts():
@@ -50,7 +50,7 @@ def test_sent_hours_are_one_open_issue_on_the_first_reading():
                        "start": "2026-12-09T10:00", "end": "2026-12-09T14:00", "hours": 5, "peak": 65,
                        "source": "sensor", "state": "open"}]
     w = zones.spell_issue(spells[0])
-    assert w["description"].startswith("Damp air measured in the candy aisle Wed 9 Dec, 10:00-15:00: up to 65% (sensor).")
+    assert w["description"].startswith("Damp air measured in the candy aisle Wed 9 Dec, 10:00-15:00: up to 65% (measured).")
     assert len(w["description"]) <= 128 and len(w["issueData"]) <= 512
     # A gap in the middle cuts the spell in two runs of 2 hours each, under the 3-hour rule.
     gap = [r for r in _sent("CANDY", "2026-12-09", range(10, 15), 65) if not r["readingTime"].startswith("2026-12-09 12")]
@@ -61,11 +61,11 @@ def test_texts_say_where_the_damp_air_figures_come_from():
     """The Plan's damp details and the Weather page's basis line: no sensor yet, or your
     sensors' readings ("measured"); the forecast's figure is an estimate."""
     from packline import board, weather
-    assert weather.basis_line().endswith("Past hours: none, as no sensor is connected.")
-    assert weather.basis_line(feed="yours").endswith("Past hours: your sensors' readings.")
+    assert weather.basis_line().endswith("Past hours: none, as no reading has come in.")
+    assert weather.basis_line(feed="yours").endswith("Past hours: your readings.")
     k = zones.damp_keys(zones.inside_rows([], _sent("CANDY", "2026-12-09", range(10, 15), 65)), "2026-12-11T07:00")
     assert board.measured_lines({"measured": k})[0].startswith("Measured: Candy aisle damp")
-    assert weather.damp_sop(k[0], [], zone="Candy aisle", stored="candy")["rootCause"].startswith("The candy aisle sensor read")
+    assert weather.damp_sop(k[0], [], zone="Candy aisle", stored="candy")["rootCause"].startswith("Readings in the candy aisle showed")
     t = weather.issue_text({"start": "2026-12-15T00:00", "end": "2026-12-16T05:00", "peak": 94}, 60, 12)
     assert t == "Damp air Tue 15 Dec 00:00 to Wed 16 Dec 06:00: about 94% humidity inside at 12 °C, estimated from forecast."
 
@@ -109,13 +109,14 @@ def test_a_real_sensor_reading_becomes_a_zone_reading_row():
     rows, err = zones.readings_from({"zone": "candy", "time": "2026-12-09T11:20", "humidity": 61.6, "temperatureC": 14.84})
     assert err is None and rows == [{"uid": "CANDY-2026120911", "zoneId": "CANDY", "zoneName": "Candy aisle",
                                      "locationId": zones.LOCATION, "readingTime": "2026-12-09 11:00:00",
-                                     "relativeHumidity": 62, "temperatureC": 14.8}]
+                                     "relativeHumidity": 62, "temperatureC": 14.8, "source": "sensor"}]
     rows, err = zones.readings_from([{"zone": "DOCK", "time": "2026-12-11 07:00", "humidity": 70}] * 2)
     assert err is None and len(rows) == 2 and rows[0]["temperatureC"] is None
     for bad, why in (({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 101}, "humidity"),
                      ({"zone": "CANDY", "time": "11 Dec 07:00", "humidity": 60}, "time"),
                      ({"zone": "", "time": "2026-12-11 07:00", "humidity": 60}, "zone"),
                      ({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 60, "temperatureC": "warm"}, "temperatureC"),
+                     ({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 60, "source": "guess"}, "source"),
                      ([], "send one reading")):
         rows, err = zones.readings_from(bad)
         assert rows is None and err.startswith((why, "reading")) or why in err, err
@@ -128,3 +129,38 @@ def test_a_reading_sent_without_a_temperature_is_summed_up():
     rows = _sent("CANDY", "2026-12-11", (8, 9), 72, "")
     z = zones.summary(rows)["zones"][0]
     assert z["last"]["tempC"] is None and z["last"]["rh"] == 72
+
+
+def test_a_handheld_meter_reading_goes_the_sensors_way_and_says_so():
+    """A reading Sam types in on the Weather page from a handheld humidity meter is a ZoneReading
+    like a sensor's, marked source "meter": it counts for its zone and hour instead of the
+    estimate, exactly as a sensor's does (inside_rows, damp_keys), and the summary says where
+    the zone's last number comes from, in plain words."""
+    rows, err = zones.readings_from({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 72, "source": "Meter"})
+    assert err is None and rows[0]["source"] == "meter" and rows[0]["uid"] == "CANDY-2026121107"
+    typed = [dict(r, readingTime=r["readingTime"][:16]) for r in
+             (zones.readings_from({"zone": "CANDY", "time": f"2026-12-11 {h:02d}:00", "humidity": 72, "source": "meter"})[0][0]
+              for h in (7, 8, 9))]
+    est = [{"time": f"2026-12-11T{h:02d}:00", "inRH": 40} for h in range(6, 11)]
+    recs = zones.inside_rows(est, typed)
+    assert sorted({r["source"] for r in recs}) == ["estimate", zones.SENSOR]
+    spell = [k for k in zones.damp_keys(recs, "2026-12-11T10:00") if k["zoneId"] == "CANDY"]
+    assert spell and spell[0]["hours"] == 3 and spell[0]["source"] == zones.SENSOR
+    s = zones.summary(typed)
+    assert s["zones"][0]["last"]["source"] == "meter" and s["zones"][0]["last"]["from"] == "your meter reading"
+    assert (s["feed"]["meter"], s["feed"]["sensor"]) == (3, 0)
+    # A row from before the source column reads as a sensor's.
+    old = _sent("CANDY", "2026-12-11", (8,), 60, "")
+    assert zones.summary(old)["zones"][0]["last"]["from"] == "sensor"
+
+
+def test_the_reading_form_offers_the_zones_the_server_names():
+    """The Weather page's form (reading-form.tsx) lists the zones zones.ZONES names, storage
+    first and the dock last, and sends its readings marked "meter"."""
+    import os
+    import re
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "src", "ui", "src", "components", "reading-form.tsx"), encoding="utf-8").read()
+    listed = re.findall(r'\{ id: "(\w+)", name: "([^"]+)" \}', src)
+    assert listed == [(z[0], z[1]) for z in zones.ZONES if z[0] != "DOCK"] + [("DOCK", "Receiving dock")]
+    assert 'source: "meter"' in src and '"zones/readings"' in src

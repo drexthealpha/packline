@@ -50,3 +50,24 @@ def test_said_is_a_plain_sentence_without_the_raw_text():
     assert other == "Bulk Upload Process Job logged a problem. Details are in the API."
     s = errstats.stats([{"component": "Packline.HumidityService", "type": "error", "text": FETCH}])
     assert s["groups"][0]["said"].startswith("Weather site") and "URLError" in s["groups"][0]["label"]
+
+
+def test_weather_check_says_in_sams_words_whether_the_damp_air_warning_is_current():
+    """The error counts, read for Sam's decision: no failed fetch, failures since the last
+    forecast came in (the warning rests on an older forecast: press the button, then tell IT),
+    or failures the latest fetch has put right. Only the hourly weather service counts."""
+    fail = lambda t: {"component": errstats.WEATHER_SERVICE, "type": "error", "text": FETCH, "time": t}
+    other = {"component": "Bulk Upload Process Job", "type": "error", "text": "x", "time": "2026-12-10 13:00:00"}
+    ok = errstats.weather_check([other], "2026-12-10T12:00:00Z")
+    assert ok["state"] == "working" and ok["text"] == (
+        "Working: every weather check in the last 7 days got the forecast, so the damp-air warning is current.")
+    now = errstats.weather_check([fail("2026-12-10 11:00:12"), fail("2026-12-10 12:00:12"), fail("2026-12-10 13:00:12")],
+                                 "2026-12-10T11:30:00Z")
+    assert (now["state"], now["inRow"], now["failed"]) == ("failing", 2, 3)
+    assert now["text"] == ("Not working: the last 2 weather checks could not get the forecast, so the damp-air warning "
+                           "uses an older forecast. Press Check the forecast now; if it fails again, tell IT.")
+    back = errstats.weather_check([fail("2026-12-10 11:00:12"), fail("2026-12-10 12:00:12")], "2026-12-10T13:00:05Z")
+    assert back["state"] == "recovered" and back["text"].startswith("Working: 2 weather checks failed in the last 7 days, but the latest")
+    # No forecast fetched yet and a failure: failing, never "current".
+    assert errstats.weather_check([fail("2026-12-10 11:00:12")], None)["state"] == "failing"
+    assert errstats.stats([fail("2026-12-10 11:00:12")], fetched="2026-12-10T12:00:00Z")["weatherCheck"]["state"] == "recovered"

@@ -187,7 +187,8 @@ def main():
         {"component": "Packline.HumidityService", "type": "error", "text": fetch, "time": "2026-12-10 11:00:12"},
         {"component": "Packline.HumidityService", "type": "error", "text": fetch, "time": "2026-12-10 12:00:12"},
         {"component": "Ens.ScheduleService", "type": "warning", "time": "2026-12-09 13:41:51",
-         "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7),
+         "text": "1 open user transaction found; committing before EnQueue(1)"}], 9, 0, 7,
+        fetched="2026-12-10T13:00:05Z"),     # the next hour's fetch came in: put right
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
     # Packline.API.BiTiles on the stack: the BI dashboard's KPI (Packline.KPI.Warehouse.%OnLoadKPI).

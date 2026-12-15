@@ -42,6 +42,9 @@ export type PlanCard = {
   /** What Details opens with: at most two short sentences (board.card_brief); the rest is
    * under "More" inside Details. */
   brief?: string[]
+  /** The few lines under "More about this" (board.card_more): six at most; the rest of
+   * `details` is on the page the card's button opens. */
+  more?: string[]
   /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late
    * (forecast.overdue_odds): a small table under Details; came/of count those deliveries. */
   oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; /** The range it could be in (10% to 90% points), none when sure. */ low?: number | null; high?: number | null; came: number; of: number }[] }[]
@@ -350,17 +353,20 @@ export type Zone = {
   stores: string
   storage: boolean
   readings: number
-  last: { time: string; rh: number; tempC: number | null }
+  /** source: how the last reading was taken; from: the same in plain words ("your meter reading"). */
+  last: { time: string; rh: number; tempC: number | null; source?: "sensor" | "meter"; from?: string }
   hoursDamp: number
   peak: number
   spells: ZoneSpell[]
 }
 /** The zone sensors' readings (POST /zones/readings): none until a sensor sends some. */
-export type ZoneFeed = { state: "none" | "yours"; yours: number; rows: number; last: string | null }
+export type ZoneFeed = { state: "none" | "yours"; yours: number; rows: number; last: string | null; meter?: number; sensor?: number }
 export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed }
 
 export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; said: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
-export type ProductionErrors = { days: number; messages: number; erroredMessages: number; errors: number; warnings: number; errorKinds: number; groups: ErrorGroup[]; text: string; production?: string }
+/** What the error counts mean for the damp-air warning, in Sam's words (errstats.weather_check). */
+export type WeatherCheck = { state: "working" | "recovered" | "failing"; failed: number; inRow: number; text: string }
+export type ProductionErrors = { days: number; messages: number; erroredMessages: number; errors: number; warnings: number; errorKinds: number; groups: ErrorGroup[]; text: string; production?: string; weatherCheck?: WeatherCheck }
 
 export type Issue = {
   uid: string
@@ -595,7 +601,7 @@ export function useBoard(): Resource<Board> {
  * IRIS's own portal bar (EMBED): its "Back to Packline" button, top left, returns to the Plan,
  * as the browser's Back does. Not framed inside Packline's pages: its chart frames log
  * Chromium's "unload is not allowed" errors in the page's console. */
-export const BI_DASHBOARD = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0"
+export const BI_DASHBOARD = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
 
 // ---------------------------------------------------------------- lines ticked this visit
 // Shared by the Monday page and the menu, so the "Monday" count drops as lines are ticked

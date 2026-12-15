@@ -64,10 +64,46 @@ def kind(text):
     return t[:160] if t else "(no text)"
 
 
-def stats(entries, messages=0, errored=0, days=7):
+# The production component that fetches the forecast every hour (Packline.HumidityService);
+# the "Check the forecast now" button logs its failures under the same name.
+WEATHER_SERVICE = "Packline.HumidityService"
+
+
+def _stamp(t):
+    """A log time ("2026-12-10 11:00:12") or a fetch time ("2026-12-10T13:00:05Z") as one
+    comparable UTC text."""
+    return (t or "").replace("T", " ").replace("Z", "")[:19]
+
+
+def weather_check(entries, fetched=None, days=7, service=WEATHER_SERVICE):
+    """What the error counts mean for Sam's damp-air warning, in his words: is the hourly
+    weather check working, so the warning is current, or failing, so it rests on an older
+    forecast, and what to do then. entries: the event log rows (as stats takes them); fetched:
+    when a forecast last came in (UTC). Failures after that fetch are the current run of them.
+    Returns {"state": "working" | "recovered" | "failing", "failed", "inRow", "text"}."""
+    failed = sorted(_stamp(e.get("time")) for e in entries
+                    if e.get("type") == "error" and e.get("component") == service)
+    last_ok = _stamp(fetched)
+    in_row = [t for t in failed if not last_ok or t > last_ok] if failed else []
+    if failed and (not last_ok or in_row):
+        n = len(in_row) or len(failed)
+        text = (f"Not working: the last {plain.count(n, 'weather check')} could not get the forecast, "
+                "so the damp-air warning uses an older forecast. Press Check the forecast now; "
+                "if it fails again, tell IT.")
+        return {"state": "failing", "failed": len(failed), "inRow": n, "text": text}
+    if failed:
+        text = (f"Working: {plain.count(len(failed), 'weather check')} failed in the last "
+                f"{plain.count(days, 'day')}, but the latest got the forecast, so the damp-air warning is current.")
+        return {"state": "recovered", "failed": len(failed), "inRow": 0, "text": text}
+    return {"state": "working", "failed": 0, "inRow": 0,
+            "text": f"Working: every weather check in the last {plain.count(days, 'day')} got the forecast, so the damp-air warning is current."}
+
+
+def stats(entries, messages=0, errored=0, days=7, fetched=None):
     """entries: [{"component", "type" ("error" or "warning"), "text", "time"}] from the event
     log; messages and errored: message headers in the same days, and how many are marked as
-    errors. Returns the counts and one group per component and kind, most frequent first."""
+    errors; fetched: when a forecast last came in (UTC), for the line Sam reads (weather_check).
+    Returns the counts and one group per component and kind, most frequent first."""
     groups = {}
     for e in entries:
         key = (e.get("component") or "(no component)", e["type"], kind(e.get("text")))
@@ -100,4 +136,5 @@ def stats(entries, messages=0, errored=0, days=7):
     else:
         text += f" Separately, all {plain.count(messages, 'message')} inside SCO's production went through."
     return {"days": days, "messages": messages, "erroredMessages": errored, "errors": errors,
-            "warnings": warnings, "errorKinds": kinds, "groups": rows, "text": text}
+            "warnings": warnings, "errorKinds": kinds, "groups": rows, "text": text,
+            "weatherCheck": weather_check(entries, fetched, days)}

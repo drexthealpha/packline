@@ -38,6 +38,9 @@ import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, s
 import { TERMS, count, day, hour, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+/** The contest data's last day, Fri 11 Dec 2026, which the organiser said may be treated as today. */
+const CONTEST_DAY = "2026-12-11"
+
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
   short: { icon: PackageX, label: "Short on the shelf", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
   chase: { icon: Truck, label: "Overdue shipments", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
@@ -164,10 +167,13 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
   // The details are drawn only while open, so a closed card holds no hidden links.
   const [open, setOpen] = React.useState(false)
   const [moreOpen, setMoreOpen] = React.useState(false)
-  // Details opens with two short sentences at most; the rest is under "More about this".
+  // Details opens with two short sentences at most; a few more lines are under "More about
+  // this" (board.card_more, six at most); the rest is on the page the card's button opens.
   const brief = card.brief ?? []
-  const rest = card.details.filter((d) => !brief.includes(d))
-  const hasMore = !!card.figure || !!card.rule || rest.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
+  const moreLines = card.more ?? [card.rule, ...card.details.filter((d) => !brief.includes(d))].filter((d): d is string => !!d)
+  // The overdue shipments are listed on the card only when they are the card (no call due).
+  const chase = card.kind === "chase" ? (card.chaseLines ?? []) : []
+  const hasMore = moreLines.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || chase.length > 0 || !!(kpi && ck)
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
   const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
@@ -230,9 +236,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                   <summary className="text-foreground inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">More about this</summary>
                   {moreOpen && (
                   <div className="grid gap-2">
-              {card.figure && <p className="text-foreground" data-card-headline>{card.headline}</p>}
-              {card.rule && <p data-card-rule>{card.rule}</p>}
-              {detailBlocks(rest).map((b) =>
+              {detailBlocks(moreLines).map((b) =>
                 typeof b === "string" ? (
                   <p key={b}>{b}</p>
                 ) : (
@@ -287,10 +291,10 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                   ))}
                 </ul>
               )}
-              {card.chaseLines && card.chaseLines.length > 0 && (
+              {chase.length > 0 && (
                 // One line per supplier, its shipments oldest first; each opens that supplier's sheet.
                 <ul className="grid gap-1" aria-label="Overdue shipments by supplier" data-chase-lines>
-                  {card.chaseLines.map((l) => (
+                  {chase.map((l) => (
                     <li key={l.supplierId}>
                       <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
                         {l.text}
@@ -653,7 +657,13 @@ export default function MondayPage() {
               <span className="text-foreground font-medium" data-asof-line>
                 {preview ? "Preview of " : ""}
                 <span data-user-content>{day(b.asof)}</span>
-                {preview ? "." : ": the contest's today."}
+                {/* Why that day: the contest data ends on Fri 11 Dec (on a phone, a short form). */}
+                {preview ? "." : b.asof.slice(0, 10) !== CONTEST_DAY ? ": today." : (
+                  <>
+                    <span className="max-sm:hidden" data-asof-why>: the contest data ends that day, so Packline treats it as today.</span>
+                    <span className="sm:hidden">: the contest&apos;s today.</span>
+                  </>
+                )}
               </span>
             </>
           ) : (

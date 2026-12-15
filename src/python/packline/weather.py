@@ -382,8 +382,8 @@ def set_point_source(inside_c=WAREHOUSE_TEMP_C):
     return f"chocolate storage guides give {lo}–{hi} °C"
 
 
-FEED_WORDS = {"none": "none, as no sensor is connected",
-              "yours": "your sensors' readings"}
+FEED_WORDS = {"none": "none, as no reading has come in",
+              "yours": "your readings"}
 
 
 def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="none"):
@@ -403,7 +403,7 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the {plain.num(inside_c, 1)} °C chocolate room set point"
     return (f"How {peak}% is worked out: the forecast's outdoor dew point, up to {plain.num(dew_c, 1)} °C, is the water in the air. "
             f"It gets in through doors and gaps, replacing the air inside about {plain.num(AIR_CHANGES, 1)} times an hour "
-            f"({AIR_SOURCE}); at {at} that inside air is about {peak}% humidity. A connected sensor's readings replace this estimate.")
+            f"({AIR_SOURCE}); at {at} that inside air is about {peak}% humidity. A reading from your handheld meter or a sensor replaces this estimate.")
 
 
 def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
@@ -413,7 +413,7 @@ def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     at = f"about {plain.num(inside_c, 1)} °C measured" if fitted else f"the {plain.num(inside_c, 1)} °C set point"
     return [f"Estimated: outdoor dew point up to {plain.num(dew_c, 1)} °C at {at} gives about {peak}% inside.",
             assumption_line(),
-            f"That rate is {AIR_SOURCE}, with no dehumidifier running. A connected sensor's readings replace this estimate."]
+            f"That rate is {AIR_SOURCE}, with no dehumidifier running. A reading from your handheld meter or a sensor replaces this estimate."]
 
 
 def assumption_line():
@@ -578,7 +578,7 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     if zone:
         when = plain.span(start, plain.hour_after(end)) if start and end else "last week"
         goods = stored or "stock"
-        read = f"The {zone.lower()} sensor read"
+        read = f"Readings in the {zone.lower()} showed"
         return {
             "rootCause": (f"{read} up to {peak}% humidity {when}, at or over the "
                           f"{threshold}% damp line for {plain.count(spell.get('hours') or 0, 'hour')} in a row."),

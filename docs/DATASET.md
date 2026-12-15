@@ -10,7 +10,7 @@ the zone sensor table stays empty until a real sensor sends readings.
 |---|---|---|---|
 | `SC_Data.WeatherReading` | one forecast hour at the warehouse: humidity, temperature, dew point, chance of rain | api.weather.gov for the warehouse's coordinates in the contest's `locations.csv`, loaded hourly by an SCO Data Integration pipeline in SCO's production (`src/di`: business service, HTTP business operation, message, DTL, business process). The recorded mode replays a forecast recorded on Thu 10 Dec 2026 (`tests/fixtures/nws-hourly-ctp-109-38-2026-12-10.json`, served by `mock/weather_mock.py`) | 156 |
 | `SC_Data.InsideHumidity` | one hour of estimated humidity inside: forecast air at the chocolate room set point (12 °C, the cool end of the 12–18 °C chocolate storage range; a setting), or a sensor's reading | `Packline.Humidity` (`src/python/packline/weather.py`, `zones.py`); the cube `PacklineDampAir` and the issue KPI `WarehouseHumidityHigh` read it | one per forecast hour |
-| `SC_Data.ZoneReading` | one hourly reading from a humidity sensor in a warehouse zone | `POST /packline/zones/readings` (`Packline.Zones.Save`). **Setup loads none**: the contest asks for a weather source, not sensors | 0 |
+| `SC_Data.ZoneReading` | one hourly humidity reading in a warehouse zone, from a sensor or typed in from a handheld meter | `POST /packline/zones/readings` (`Packline.Zones.Save`). **Setup loads none**: the contest asks for a weather source, not sensors | 0 |
 
 ## ZoneReading columns
 
@@ -22,8 +22,9 @@ the zone sensor table stays empty until a real sensor sends readings.
 | `readingTime` | datetime | start of the hour, warehouse local time |
 | `relativeHumidity` | integer | % in the zone |
 | `temperatureC` | number | optional; with 12 hours of them a zone is calibrated (`src/python/packline/fit.py`) |
+| `source` | string | `sensor` (the default), or `meter`: a handheld humidity meter's reading Sam typed in on the Weather page |
 
-A sensor's reading for a storage zone counts for its hour instead of the forecast estimate;
+A reading for a storage zone, from a sensor or a handheld meter, counts for its hour instead of the forecast estimate;
 three damp readings in a row raise that zone's own SCO issue. The README's "Own dataset" step
 sends three.
 

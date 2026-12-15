@@ -252,6 +252,9 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     if $$$ISOK(sc) write "  ", lines, " issue(s) raised", !
     write "Importing the IRIS BI dashboard Packline/Warehouse", !
     $$$QuitOnError($system.OBJ.LoadDir(appDir_"src/dfi", "ck", , 1))
+    // The dashboard in Packline's look: an IRIS BI colour scheme of its own, whose stylesheet
+    // Packline serves. Packline's link asks for it (SCHEME=packline); SCO's pages keep theirs.
+    set ^DeepSee.UserPortalSchemes("packline") = $listbuild("packline", "Packline", "", "/packline/assets/packline-bi.css")
     write "Adding the hourly service to the running production", !
     quit ..AddService("Packline.HumidityService", 3600)
 }

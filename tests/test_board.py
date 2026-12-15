@@ -571,7 +571,7 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     # 8 in today becomes 51% by Sat 12 Dec, the first day it is more likely in than not.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 4, "arrive": "2026-12-12",
-        "odds": "3 days overdue: 51% likely by Sat 12 Dec (could be 32 to 71%), 100% by Mon 14 Dec. Counted from the 8 "
+        "odds": "3 days overdue: 51% likely by Sat 12 Dec, 100% by Mon 14 Dec. Counted from the 8 "
                 "of the supplier's last 20 deliveries that were 3 days late or more, and all suppliers' deliveries that late."}
     # Later than any of its last 20: not counted on, and no day given.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
@@ -708,3 +708,20 @@ def test_each_card_face_is_one_number_and_a_few_words(data):
             a["status"] = "closed"
     board.calls_logged(b)
     assert card["figure"]["value"] == "2" and card["figure"]["label"].startswith("suppliers to call, ")
+
+
+def test_more_about_this_holds_a_few_lines_only(data):
+    """Review of 15 Dec 2026: card 1's Details held 13 lines. Under "More about this" each card
+    now has board.MORE_LINES lines at most (the page adds its call list, a chance table and the
+    SCO KPI; npm run check:ux caps the whole at 8): the mark-down card says why the figure is so
+    large, the other ways out, the sign-off and where its lots are; the rest stays in details."""
+    from packline import board
+    b = board.monday_board(data, "2026-12-11")
+    for c in b["cards"]:
+        assert len(c["more"]) <= board.MORE_LINES, c["kind"]
+        assert not set(c["more"]) & set(c["brief"]), c["kind"]
+    card = next(c for c in b["cards"] if c["kind"] == "expiring")
+    assert card["more"][0] == card["rule"] and len(card["more"]) == 4
+    assert card["more"][1] == ("Other options: a short-dated buyer (outlet, discount grocer) for the 42,848 units with 8 days "
+                               "or more left; donate the 8,392 with 3 days or fewer left if they will not sell.")
+    assert card["more"][2].endswith("a manager should sign off.") and card["more"][3].startswith("Each lot is its own SCO issue")

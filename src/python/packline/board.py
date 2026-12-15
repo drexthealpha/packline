@@ -19,7 +19,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face, markdown_face_step, markdown_first_step, markdown_headline,
-                    markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
+                    markdown_context, markdown_options, markdown_options_line, markdown_rule, markdown_summary, markdown_value_line,
                     markdown_reach, markdown_why, next_lot, this_week)
 from .suppliers import (CALL_GROUPS, CALL_ORDER, CALL_RULE, CALL_STANDINGS, apply_otif, call_group, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
@@ -254,7 +254,38 @@ def plan_cards(items, ctx):
     for c in cards:
         c["figure"] = card_figure(c, ctx)
         c["brief"] = card_brief(c)
+        c["more"] = card_more(c, ctx)
     return cards
+
+
+# "More about this" on a card holds a few lines only (with the call list, a chance table and
+# the SCO KPI, 8 items at most: the check:ux rule S6). The rest of `details` stays in the API;
+# the page the card's button opens has it (Issues: every lot by expiry week; Weather: why
+# these hours; Suppliers: every overdue shipment).
+MORE_LINES = 6
+
+
+def card_more(card, ctx=None):
+    """The lines under a card's "More about this": the ones that explain the card's number or
+    change what Sam does, in that order, after the two Details opens with (card_brief). ctx:
+    the board's parts (the mark-down card's other options come from its lots)."""
+    k, d = card["kind"], card["details"]
+    brief = set(card.get("brief") or ())
+    rest = [x for x in d if x not in brief]
+    first = lambda prefix: next((x for x in rest if x.startswith(prefix)), None)
+    if k == "expiring":
+        opts = markdown_options_line(ctx["expiring"]) if ctx else None
+        out = [card.get("rule"), opts, first("That is over SCO's warning level"), first("Each lot is its own SCO issue")]
+    elif k == "damp":
+        # The spell to the hour, why the estimate may be high, the rule, the setting and the
+        # forecast it comes from; why the other humid hours raise nothing is on Weather.
+        out = [card["headline"], first("That rate is"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
+    elif k == "suppliers":
+        # The call list itself follows (lines); how to log a call is in the Call window.
+        out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
+    else:
+        out = [card.get("rule")] + rest
+    return [x for x in out if x][:MORE_LINES]
 
 
 BRIEF_WORDS = 18
@@ -382,6 +413,7 @@ def calls_logged(b):
     card.update(details=details, callsLeft=len(left), figure=supplier_figure(left),
                 lines=[l for l in card["lines"] if l["supplierId"] in open_])
     card["brief"] = card_brief(card)
+    card["more"] = card_more(card, b)
     return b
 
 

@@ -1,0 +1,97 @@
+/* Packline's look for its IRIS BI dashboard: an IRIS BI colour scheme of Packline's own
+   (^DeepSee.UserPortalSchemes("packline"), set by Packline.Setup), which the viewer loads
+   after its stock skin when the link asks for SCHEME=packline. The colours and type are the
+   Packline pages' (src/ui/src/index.css, light): green-grey text on a pale green-white page,
+   white cards with a thin border and round corners, the system font, a green main button.
+   Only the dashboard viewer's own classes are touched; the charts and tables keep the
+   colours the dashboard's overrides give them (src/dfi/Packline/Warehouse.dashboard.xml). */
+
+body,
+.snapGridGroup {
+  background: #f9fbf9 !important;
+  color: #1d2a22;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Each widget is a card. */
+.dragGroup {
+  border: 1px solid #dae0da !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(29, 42, 34, 0.06);
+}
+
+/* The title bar: the card's title, as on the Packline pages, with no expand handle. */
+.dragHeader {
+  background: #ffffff !important;
+  border-bottom: 1px solid #e3e8e3;
+}
+.dragHeaderText {
+  color: #1d2a22 !important;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+}
+.dragHeaderLeft,
+.dragLogoDiv {
+  visibility: hidden;
+}
+
+/* The widget's control row (Back to Packline, the filters). */
+.dswidgetHeader {
+  background: #ffffff !important;
+  border: none !important;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #4b5a50;
+}
+
+/* Back to Packline: the pages' main button. */
+.dsActionButton {
+  background: #156141 !important;
+  color: #f7fbf8 !important;
+  border: 1px solid #156141 !important;
+  border-radius: 8px !important;
+  padding: 4px 12px !important;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+.dsActionButton:hover {
+  background: #1f744f !important;
+}
+.dsActionButton:focus-visible {
+  outline: 2px solid #156141 !important;
+  outline-offset: 2px !important;
+}
+
+/* Tables: the pages' type; their colours come from the dashboard's own overrides. */
+.dsPivotCompleteTableDiv,
+.dsPivotCompleteTable,
+.dsPivotRowDiv,
+.dsPivotColumnDiv,
+.dsptCellDiv {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+}
+.dsPivotCompleteTableDiv,
+.dsPivotTableWrapper,
+.dsPivotEnclosingDiv,
+.dsptOuterDiv,
+.dsPivotCompleteTable {
+  box-shadow: none !important;
+}
+
+/* The charts sit in the card with no frame of their own. */
+.svgFrame {
+  border: none !important;
+}
+
+/* Filter boxes. */
+.dswidgetHeader input[type="text"],
+.dswidgetHeader select {
+  border: 1px solid #dae0da;
+  border-radius: 6px;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

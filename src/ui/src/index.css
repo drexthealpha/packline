@@ -183,7 +183,8 @@
    whatever a component sets (U5 R5). */
 :focus-visible,
 .recharts-wrapper svg:focus,
-input[type="date"]:focus-within {
+input[type="date"]:focus-within,
+input[type="datetime-local"]:focus-within {
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px !important;
 }

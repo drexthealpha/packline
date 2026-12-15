@@ -22,7 +22,12 @@ Method TestProductionErrors()
         do $$$AssertEquals(found.count, 2)
         do $$$AssertEquals(found.component, "Packline.HumidityService")
     }
+    // Two fetches failed since the last forecast came in: Sam's line says the warning is not current.
+    do $$$AssertEquals(out.weatherCheck.state, "failing", "the warning rests on an older forecast")
+    do $$$AssertTrue(out.weatherCheck.text [ "tell IT", out.weatherCheck.text)
     &sql(DELETE FROM Ens_Util.Log WHERE Text %STARTSWITH 'unit test: weather source')
+    set after = ##class(Packline.Test.API).Call("GET", "/production/errors?days=1", "", .status)
+    do $$$AssertTrue(after.weatherCheck.state '= "", "Sam's line is there")
     for q = "days=0", "days=91", "days=x" {
         do ##class(Packline.Test.API).Call("GET", "/production/errors?"_q, "", .status)
         do $$$AssertEquals(status, 400, q_" is a 400")

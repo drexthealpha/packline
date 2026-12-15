@@ -60,6 +60,19 @@ export function serve(port = 0, { keep = false } = {}) {
         return
       }
     }
+    // A reading typed in on the Weather page (Packline.Zones.Save): taken, nothing is kept.
+    if (req.method === "POST" && path === "zones/readings") {
+      let raw = ""
+      req.on("data", (c) => (raw += c))
+      req.on("end", () => {
+        let r = {}
+        try { r = JSON.parse(raw || "{}") } catch { /* answered as below */ }
+        const hourId = String(r.time ?? "").replace(/[-T: ]/g, "").slice(0, 10)
+        res.writeHead(201, { "Content-Type": "application/json" })
+        res.end(JSON.stringify({ saved: 1, replaced: 0, uids: [`${String(r.zone ?? "").toUpperCase()}-${hourId}`] }))
+      })
+      return
+    }
     // Who is signed in: the screens are checked as Sam.
     if (path === "me") return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ user: "sam" }))
     const key = path + url.search

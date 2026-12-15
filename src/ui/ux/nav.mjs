@@ -145,7 +145,7 @@ try {
       // Both on the contest's calendar: one today (Fri 11 Dec) on every page.
       // Live keeps the real date beside it, in one plain label.
       ["live", "nws", /^Forecast: real forecast for Mon 14 Dec, shown as Fri 11 Dec, fetched at 20:41; now is Fri 11 Dec, 07:00\./, /real forecast for Mon 14 Dec, shown as Fri 11 Dec/],
-      ["recorded", "mock", /^Forecast: issued Thu 10 Dec for the warehouse's grid point and shown as the contest's week; now is Fri 11 Dec, 07:00\. Not live\./, /real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec/],
+      ["recorded", "mock", /^Forecast: issued Thu 10 Dec for the warehouse's grid point; its hours are moved by whole days onto the contest's week, as the contest data ends Fri 11 Dec\. Now is Fri 11 Dec, 07:00\. Not live\./, /real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec/],
     ]
     for (const [name, source, line, card] of states) {
       const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -157,10 +157,11 @@ try {
           Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z", realDay: source === "nws" ? "2026-12-14" : null })
           const said = (t) => t.replace(/real forecast for Mon 14 Dec, shown as Fri 11 Dec|real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec/, source === "mock" ? "real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec" : "real forecast for Mon 14 Dec, shown as Fri 11 Dec")
           for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = said(a.text)
-          for (const c of j.cards ?? []) if (c.kind === "damp") c.details = c.details.map(said)
+          for (const c of j.cards ?? []) if (c.kind === "damp") (c.details = c.details.map(said)), (c.more = (c.more ?? []).map(said))
           await r.fulfill({ response: res, json: j })
         })
-      await p.goto(`${base}#/weather`)
+      // The forecast's technical line is on For IT; Weather says it in one plain line.
+      await p.goto(`${base}#/it`)
       const text = (await p.locator("[data-forecast-line]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
       await p.goto(`${base}#/`)
       await p.locator("[data-action-card]").first().waitFor({ timeout: 8000 }).catch(() => {})

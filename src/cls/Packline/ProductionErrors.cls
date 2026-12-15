@@ -2,7 +2,8 @@
 /// errors and warnings from the event log, grouped by component and kind, out of the
 /// messages sent in the same days. InterSystems Ideas DPI-I-772, "Add an error stats
 /// visualizer (graph, dashboard or KPI) to production interface"; the grouping is in
-/// src/python/packline/errstats.py. GET /packline/production/errors; the Weather page.
+/// src/python/packline/errstats.py. GET /packline/production/errors: the For IT page shows the counts by kind,
+/// the Weather page one plain line on whether the damp-air warning is current.
 Class Packline.ProductionErrors
 {
 
@@ -34,7 +35,10 @@ ClassMethod Json(days As %Integer = 7) As %String [ Language = python ]
                                       "WHERE Type IN (2, 3) AND TimeLogged >= ?", since)]
     n, bad = next(iter(iris.sql.exec("SELECT COUNT(*), SUM(CASE WHEN IsError = 1 THEN 1 ELSE 0 END) "
                                      "FROM Ens.MessageHeader WHERE TimeCreated >= ?", since)))
-    out = errstats.stats(entries, int(n or 0), int(bad or 0), days)
+    # When a forecast last came in (UTC): failures after it mean the damp-air warning rests on an
+    # older forecast, which the Weather page tells Sam in plain words (errstats.weather_check).
+    fetched = iris.gref("^Packline")["WeatherFetched"] or None
+    out = errstats.stats(entries, int(n or 0), int(bad or 0), days, fetched)
     out["production"] = iris.cls("Ens.Director").GetActiveProductionName()
     return json.dumps(out)
 }

@@ -25,12 +25,19 @@ ZONES = [
 
 READING_EXAMPLE = '{"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 71, "temperatureC": 14.8}'
 
+# How a reading was taken (ZoneReading.source): sent by a sensor, or typed in on the Weather
+# page from a handheld humidity meter, the check warehouses do by hand without sensors. Both
+# go the same way: a storage zone's reading counts for its hour instead of the estimate.
+SOURCES = ("sensor", "meter")
+SOURCE_WORDS = {"sensor": "sensor", "meter": "your meter reading"}
+
 
 def readings_from(body, location=LOCATION):
     """A real sensor feed (POST /packline/zones/readings): one reading or a list of them, as
     ZoneReading rows, or the reason they cannot be saved. Each is {"zone", "time" (warehouse
-    local, to the hour), "humidity" (%), "temperatureC" (optional)}. A row's uid is its zone and
-    hour, so a second reading for the same hour replaces the first."""
+    local, to the hour), "humidity" (%), "temperatureC" (optional), "source" (optional: "sensor",
+    the default, or "meter" for a reading typed in from a handheld meter)}. A row's uid is its
+    zone and hour, so a second reading for the same hour replaces the first."""
     import re
     items = body if isinstance(body, list) else [body]
     if not items or len(items) > 1000:
@@ -56,13 +63,17 @@ def readings_from(body, location=LOCATION):
             return None, f"{where}humidity must be a number from 0 to 100 (%), e.g. {READING_EXAMPLE}"
         if tc is not None and (isinstance(tc, bool) or not isinstance(tc, (int, float)) or not -40 <= tc <= 60):
             return None, f"{where}temperatureC must be a number from -40 to 60, or left out, e.g. {READING_EXAMPLE}"
+        src = str(r.get("source") or "sensor").strip().lower()
+        if src not in SOURCES:
+            return None, f"{where}source must be sensor or meter (a handheld meter reading), or left out, e.g. {READING_EXAMPLE}"
         rows.append({"uid": f"{zone}-{hour:%Y%m%d%H}", "zoneId": zone, "zoneName": names.get(zone, zone),
                      "locationId": location, "readingTime": f"{hour:%Y-%m-%d %H}:00:00",
-                     "relativeHumidity": int(round(rh)), "temperatureC": None if tc is None else round(float(tc), 1)})
+                     "relativeHumidity": int(round(rh)), "temperatureC": None if tc is None else round(float(tc), 1),
+                     "source": src})
     return rows, None
 
 
-NO_SENSORS = "No sensors connected. Damp-air alerts use the weather forecast."
+NO_SENSORS = "No readings yet. Damp-air alerts use the forecast estimate."
 
 
 def feed_state(rows):
@@ -73,8 +84,9 @@ def feed_state(rows):
 def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None):
     """Per zone: the last reading, hours at the threshold or more, and the damp spells
     (min_hours or more in a row at the threshold, the forecast's rule, measured here),
-    each with what to check. rows: readings as SC_Data.ZoneReading gives them (all sent by a
-    sensor). feed: how many hours there are, when the last one came, and the state."""
+    each with what to check. rows: readings as SC_Data.ZoneReading gives them (sent by a sensor,
+    or typed in from a handheld meter: source). feed: how many hours there are, how many of them
+    each way, when the last one came, and the state."""
     sent = last
     state = feed_state(rows)
     stored = {z[0]: z[2] for z in ZONES}
@@ -91,8 +103,12 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
             s["text"] = (f"{when}, peak {s['peak']}%: check the {stored.get(zid, 'stock')} cases put away that day."
                          if storage else f"{when}, peak {s['peak']}%: move pallets in from the dock sooner.")
         lr = rs[-1]
+        # Where the last number comes from, said plainly beside it (an older install's rows
+        # carry no source: a sensor sent them).
+        how = lr.get("source") or "sensor"
         zones.append({"zoneId": zid, "name": rs[0]["zoneName"], "stores": stored.get(zid, ""), "storage": storage,
                       "readings": len(rs), "last": {"time": hourly[-1]["time"], "rh": int(lr["relativeHumidity"]),
+                                                   "source": how, "from": SOURCE_WORDS.get(how, how),
                                                    # A sensor may send no temperature (SQL NULL reads as "").
                                                    "tempC": None if lr.get("temperatureC") in (None, "") else float(lr["temperatureC"])},
                       "hoursDamp": sum(1 for h in hourly if h["inRH"] >= threshold),
@@ -114,8 +130,10 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
         if not z["storage"] and z["spells"]:
             text += (f" {z['name']}: {plain.count(len(z['spells']), 'damp spell')}, {z['hoursDamp']} damp hours,"
                      f" normal while the doors are open for receiving.")
+    meter = sum(1 for r in rows if r.get("source") == "meter")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text,
-            "feed": {"state": state, "yours": len(rows), "rows": len(rows), "last": sent}}
+            "feed": {"state": state, "yours": len(rows), "rows": len(rows), "last": sent,
+                     "meter": meter, "sensor": len(rows) - meter}}
 
 
 # ------------------------------------------------- the hours SCO's damp-air KPI reads
@@ -244,7 +262,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
         step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
-                f"(sensor). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
+                f"(measured). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
         owner = "Warehouse floor"
         step = (f"Open and check the {stored.get(spell['zoneId'], 'stock')} cases put away in the "
                 f"{spell['zoneName'].lower()} that day for sticky or soft goods; close this issue when done.")

@@ -26,6 +26,7 @@ const LotsPage = React.lazy(() => import("@/pages/lots"))
 const WeatherPage = React.lazy(() => import("@/pages/weather"))
 const OrdersPage = React.lazy(() => import("@/pages/orders"))
 const IssuesPage = React.lazy(() => import("@/pages/issues"))
+const ItPage = React.lazy(() => import("@/pages/it"))
 
 function NotFound() {
   return (
@@ -151,6 +152,7 @@ function Shell() {
             <Route path="/weather" element={<WeatherPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/issues" element={<IssuesPage />} />
+            <Route path="/it" element={<ItPage />} />
             {/* The Settings panel by address: the plan, with the panel open (AppSidebar). */}
             <Route path="/settings" element={<MondayPage />} />
             <Route path="*" element={<NotFound />} />

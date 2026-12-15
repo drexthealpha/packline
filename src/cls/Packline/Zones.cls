@@ -1,7 +1,8 @@
-/// The warehouse's zone sensors (docs/DATASET.md): setup defines the custom object
+/// The warehouse's zone readings (docs/DATASET.md): setup defines the custom object
 /// ZoneReading in SCO's data model (SCO's data model API) and loads no readings, since the
-/// contest asks for a weather source, not sensors. A real sensor sends its readings to
-/// POST /packline/zones/readings (Save); the Weather page reads them back (GET /packline/zones).
+/// contest asks for a weather source, not sensors. A real sensor, or Sam typing in a handheld
+/// meter's reading on the Weather page, sends readings to POST /packline/zones/readings (Save);
+/// the Weather page reads them back (GET /packline/zones).
 Class Packline.Zones
 {
 
@@ -18,12 +19,13 @@ ClassMethod Define() As %Status
                $lb("locationId", "String", 1, "Warehouse location"),
                $lb("readingTime", "DateTime", 1, "Hour of the reading in warehouse local time"),
                $lb("relativeHumidity", "Integer", 1, "Relative humidity percent measured in the zone"),
-               $lb("temperatureC", "Numeric", 0, "Air temperature in degrees C measured in the zone") {
+               $lb("temperatureC", "Numeric", 0, "Air temperature in degrees C measured in the zone"),
+               $lb("source", "String", 0, "How the reading was taken sensor or meter for a handheld meter reading typed in") {
         set a = {"name":($list(spec)), "dataType":($list(spec, 2)), "required":($list(spec, 3)), "description":($list(spec, 4))}
         do:$list(spec, 2)="String" a.%Set("maxLength", 64)
         do attr.%Push(a)
     }
-    set block = {"objectName":(..#OBJECT), "description":"Hourly humidity sensor reading in a warehouse zone, Packline's own dataset.", "attributes":(attr)}
+    set block = {"objectName":(..#OBJECT), "description":"Hourly humidity reading in a warehouse zone from a sensor or a handheld meter, Packline's own dataset.", "attributes":(attr)}
     new %request, %response
     set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
     set res = ##class(SC.Core.API.Data.CustomObjectApiImpl).CreateCustomDataObject(block)
@@ -31,7 +33,8 @@ ClassMethod Define() As %Status
     quit $$$ERROR($$$GeneralError, "SCO did not define "_..#OBJECT_": "_$select($isobject(res):res.%ToJSON(), 1:res))
 }
 
-/// A real sensor's readings (POST /packline/zones/readings), written into SC_Data.ZoneReading:
+/// Readings (POST /packline/zones/readings) from a real sensor, or typed in on the Weather page
+/// from a handheld meter (source "meter"), written into SC_Data.ZoneReading the same way:
 /// checked by zones.readings_from; a reading for a zone and hour that is there already
 /// replaces it. Returns JSON {"saved", "replaced", "uids"},
 /// or {"error"} with nothing written.
@@ -51,6 +54,10 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
         if not iris.cls("%SYSTEM.Status").IsOK(sc):
             return json.dumps({"error": iris.cls("%SYSTEM.Status").GetErrorText(sc)})
     cols = ("zoneId", "zoneName", "locationId", "readingTime", "relativeHumidity", "temperatureC")
+    # How each reading was taken (a sensor, or a handheld meter typed in on the Weather page):
+    # kept where the object has the column (an install from before it had none).
+    if iris.cls("%Dictionary.CompiledProperty")._ExistsId("SC.Data.ZoneReading||source"):
+        cols += ("source",)
     replaced = 0
     for r in rows:
         # A value left out (temperatureC) is SQL NULL, written in the statement, not passed.
@@ -89,9 +96,11 @@ ClassMethod Json() As %String [ Language = python ]
     loc = me.Home() or zones.LOCATION
     rows = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
-        rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5]}
+        how = "source" if iris.cls("%Dictionary.CompiledProperty")._ExistsId("SC.Data.ZoneReading||source") else "''"
+        rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5],
+                 "source": r[6] or "sensor"}
                 for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), "
-                                       "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
+                                       "relativeHumidity, temperatureC, uid, " + how + " FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
     # When the last of them was sent (Save keeps the time per hour).
     feed, here = iris.gref("^Packline"), {r["uid"] for r in rows}
     last, key = None, ""

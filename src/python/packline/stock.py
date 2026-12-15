@@ -147,6 +147,19 @@ def markdown_options(expiring):
     return out
 
 
+def markdown_options_line(expiring):
+    """The other ways out for the stock that can't reach stores, in one line for the card's
+    "More about this" (the mark-down is the card's face; the write-off is the pull card):
+    a short-dated buyer for the lots with more days left, a donation for what will not sell.
+    None when neither applies."""
+    rows = [l for l in expiring.get("markdown") or [] if l.get("markDown", l["quantity"]) > 0]
+    units = lambda keep: sum(l.get("markDown", l["quantity"]) for l in rows if keep(l.get("daysLeft") or 0))
+    later, last = units(lambda d: d > 7), units(lambda d: d <= 3)
+    parts = ([f"a short-dated buyer (outlet, discount grocer) for the {plain.num(later)} units with 8 days or more left"]
+             if later else []) + ([f"donate the {plain.num(last)} with 3 days or fewer left if they will not sell"] if last else [])
+    return ("Other options: " + "; ".join(parts) + ".") if parts else None
+
+
 def this_week(m):
     """The mark-down's first expiry week, the lots with 1 to 7 days left (expiring by the end
     of the week), or None: what Sam can act on this week."""

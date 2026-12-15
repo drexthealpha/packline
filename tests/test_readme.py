@@ -248,8 +248,8 @@ def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
 
 def test_walk_step_1_numbers_are_the_boards(data):
     """Step 2 of the walk: the Short on the shelf row it quotes is the board's on the contest
-    data, and the Cocoa Ridge chance it quotes is that arrival's, with the range it could be in
-    (card 3's Details, under More about this)."""
+    data, and the Cocoa Ridge chance it quotes is that arrival's, one plain line (card 3's Details,
+    under More about this); its range is in the table there, not in the README."""
     from packline import board, plain
     b = board.monday_board(data, "2026-12-11")
     text = re.sub(r"\s*\n\s*", " ", README)
@@ -257,7 +257,8 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
     assert f'the overdue Cocoa Ridge shipment alone is "{cocoa["oddsShort"]}"' in text
-    assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec (could be 40 to 84%)'
+    # One plain line for Sam; the range the chance could be in stays in the table under Details.
+    assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec' and "could be" not in text
     assert cocoa["oddsRows"][1] == {"day": "2026-12-12", "pct": 35, "low": 15, "high": 59, "came": 2, "of": 5}
     # "What the figures mean" names the method and its held-out scores (tests/test_forecast.py).
     assert "empirical Bayes" in text and "0.264 to 0.173" in text and "0.056 unchanged" in text
@@ -346,7 +347,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
     # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
     method = "outdoor dew point up to 11.1 °C at the 12 °C set point gives about 94% inside"
     assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
-    assert any("A connected sensor's readings replace this estimate." in d for d in damp["details"])
+    assert any("A reading from your handheld meter or a sensor replaces this estimate." in d for d in damp["details"])
     assert f'Card 2 reads "{face}"; Details say how: "{method}"' in re.sub(r"\s*\n\s*", " ", README)
 
 
@@ -364,3 +365,28 @@ def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
 def test_screen_tests_are_optional():
     tests = README.split("## Tests", 1)[1].split("\n## ", 1)[0]
     assert "Optional" in tests and "Playwright" in tests and "no Docker" in tests
+
+
+def test_community_idea_says_how_it_helps_sam():
+    """RULES-UPDATE section 2: link the idea and show how it helps Sam. The README says the
+    status as read on the live page, with the day, and the two plain states Sam reads on the
+    Weather page, which are errstats.weather_check's own first words; step 7's "your meter
+    reading" is the words the Weather page puts beside a typed-in reading."""
+    from packline import errstats, zones
+    part = re.sub(r"\s*\n\s*", " ", README.split("## Own dataset and Community Idea", 1)[1].split("\n## ", 1)[0])
+    assert "https://ideas.intersystems.com/ideas/DPI-I-772" in part
+    assert 'status "Community Opportunity" on the live page, read 15 Dec 2026' in part
+    assert '"Working", so the damp-air warning is current' in part and '"Not working", so it rests on an older forecast' in part
+    assert "**Check the forecast now**" in part and "**For IT**" in part
+    fail = {"component": errstats.WEATHER_SERVICE, "type": "error", "text": "x", "time": "2026-12-10 11:00:00"}
+    assert errstats.weather_check([], None)["text"].startswith("Working:")
+    assert errstats.weather_check([fail], None)["text"].startswith("Not working:")
+    assert f'marks it "{zones.SOURCE_WORDS["meter"]}"' in re.sub(r"\s*\n\s*", " ", README)
+
+
+def test_readme_says_why_the_forecast_is_the_contest_week():
+    """The recorded forecast's hours are moved onto the contest week because the contest data
+    ends Fri 11 Dec, and Live uses today's forecast: said in the README, not only in the mock."""
+    real = re.sub(r"\s*\n\s*", " ", README.split("## What data is real", 1)[1].split("\n## ", 1)[0])
+    assert "the contest data ends Fri 11 Dec" in real and "issued 10 Dec for the warehouse" in real
+    assert "moved onto the contest week" in real and "uses today's forecast" in real

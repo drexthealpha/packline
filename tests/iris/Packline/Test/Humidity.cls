@@ -158,7 +158,7 @@ Method TestDampCardRestsOnTheForecast()
     do $$$AssertTrue(card.figure.label [ "estimated at 12 °C set point", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "Past hours: none, as no sensor is connected.", all)
+    do $$$AssertTrue(all [ "Past hours: none, as no reading has come in.", all)
     do $$$AssertTrue(all [ "Inside temperature: the chocolate room set point, 12 °C, the cool end of the 12–18 °C chocolate storage range", all)
     do $$$AssertTrue(all [ "Calibration: none yet.", all)
     do $$$AssertTrue(all [ "estimated from forecast at the 12 °C set point", all)

@@ -251,10 +251,9 @@ def overdue_odds(f, days_overdue, asof):
         basis = f"Counted from {them} {late} late or more" + (
             f", evened out with all suppliers' deliveries that late, as {plain.count(total, 'case')} {'is' if total == 1 else 'are'} few." if rough and others
             else ", and all suppliers' deliveries that late." if others else ".")
-    lo, hi = rows[i]["low"], rows[i]["high"]
-    could = f" (could be {lo} to {hi}%)" if lo is not None and hi is not None and hi - lo >= 2 else ""
-    short = f"{int(100 * key[1] + 1e-9)}% likely {when(key[0])}{could}"
-    said = said.replace(f"{when(key[0])}", f"{when(key[0])}{could}", 1)
+    # One plain line for Sam: the chance and the day. The range each chance could be in stays
+    # in the small table under Details (rows: low, high), as a forecast gives one chance a day.
+    short = f"{int(100 * key[1] + 1e-9)}% likely {when(key[0])}"
     return {"steps": steps, "atLeast": total, "short": short, "rough": rough,
             "basis": basis, "text": f"{late} overdue: {said}. {basis}", "rows": rows}
 

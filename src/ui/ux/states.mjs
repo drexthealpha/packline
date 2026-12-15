@@ -56,6 +56,21 @@ export const STATES = [
     },
   },
   { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
+  {
+    // A handheld meter reading typed in: the form filled, before it is saved.
+    name: "reading-form", press: true,
+    hash: "/weather",
+    ready: async (p) => {
+      await p.locator(".recharts-area").first().waitFor()
+      await p.getByText("Type in a meter reading").click()
+      const form = p.locator("[data-reading-form]")
+      await form.getByRole("combobox", { name: "Zone" }).click()
+      await p.getByRole("option", { name: "Candy aisle" }).click()
+      await form.getByLabel("Humidity, %").fill("72")
+      await form.locator("[data-reading-damp]").waitFor()
+    },
+  },
+  { name: "it", hash: "/it", ready: (p) => p.getByText(/Errors by kind/).waitFor() },
   { name: "orders", hash: "/orders" },
   { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Tue/).first().waitFor() },
   {
