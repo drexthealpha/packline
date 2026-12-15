@@ -164,7 +164,7 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 20
     assert all(span == (2 if name == "RevenueTotal" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
-    for col in (("Today", "Suppliers", "Humidity"), ("Orders", "RevenueTotal", "Revenue", "DampHours")):
+    for col in (("Today", "Suppliers", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "DampHours")):
         at = 0
         for name in col:
             assert w[name][1] == at, name
