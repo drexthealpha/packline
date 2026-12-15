@@ -147,9 +147,28 @@ def _api_lot(lot):
     return {k: (_n(v) if k in ("quantity",) else v) for k, v in lot.items() if k != "productId"}
 
 
+def no_lot_reason(skipped, item, window=SHIP_WINDOW_DAYS):
+    """Why no lot can ship, in one sentence: never a null lot without a why. 'No stock of
+    PART999 on hand.' or 'No lot can ship: 2 expired, 3 expire within 21 days.'"""
+    if not skipped:
+        return f"No stock of {item} on hand."
+    counts = {}
+    for l in skipped:
+        counts[l["reason"]] = counts.get(l["reason"], 0) + 1
+    parts = []
+    for r, n in counts.items():
+        if r == "no stock":
+            parts.append(f"{n} with no stock")
+        elif r.startswith("expires") and n > 1:
+            parts.append(f"{n} expire{r[7:]}")
+        else:
+            parts.append(f"{n} {r}")
+    return "No lot can ship: " + ", ".join(parts) + "."
+
+
 def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None):
-    """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None), "skipped"
-    (each with its reason)} and, when qty > 0, a pick plan spreading qty over the shippable
+    """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None, then with
+    "reason": no_lot_reason), "skipped" (each with its reason)} and, when qty > 0, a pick plan spreading qty over the shippable
     lots ("plan", "picked", "shortfall"). The contest data has no lot numbers, so each pick
     says how the floor finds it ("find": item, expiry date and quantity on hand) and "findBy"
     says so in words. The one source of the lot rules: Packline.Lots.Next in IRIS calls it."""
@@ -157,6 +176,8 @@ def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None
     out = {"item": item, "asof": res["asof"], "minDays": window,
            "lot": _api_lot(res["lot"]) if res["lot"] else None,
            "skipped": [_api_lot(l) for l in res["skipped"]]}
+    if res["lot"] is None:
+        out["reason"] = no_lot_reason(res["skipped"], item, window)
     if qty and qty > 0:
         p = pick_plan(inventory, item, qty, asof, window)
         label = name or item

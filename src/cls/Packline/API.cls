@@ -217,11 +217,14 @@ ClassMethod NextLot() As %Status
         write {"error":(err_", e.g. /lots/next?item=PART004&qty=150&minDays=21")}.%ToJSON()
         quit $$$OK
     }
-    if '##class(Packline.Lots).Known(item) {
+    set id = ##class(Packline.Lots).ItemId(item)
+    if id = "" {
         set %response.Status = ..#HTTP404NOTFOUND
         write {"error":("no item "_item_" in SC_Data.Product"), "item":(item)}.%ToJSON()
         quit $$$OK
     }
+    // From here on the stored id: "part004" answers as PART004 does.
+    set item = id
     set res = ##class(Packline.Lots).Next(item, asof, minDays, qty)
     // Short: the arrivals to chase, by PO (Embedded Python, card 1's rule); without Python
     // the plan still answers, without them.

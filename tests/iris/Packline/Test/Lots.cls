@@ -115,6 +115,9 @@ Method TestLotApiArguments()
     do $$$AssertTrue(##class(Packline.Lots).Known("PART004"), "PART004 is known")
     do $$$AssertTrue(##class(Packline.Lots).Known("PROD001"), "PROD001 is known")
     do $$$AssertNotTrue(##class(Packline.Lots).Known("NOPE"), "NOPE is not")
+    do $$$AssertEquals(##class(Packline.Lots).ItemId("part004"), "PART004", "any case: the stored id")
+    do $$$AssertEquals(##class(Packline.Lots).ItemId(" PART004 "), "PART004", "spaces trimmed")
+    do $$$AssertEquals(##class(Packline.Lots).ItemId("NOPE"), "", "unknown: empty")
 }
 
 /// Every issue Packline files under triggerType KPI names a Business KPI SCO has. The lot

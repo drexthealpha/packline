@@ -28,6 +28,20 @@ def test_part004_next_lot(data):
     assert [s["reason"] for s in res["skipped"]].count("expires within 21 days") == 4
 
 
+def test_a_null_lot_always_says_why(data):
+    """GET /lots/next never answers "lot": null without a reason: no stock rows, or the
+    skipped lots counted by why. A found lot carries no reason."""
+    assert "reason" not in lots.next_answer(data["productInventory"], "PART004", ASOF)
+    none = lots.next_answer([], "PART999", ASOF)
+    assert none["lot"] is None and none["reason"] == "No stock of PART999 on hand."
+    rows = [{"uid": "a", "ProductId": "X", "Quantity": "5", "expirationDate": "2026-12-01"},
+            {"uid": "b", "ProductId": "X", "Quantity": "5", "expirationDate": "2026-12-20"},
+            {"uid": "c", "ProductId": "X", "Quantity": "5", "expirationDate": "2026-12-24"}]
+    res = lots.next_answer(rows, "X", ASOF)
+    assert res["lot"] is None and len(res["skipped"]) == 3
+    assert res["reason"] == "No lot can ship: 1 expired, 2 expire within 21 days."
+
+
 def test_same_day_lots_go_by_time(data):
     res = lots.next_lot(data["productInventory"], "PART006", ASOF)
     assert res["lot"]["expiresAt"] == "2027-01-10 12:46:00"   # before the 12:48 lot

@@ -76,10 +76,20 @@ ClassMethod WholeArg(name As %String, raw As %String, default As %Integer, Outpu
 /// True when the item is a product or part SCO knows (SC_Data.Product), or has stock rows.
 ClassMethod Known(item As %String) As %Boolean
 {
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Product WHERE uid = :item)
-    if (SQLCODE = 0) && n quit 1
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE productId = :item)
-    quit (SQLCODE = 0) && (n > 0)
+    quit ..ItemId(item) '= ""
+}
+
+/// The item's id as SCO stores it ("part004" -> "PART004"), or "" for an unknown item. SQL
+/// compares these ids without case, the rules in Python with it: the one place the API turns
+/// what a caller typed into the stored id, so every check and rule after it agrees.
+ClassMethod ItemId(item As %String) As %String
+{
+    set item = $zstrip(item, "<>W"), id = ""
+    quit:(item = "") ""
+    &sql(SELECT TOP 1 %EXACT(uid) INTO :id FROM SC_Data.Product WHERE uid = :item)
+    quit:((SQLCODE = 0) && (id '= "")) id
+    &sql(SELECT TOP 1 %EXACT(productId) INTO :id FROM SC_Data.ProductInventory WHERE productId = :item)
+    quit $select((SQLCODE = 0): id, 1: "")
 }
 
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,

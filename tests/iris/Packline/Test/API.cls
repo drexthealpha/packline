@@ -142,10 +142,19 @@ Method TestUnknownIdsAre404()
     }
     set out = ..Call("GET", "/lots/next?item=NOPE", "", .status)
     do $$$AssertEquals(status, 404, "unknown item")
-    // A known item with no shippable lot is an answer, not an error: 200, lot null, the skips.
+    // A known item with no shippable lot is an answer, not an error: 200, lot null, the skips
+    // and, always, why.
     set out = ..Call("GET", "/lots/next?item=PROD001", "", .status)
     do $$$AssertEquals(status, 200, "known item, no shippable lot: 200")
     do $$$AssertTrue($isobject(out) && (out.%GetTypeOf("lot") = "null") && (out.%GetTypeOf("skipped") = "array"), "lot null, with the skipped lots")
+    do $$$AssertTrue($isobject(out) && (out.reason '= ""), "a null lot says why: "_$select($isobject(out): out.reason, 1: ""))
+    // The item as typed in any case answers as the stored id does: same lot, same skips.
+    set upper = ..Call("GET", "/lots/next?item=PART004", "", .status)
+    set lower = ..Call("GET", "/lots/next?item=part004", "", .status2)
+    do $$$AssertEquals(status2, 200, "part004: 200")
+    do $$$AssertEquals(lower.item, "PART004", "part004 answers as PART004")
+    do $$$AssertEquals(lower.lot.lotId, upper.lot.lotId, "part004: the same next lot")
+    do $$$AssertEquals(lower.skipped.%Size(), upper.skipped.%Size(), "part004: the same skipped lots")
     set out = ..Call("GET", "/nothere", "", .status)
     do $$$AssertEquals(status, 404, "unknown route")
     do $$$AssertTrue($isobject(out) && (out.error [ "/info"), "unknown route points at /info")
