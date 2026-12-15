@@ -362,14 +362,14 @@ ClassMethod WebApps(ns As %String) As %Status
 }
 
 /// The resources Packline's own role holds: the SC database (the data and Packline's code
-/// both live there), IRIS's temporary database, and SCO's data and BI APIs. SC_BI_API needs
-/// W because SCO's POST /closeissue/:uid checks SC_BI_API:WRITE (Done and a logged call both
-/// close an issue); R reads KPI values, U runs the damp-air issue analysis. SC_Data_Model_API:R
-/// lets SCO's data model API read the WeatherReading definition when Sam checks the forecast. %DeepSee_Portal:U
-/// opens the IRIS BI dashboard to view (WebApps, BIAPP), not to edit. No management portal,
+/// both live there), IRIS's temporary database, and %DeepSee_Portal:U, which opens the IRIS
+/// BI dashboard to view (WebApps, BIAPP), not to edit. No SCO REST API (SC_Data_API,
+/// SC_BI_API: SCO answers 403): Packline makes its SCO calls (issues, a PO's new date, KPI
+/// values, the damp-air SOP) in-process for this user (Packline.SCO). No management portal,
 /// no development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
-/// KPIs, and SQL rights on SC_Data and Packline.
-Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,SC_Data_API:RWU,SC_Data_Model_API:R,SC_BI_API:RWU,%DeepSee_Portal:U";
+/// KPIs, and SQL rights on SC_Data and Packline, which Packline's own SQL needs; an SQL client
+/// on IRIS's port 1972 signed in as this user has those rights too.
+Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,%DeepSee_Portal:U";
 
 /// Packline's sign-in user (packline.env: PACKLINE_USER, PACKLINE_PASSWORD; default sam) with
 /// the role PacklineUser, which holds only USERRESOURCES. Made again on each run, so a new
@@ -394,10 +394,10 @@ ClassMethod Users(envFile As %String) As %Status
     // SCO's own SQL roles for its data dictionary and KPI tables, which its API classes read.
     set granted = "SC_SC_Dictionary_All,SC_SC_KPI_Select"
     if ##class(Security.Roles).Exists(role) {
-        kill p set p("Resources") = res, p("GrantedRoles") = granted, p("Description") = "Uses Packline (/packline) and nothing else"
+        kill p set p("Resources") = res, p("GrantedRoles") = granted, p("Description") = "Uses Packline (/packline), views its BI dashboard, reads and writes SC_Data by SQL"
         $$$QuitOnError(##class(Security.Roles).Modify(role, .p))
     } else {
-        $$$QuitOnError(##class(Security.Roles).Create(role, "Uses Packline (/packline) and nothing else", res, granted))
+        $$$QuitOnError(##class(Security.Roles).Create(role, "Uses Packline (/packline), views its BI dashboard, reads and writes SC_Data by SQL", res, granted))
     }
     kill p
     set p("Roles") = role, p("Password") = pw, p("NameSpace") = "SC", p("FullName") = "Packline user"
@@ -418,7 +418,7 @@ ClassMethod Users(envFile As %String) As %Status
         if r.%SQLCODE < 0 quit
     }
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, sql_": "_r.%Message)
-    write "Sign-in user for Packline: ", user, " (role ", role, ": the SC data, SCO's data and KPI APIs, and viewing the IRIS BI dashboard)", !
+    write "Sign-in user for Packline: ", user, " (role ", role, ": Packline, viewing its IRIS BI dashboard, SQL on SC_Data; no SCO API)", !
     quit $$$OK
 }
 

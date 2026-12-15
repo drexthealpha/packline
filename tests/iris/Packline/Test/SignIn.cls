@@ -16,7 +16,7 @@ Method TestUserHasOnlyPacklineRole()
     do ##class(Security.Users).Get(user, .u)
     do $$$AssertEquals(u("Roles"), "PacklineUser", "its one role")
     do ##class(Security.Roles).Get("PacklineUser", .r)
-    for bad = "%All", "%Admin", "%Development", "%Ens_Portal", "%DB_IRISSYS" {
+    for bad = "%All", "%Admin", "%Development", "%Ens_Portal", "%DB_IRISSYS", "SC_Data_API", "SC_BI_API", "SC_Data_Model_API" {
         do $$$AssertNotTrue((","_r("Resources")_",") [ (","_bad_":"), "PacklineUser has no "_bad)
     }
     do $$$AssertNotTrue(("," _ r("GrantedRoles") _ ",") [ ",%All,", "and is not granted %All")
@@ -37,6 +37,10 @@ Method TestUserThroughTheGateway()
     // Nothing else in IRIS: not the code (the development API superuser can open).
     do $$$AssertNotEquals(..Get("/api/atelier/v1/SC/docnames/CLS", user, pw), 200, "no access to the code for "_user)
     do $$$AssertEquals(..Get("/api/atelier/v1/SC/docnames/CLS", "superuser", "SYS"), 200, "which superuser has")
+    // Nor SCO's own REST APIs: Packline calls SCO in-process for its user.
+    do $$$AssertEquals(..Get("/api/SC/scdata/v1/products", user, pw), 403, "no SCO data API for "_user)
+    do $$$AssertEquals(..Get("/api/SC/scbi/v1/kpi/definitions/StockExpiringRate", user, pw), 403, "no SCO KPI API for "_user)
+    do $$$AssertEquals(..Get("/api/SC/scdata/v1/products", "superuser", "SYS"), 200, "which superuser has")
     do $$$AssertEquals(..Get("/packline/board", "superuser", "SYS"), 200, "superuser still works")
 }
 
@@ -109,8 +113,8 @@ ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %
 }
 
 /// Both write actions over curl with Basic auth as the user from packline.env, as the
-/// README shows them: the request goes on to SCO's REST API as that user, and SCO keeps the
-/// result. Done closes the line's issue (SCO's closeissue); a call with a new date and the rest
+/// README shows them: the user has no SCO API rights, so Packline makes the call in-process
+/// for it, and SCO keeps the result. Done closes the line's issue (SCO's closeissue); a call with a new date and the rest
 /// on time writes the PO's committed date and closes the supplier's call line. Each answer is 200 and says what
 /// SCO now keeps. (The base class puts the issues and the date back.)
 Method TestWritesWithBasicAuth()
@@ -125,7 +129,7 @@ Method TestWritesWithBasicAuth()
     kill ^Packline("SCOVia")
     set out = ..Post("/packline/issues/"_uid_"/done", {}, user, pw, .code)
     do $$$AssertEquals(code, 200, "Done as "_user_" with Basic auth: "_$select($isobject(out): out.%ToJSON(), 1: out))
-    do $$$AssertEquals($extract($get(^Packline("SCOVia")), 1, 4), "REST", "it went through SCO's REST API as "_user)
+    do $$$AssertEquals($extract($get(^Packline("SCOVia")), 1, 10), "in-process", "SCO's API refuses "_user_", so in-process")
     &sql(SELECT status, resolutionNote INTO :status, :note FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(status, "closed", "SCO closed "_uid)
     do $$$AssertEquals(note, "Done in Packline by "_user, "with the note")

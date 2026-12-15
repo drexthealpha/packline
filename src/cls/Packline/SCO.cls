@@ -58,8 +58,9 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     } catch ex {
         set code = 0
     }
-    // Not reached, not signed in, or no such route on this SCO: the in-process way still works.
-    if (code = 0) || (code = 401) || (code = 404) || (code = 405) quit 0
+    // Not reached, not signed in, no such route on this SCO, or a user without SCO's API
+    // rights (Packline's own role has none, Packline.Setup.Users): the in-process way.
+    if (code = 0) || (code = 401) || (code = 403) || (code = 404) || (code = 405) quit 0
     set ^Packline("SCOVia") = "REST "_$zdatetime($horolog, 3)
     quit 1
 }
