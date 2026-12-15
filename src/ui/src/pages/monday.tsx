@@ -212,29 +212,28 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
                 ),
               )}
               {card.oddsTables?.map((t) => (
-                // An overdue arrival's chance by day: the last column counts the supplier's past
-                // deliveries that ran as late, not open orders (the caption and basis say so).
+                // An overdue arrival's chance by day. The last column counts the supplier's past
+                // deliveries that ran as late (the line above says which), not open orders.
                 <div key={t.label} className="grid gap-1" data-odds-table>
-                  <Table aria-label={`${t.label}: chance it is in, by day`} className="w-auto">
-                    <caption className="text-foreground mb-1 text-left">{t.label}: chance it is in, by day</caption>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>By</TableHead>
-                        <TableHead className="text-right">Chance</TableHead>
-                        <TableHead className="text-right">Past late deliveries in by then</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
+                  <p className="text-foreground">{t.label}. {t.basis.replace(/\.$/, ":")}</p>
+                  <table className="w-auto border-collapse tabular-nums" aria-label={`${t.label}: chance it is in, by day`}>
+                    <thead>
+                      <tr className="border-b">
+                        <th scope="col" className="py-1 pr-4 text-left font-medium">By</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-medium">Chance</th>
+                        <th scope="col" className="py-1 text-right font-medium">Of those {t.rows[0]?.of}, in</th>
+                      </tr>
+                    </thead>
+                    <tbody>
                       {t.rows.map((r) => (
-                        <TableRow key={r.day}>
-                          <TableCell>{r.day === asof?.slice(0, 10) ? "Today" : day(r.day)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{r.pct}%</TableCell>
-                          <TableCell className="text-right tabular-nums">{r.came} of {r.of}</TableCell>
-                        </TableRow>
+                        <tr key={r.day} className="border-b last:border-0">
+                          <td className="py-1 pr-4">{r.day === asof?.slice(0, 10) ? "Today" : day(r.day)}</td>
+                          <td className="py-1 pr-4 text-right">{r.pct}%</td>
+                          <td className="py-1 text-right">{r.came}</td>
+                        </tr>
                       ))}
-                    </TableBody>
-                  </Table>
-                  <p>{t.basis}</p>
+                    </tbody>
+                  </table>
                 </div>
               ))}
               {card.lines.length > 0 && (
