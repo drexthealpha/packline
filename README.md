@@ -9,7 +9,7 @@ most urgent first. Run it with `./setup.sh` (Docker, about 2 minutes).
 ## Sam's morning
 
 At 7:00 on Friday 11 December, Sam opens Packline. The contest data ends that Friday, so Packline treats it as
-today; on a real Monday it shows that day. Three things stand out on the Plan:
+today; on a real Monday it shows that day. Three things stand out:
 
 - **21,721 units to mark down this week.** Too late for stores, so he marks them down.
 - **Damp air from Tuesday, about 94% humidity inside.** He has the dock doors kept shut and
@@ -60,7 +60,7 @@ With `./setup.sh --live` only the damp-air figures differ, as they follow the re
 3. **Tick off a task.** On card 4 (pull expired stock), tap **Done**: **Issues** shows it closed.
    Of the 71 issues, 65 are SCO's own (one per lot or damp spell). Lot, supplier and damp-air
    issues list responses from SCO's workflow within minutes of setup.
-4. **Call a supplier.** **Suppliers** says "3 suppliers to call"; Prairie Crunch has 14 orders to confirm.
+4. **Call a supplier.** Card 5 reads "3 suppliers to call"; on **Suppliers**, Prairie Crunch has 14 orders to confirm.
    Tap **Call**, give PO 9c2e279b a new date, **Log the call**: "1 of 14 answered".
    **Call** again, **Rest on time as planned**: "14 of 14 answered", "2 suppliers to call", 72 issues.
 5. **See the date in SCO.** The purchase order's `committedDeliveryDate` is the new date (commands below).
