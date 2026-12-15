@@ -2,38 +2,39 @@
 
 **TL;DR** Packline is a plan page for Sam, who runs the CrunchCo warehouse, built inside InterSystems
 Supply Chain Orchestrator (SCO). It lists late orders, expiring stock, supplier calls and damp air,
-most urgent first. To run it: `./setup.sh` (Docker, about 2 minutes).
+most urgent first. Run it with `./setup.sh` (Docker, about 2 minutes).
 
 ![The plan page, served by SCO](docs/monday.png)
 
 ## Sam's morning
 
-At 7:00 on Friday 11 December, Sam opens Packline. The Plan has his day in order. Three things stand out:
+At 7:00 on Friday 11 December, Sam opens Packline. The contest data ends that Friday, so Packline treats it as
+today; on a real Monday it shows that day. Three things stand out on the Plan:
 
-- **21,721 units to mark down this week.** They expire too soon for the stores. He marks them down.
-- **Damp air from Tuesday, about 94% humidity inside.** He asks the floor to keep the dock doors
-  shut and to cover candy and cookies.
+- **21,721 units to mark down this week.** Too late for stores, so he marks them down.
+- **Damp air from Tuesday, about 94% humidity inside.** He has the dock doors kept shut and
+  candy and cookies covered.
 - **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers,
   whose Candy Canes shipment is overdue.
 
-Each task is an SCO issue: **Done** closes it for everyone. A ship date from a call goes into SCO's purchase order.
+Each task is an SCO issue: **Done** closes it for everyone; a call's ship date goes into SCO's purchase order.
 
 ## How it works
 
 ![Architecture](docs/architecture.png)
 
-- SCO holds the contest's orders, stock and suppliers, plus a real forecast its Data Integration pipeline loads hourly.
+- SCO holds the contest's orders, stock and suppliers, plus a real forecast its Data Integration pipeline fetches hourly over HTTP.
 - IRIS BI cubes count late deliveries, expiring lots and damp hours; SCO KPIs on them raise one
-  SCO issue per lot or damp spell, and an SCO workflow (SOP) suggests responses.
-- Embedded Python orders the day's tasks and words each issue plainly (fixed rules, no AI model).
-- React pages, served by IRIS, send Done, calls and dates back to SCO's APIs.
+  SCO issue per lot or damp spell, each with an SCO workflow (SOP) offering responses.
+- Embedded Python orders the tasks and words each issue (fixed rules, no AI).
+- React pages, served by IRIS, send Done, calls and dates to SCO's APIs.
 
 ## Install
 
-- **x86-64 (amd64)**: Linux, an Intel Mac, or Windows (WSL2, Docker Desktop). **arm64: untested**, emulating amd64 (SCO's arm64 image lacks working Embedded Python).
-- Docker with Compose v2, git, bash, curl; no sudo or Node.js. 2 GB RAM, internet once.
+- **x86-64 (amd64)**: Linux, Intel Mac, Windows (WSL2). **arm64: untested** (emulated; SCO's arm64 image lacks working Embedded Python).
+- Docker with Compose v2, git, bash, curl; no sudo. 2 GB RAM, internet once.
 - Disk: 4.3 GB of images, plus about 950 MB installed (600 MB of it SCO's own start-up; Packline's data, 35 MB).
-- Ports 52773 and 1972, or setup prints a command with free ones (`PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh`).
+- Ports 52773 and 1972, or setup prints a command with free ones (`PACKLINE_WEB_PORT=8080 ./setup.sh`).
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -46,26 +47,29 @@ SCO's admin pages: `superuser`, password `SYS`.
 
 ## Try it: Sam's morning in 8 steps
 
-Figures from a plain `./setup.sh` (a recorded forecast); `./setup.sh --live` moves only the damp-air ones.
+These figures come from a plain `./setup.sh`, which uses the recorded forecast.
+With `./setup.sh --live` only the damp-air figures differ, as they follow the real forecast.
 
 1. **Read the plan.** Cards 1 and 2 are High (mark-down, damp air).
-   Card 2 reads "about 94% humidity inside, estimated at 12 °C set point"; Details: "estimated from forecast at the 12 °C set point".
-   Its Done button waits: "Mark done from Tue 15 Dec".
-2. **See why orders are late.** Open card 3's Details: "The other 31 wait on Candy Canes (12 ct)" and "94% likely in by Sat 12 Dec".
-   Under **More about this**, the overdue Cocoa Ridge shipment counts as "40% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)".
-   Under the cards, **Short on the shelf** reads "104 short now" and "4,530 on the way" for Candy Canes.
+   Card 2 reads "about 94% humidity inside, estimated at 12 °C set point"; Details say how: "outdoor dew point 11.1 °C at the 12 °C set point gives about 94% inside".
+   Done waits for Tue 15 Dec; **Ready: tell SCO** notes the precaution now.
+2. **See why orders are late.** Card 3's Details say "The other 31 wait on Candy Canes (12 ct)",
+   and that they are "94% likely in by Sat 12 Dec", counting every shipment on the way.
+   Under **More about this**, the overdue Cocoa Ridge shipment counts as "40% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)" on its own.
+   Below them, **Short on the shelf** reads "104 short now" and "4,530 on the way" for Candy Canes.
 3. **Tick off a task.** On card 4 (pull expired stock), tap **Done**: **Issues** shows it closed.
-   Of the 71 issues, 65 are SCO's own (one per lot or damp spell).
+   Of the 71 issues, 65 are SCO's own (one per lot or damp spell). Lot, supplier and damp-air
+   issues list responses from SCO's workflow within minutes of setup.
 4. **Call a supplier.** **Suppliers** says "3 suppliers to call"; Prairie Crunch has 14 orders to confirm.
-   Tap **Call**, give PO 9c2e279b a new date, **Log the call**: expect "1 of 14 answered".
-   **Call** again, **Rest on time as planned**: expect "14 of 14 answered", "2 suppliers to call", 72 issues.
-   Its row reads "Called: all 14 answered", beside "11 orders" still to ship.
+   Tap **Call**, give PO 9c2e279b a new date, **Log the call**: "1 of 14 answered".
+   **Call** again, **Rest on time as planned**: "14 of 14 answered", "2 suppliers to call", 72 issues.
 5. **See the date in SCO.** The purchase order's `committedDeliveryDate` is the new date (commands below).
 6. **Pick stock.** **Lots** opens on Gingerbread Cookies (PART004): the next lot stores can take expires 4 Jan.
-   **Pick plan** for 150 takes three lots, skipping the lot with exactly 21 days left.
-7. **Check the weather.** **Weather** opens on the damp spell, Tue 15 Dec 00:00 to Wed 16 Dec 06:00;
-   **Inside sensors** reads "None connected". Its SCO issue has three responses from SCO's workflow.
-8. **See the week at a glance.** The **Warehouse dashboard** (menu) opens IRIS BI, no second sign-in: 21,721 to mark down this week,
+   Open the **Pick plan** tab, type 150 in **Units to pick** and press **Plan the pick**:
+   it takes three lots, skipping the one with exactly 21 days left.
+7. **Check the weather.** **Weather** opens on the damp spell, Tue 15 Dec 00:00 to Wed 16 Dec 06:00, and its method.
+   **Inside sensors** reads "None connected" (the **Own dataset** readings below change it: send them later).
+8. **See the week.** The **Warehouse dashboard** (menu) opens IRIS BI, no second sign-in: 21,721 to mark down this week,
    64,569 can't reach stores in time, 52.6% of stock, 82 late store orders; 1,989 of 2,455 PO lines on time
    in full (Task 1's 81.0%). Damp hours: 24 on 15 Dec, 6 on 16 Dec. **Back to Packline** returns.
 
@@ -88,65 +92,63 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
   **expire within 21 days: 64,569 units (52.6% of stock)**, too late for stores; **of those, 21,721
   expire within 7 days**: mark them down this week.
 - **Arrival chances** count the supplier's past deliveries: for "40% likely by Sat 12 Dec", 5 of its last 20 ran
-  this late, and 2 of those had come by then. Under 8 such cases, the page says "rough".
+  this late, and 2 of those had come by then. Under 8 cases: "rough".
 - **OTIF** (on time in full): PO lines due before Fri 11 Dec that came in full by the requested date (81.0%).
-- **Damp air**: 60% humidity or more inside for 3 hours.
 
 ## What data is real
 
-- **Orders, stock, suppliers**: the contest's snapshot, which stops on Fri 11 Dec 2026, "today" on every page.
-- **Weather**: real api.weather.gov data, **Live (updated every hour)** or **Recorded 10 Dec forecast**, chosen in the
+- **Orders, stock, suppliers**: the contest's snapshot to Fri 11 Dec 2026.
+- **Weather**: real api.weather.gov data, **Live (updated every hour)** or **Recorded 10 Dec forecast**, in the
   **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead, the Plan says "No damp air forecast for the next 7 days".
-- **Humidity inside**: an estimate: forecast air at the **chocolate room set point, 12 °C, the cool end of the
-  12–18 °C chocolate storage range** (a setting).
-- **Zone sensors**: none ship (the contest asks for a weather source). A real sensor can send readings (below).
+- **Humidity inside**: estimated at the **chocolate room set point, 12 °C, the cool end of the
+  12–18 °C chocolate storage range** (a setting), until a sensor sends readings.
 
 ## The four tasks
 
 | Task | Try it | Code (KPIs in `kpi/`) |
 |---|---|---|
 | 1 Supplier on-time KPI | `curl -u sam:packline-demo localhost:52773/packline/kpis` | cube `PacklineSupplierOTIF`; KPI `SupplierOTIF` |
-| 2 Next-expiring lot API | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` | `src/cls/Packline/Lots.cls`, `src/python/packline/lots.py` |
+| 2 Next-expiring lot API | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` | `src/cls/Packline/Lots.cls`, `lots.py` |
 | 3 Humidity alerts | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`: after setup, `"issuesRaised":0` and `"dampIssuesOpen":1` | `src/di`, `Packline.DampAirSOP`; KPI `WarehouseHumidityHigh` |
 | 4 Warehouse dashboard | [the dashboard](http://localhost:52773/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0) | `src/dfi`; KPIs `StockExpiringRate`, `StockPackFirst` |
 
-`src/web` (the built pages) is committed, so installs need no Node.js.
-`src/ui/src/components/ui` is from [shadcn/ui](https://ui.shadcn.com) on Radix UI (both MIT; licence in that folder).
+`src/web` (built pages) is committed: no Node.js needed. `src/ui/src/components/ui` is [shadcn/ui](https://ui.shadcn.com) (MIT; licence there).
 
 ## Challenges and how they were solved
 
 | Challenge | How it was solved |
 |---|---|
-| SCO rounds percentage KPIs (82, not 81.0). | OTIF is a raw KPI from the cube. |
-| SCO's KPI raised an issue per damp hour. | The cube marks each spell's first hour. |
-| Tests ran beside the reviewer's data. | Each test uses its own records; the script checks nothing else changed. |
+| SCO shows OTIF as 82, not 81.0 (it rounds). | A raw count KPI; the pages divide. |
+| One damp spell raised 30 issues, one per hour. | The cube marks only the spell's first hour. |
+| The Data Integration wizard cannot fetch from the web. | An HTTP business operation in the production does; Live or Recorded is its setting. |
+| SCO starts one workflow per 30 seconds: day one's 70 took 35 minutes. | Setup polls every 3 seconds, urgent issues first. |
 
 ## Own dataset and Community Idea
 
-**Own dataset** (`docs/DATASET.md`): forecast, inside humidity and sensor readings as SCO custom objects. No sensor ships; three damp readings sent in a row raise that zone's issue
-(12 hours with temperatures calibrate it: `src/python/packline/fit.py`):
+**Own dataset** (`docs/DATASET.md`): forecast, inside humidity and sensor readings as SCO custom objects.
+Three damp readings in a row raise a zone's issue:
 
 ```bash
 curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T09:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T10:00","humidity":72}]'
 curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # "issuesRaised":1
 ```
 
-**[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**: the Weather page's "Hourly check" fold counts the production's errors by kind.
+**[Ideas DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**: Weather's "Hourly check" counts the production's errors by kind.
 
 ## More on setup
 
 Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep
-the data, `--reset` deletes it (`external/`), `--ipm` installs with IPM (`module.xml`), `--today` uses the real date.
+the data, `--reset` deletes it, `--ipm` uses IPM, `--today` the real date.
 
 ## Tests
 
 ```bash
-./setup.sh --data-only && python3 -m pytest -q tests      # Python 3 with pytest; no Docker
+./setup.sh --data-only && python3 -m pytest -q tests      # pytest; no Docker
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-`test-iris.sh` checks it leaves your SCO issues as they were. Optional, for the screens: Node.js 20.19+, Playwright
-(`cd src/ui && npm ci && npx playwright install --only-shell chromium`); then `./scripts/test-all.sh`.
+`test-iris.sh` checks your SCO issues are untouched. Optional, for the screens (Node.js 20.19+, Playwright):
+`cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `./scripts/test-all.sh`.
 
 ## Bonus Table
 
@@ -156,7 +158,7 @@ the data, `--reset` deletes it (`external/`), `--ipm` installs with IPM (`module
 | Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
-| IPM Package Deployment | Not claimed: `module.xml` installs from the repo folder (`./setup.sh --ipm`); not in the IPM registry | |
+| IPM Package Deployment | Not claimed: `module.xml` installs locally (`./setup.sh --ipm`), not from the registry | |
 | Online Demo | | |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
 | Find a Bug in Supply Chain Orchestrator | | |

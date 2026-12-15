@@ -343,7 +343,10 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
     assert face.startswith("about ") and face.endswith("estimated at 12 °C set point")
     assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; forecast recorded Thu 10 Dec, replayed from Fri 11 Dec.")
                for d in damp["details"])
-    assert f'Card 2 reads "{face}"; Details: "{ESTIMATE}"' in re.sub(r"\s*\n\s*", " ", README)
+    # Details open with how the estimate is worked out, and that a sensor replaces it.
+    method = "outdoor dew point 11.1 °C at the 12 °C set point gives about 94% inside"
+    assert damp["brief"] == [f"Estimated: {method}.", "A connected sensor's readings replace this estimate."]
+    assert f'Card 2 reads "{face}"; Details say how: "{method}"' in re.sub(r"\s*\n\s*", " ", README)
 
 
 def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
