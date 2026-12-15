@@ -39,6 +39,9 @@ export type PlanCard = {
   /** The mark-down card's rule in plain words, with its size under the other basket setting. */
   rule?: string
   details: string[]
+  /** What Details opens with: at most two short sentences (board.card_brief); the rest is
+   * under "More" inside Details. */
+  brief?: string[]
   /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late
    * (forecast.overdue_odds): a small table under Details; came/of count those deliveries. */
   oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; came: number; of: number }[] }[]
@@ -229,6 +232,8 @@ export type Board = {
     valueExpiring?: number
     /** Unit cost per part from the PO lines (value / quantity). */
     unitCosts?: Record<string, number>
+    /** The mark-down by week (stock.markdown_summary): weeks[0] is this week's lots. */
+    summary?: { weeks?: { days: string; lots: number; units: number; value: number; to: string }[] }
   }
   writeOff: Lot[]
   /** Late: committed ship date passed, units still to ship. shippedInFull: past the date, every unit shipped, status never updated (not late). */

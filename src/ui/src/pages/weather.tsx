@@ -130,6 +130,142 @@ export default function WeatherPage() {
       )}
       {hum.error && <ErrorState error={hum.error} onRetry={hum.reload} title="Could not load the forecast" />}
       {!offline && !h && !hum.error && <Loading what="the forecast" tiles={3} cards={1} />}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Droplets className="size-5" aria-hidden /> Damp spells
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {board.loading && !board.data && !h ? (
+            <TableSkeleton rows={4} what="the damp spells" />
+          ) : spells.length === 0 ? (
+            <EmptyState icon={ShieldCheck} title="No damp spell in the forecast">
+              No {rule?.minHours ?? 3} hours in a row at {threshold}% or more inside.
+            </EmptyState>
+          ) : (
+            <Table aria-label="Damp spells" data-user-content>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>From</TableHead>
+                  <TableHead>Until</TableHead>
+                  <TableHead className="text-right">Hours</TableHead>
+                  <TableHead className="text-right">Est. peak</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {spells.map((s) => (
+                  <TableRow key={s.start}>
+                    <TableCell>{hour(s.start)}</TableCell>
+                    <TableCell>{hour(hourAfter(s.end))}</TableCell>
+                    <TableCell className="text-right">{s.hours}</TableCell>
+                    <TableCell className="text-right">
+                      {s.peak >= 80 ? (
+                        <Badge variant="destructive" data-status>
+                          <Droplets aria-hidden /> {s.peak}%
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary">{s.peak}%</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {/* Why these hours and not the other humid ones: the words, folded under the table. */}
+          <details className="text-muted-foreground mt-2" data-damp-why>
+            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Why these hours</summary>
+            <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
+              {rule && <p>{rule.text}</p>}
+              {(h?.basis ?? board.data?.humidity?.basis) && <p data-basis>{h?.basis ?? board.data?.humidity?.basis}</p>}
+              {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
+                <p key={m.key} data-measured>
+                  Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
+                </p>
+              ))}
+              {(h?.outdoor ?? board.data?.humidity?.outdoor) && <p>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</p>}
+            </div>
+          </details>
+        </CardContent>
+        {!offline && (
+          <CardContent className="grid gap-3 border-t pt-6">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>{zones.data?.feed?.state === "yours" ? "Zone sensors: your readings" : zones.data?.feed?.state === "mixed" ? "Zone sensors: yours and sample" : "Sample zone sensors"}</span>
+            </h3>
+            {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
+            {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
+            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Your zone sensors have sent nothing yet.</EmptyState>}
+            {zones.data && zones.data.zones.length > 0 && (
+              <Table aria-label="Sample humidity readings by zone" data-user-content>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Zone</TableHead>
+                    <TableHead className="text-right">Last</TableHead>
+                    <TableHead className="text-right">Damp hours</TableHead>
+                    <TableHead>Damp spells</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {zones.data.zones.map((z) => (
+                    <TableRow key={z.zoneId}>
+                      <TableCell>
+                        {z.name}
+                        <span className="text-muted-foreground block text-sm">{z.stores}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {z.last.rh}%{z.last.tempC != null && <span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>}
+                      </TableCell>
+                      <TableCell className="text-right">{z.hoursDamp}</TableCell>
+                      <TableCell className="whitespace-normal">
+                        {z.spells.length === 0 ? (
+                          <span className="text-muted-foreground">none</span>
+                        ) : z.storage ? (
+                          z.spells.map((s) => (
+                            <span key={s.start} className="block">
+                              <Badge variant={s.peak >= 80 ? "destructive" : "secondary"} data-status>
+                                <Droplets aria-hidden /> {s.peak}%
+                              </Badge>{" "}
+                              {s.text}
+                            </span>
+                          ))
+                        ) : (
+                          `${count(z.spells.length, "spell")}, doors open for receiving. ${z.spells[z.spells.length - 1].text}`
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+            {zones.data && (
+              <details className="text-muted-foreground" data-zone-why>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">About these readings</summary>
+                <p className="max-w-[75ch] pb-2" data-user-content>
+                  {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
+                  {zones.data.text}
+                </p>
+              </details>
+            )}
+          </CardContent>
+        )}
+      </Card>
+      {h && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
+            </CardTitle>
+            <CardDescription>
+              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 12} °C</span>. Dashed: outdoors.</span>
+            </CardDescription>
+          </CardHeader>
+          {/* The chart's ticks and labels are the forecast's values: data. */}
+          <CardContent data-user-content>
+            {h.readings.length ? <ForecastChart h={h} /> : <EmptyState icon={CloudRain} title="No readings yet">Use "Check the forecast now".</EmptyState>}
+          </CardContent>
+        </Card>
+      )}
       {(h || offline) && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
           <Card className="gap-2 py-4">
@@ -195,133 +331,6 @@ export default function WeatherPage() {
           )}
         </div>
       )}
-      {h && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
-            </CardTitle>
-            <CardDescription>
-              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 12} °C</span>. Dashed: outdoors.</span>
-            </CardDescription>
-          </CardHeader>
-          {/* The chart's ticks and labels are the forecast's values: data. */}
-          <CardContent data-user-content>
-            {h.readings.length ? <ForecastChart h={h} /> : <EmptyState icon={CloudRain} title="No readings yet">Use "Check the forecast now".</EmptyState>}
-          </CardContent>
-        </Card>
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Droplets className="size-5" aria-hidden /> Damp spells
-          </CardTitle>
-          {rule && <CardDescription data-user-content>{rule.text}</CardDescription>}
-          {(h?.basis ?? board.data?.humidity?.basis) && <CardDescription data-user-content data-basis>{h?.basis ?? board.data?.humidity?.basis}</CardDescription>}
-          {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
-            <CardDescription key={m.key} data-user-content data-measured>
-              Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
-            </CardDescription>
-          ))}
-          {(h?.outdoor ?? board.data?.humidity?.outdoor) && <CardDescription data-user-content>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</CardDescription>}
-        </CardHeader>
-        <CardContent>
-          {board.loading && !board.data && !h ? (
-            <TableSkeleton rows={4} what="the damp spells" />
-          ) : spells.length === 0 ? (
-            <EmptyState icon={ShieldCheck} title="No damp spell in the forecast">
-              No {rule?.minHours ?? 3} hours in a row at {threshold}% or more inside.
-            </EmptyState>
-          ) : (
-            <Table aria-label="Damp spells" data-user-content>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>From</TableHead>
-                  <TableHead>Until</TableHead>
-                  <TableHead className="text-right">Hours</TableHead>
-                  <TableHead className="text-right">Est. peak</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {spells.map((s) => (
-                  <TableRow key={s.start}>
-                    <TableCell>{hour(s.start)}</TableCell>
-                    <TableCell>{hour(hourAfter(s.end))}</TableCell>
-                    <TableCell className="text-right">{s.hours}</TableCell>
-                    <TableCell className="text-right">
-                      {s.peak >= 80 ? (
-                        <Badge variant="destructive" data-status>
-                          <Droplets aria-hidden /> {s.peak}%
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary">{s.peak}%</Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-        {!offline && (
-          <CardContent className="grid gap-3 border-t pt-6">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>{zones.data?.feed?.state === "yours" ? "Zone sensors: your readings" : zones.data?.feed?.state === "mixed" ? "Zone sensors: yours and sample" : "Sample zone sensors"}</span>
-            </h3>
-            {zones.data && (
-              <p className="text-muted-foreground" data-user-content>
-                {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
-                {zones.data.text}
-              </p>
-            )}
-            {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
-            {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
-            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Your zone sensors have sent nothing yet.</EmptyState>}
-            {zones.data && zones.data.zones.length > 0 && (
-              <Table aria-label="Sample humidity readings by zone" data-user-content>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Zone</TableHead>
-                    <TableHead className="text-right">Last</TableHead>
-                    <TableHead className="text-right">Damp hours</TableHead>
-                    <TableHead>Damp spells</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {zones.data.zones.map((z) => (
-                    <TableRow key={z.zoneId}>
-                      <TableCell>
-                        {z.name}
-                        <span className="text-muted-foreground block text-sm">{z.stores}</span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {z.last.rh}%{z.last.tempC != null && <span className="text-muted-foreground block text-sm">{z.last.tempC} °C</span>}
-                      </TableCell>
-                      <TableCell className="text-right">{z.hoursDamp}</TableCell>
-                      <TableCell className="whitespace-normal">
-                        {z.spells.length === 0 ? (
-                          <span className="text-muted-foreground">none</span>
-                        ) : z.storage ? (
-                          z.spells.map((s) => (
-                            <span key={s.start} className="block">
-                              <Badge variant={s.peak >= 80 ? "destructive" : "secondary"} data-status>
-                                <Droplets aria-hidden /> {s.peak}%
-                              </Badge>{" "}
-                              {s.text}
-                            </span>
-                          ))
-                        ) : (
-                          `${count(z.spells.length, "spell")}, doors open for receiving. ${z.spells[z.spells.length - 1].text}`
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        )}
-      </Card>
       {!offline && (
         <Card>
           <CardHeader>

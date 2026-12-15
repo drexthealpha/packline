@@ -461,7 +461,10 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //      fewer and its sentence (the first line under Details) 10 or fewer, the rest under
 //      Details (closed); an issue row shows a title of 12 words or fewer, the rest under
 //      Details (reviews of 15 Dec 2026: "the text is dense", "long for a glance"); no line
-//      under a card's Details lists three chances or more (a chance by day is a table)
+//      under a card's Details lists three chances or more (a chance by day is a table);
+//      an opened Details shows at most 2 sentences of 18 words or fewer, everything else
+//      one more click away under "More about this" (closed); below 640 px the first card
+//      takes at most half the screen's height, so the plan is scanned, not read
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
@@ -540,9 +543,32 @@ async function screenChecks(page, where, state) {
       const n = (el.textContent?.match(/\d+%( likely)? (by|in today|today)\b/g) ?? []).length
       if (n >= 3) out.push(`Details line with ${n} chances by day: "${el.textContent.trim().slice(0, 60)}"`)
     }
+    // An opened Details: two short sentences at most; the rest under a closed "More about this".
+    const U = window.__ux
+    const words = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,:%$-]*/gu) ?? []).length
+    for (const box of document.querySelectorAll("[data-action-card] details[data-card-details][open]")) {
+      const name = box.closest("[data-action-card]")?.getAttribute("data-card-kind")
+      const shown = [...box.querySelectorAll(":scope p, :scope li")].filter((el) => U.visible(el) && !el.closest("[data-card-more]"))
+      const sentences = shown.flatMap((el) => el.textContent.trim().split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean))
+      if (sentences.length > 2) out.push(`${name} card: Details opens with ${sentences.length} sentences (want 2 or fewer)`)
+      for (const t of sentences) if (words(t) > 18) out.push(`${name} card: Details sentence of ${words(t)} words: "${t.slice(0, 50)}"`)
+      for (const m of box.querySelectorAll("details[data-card-more][open]")) out.push(`${name} card: "More about this" is open before a click`)
+      if (shown.some((el) => el.querySelector("table")) || [...box.querySelectorAll("table")].some((t) => U.visible(t) && !t.closest("[data-card-more]")))
+        out.push(`${name} card: a table outside "More about this"`)
+    }
     return out
   })
   for (const s of shut) await s.click({ timeout: 1000 }).catch(() => {})
+  if (shut.length) await page.waitForTimeout(150)
+  // On a phone the first card is compact: at most half the screen, Details closed.
+  const tall = await page.evaluate(() => {
+    if (window.innerWidth >= 640 || document.querySelector("[role=dialog]")) return null
+    const c = document.querySelector("[data-action-card]")
+    if (!c || c.querySelector("details[open]")) return null
+    const h = c.getBoundingClientRect().height
+    return h > window.innerHeight / 2 ? `first card is ${Math.round(h)} px tall on a ${window.innerHeight} px screen (want half or less)` : null
+  })
+  if (tall) many.push(tall)
   check("S6", "Plan cards: one number and a short line; issue rows: a short title; the rest under Details", where, [...d.dense, ...many])
 }
 

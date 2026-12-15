@@ -35,7 +35,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
     <Tabs defaultValue="pos" className="gap-3">
       <TabsList className="w-full">
         <TabsTrigger value="pos">
-          <FileText aria-hidden /> POs owed <Badge variant="secondary" data-user-content>{d.openPOs.length}</Badge>
+          <FileText aria-hidden /> Orders still to ship <Badge variant="secondary" data-user-content>{d.openPOs.length}</Badge>
         </TabsTrigger>
         <TabsTrigger value="late">
           <ClockAlert aria-hidden /> Late <Badge variant="secondary" data-user-content>{d.late.length}</Badge>
@@ -72,7 +72,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
           </p>
         )}
         {d.openPOs.length === 0 ? (
-          <EmptyState icon={PackageCheck} title="No POs owed">
+          <EmptyState icon={PackageCheck} title="No orders still to ship">
             Everything ordered from {s.name} has shipped.
           </EmptyState>
         ) : (
@@ -187,7 +187,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                   <Stat label="OTIF, requested date" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
                   {supplier.otifCommittedPct != null && <Stat label="OTIF, committed date" value={pct(supplier.otifCommittedPct)} />}
                   <Stat label="PO lines due" value={supplier.linesDue != null ? `${supplier.linesOtif} of ${supplier.linesDue} in` : "none"} />
-                  <Stat label={`POs owed by ${weekEnd(b?.asof ?? TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
+                  <Stat label={`Orders to ship by ${weekEnd(b?.asof ?? TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>
                 {detail.error && <ErrorState error={detail.error} onRetry={detail.reload} />}
                 {!d && !detail.error && <TableSkeleton rows={6} what={`${supplier.name}'s POs`} />}

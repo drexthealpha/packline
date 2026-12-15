@@ -32,7 +32,7 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: S
   const n = due?.length ?? s.openPOsDueSoon
   const left = due ? due.reduce((t, p) => t + (p.unitsLeft ?? 0), 0) : s.unitsOwedSoon ?? 0
   const part = due ? due.filter((p) => p.partShipped).length : s.partShippedDueSoon ?? 0
-  if (n) lines.push(`Confirm a ship date for ${n === 1 ? "the PO" : `each of the ${n} POs`} owed by ${by}: ${count(left, "unit")} still to ship${part ? `, ${part} of them part-shipped balances` : ""}.`)
+  if (n) lines.push(`Confirm a ship date for ${n === 1 ? "the PO" : `each of the ${n} POs`} due by ${by}: ${count(left, "unit")} still to ship${part ? `, ${part} of them part-shipped balances` : ""}.`)
   // Oldest first, by PO and carrier (as the plan's overdue line names them): what they know it by.
   // The PO and tracking numbers of each are in the answer list below, not in the points.
   if (d?.overdueInTransit.length) lines.push(`${count(d.overdueInTransit.length, "shipment")} on the way and past the PO date, the oldest ${count(Math.max(...d.overdueInTransit.map((t) => t.daysLate)), "day")} late.`)
@@ -172,7 +172,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
         {supplier.openPOsDueSoon > 0 && (
           <section aria-labelledby={`${id}-pos`} className="grid gap-2">
             <h3 id={`${id}-pos`} className="flex items-center gap-2 font-semibold">
-              <FileText className="size-5" aria-hidden /> POs owed by {by}
+              <FileText className="size-5" aria-hidden /> Orders to ship by {by}
             </h3>
             {due ? (
               <ul className="grid gap-2" data-user-content>

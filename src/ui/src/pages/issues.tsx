@@ -239,7 +239,7 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             {row.original.lots && (
               <details className="group">
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
-                  {row.original.kind === "kpi" ? "Mark-down order" : "Pick order"}: {count(row.original.lots.length, "lot")}
+                  {row.original.kind === "kpi" ? "Mark down in this order" : "Pick in this order"}: {count(row.original.lots.length, "lot")}
                 </summary>
                 <ol className="grid list-decimal gap-1 pl-6">
                   {row.original.lots.map((i) => (

@@ -248,7 +248,34 @@ def plan_cards(items, ctx):
         sup["details"] = [d for d in sup["details"] if d]
     for c in cards:
         c["figure"] = card_figure(c, ctx)
+        c["brief"] = card_brief(c)
     return cards
+
+
+BRIEF_WORDS = 18
+
+
+def card_brief(card):
+    """What a card's Details opens with: at most two short sentences, the ones Sam needs to act.
+    Everything else (the rule, the counts, the options, the chances by day) is one more click
+    away, under "More", or on the page the card's button opens."""
+    k, d = card["kind"], card["details"]
+    first = [split_first(x)[0] for x in d if x and not x.startswith("- ")]
+    out = []
+    if k == "expiring":
+        out = [next((x for x in d if x.startswith("This week: ")), None), split_first(card.get("rule") or "")[0]]
+    elif k == "damp":
+        peak = next((x for x in d if x.startswith("Up to about ")), "")
+        out = [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
+    elif k == "suppliers":
+        then = [l["name"] for l in card.get("lines") or ()][1:]
+        out = [first[0] if first else None,
+               ("Then " + " and ".join(then) + ".") if then else None]
+    else:
+        out = first[:2]
+    out = [x for x in out if x]
+    # Short or not at all: a long sentence stays under More.
+    return [x for x in out if len(x.split()) <= BRIEF_WORDS][:2]
 
 
 def card_figure(card, ctx):
@@ -347,6 +374,7 @@ def calls_logged(b):
                     nextStep="Nothing left to call today; the overdue shipments are under Details.")
     card.update(details=details, callsLeft=len(left), figure=supplier_figure(left),
                 lines=[l for l in card["lines"] if l["supplierId"] in open_])
+    card["brief"] = card_brief(card)
     return b
 
 

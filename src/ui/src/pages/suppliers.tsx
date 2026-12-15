@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { TERMS, logged, money, pct, units } from "@/lib/format"
+import { TERMS, TODAY, logged, money, pct, units, weekEnd } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -89,7 +89,7 @@ export default function SuppliersPage() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="secondary" data-status>
-                    <PhoneCall aria-hidden /> Called
+                    <PhoneCall aria-hidden /> {row.original.asked && (row.original.answered ?? 0) >= row.original.asked ? `Called: all ${row.original.asked} answered` : "Called"}
                   </Badge>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -134,14 +134,14 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "POs owed", className: "text-right" },
-        header: ({ column }) => <SortHeader column={column} title="POs owed" align="right" />,
+        meta: { label: "Still to ship", className: "text-right whitespace-normal" },
+        header: ({ column }) => <SortHeader column={column} title="Still to ship" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge variant="outline" data-status className="border-warning/40 bg-warning/15 text-warning">
-                  <CalendarClock aria-hidden /> {row.original.openPOsDueSoon}
+                  <CalendarClock aria-hidden /> {row.original.openPOsDueSoon} {row.original.openPOsDueSoon === 1 ? "order" : "orders"}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent>
@@ -150,7 +150,7 @@ export default function SuppliersPage() {
               </TooltipContent>
             </Tooltip>
           ) : (
-            <span className="text-muted-foreground">0</span>
+            <span className="text-muted-foreground">None</span>
           ),
       },
       {
@@ -211,6 +211,7 @@ export default function SuppliersPage() {
                 {TERMS.otif}
                 <span className="max-sm:hidden"> {TERMS.bands}{b.suppliers[0]?.otifSource?.startsWith("SCO") ? " As SCO's KPI SupplierOTIF counts it." : ""}</span>
               </CardDescription>
+
               {/* The standing and call rules in full, folded: the table says the result. */}
               <details className="text-muted-foreground" data-score-rule>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How OTIF and standings work</summary>
@@ -251,6 +252,11 @@ export default function SuppliersPage() {
                   </Select>
                 }
               />
+              {/* What the "Still to ship" column counts, next to the table: a call answers the
+                  questions, the orders still have to come. */}
+              <p className="text-muted-foreground mt-3" data-legend-ship>
+                Still to ship: orders due by {weekEnd(b.asof ?? TODAY)}. A logged call gives each a date; the goods still have to come.
+              </p>
             </CardContent>
           </Card>
           <OtifChart suppliers={b.suppliers} />

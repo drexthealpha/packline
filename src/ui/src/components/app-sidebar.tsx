@@ -87,7 +87,6 @@ export function AppSidebar() {
                 <div className="grid min-w-0 flex-1 text-left leading-snug">
                   <span className="font-semibold">Packline</span>
                   <span className="text-muted-foreground">CrunchCo Distribution Center</span>
-                  <span className="text-muted-foreground">LOC-WARE-001</span>
                 </div>
               </NavLink>
             </SidebarMenuButton>

@@ -43,7 +43,7 @@ const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; li
   chase: { icon: Truck, label: "Overdue shipments", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
   call: { icon: Phone, label: "Call a supplier", tone: "text-warning bg-warning/15", link: (r) => `/suppliers/${r}`, go: "Open the supplier" },
   pull: { icon: Trash2, label: "Pull expired stock", tone: "text-destructive bg-destructive/10", link: () => "/lots", go: "See the lots" },
-  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "Mark-down order" },
+  expiring: { icon: Hourglass, label: "Expiring soon", tone: "text-warning bg-warning/15", link: () => "/issues", go: "See the lots to mark down" },
   late: { icon: Clock, label: "Late store orders", tone: "text-warning bg-warning/15", link: () => "/orders", go: "See the orders" },
   damp: { icon: Droplets, label: "Damp air coming", tone: "text-chart-4 bg-chart-4/15", link: () => "/weather", go: "See the forecast" },
   suppliers: { icon: Phone, label: "Supplier calls", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
@@ -114,7 +114,7 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
 /** Where a card's main button goes: a short part's card to the supplier sheet of the overdue
  * shipment or PO to chase (else the item's lots); the supplier card to the first supplier
  * to call, whose sheet starts with what to ask. In a preview the mark-down card opens the
- * lots: the mark-down order on the Issues page is today's SCO issues. */
+ * lots: this week's lots to mark down are a row of today's SCO issues on the Issues page. */
 /** A card's Details lines as blocks: a line starting "- " is a list item, and items in a row
  * form one short list (the server writes the counts behind a chance or the options that way). */
 function detailBlocks(lines: string[]): (string | string[])[] {
@@ -129,6 +129,9 @@ function detailBlocks(lines: string[]): (string | string[])[] {
 
 function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go: string } | undefined {
   if (preview && card.kind === "expiring") return { to: "/lots", go: "See the lots" }
+  // The mark-down card opens Issues, where this week's lots are one row, soonest expiry first.
+  const week = b.expiring?.summary?.weeks?.[0]?.lots
+  if (card.kind === "expiring" && week) return { to: "/issues", go: `See the ${week} lots` }
   if (card.kind === "suppliers" && card.lines[0]) return { to: `/suppliers/${card.lines[0].supplierId}`, go: "Open the first call" }
   if (card.kind !== "short") return undefined
   const c = b.week.atRisk.find((r) => r.productId === card.ref)?.cover.find((x) => x.overdue)
@@ -147,14 +150,21 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
   const more = !!card.figure || !!card.rule || card.details.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
   // The details are drawn only while open, so a closed card holds no hidden links.
   const [open, setOpen] = React.useState(false)
+  const [moreOpen, setMoreOpen] = React.useState(false)
+  // Details opens with two short sentences at most; the rest is under "More about this".
+  const brief = card.brief ?? []
+  const rest = card.details.filter((d) => !brief.includes(d))
+  const hasMore = !!card.figure || !!card.rule || rest.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
   const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
-    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind} data-headline={card.headline}>
+    <Card className={cn("gap-2 py-3 sm:gap-3 sm:py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind} data-headline={card.headline}>
       <CardHeader className="px-4">
         {/* On a phone the sentence runs under the icon, across the whole card. */}
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:items-start">
-          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg sm:row-span-2", k.tone)}>
+        {/* On a phone the face is compact (screen check S6: half the screen at most): no icon
+            box, so the label, owner and severity share one line above the number. */}
+        <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg max-sm:hidden sm:row-span-2", k.tone)}>
             <k.icon className="size-5" aria-hidden />
           </div>
           <div className="contents">
@@ -173,11 +183,11 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
               )}
             </CardDescription>
             {/* One number and a few words; the sentence and its cause are under Details. */}
-            <CardTitle className="col-span-2 flex flex-wrap items-baseline gap-x-2 leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content data-figure>
+            <CardTitle className="flex flex-wrap items-baseline gap-x-2 leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content data-figure>
               {card.figure ? (
                 <>
-                  <span className="text-3xl font-semibold tabular-nums">{card.figure.value}</span>{" "}
-                  <span className="text-lg">{card.figure.label}</span>
+                  <span className="text-2xl font-semibold tabular-nums sm:text-3xl">{card.figure.value}</span>{" "}
+                  <span className="text-base sm:text-lg">{card.figure.label}</span>
                 </>
               ) : (
                 <span className="text-lg">{card.headline}</span>
@@ -197,10 +207,19 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
           <details className="group" data-card-details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
             {open && (
-            <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content>
+            <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content data-card-brief>
+              {/* Two short sentences at most (board.card_brief); the rest one more click away. */}
+              {brief.map((t) => (
+                <p key={t}>{t}</p>
+              ))}
+              {hasMore && (
+                <details className="group/more" data-card-more open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                  <summary className="text-foreground inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">More about this</summary>
+                  {moreOpen && (
+                  <div className="grid gap-2">
               {card.figure && <p className="text-foreground" data-card-headline>{card.headline}</p>}
               {card.rule && <p data-card-rule>{card.rule}</p>}
-              {detailBlocks(card.details).map((b) =>
+              {detailBlocks(rest).map((b) =>
                 typeof b === "string" ? (
                   <p key={b}>{b}</p>
                 ) : (
@@ -267,6 +286,10 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
               {/* The words a first-time reader may not know, in one line where they first appear. */}
               {card.kind === "suppliers" && <p data-legend>{TERMS.otif} {TERMS.bands}</p>}
               {card.kind === "damp" && <p data-legend>{TERMS.dewPoint}</p>}
+                  </div>
+                  )}
+                </details>
+              )}
             </div>
             )}
           </details>
