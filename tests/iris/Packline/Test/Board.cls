@@ -161,9 +161,12 @@ Method TestMarkDownSummaryMatchesSQL()
     // Dec), counted again here; the share of all stock is the second line under Details.
     set wunits = wk(0), wlots = wn(0)
     do $$$AssertEquals(wunits_"/"_wlots, "21721/17", "21,721 units in 17 lots with 1 to 7 days left")
-    // The face: this week's units to mark down; the first line under Details: the units that can't reach stores in time.
+    // The face and the headline GET /board gives: this week's units to mark down (one source);
+    // the rule under Details starts with the units that can't reach stores in time.
     do $$$AssertEquals(card.figure.value, $fnumber(wunits, ",", 0), "the face: this week's units")
-    do $$$AssertEquals(card.headline, $fnumber(units, ",", 0)_" units can't reach stores in time.")
+    do $$$AssertEquals(card.headline, $fnumber(wunits, ",", 0)_" units to mark down this week.", "the headline is the face")
+    set want = $fnumber(units, ",", 0)_" units can't reach stores in time."
+    do $$$AssertEquals($extract(card.rule, 1, $length(want)), want, "the rule starts with the units that can't reach stores")
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
     // Under the headline, its cause in one sentence: the stock's own dates, from the same SQL share.
@@ -375,6 +378,10 @@ Method TestDampLineTakesItsScoIssue()
     do $$$AssertEquals(item.status, status, "its status is the SCO issue's")
     set it = b.cards.%GetIterator()
     while it.%GetNext(, .c) { if c.kind = "damp" do $$$AssertEquals(c.severity, sev, "the card's severity is the SCO issue's") }
+    // The plan's order: High (severity 1, as in SCO) before the rest, card by card.
+    set it = b.cards.%GetIterator(), last = 0, order = ""
+    while it.%GetNext(, .c) { do $$$AssertTrue(c.severity >= last, "card "_c.kind_" after severity "_last) set last = c.severity, order = order_$lb(c.kind) }
+    do $$$AssertEquals($lg(order, 1), "expiring", "the mark-down card, High, comes first")
 }
 
 }
