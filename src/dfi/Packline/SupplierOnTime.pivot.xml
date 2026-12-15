@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-SupplierOnTime.pivot.DFI">
-<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="PO lines due: on time in full, missed and OTIF %" cubeName="PacklineSupplierOTIF" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="80">
-  <rowLevel spec="[supplier].[H1].[name].Members" text="Supplier"/>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="SupplierOnTime" folderName="Packline" title="PO lines due: on time in full, missed and OTIF %, worst supplier first" cubeName="PacklineSupplierOTIF" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="80">
+  <rowLevel spec="[supplier].[H1].[name].Members" text="Supplier" orderEnabled="true" orderExpression="[Measures].[otifPct]" orderDirection="BASC"/>
   <rowLevel spec="%LABEL([supplier].[All supplier],&quot;All suppliers&quot;)" text="All suppliers"/>
   <columnLevel spec="%LABEL([otif].[H1].[flag].&amp;[Yes],&quot;On time in full&quot;)" text="On time in full"/>
   <columnLevel spec="%LABEL([otif].[H1].[flag].&amp;[No],&quot;Missed&quot;)" text="Missed"/>

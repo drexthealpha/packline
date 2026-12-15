@@ -203,7 +203,8 @@ def main():
              ("Revenue", "Revenue booked", "$#,#", b["revenue"]["total"]),
              ("RevenueShipped", "Revenue shipped", "$#,#", b["revenue"]["shipped"])]
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
-                 "tiles": [{"name": n, "label": l, "format": f, "value": v} for n, l, f, v in tiles]}
+                 "tiles": [dict({"name": n, "label": l, "format": f, "value": v},
+                                **({"who": b["suppliers"][0]["name"]} if n == "WorstOTIF" else {})) for n, l, f, v in tiles]}
     out["settings"] = {"setPointC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
                        "day21Ships": False, "basketNearDated": False, "forecast": "recorded"}   # GET and POST /settings
 

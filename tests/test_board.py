@@ -571,12 +571,11 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     # 8 in today becomes 51% by Sat 12 Dec, the first day it is more likely in than not.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 4, "arrive": "2026-12-12",
-        "odds": "3 days overdue: 51% likely by Sat 12 Dec, 100% by Mon 14 Dec. Counted from the 8 "
-                "of the supplier's last 20 deliveries that were 3 days late or more, and all suppliers' deliveries that late."}
+        "odds": "3 days overdue: 51% likely by Sat 12 Dec, 100% by Mon 14 Dec."}
     # Later than any of its last 20: not counted on, and no day given.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 10, "arrive": None,
-        "odds": "10 days overdue, and none of the supplier's last 20 deliveries was that late, so it is not counted on."}
+        "odds": "10 days overdue: not counted on, as none of its last 20 deliveries ran this late."}
     assert forecast.supplier_forecast([("2026-12-01", 0)] * 4) is None
 
 

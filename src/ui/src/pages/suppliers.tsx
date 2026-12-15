@@ -2,10 +2,9 @@ import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { CalendarClock, ChartColumn, Filter, PanelRightOpen, PhoneCall, PhoneOutgoing, Truck } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
-import { useNavigate, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 
 import { StandingBadge, Tone, onTimeLevel } from "@/components/badges"
-import { CallDialog } from "@/components/call-dialog"
 import { DataTable, SortHeader } from "@/components/data-table"
 import { PageHeader } from "@/components/page-header"
 import { SupplierSheet } from "@/components/supplier-sheet"
@@ -60,6 +59,8 @@ export default function SuppliersPage() {
   const navigate = useNavigate()
   const [standing, setStanding] = React.useState("all")
   const open = b?.suppliers.find((s) => s.supplierId === id)
+  // /suppliers/:id/call: the call, in the supplier's sheet.
+  const calling = useLocation().pathname.endsWith("/call")
   // The plan's call list (board.CALL_RULE, callRank), in its order, less those called today.
   // Calls are for today, not in a preview.
   const preview = useAsOf()
@@ -169,14 +170,11 @@ export default function SuppliersPage() {
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => (
           <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            <CallDialog
-              supplier={row.original}
-              trigger={
-                <Button size="sm" variant="outline" aria-label={`Call ${row.original.name}`}>
-                  <PhoneOutgoing aria-hidden /> <span>Call</span>
-                </Button>
-              }
-            />
+            {!preview && (
+              <Button size="sm" variant="outline" aria-label={`Call ${row.original.name}`} onClick={() => navigate(`/suppliers/${row.original.supplierId}/call`)}>
+                <PhoneOutgoing aria-hidden /> <span>Call</span>
+              </Button>
+            )}
             <Button size="sm" variant="outline" aria-label={`Details of ${row.original.name}`} onClick={() => navigate(`/suppliers/${row.original.supplierId}`)}>
               <PanelRightOpen aria-hidden /> <span>Details</span>
             </Button>
@@ -184,7 +182,7 @@ export default function SuppliersPage() {
         ),
       },
     ],
-    [navigate],
+    [navigate, preview],
   )
 
   return (
@@ -194,14 +192,9 @@ export default function SuppliersPage() {
         <NextStep
           icon={PhoneOutgoing}
           action={
-            <CallDialog
-              supplier={toCall}
-              trigger={
-                <Button data-primary className="max-sm:w-full">
-                  <PhoneOutgoing aria-hidden /> Call <span data-user-content>{toCall.name}</span>
-                </Button>
-              }
-            />
+            <Button data-primary className="max-sm:w-full" onClick={() => navigate(`/suppliers/${toCall.supplierId}/call`)}>
+              <PhoneOutgoing aria-hidden /> Call <span data-user-content>{toCall.name}</span>
+            </Button>
           }
         >
           {/* Why, from the board's one call rule; the button names the supplier. */}
@@ -219,7 +212,7 @@ export default function SuppliersPage() {
               {/* What OTIF and the standing words mean, where they first appear. */}
               <CardDescription data-legend>
                 {TERMS.otif}
-                <span className="max-sm:hidden"> {TERMS.bands}{b.suppliers[0]?.otifSource?.startsWith("SCO") ? " As SCO's KPI SupplierOTIF counts it." : ""}</span>
+                <span className="max-sm:hidden"> {TERMS.bands}{b.suppliers[0]?.otifSource?.startsWith("SCO") ? " As SCO's supplier on-time KPI counts it." : ""}</span>
               </CardDescription>
 
               {/* The standing and call rules in full, folded: the table says the result. */}
@@ -274,7 +267,13 @@ export default function SuppliersPage() {
           <OtifChart suppliers={b.suppliers} />
         </>
       )}
-      <SupplierSheet supplier={open} onClose={() => navigate("/suppliers")} />
+      <SupplierSheet
+        supplier={open}
+        calling={calling}
+        onCall={() => open && navigate(`/suppliers/${open.supplierId}/call`)}
+        onBack={() => open && navigate(`/suppliers/${open.supplierId}`)}
+        onClose={() => navigate("/suppliers")}
+      />
     </div>
   )
 }

@@ -466,7 +466,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
   )
 }
 
-type BiTile = { name: string; label: string; format: string; value: number | null }
+type BiTile = { name: string; label: string; format: string; value: number | null; who?: string }
 
 /** The IRIS BI dashboard's "Warehouse today" numbers, read through IRIS BI from the same KPI
  * (GET /bi: Packline/Warehouse), so Sam sees them here without the dashboard's own sign-in. */
@@ -490,7 +490,10 @@ function BiTiles() {
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-x-4 gap-y-3 rounded-xl border p-4" data-user-content>
         {data.tiles.map((t) => (
           <div key={t.name} data-bi-tile={t.name}>
-            <dt className="text-muted-foreground" title={t.label.includes("OTIF") ? TERMS.otif : undefined}>{label(t)}</dt>
+            <dt className="text-muted-foreground" title={t.label.includes("OTIF") ? TERMS.otif : undefined}>
+              {label(t)}
+              {t.who ? `: ${t.who}` : ""}
+            </dt>
             <dd className="text-xl font-semibold tabular-nums">{value(t)}</dd>
           </div>
         ))}

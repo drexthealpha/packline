@@ -68,8 +68,12 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
   const { pathname } = useLocation()
   const page = pageFor(pathname)
   // Monday is "/": any other path under it is not a Monday leaf (the no-such-page screen).
-  const leaf = page.path === "/" || !knownPath(pathname) ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
+  const raw = page.path === "/" || !knownPath(pathname) ? "" : decodeURIComponent(pathname.slice(page.path.length + 1))
   const { loading, reload, data } = useBoard()
+  // A supplier or item by its name, not its id; the call on a supplier's sheet says so.
+  const [id, sub] = raw.split("/")
+  const named = page.path === "/suppliers" ? data?.suppliers.find((s) => s.supplierId === id)?.name : page.path === "/lots" ? data?.nextLots?.find((r) => r.productId === id)?.name : undefined
+  const leaf = raw ? `${named ?? id}${sub === "call" ? ": call" : ""}` : ""
   const inView = useAsOf() ?? data?.asof
   const { toggleSidebar } = useSidebar()
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)

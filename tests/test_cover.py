@@ -69,15 +69,14 @@ def test_an_overdue_arrival_lowers_the_chance():
     assert (p["inBy"], p["chance"], p["chanceByEnd"]) == ("2026-12-15", 100, 100)
     a = p["arrivals"][0]
     assert (a["chance"], a["daysOverdue"]) == (60, 2)
-    # One sentence that says what the counts are: past deliveries of the supplier, not open
-    # orders: one chance and its day, the range left to the table under Details.
-    assert a["odds"] == ("2 days overdue: 60% likely by Sun 13 Dec, 100% by Tue 15 Dec. Counted from the 5 of the "
-                         "supplier's last 20 deliveries that were 2 days late or more.")
+    # One short sentence: how late, one chance and its day. What the counts are (past
+    # deliveries of the supplier, not open orders) and the range go under Details.
+    assert a["odds"] == "2 days overdue: 60% likely by Sun 13 Dec, 100% by Tue 15 Dec."
     assert cover.basis(p) == ["That 100% is for all the shipments on the way together; each counts by how late its supplier's last 20 deliveries were:",
                               "- 150 from Zed (PO p1), 2 days overdue: this shipment alone is 60% likely by Sun 13 Dec"]
     # The chance by day is a small table under Details: "2 of 5" counts those past deliveries.
     assert cover.odds_tables(p) == [{"label": "150 from Zed (PO p1), 2 days overdue",
-                                     "basis": "Counted from the 5 of the supplier's last 20 deliveries that were 2 days late or more.",
+                                     "basis": "From the 5 of its last 20 deliveries that ran this late.",
                                      "rows": [{"day": "2026-12-11", "pct": 40, "low": 14, "high": 68, "came": 2, "of": 5},
                                               {"day": "2026-12-13", "pct": 60, "low": 32, "high": 86, "came": 3, "of": 5},
                                               {"day": "2026-12-15", "pct": 100, "low": None, "high": None, "came": 5, "of": 5}]}]
@@ -118,9 +117,7 @@ def test_candy_canes_on_real_data(data):
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]
     assert next(t for t in sheet if t["shipmentId"].startswith("d9882c88"))["odds"] == cocoa["odds"]
-    assert cocoa["odds"] == ("1 day overdue: 62% likely by Mon 14 Dec, 100% by Wed 16 Dec. Counted from the 5 of "
-                             "the supplier's last 20 deliveries that were 1 day late or more, evened out with all suppliers' deliveries "
-                             "that late, as 5 cases are few.")
+    assert cocoa["odds"] == "1 day overdue: 62% likely by Mon 14 Dec, 100% by Wed 16 Dec."
 
 
 def test_a_chance_from_few_cases_leans_on_all_suppliers_and_says_its_range():
@@ -132,7 +129,7 @@ def test_a_chance_from_few_cases_leans_on_all_suppliers_and_says_its_range():
     pool = {"record": sorted([0] * 80 + [1] * 6 + [2] * 5 + [3] * 5 + [4] * 4), "weight": 3.0}
     few = forecast.overdue_odds({"deliveries": 20, "record": [0] * 15 + [1, 1, 3, 5, 5], "pool": pool}, 1, "2026-12-11")
     assert few["short"] == "67% likely by Sun 13 Dec" and few["rough"]
-    assert few["basis"].endswith("evened out with all suppliers' deliveries that late, as 5 cases are few.")
+    assert few["basis"] == "From the 5 of its last 20 deliveries that ran this late; few, so all suppliers' count too."
     assert few["rows"][0] == {"day": "2026-12-11", "pct": 36, "low": 15, "high": 59, "came": 2, "of": 5}
     many = forecast.overdue_odds({"deliveries": 20, "record": [0] * 10 + [1] * 6 + [3, 3, 5, 5], "pool": pool}, 1, "2026-12-11")
     assert many["short"] == "53% likely in today" and not many["rough"]

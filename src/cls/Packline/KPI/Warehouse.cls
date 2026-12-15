@@ -14,6 +14,7 @@ XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 <property name="LateStoreOrders" displayName="Late store orders" format="#"/>
 <property name="PartsShort" displayName="Parts short this week" format="#"/>
 <property name="WorstOTIF" displayName="Worst supplier OTIF %" format="#.#"/>
+<property name="WorstSupplier" displayName="Worst supplier"/>
 <property name="Revenue" displayName="Revenue booked" format="$#,#"/>
 <property name="RevenueShipped" displayName="Revenue shipped" format="$#,#"/>
 </kpi>
@@ -32,7 +33,9 @@ Method %OnLoadKPI() As %Status
     set ..%data(1, "PctExpired") = b.expiring.pctExpired
     set ..%data(1, "LateStoreOrders") = b.lateSalesOrders.count
     set ..%data(1, "PartsShort") = b.week.short.%Size()
+    // The board lists the suppliers worst on time first: the tile names the supplier too.
     set ..%data(1, "WorstOTIF") = $select(b.suppliers.%Size():b.suppliers.%Get(0).otifPct, 1:"")
+    set ..%data(1, "WorstSupplier") = $select(b.suppliers.%Size():b.suppliers.%Get(0).name, 1:"")
     set ..%data(1, "Revenue") = b.revenue.total
     set ..%data(1, "RevenueShipped") = b.revenue.shipped
     quit $$$OK

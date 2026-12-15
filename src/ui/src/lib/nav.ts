@@ -22,7 +22,7 @@ export function pageFor(pathname: string) {
 
 /** A path one of the routes in App.tsx answers; anything else is the no-such-page screen. */
 export function knownPath(pathname: string) {
-  return /^\/(?:(?:suppliers|lots)(?:\/[^/]+)?|weather|orders|issues|settings|it)?$/.test(pathname)
+  return /^\/(?:suppliers(?:\/[^/]+(?:\/call)?)?|lots(?:\/[^/]+)?|weather|orders|issues|settings|it)?$/.test(pathname)
 }
 
 /** The tab title and the last crumb: the page's title, or "No such page". */

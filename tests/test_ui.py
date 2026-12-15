@@ -40,7 +40,11 @@ def test_every_installed_component_is_used():
     used = "\n".join(open(p, encoding="utf-8").read() for p in _app_files())
     kit = sorted(n[:-4] for n in os.listdir(KIT) if n.endswith(".tsx"))
     assert len(kit) >= 20
-    unused = [n for n in kit if f'"@/components/ui/{n}"' not in used]
+    # A kit part another kit part builds on counts as used (the command menu's window is the
+    # kit's dialog).
+    inner = {n: open(os.path.join(KIT, n + ".tsx"), encoding="utf-8").read() for n in kit}
+    unused = [n for n in kit if f'"@/components/ui/{n}"' not in used
+              and not any(f'"@/components/ui/{n}"' in inner[m] and f'"@/components/ui/{m}"' in used for m in kit if m != n)]
     assert not unused, f"installed but no page imports them: {unused}"
 
 
@@ -148,9 +152,10 @@ def test_supplier_card_and_menu_share_one_call_count(data):
 
 
 def test_bi_dashboard_sizes_the_score_rows_to_their_content():
-    """The IRIS BI dashboard's two score rows (one line of numbers each) take 3 of 20 grid rows,
-    so they hold no empty grey band at 1280 and 1366 px; the tables and charts share the rest,
-    and every column of widgets fills the grid exactly."""
+    """The IRIS BI dashboard's two score rows at the top (one line of numbers each) take 3 of
+    20 grid rows, and the revenue totals over the basket table 2, so they hold no empty grey
+    band at 1280 and 1366 px; the tables and charts share the rest, and every column of
+    widgets fills the grid exactly."""
     import re
     xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
     rows = int(re.search(r'gridRows="(\d+)"', xml).group(1))
@@ -158,8 +163,8 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
          for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 20
-    assert all(span == 3 for t, row, span in w.values() if t == "scoreCardWidget")
-    for col in (("Today", "Suppliers", "Humidity"), ("Orders", "Revenue", "DampHours")):
+    assert all(span == (2 if name == "RevenueTotal" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
+    for col in (("Today", "Suppliers", "Humidity"), ("Orders", "RevenueTotal", "Revenue", "DampHours")):
         at = 0
         for name in col:
             assert w[name][1] == at, name
@@ -190,7 +195,7 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         assert "{hidden:true,_type:'chartLegend'}" in body, name
         assert re.search(r"seriesColorsOverride:'#(1f744f|c66c00)'", body), name
     assert (seen, len(charts)) == (2, 4)
-    assert xml.count("_type:'scoreCard'") == 2
+    assert xml.count("_type:'scoreCard'") == 3
 
 
 def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
@@ -204,6 +209,8 @@ def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
     cols = re.findall(r'<columnLevel spec="[^"]*" text="([^"]+)"', xml)
     assert cols == ["On time in full", "Missed", "Total", "OTIF %"]
     assert "[Measures].[otifPct]" in xml and "[supplier].[All supplier]" in xml
+    # Worst supplier first: the rows sorted by OTIF %, lowest at the top.
+    assert 'orderEnabled="true" orderExpression="[Measures].[otifPct]" orderDirection="BASC"' in xml
     kpi = json.load(open(os.path.join(ROOT, "kpi", "SupplierOTIF.json")))["deepseeKpiSpec"]
     assert kpi["kpiMeasure"] == "otifPct" and kpi["kpiConditions"] == ["[due].[H1].[flag].&[Yes]"]
 

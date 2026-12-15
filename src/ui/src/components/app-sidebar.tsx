@@ -19,7 +19,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { SettingsSheet } from "@/components/settings-sheet"
-import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
 import { BI_DASHBOARD, callsLeft, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { IT_PAGE, PAGES, knownPath, pageFor } from "@/lib/nav"
 import { TODAY, day } from "@/lib/format"
@@ -42,15 +42,27 @@ function useCounts(): Record<string, number | undefined> {
   }
 }
 
-/** Today, or another day to preview (?asof=): its numbers only; actions stay with today. */
-function AsOfControl() {
+/** Today, as a plain line: not a control, so a stray tap cannot move it. While another day is
+ * previewed (chosen in Settings), it says so, with the way back to today. */
+function AsOfLine() {
   const chosen = useAsOf()
+  if (!chosen)
+    return (
+      <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
+        <div role="note" data-today>
+          <CalendarDays aria-hidden />
+          <span>Today: {day(TODAY)}</span>
+        </div>
+      </SidebarMenuButton>
+    )
   return (
-    <div className="grid gap-1 px-2 py-1">
-      <label htmlFor="asof" className="flex items-center gap-2 text-sm">
-        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Preview: ${day(chosen)}` : `Today: ${day(TODAY)}`}
-      </label>
-      <Input id="asof" type="date" value={chosen ?? TODAY} onChange={(e) => setAsOf(e.target.value || null)} className="h-12 w-full" />
+    <div className="grid gap-1 px-2 py-1" data-preview>
+      <p className="flex items-center gap-2 text-sm">
+        <CalendarDays className="size-4" aria-hidden /> Looking at {day(chosen)}: numbers only
+      </p>
+      <Button variant="outline" className="min-h-12 w-full" onClick={() => setAsOf(null)}>
+        Back to today, {day(TODAY)}
+      </Button>
     </div>
   )
 }
@@ -119,10 +131,10 @@ export function AppSidebar() {
             {loading && !data ? (
               <SidebarMenuSkeleton showIcon />
             ) : !offline ? (
-              <AsOfControl />
+              <AsOfLine />
             ) : (
               <SidebarMenuButton className="cursor-default hover:bg-transparent" asChild>
-                <div role="note">
+                <div role="note" data-today>
                   <CalendarDays aria-hidden />
                   <span>Today: {day(data?.asof)}</span>
                 </div>

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Save, Settings as SettingsIcon, TriangleAlert } from "lucide-react"
+import { CalendarDays, Save, Settings as SettingsIcon, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
 import { ErrorState, TableSkeleton } from "@/components/states"
@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
-import { refreshAll, saveSettings, useApi, type Settings } from "@/lib/api"
+import { refreshAll, saveSettings, setAsOf, useApi, type Settings } from "@/lib/api"
+import { TODAY, day } from "@/lib/format"
 
 /** The settings, stored in IRIS (^Packline): which forecast is used (live or the recorded
  * one), the chocolate room set point, the humidity inside that counts as damp, whether
@@ -83,12 +84,14 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           </SheetTitle>
           <SheetDescription>Which forecast to use, when the air counts as damp, and which lots can still ship.</SheetDescription>
         </SheetHeader>
+        {/* One scrolling column: the settings, then another day's numbers. */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
         {res.error && <ErrorState error={res.error} onRetry={res.reload} title="Could not load the settings" />}
         {/* Opened again, the form waits for the stored values: the last answer may be old, and
             a value typed before the fresh one arrived would be overwritten by it. */}
         {(res.loading || !res.data) && !res.error && <TableSkeleton rows={3} what="the settings" />}
         {res.data && !res.loading && (
-          <form onSubmit={(e) => void save(e)} className="grid gap-5 overflow-y-auto p-4" noValidate data-settings>
+          <form onSubmit={(e) => void save(e)} className="grid gap-5 p-4" noValidate data-settings>
             <div className="grid gap-2">
               <Label htmlFor="set-forecast">Weather forecast</Label>
               <Select value={forecast} onValueChange={setForecast}>
@@ -174,7 +177,39 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
             </SheetFooter>
           </form>
         )}
+        <AnotherDay onDone={() => onOpenChange(false)} />
+        </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** Another day's numbers, to look ahead or back: kept here, off Sam's daily path, and only
+ * applied with its own button, so a stray tap on a date cannot move "today". Nothing is
+ * saved or changed in SCO while another day is shown; the menu has the way back to today. */
+function AnotherDay({ onDone }: { onDone: () => void }) {
+  const [d, setD] = React.useState(TODAY)
+  return (
+    <form
+      className="grid gap-2 border-t p-4"
+      data-another-day
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return
+        setAsOf(d)
+        onDone()
+      }}
+    >
+      <Label htmlFor="another-day">Look at another day's numbers</Label>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <Input id="another-day" type="date" value={d} onChange={(e) => setD(e.target.value)} className="min-h-12" aria-describedby="another-day-help" />
+        <Button type="submit" variant="outline" className="min-h-12" disabled={d === TODAY || !d}>
+          <CalendarDays aria-hidden /> Show that day
+        </Button>
+      </div>
+      <p id="another-day-help" className="text-muted-foreground text-sm">
+        Today is {day(TODAY)}. Another day shows its numbers only; calls and ticks stay with today.
+      </p>
+    </form>
   )
 }

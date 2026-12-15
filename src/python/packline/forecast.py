@@ -205,8 +205,8 @@ def overdue_odds(f, days_overdue, asof):
     The counts are past deliveries, never open orders: "5" is how many of the supplier's last
     20 deliveries ran this late, "2" how many of those 5 had come by that day.
     {"steps": [(day, chance)], "atLeast", "short" (the first day, one line for a card),
-    "text" (one sentence: the plan's Details and the supplier's sheet), "basis" (what the
-    counts are), "rows" ([{"day", "pct", "low", "high", "came", "of"}], the small table under
+    "text" (the days overdue and the chances, one short sentence: the plan's Details and the
+    supplier's sheet), "basis" (what the counts are, one short line under Details), "rows" ([{"day", "pct", "low", "high", "came", "of"}], the small table under
     Details)}, or None without a forecast."""
     if not f or "record" not in f:
         return None
@@ -219,8 +219,7 @@ def overdue_odds(f, days_overdue, asof):
     others = [d for d in (pl.get("record") or []) if d >= n] if w else []
     if not later and not others:
         return {"steps": [], "atLeast": 0, "short": "not counted on", "rows": [], "basis": None,
-                "text": (f"{plain.count(n, 'day')} overdue, and none of the supplier's last {last} "
-                         f"was that late, so it is not counted on.")}
+                "text": f"{plain.count(n, 'day')} overdue: not counted on, as none of its last {last} ran this late."}
     steps, rows = [], []
     for d in sorted(set(later) | set(others)):
         came = sum(1 for x in later if x <= d)
@@ -243,19 +242,18 @@ def overdue_odds(f, days_overdue, asof):
         said += f", {int(100 * end[1] + 1e-9)}% {when(end[0])}"
     rough = total < ROUGH_BELOW
     late = plain.count(n, 'day')
+    # What the chance is counted from, in one short line (under Details, not on the card).
     if not total:
-        basis = (f"None of the supplier's last {last} was {late} late or more, so it is counted from all "
-                 f"suppliers' deliveries that late.")
+        basis = f"None of its last {last} ran this late, so all suppliers' deliveries that late count."
     else:
-        them = f"the {total} of the supplier's last {last} that were" if total > 1 else f"the 1 of the supplier's last {last} that was"
-        basis = f"Counted from {them} {late} late or more" + (
-            f", evened out with all suppliers' deliveries that late, as {plain.count(total, 'case')} {'is' if total == 1 else 'are'} few." if rough and others
-            else ", and all suppliers' deliveries that late." if others else ".")
+        basis = f"From the {total} of its last {last} that ran this late" + (
+            "; few, so all suppliers' count too." if rough and others
+            else ", and all suppliers'." if others else ".")
     # One plain line for Sam: the chance and the day. The range each chance could be in stays
     # in the small table under Details (rows: low, high), as a forecast gives one chance a day.
     short = f"{int(100 * key[1] + 1e-9)}% likely {when(key[0])}"
     return {"steps": steps, "atLeast": total, "short": short, "rough": rough,
-            "basis": basis, "text": f"{late} overdue: {said}. {basis}", "rows": rows}
+            "basis": basis, "text": f"{late} overdue: {said}.", "rows": rows}
 
 
 def po_forecast(po, f, asof):

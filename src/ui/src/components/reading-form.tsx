@@ -1,8 +1,7 @@
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Droplets, Save, TriangleAlert } from "lucide-react"
+import { CircleCheck, Droplets, Save, TriangleAlert } from "lucide-react"
 import { useForm } from "react-hook-form"
-import { toast } from "sonner"
 import { z } from "zod"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -55,11 +54,15 @@ export function ReadingForm({ now, threshold, onSaved }: { now: string; threshol
   })
   const [busy, setBusy] = React.useState(false)
   const [failed, setFailed] = React.useState<string | null>(null)
+  // What was saved, said under the form in the page's own flow: a message that floats over
+  // the page would cover the form's fields and its button.
+  const [saved, setSaved] = React.useState<{ title: string; text: string } | null>(null)
   const rh = Number(form.watch("humidity").replace(",", "."))
 
   const onSubmit = async (v: ReadingValues) => {
     setBusy(true)
     setFailed(null)
+    setSaved(null)
     const zone = ZONE_CHOICES.find((z) => z.id === v.zone)?.name ?? v.zone
     const body = {
       zone: v.zone,
@@ -83,8 +86,9 @@ export function ReadingForm({ now, threshold, onSaved }: { now: string; threshol
     } catch {
       checked = false
     }
-    toast.success(`Saved: ${zone}, ${Math.round(body.humidity)}% at ${hour(v.time)}`, {
-      description: !checked
+    setSaved({
+      title: `Saved: ${zone}, ${Math.round(body.humidity)}% at ${hour(v.time)}.`,
+      text: !checked
         ? "It counts instead of the estimate for that hour. The damp-air check could not run now; it runs every hour."
         : raised
           ? `It counts instead of the estimate for that hour. ${count(raised, "damp-air issue")} raised in SCO.`
@@ -172,6 +176,16 @@ export function ReadingForm({ now, threshold, onSaved }: { now: string; threshol
           <Droplets className="mt-0.5 size-5 shrink-0" aria-hidden /> Damp: three such hours in a row raise an SCO issue for the zone.
         </p>
       )}
+      <div role="status" aria-live="polite">
+        {saved && (
+          <p className="text-success flex items-start gap-2" data-reading-saved>
+            <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden />
+            <span>
+              <span className="font-medium">{saved.title}</span> <span className="text-foreground">{saved.text}</span>
+            </span>
+          </p>
+        )}
+      </div>
       {failed && (
         <Alert variant="destructive" role="alert">
           <TriangleAlert />

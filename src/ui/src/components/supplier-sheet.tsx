@@ -2,7 +2,7 @@ import { CalendarClock, ClockAlert, FileText, PackageCheck, PhoneOutgoing, Trend
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
 import { StandingBadge, Tone, onTimeLevel, type Level } from "@/components/badges"
-import { CallDialog, ChaseList, poLines } from "@/components/call-dialog"
+import { CallPanel, ChaseList, poLines } from "@/components/call-panel"
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -159,7 +159,8 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
   )
 }
 
-export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | undefined; onClose: () => void }) {
+/** The supplier's sheet: its details, or (calling: true) the call itself in the same sheet. */
+export function SupplierSheet({ supplier, calling, onCall, onBack, onClose }: { supplier: Supplier | undefined; calling?: boolean; onCall: () => void; onBack: () => void; onClose: () => void }) {
   const asof = useAsOf()
   const { data: b } = useBoard()
   const detail = useApi<SupplierDetail>(supplier ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
@@ -167,7 +168,8 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
   return (
     <Sheet open={!!supplier} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-xl">
-        {supplier && (
+        {supplier && calling && !asof && <CallPanel supplier={supplier} detail={d} onBack={onBack} onLogged={onClose} />}
+        {supplier && !(calling && !asof) && (
           <>
             <SheetHeader className="border-b">
               <SheetTitle className="flex items-center gap-2 pr-28 text-xl">
@@ -194,17 +196,13 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                 {d && <Detail s={supplier} d={d} />}
               </div>
             </ScrollArea>
-            {!asof && <SheetFooter className="border-t sm:flex-row sm:justify-end">
-              <CallDialog
-                supplier={supplier}
-                detail={d}
-                trigger={
-                  <Button className="max-sm:w-full">
-                    <PhoneOutgoing aria-hidden /> Call <span data-user-content>{supplier.name}</span>
-                  </Button>
-                }
-              />
-            </SheetFooter>}
+            {!asof && (
+              <SheetFooter className="border-t sm:flex-row sm:justify-end">
+                <Button className="max-sm:w-full" onClick={onCall}>
+                  <PhoneOutgoing aria-hidden /> Call <span data-user-content>{supplier.name}</span>
+                </Button>
+              </SheetFooter>
+            )}
           </>
         )}
       </SheetContent>

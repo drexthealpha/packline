@@ -251,6 +251,60 @@ try {
     if (!ok) failed++
     await p.close()
   }
+  // The call is one surface: Call on the supplier's sheet turns the sheet into the call (no
+  // window on top of it), its text is not cut off, and Back to details returns.
+  {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await p.goto(`${base}#/suppliers/SUP-0005`)
+    await p.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).click()
+    await p.getByRole("button", { name: "Log the call" }).waitFor({ timeout: 8000 })
+    const surfaces = await p.locator("[role=dialog]").count()
+    const cut = await p.evaluate(() => [...document.querySelectorAll("[role=dialog] [data-call] li, [role=dialog] [data-call] p")].filter((el) => el.scrollWidth > el.clientWidth + 1).length)
+    await p.getByRole("button", { name: "Back to details" }).click()
+    const back = await p.getByRole("tab", { name: /Orders still to ship/ }).waitFor({ timeout: 8000 }).then(() => true, () => false)
+    const ok = surfaces === 1 && cut === 0 && back
+    console.log(`${ok ? "PASS" : "FAIL"}  the call opens in the supplier's own sheet: ${surfaces} surface(s) open, ${cut} line(s) cut off, Back to details ${back ? "returns" : "fails"}`)
+    if (!ok) failed++
+    await p.close()
+  }
+  // A saved meter reading is said under the form, in the page's flow: it covers no field and
+  // not the Save button, at 1280 and 360 px.
+  for (const width of [1280, 360]) {
+    const p = await browser.newPage({ viewport: { width, height: width > 800 ? 900 : 780 } })
+    await p.goto(`${base}#/weather`)
+    await p.locator(".recharts-area").first().waitFor({ timeout: 8000 })
+    await p.getByText("Type in a meter reading").click()
+    const form = p.locator("[data-reading-form]")
+    await form.getByRole("combobox", { name: "Zone" }).click()
+    await p.getByRole("option", { name: "Candy aisle" }).click()
+    await form.getByLabel("Humidity, %").fill("58")
+    await form.getByRole("button", { name: "Save the reading" }).click()
+    await form.locator("[data-reading-saved]").waitFor({ timeout: 8000 })
+    const over = await p.evaluate(() => {
+      const msg = document.querySelector("[data-reading-saved]").getBoundingClientRect()
+      const hit = (r) => !(r.right <= msg.left || r.left >= msg.right || r.bottom <= msg.top || r.top >= msg.bottom)
+      const fields = [...document.querySelectorAll("[data-reading-form] input, [data-reading-form] button, [data-reading-form] [role=combobox]")]
+      const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.getBoundingClientRect())
+      const formBox = document.querySelector("[data-reading-form] form").getBoundingClientRect()
+      return fields.filter((f) => hit(f.getBoundingClientRect())).length + toasts.filter((t) => !(t.right <= formBox.left || t.left >= formBox.right || t.bottom <= formBox.top || t.top >= formBox.bottom)).length
+    })
+    console.log(`${over ? "FAIL" : "PASS"}  ${width} px: the saved reading's message covers ${over} field(s) or button(s) of the form`)
+    if (over) failed++
+    await p.close()
+  }
+  // "Today" in the menu is a plain line, not a date control: another day is chosen in
+  // Settings with its own button, and the menu then offers the way back.
+  {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await p.goto(`${base}#/`)
+    await p.locator("h1").first().waitFor()
+    const pickers = await p.locator("[data-sidebar=footer] input").count()
+    const today = (await p.locator("[data-today]").textContent())?.trim()
+    const ok = pickers === 0 && /^Today: /.test(today ?? "")
+    console.log(`${ok ? "PASS" : "FAIL"}  the menu's "${today}" is a plain line (${pickers} input(s) in the menu's foot)`)
+    if (!ok) failed++
+    await p.close()
+  }
 } finally {
   await browser.close()
   server.close()

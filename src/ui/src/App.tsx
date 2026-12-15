@@ -131,10 +131,13 @@ function Shell() {
   const [search, setSearch] = React.useState(false)
   const { pathname } = useLocation()
   usePageKeys()
+  const page = titleFor(pathname)
   React.useEffect(() => {
-    document.title = `${titleFor(pathname)} · Packline`
-    toast.dismiss() // a message belongs to the page it came from
-  }, [pathname])
+    document.title = `${page} · Packline`
+    // A message belongs to the page it came from: it goes when Sam moves to another page, not
+    // when a sheet on the same page opens or closes (a logged call closes its sheet).
+    toast.dismiss()
+  }, [page])
   return (
     <SidebarProvider>
       <AppSidebar />
@@ -147,6 +150,7 @@ function Shell() {
             <Route path="/" element={<MondayPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/suppliers/:id" element={<SuppliersPage />} />
+            <Route path="/suppliers/:id/call" element={<SuppliersPage />} />
             <Route path="/lots" element={<LotsPage />} />
             <Route path="/lots/:item" element={<LotsPage />} />
             <Route path="/weather" element={<WeatherPage />} />

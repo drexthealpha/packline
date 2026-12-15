@@ -22,7 +22,7 @@ export const STATES = [
   { name: "suppliers", hash: "/suppliers" },
   { name: "supplier-sheet", hash: `/suppliers/${SUPPLIER}`, ready: (p) => p.getByRole("tab", { name: /Orders still to ship/ }).waitFor() },
   {
-    name: "call-dialog", press: true,
+    name: "call-sheet", press: true,
     hash: "/suppliers/SUP-0002",
     ready: async (p) => {
       await p.getByRole("tab", { name: /Orders still to ship/ }).waitFor()
@@ -68,6 +68,21 @@ export const STATES = [
       await p.getByRole("option", { name: "Candy aisle" }).click()
       await form.getByLabel("Humidity, %").fill("72")
       await form.locator("[data-reading-damp]").waitFor()
+    },
+  },
+  {
+    // The reading saved: what was saved is said under the form, never over its fields.
+    name: "reading-saved", press: true,
+    hash: "/weather",
+    ready: async (p) => {
+      await p.locator(".recharts-area").first().waitFor()
+      await p.getByText("Type in a meter reading").click()
+      const form = p.locator("[data-reading-form]")
+      await form.getByRole("combobox", { name: "Zone" }).click()
+      await p.getByRole("option", { name: "Candy aisle" }).click()
+      await form.getByLabel("Humidity, %").fill("58")
+      await form.getByRole("button", { name: "Save the reading" }).click()
+      await form.locator("[data-reading-saved]").waitFor()
     },
   },
   { name: "it", hash: "/it", ready: (p) => p.getByText(/Errors by kind/).waitFor() },

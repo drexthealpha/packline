@@ -462,8 +462,12 @@ ClassMethod BiTiles() As %Status
     do kpi.%GetKPIPropertyInfo(.list)
     set out = []
     for i = 1:1:$order(list(""), -1) {
-        set name = list(i), row = {"name":(name), "label":($get(list(i, "caption"), name)), "format":($get(list(i, "format")))}
+        set name = list(i)
+        // The worst supplier's name goes with its OTIF tile ("who"), not as a tile of its own.
+        continue:name="WorstSupplier"
+        set row = {"name":(name), "label":($get(list(i, "caption"), name)), "format":($get(list(i, "format")))}
         do row.%Set("value", $get(kpi.%data(1, name)), "number")
+        if name = "WorstOTIF" do row.%Set("who", $get(kpi.%data(1, "WorstSupplier")))
         do out.%Push(row)
     }
     write {"kpi":"Packline/Warehouse", "caption":(kpi.%GetKPICaption()), "tiles":(out)}.%ToJSON()
