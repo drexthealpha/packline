@@ -112,19 +112,19 @@ def test_issue_count_on_day_one_is_current():
 
 
 def test_markdown_first_line_in_readme_is_the_cards(data):
-    """The mark-down card's first line, as the README quotes it, is what the plan shows, and
-    the share the README gives second is the card's context line."""
+    """The mark-down card's face, as the README quotes it, is what the plan shows; the larger
+    figure, its share and its cause are the card's Details and rule."""
     from packline import board
     text = README.replace("\n", " ")
-    quoted = re.search(r'"(\d[\d,]* units can\'t reach stores in time; [^"]+)"', text).group(1)
+    quoted = re.search(r'shows "(\d[\d,]* units to mark down this week)"', text).group(1)
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
-    assert re.sub(r"\s+", " ", quoted) == card["headline"]
-    share = re.search(r"([\d.]+)% of stock", text).group(1)
-    assert f"are {share}% of stock" in card["details"][1]
-    lots = re.search(r'this week\." \((\d+) lots\)', text).group(1)
+    assert quoted == f"{card['figure']['value']} {card['figure']['label']}"
+    units, share = re.search(r"([\d,]+) units \(([\d.]+)% of stock\) can't reach stores in time", text).groups()
+    assert f"The {units} units are {share}% of stock" in card["details"][1]
+    assert card["headline"].startswith(f"{units} units can't reach stores in time")
+    lots = re.search(r'this week" \((\d+) lots\)', text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
-    # The cause the README gives is the one on the card's face.
-    cause = re.search(r"the card says why: (\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
+    cause = re.search(r"(\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
     assert f"Why so many: {cause};" in card["rule"]
 
 
@@ -134,7 +134,7 @@ def test_walk_step_1_numbers_are_the_boards(data):
     b = board.monday_board(data, "2026-12-11")
     text = README.replace("\n   ", " ")
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert f'card 1 reads "{late["headline"][:-1]}"' in text
+    assert f'card 1 reads "{late["figure"]["value"]} {late["figure"]["label"]}"' in text
     r = b["week"]["short"][0]
     assert f'"{plain.num(r["gap"])} short now"' in text and f'"{plain.num(r["arriving"])} on the way"' in text
     assert f'"{r["when"]}"' in text
