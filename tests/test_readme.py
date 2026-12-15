@@ -56,7 +56,7 @@ def test_routes_in_readme_exist_in_the_api():
 
 def test_setup_modes_documented():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
-    for mode in ("--data-only", "--live", "--today", "--ipm", "--reset"):
+    for mode in ("--data-only", "--live", "--today", "--ipm", "--stop", "--start", "--reset"):
         assert mode in setup and mode in README
 
 
@@ -121,7 +121,7 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     assert quoted == f"{card['figure']['value']} {card['figure']['label']}"
     units, share = re.search(r"([\d,]+) units \(([\d.]+)% of stock\) can't reach stores in time", text).groups()
     assert f"The {units} units are {share}% of stock" in card["details"][1]
-    assert card["headline"].startswith(f"{units} units can't reach stores in time")
+    assert card["headline"] == f"{quoted}." and card["rule"].startswith(f"{units} units can't reach stores in time")
     lots = re.search(r'this week" \((\d+) lots\)', text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
     cause = re.search(r"(\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
@@ -134,7 +134,17 @@ def test_walk_step_1_numbers_are_the_boards(data):
     b = board.monday_board(data, "2026-12-11")
     text = README.replace("\n   ", " ")
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert f'card 1 reads "{late["figure"]["value"]} {late["figure"]["label"]}"' in text
+    # The card numbers the walk gives are the positions on the stack's plan (the screen
+    # fixtures, with the recorded forecast's damp spell): High cards first.
+    import json
+    cards = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["board"]["cards"]
+    on_stack = [c["kind"] for c in cards]
+    assert [i + 1 for i, c in enumerate(cards) if c["severity"] == 1] == [1, 2] and on_stack[:2] == ["expiring", "damp"]
+    assert "cards 1 and 2 are High (mark-down, damp air)" in text
+    n = on_stack.index("late") + 1
+    assert f'card {n} reads "{late["figure"]["value"]} {late["figure"]["label"]}"' in text
+    assert f"Card {n}'s Details: the overdue Cocoa Ridge shipment" in text
+    assert f"On card {on_stack.index('pull') + 1} (pull expired stock), tap **Done**" in text
     r = b["week"]["short"][0]
     assert f'"{plain.num(r["gap"])} short now"' in text and f'"{plain.num(r["arriving"])} on the way"' in text
     assert f'"{r["when"]}"' in text
@@ -189,3 +199,24 @@ def test_walk_step_8_figures_are_the_dashboards():
         per_day[d.day] = per_day.get(d.day, 0) + 1
     assert "Damp hours: " + ", ".join(f"{n} on {d} Dec" for d, n in sorted(per_day.items())) in step
     assert "**Back to Packline**" in step
+
+
+def test_settings_is_called_a_panel_as_it_opens():
+    """Settings opens as a side panel (settings-sheet.tsx), and #/settings opens that panel
+    over the plan (app-sidebar.tsx; ux/nav.mjs checks it in a browser): the README says
+    panel, never page."""
+    assert "Settings** page" not in README and "Settings page" not in README
+    assert "**Settings** panel (sidebar, or `#/settings`)" in README
+    side = open(os.path.join(ROOT, "src", "ui", "src", "components", "app-sidebar.tsx")).read()
+    assert 'pathname !== "/settings"' in side and "setSettings(true)" in side
+
+
+def test_task_3_expected_result_is_what_the_check_answers():
+    """Task 3's "Try it" right after setup raises nothing new: the README gives the answer's
+    counts, which are check_reply's on the issues setup leaves (the screen fixtures)."""
+    import json
+    routes = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]
+    reply = routes["humidity/check"]
+    row = next(l for l in README.splitlines() if l.startswith("| 3 Humidity alerts"))
+    assert f'`"issuesRaised":{reply["issuesRaised"]}`' in row and f'`"dampIssuesOpen":{reply["dampIssuesOpen"]}`' in row
+    assert reply["dampIssuesOpen"] == sum(1 for i in routes["issues"]["issues"] if i["kind"] == "damp" and i["status"] == "open")

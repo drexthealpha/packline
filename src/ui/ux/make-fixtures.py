@@ -175,7 +175,7 @@ def main():
             a["uids"] = [f"KPI-{i + 1:04d}" for i in range(len(b["expiring"]["markdown"]))]
             a["uid"] = a["uids"][0] if a["uids"] else None
     out["issues"] = {"count": len(issues), "issues": issues}
-    out["humidity/check"] = {"issuesRaised": 0}
+    out["humidity/check"] = weather.check_reply({"open": sum(1 for i in issues if i["kind"] == "damp" and i["status"] == "open")})
     out["zones"] = zones.summary(zones.generate(), t)      # Packline.Zones.Json on the stack
     # Packline.ProductionErrors.Json on the stack: two failed forecast fetches (the weather
     # source unreachable) and SCO's warning from the image, as the event log keeps them.

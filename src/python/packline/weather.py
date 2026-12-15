@@ -467,3 +467,26 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
              "description": "Ask the facilities lead for a dehumidifier at the dock if the spell peaks at 80% or more."},
         ],
     }
+
+
+def check_reply(changes):
+    """POST /humidity/check's answer, from Packline.Humidity.Check's counts: what this check
+    changed, what is open in SCO now, and one sentence that says what the numbers mean. A
+    check right after setup raises nothing new, since setup already raised each spell's issue;
+    the sentence says so, so zeros read as "up to date", not as "nothing found"."""
+    out = changes.get("outdoor") or {}
+    reply = {"issuesRaised": int(changes.get("raised") or 0), "issuesUpdated": int(changes.get("updated") or 0),
+             "issuesClosed": int(changes.get("closed") or 0), "watchRaised": int(out.get("raised") or 0),
+             "dampIssuesOpen": int(changes.get("open") or 0)}
+    did = [f"{plain.count(reply['issuesRaised'], 'new damp-air issue')} raised" if reply["issuesRaised"] else "",
+           f"{plain.count(reply['issuesUpdated'], 'issue')} moved to new hours" if reply["issuesUpdated"] else "",
+           f"{plain.count(reply['issuesClosed'], 'issue')} closed" if reply["issuesClosed"] else "",
+           f"{plain.count(reply['watchRaised'], 'outdoor watch issue')} raised" if reply["watchRaised"] else ""]
+    did = [d for d in did if d]
+    now = f"{plain.count(reply['dampIssuesOpen'], 'damp-air issue')} open in SCO"
+    reply["summary"] = (f"Forecast fetched: {'; '.join(did)}. {now[0].upper() + now[1:]}." if did else
+                        f"Forecast fetched: nothing new. The {now} already "
+                        f"{'covers' if reply['dampIssuesOpen'] == 1 else 'cover'} every damp spell (one issue each, "
+                        "raised by setup or an earlier check)." if reply["dampIssuesOpen"] else
+                        "Forecast fetched: no damp spell, so no damp-air issue is open.")
+    return reply

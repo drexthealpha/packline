@@ -7,6 +7,8 @@
 #   ./setup.sh --today      today is the server's date instead of Fri 11 Dec (with --live too)
 #   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
+#   ./setup.sh --stop       stop the containers and keep the data (after: ./setup.sh --start)
+#   ./setup.sh --start      start the stopped containers again, with the data as it was
 #   ./setup.sh --reset      stop the containers and delete the IRIS data (external/), to start over
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -29,7 +31,8 @@ IPM_VERSION=0.10.11
 WEB_PORT=${PACKLINE_WEB_PORT:-52773}
 SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}
 BASE=http://localhost:$WEB_PORT
-# Options combine (./setup.sh --ipm --live). MODE: --reset, --data-only or "" (install).
+# Options combine (./setup.sh --ipm --live). MODE: --reset, --stop, --start, --data-only or
+# "" (install).
 # WEATHER_MODE: recorded (the default, the forecast recorded 10 Dec, replayed by the
 # weather-mock container) or live (api.weather.gov). ASOF: Packline's today (Packline.Today).
 MODE= IPM=0 WEATHER_MODE=recorded ASOF=2026-12-11
@@ -39,8 +42,8 @@ for arg in "$@"; do
     --live) WEATHER_MODE=live ;;
     --offline) WEATHER_MODE=recorded ;;      # earlier name of the default
     --today) ASOF=clock ;;
-    --reset|--data-only) MODE=$arg ;;
-    *) printf 'Unknown option %s. Options: --live --today --ipm --data-only --reset\n' "$arg"; exit 2 ;;
+    --reset|--stop|--start|--data-only) MODE=$arg ;;
+    *) printf 'Unknown option %s. Options: --live --today --ipm --data-only --stop --start --reset\n' "$arg"; exit 2 ;;
   esac
 done
 
@@ -65,6 +68,34 @@ if [ "$MODE" = "--reset" ]; then
     docker compose --profile offline down >/dev/null 2>&1 || true   # the throwaway run's network
   fi
   echo "Done: run ./setup.sh (or ./setup.sh --ipm) for a fresh install."
+  exit 0
+fi
+
+# Stop and start again without losing anything: the IRIS data lives in external/ (a bind
+# mount), so stopping the containers keeps every issue, logged call and setting. --start
+# restarts the containers this folder's install created (the weather mock too, if it ran).
+if [ "$MODE" = "--stop" ]; then
+  command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
+  say "Stopping Packline's containers (the data in external/ stays)"
+  docker compose --profile offline stop
+  echo "Done: ./setup.sh --start brings Packline back with its data; ./setup.sh --reset deletes it."
+  exit 0
+fi
+if [ "$MODE" = "--start" ]; then
+  command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
+  [ -n "$(docker compose --profile offline ps -a -q sco 2>/dev/null)" ] && [ -d external/dur ] ||
+    fail "there is no stopped Packline here to start." "Run ./setup.sh to install it."
+  say "Starting Packline's containers with their data"
+  docker compose --profile offline start
+  printf 'waiting for IRIS'
+  for i in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q sco)")" = healthy ] &&
+      curl -s -o /dev/null -w '%{http_code}' -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$BASE/packline/issues" | grep -q 200 && break
+    printf '.'; sleep 5
+    [ "$i" = 60 ] && fail "Packline did not answer in 5 minutes." "Look at: docker compose logs sco"
+  done
+  echo
+  echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD)"
   exit 0
 fi
 

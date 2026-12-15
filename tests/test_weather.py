@@ -326,3 +326,16 @@ def test_live_forecast_is_moved_onto_the_contest_week(weather_payload):
     assert weather.contest_now(datetime(2026, 12, 14, 8, 30)) == "2026-12-11T08:00"
     assert weather.move_window({"start": "2026-12-13T06:00", "end": "2026-12-14T01:00", "peak": 78}, -1) == {
         "start": "2026-12-12T06:00", "end": "2026-12-13T01:00", "peak": 78}
+
+
+def test_check_reply_says_what_zeros_mean():
+    """POST /humidity/check right after setup raises nothing new: setup already raised each
+    spell's issue. The answer counts the damp-air issues open in SCO and says so in a sentence
+    (the README's Task 3 expected result)."""
+    after_setup = weather.check_reply({"raised": 0, "updated": 0, "closed": 0, "open": 2, "outdoor": {"raised": 0}})
+    assert after_setup == {"issuesRaised": 0, "issuesUpdated": 0, "issuesClosed": 0, "watchRaised": 0, "dampIssuesOpen": 2,
+                           "summary": "Forecast fetched: nothing new. The 2 damp-air issues open in SCO already cover every "
+                                      "damp spell (one issue each, raised by setup or an earlier check)."}
+    moved = weather.check_reply({"raised": 1, "updated": 0, "closed": 1, "open": 1})
+    assert moved["summary"] == "Forecast fetched: 1 new damp-air issue raised; 1 issue closed. 1 damp-air issue open in SCO."
+    assert weather.check_reply({})["summary"] == "Forecast fetched: no damp spell, so no damp-air issue is open."

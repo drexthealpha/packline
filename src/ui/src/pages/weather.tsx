@@ -92,14 +92,15 @@ export default function WeatherPage() {
   const check = async () => {
     setChecking(true)
     try {
-      const r = await api<{ issuesRaised: number; issuesUpdated?: number; issuesClosed?: number; watchRaised?: number }>("humidity/check", { method: "POST" })
+      const r = await api<{ issuesRaised: number; issuesUpdated?: number; issuesClosed?: number; watchRaised?: number; dampIssuesOpen?: number; summary?: string }>("humidity/check", { method: "POST" })
       const moved = [
         r.issuesUpdated ? `${count(r.issuesUpdated, "issue")} moved to the new hours` : "",
         r.issuesClosed ? `${count(r.issuesClosed, "issue")} closed: spell passed or gone` : "",
         r.watchRaised ? `${count(r.watchRaised, "outdoor-humidity watch issue")} raised (low severity)` : "",
       ].filter(Boolean)
       toast.success(r.issuesRaised ? `${count(r.issuesRaised, "new damp-air issue")} raised in SCO` : "Forecast fetched: no new damp spell", {
-        description: moved.length ? `${moved.join("; ")}. One issue per spell.` : "Readings and issues are up to date.",
+        // The server's own sentence: the counts and the damp-air issues already open in SCO.
+        description: r.summary ?? (moved.length ? `${moved.join("; ")}. One issue per spell.` : "Readings and issues are up to date."),
       })
       hum.reload()
       issues.reload()

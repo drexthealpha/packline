@@ -295,9 +295,9 @@ ClassMethod HumidityCheck() As %Status
         do ..Fail("502 Bad Gateway", "The weather source did not answer, so the last forecast is kept. Try again later.")
         quit $$$OK
     }
-    set out = {"issuesRaised":(+$get(raised)), "issuesUpdated":(+changes.updated), "issuesClosed":(+changes.closed), "watchRaised":0}
-    if $isobject(changes.outdoor) set out.watchRaised = +changes.outdoor.raised
-    write out.%ToJSON()
+    // The counts, the damp-air issues open now and one sentence: zeros right after setup
+    // read as "already raised", not as "nothing found".
+    write ##class(Packline.Humidity).Reply(changes.%ToJSON())
     quit $$$OK
 }
 

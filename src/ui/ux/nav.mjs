@@ -107,7 +107,7 @@ try {
                     "2 suppliers to call, Cocoa Ridge Chocolatiers first", "Suppliers, 2 waiting"]
       const got = [...before, ...after]
       if (got.join("|") === want.join("|") && !errors.length && !wide) {
-        console.log(`PASS  ${width} px: after the call, card 3 reads "${after[0]}" and the menu "${after[1]}"; no console error, no sideways scroll`)
+        console.log(`PASS  ${width} px: after the call, the supplier card reads "${after[0]}" and the menu "${after[1]}"; no console error, no sideways scroll`)
       } else {
         failed++
         console.log(`FAIL  ${width} px: ${JSON.stringify(got)}; console errors ${JSON.stringify(errors)}; sideways scroll ${wide}`)
@@ -203,6 +203,22 @@ try {
     await p.getByRole("button", { name: "Save" }).click()
     const ok = await p.getByText(/Damp air: 70% or more/).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
     console.log(`${ok ? "PASS" : "FAIL"}  after Save in Settings the open Weather page shows 70% without a reload`)
+    if (!ok) failed++
+    await p.close()
+  }
+  // Settings is a panel, not a page: the menu's Settings and the address #/settings both open
+  // it over the plan, as the README says.
+  if (!failed) {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    const errors = []
+    p.on("pageerror", (e) => errors.push(String(e)))
+    await p.goto(`${base}#/settings`)
+    const panel = p.getByRole("dialog", { name: "Settings" })
+    const opened = await panel.waitFor({ timeout: 8000 }).then(() => true, () => false)
+    const form = opened && (await panel.locator("[data-settings]").waitFor({ timeout: 8000 }).then(() => true, () => false))
+    const h1 = await alive(p)
+    const ok = opened && form && /^Plan/.test(h1 ?? "") && !errors.length
+    console.log(`${ok ? "PASS" : "FAIL"}  #/settings opens the Settings panel over the ${h1} page`)
     if (!ok) failed++
     await p.close()
   }

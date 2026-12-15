@@ -79,6 +79,11 @@ Method TestSCORaisesOneIssuePerSpell()
 
     set r = ..Raise("2030-01-07T07:00")
     do $$$AssertEquals(r.raised + r.updated + r.closed, 0, "same forecast again: no change")
+    do $$$AssertEquals(r.open, 1, "and it says the spell's issue is already open")
+    // POST /humidity/check's answer says what the zeros mean (weather.check_reply).
+    set reply = {}.%FromJSON(##class(Packline.Humidity).Reply(r.%ToJSON()))
+    do $$$AssertEquals(reply.issuesRaised_"/"_reply.dampIssuesOpen, "0/1", "nothing new, one open")
+    do $$$AssertTrue(reply.summary [ "nothing new. The 1 damp-air issue open in SCO already covers", reply.summary)
 
     // The front leaves the forecast: SCO's engine closes the issue.
     set loc = ..#LOC

@@ -124,6 +124,15 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) A
     quit sc
 }
 
+/// POST /humidity/check's answer from Check's counts (weather.check_reply): what changed, the
+/// damp-air issues open now, and a sentence saying what the numbers mean.
+ClassMethod Reply(changes As %String) As %String [ Language = python ]
+{
+    import json
+    from packline import weather
+    return json.dumps(weather.check_reply(json.loads(changes or "{}")))
+}
+
 /// Raise, update and close the issues again from the stored forecast, without fetching it:
 /// a settings change (POST /settings) reaches the SCO issues at once.
 ClassMethod Recheck(Output changes As %DynamicObject) As %Status
@@ -141,7 +150,7 @@ ClassMethod Recheck(Output changes As %DynamicObject) As %Status
 /// Adds one warehouse's counts from RaiseIssues to the totals (outdoor: the watch issues).
 ClassMethod Add(total As %DynamicObject, one As %DynamicObject)
 {
-    for k = "raised", "updated", "closed" { do total.%Set(k, +total.%Get(k) + one.%Get(k), "number") }
+    for k = "raised", "updated", "closed", "open" { do total.%Set(k, +total.%Get(k) + one.%Get(k), "number") }
     quit:'$isobject(one.outdoor)
     if '$isobject(total.outdoor) set total.outdoor = {"raised":0, "updated":0, "closed":0}
     for k = "raised", "updated", "closed" { do total.outdoor.%Set(k, +total.outdoor.%Get(k) + one.outdoor.%Get(k), "number") }
@@ -512,6 +521,8 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
         note = c["note"] if on else weather.AUTO_NOTE + "the outdoor-humidity issue is switched off."
         ok(api.CloseIssue(c["uid"], note))
     counts["outdoor"] = {"raised": len(oplan["create"]), "updated": len(oplan["update"]), "closed": len(oplan["close"])}
+    # The damp-air issues open now, raised by this run or earlier (POST /humidity/check says so).
+    counts["open"] = len(open_uids())
     return json.dumps(counts)
 }
 

@@ -179,6 +179,16 @@ def markdown_headline(expiring):
     return markdown_share(expiring)
 
 
+def markdown_face(expiring):
+    """The mark-down card's headline, as its face reads (card_figure): '21,721 units to mark
+    down this week.' (the lots with 7 days or fewer left); with no lot expiring this week, the
+    share that can't reach stores in time."""
+    w = this_week(expiring.get("summary") or {})
+    if w:
+        return f"{plain.num(w['units'])} units to mark down this week."
+    return markdown_share(expiring)
+
+
 def markdown_share(expiring):
     """'64,569 units (52.6% of stock) can't reach stores in time.'"""
     m = expiring.get("summary") or {}

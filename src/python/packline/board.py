@@ -17,7 +17,7 @@ from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_is
 from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, revenue_by_product,  # noqa: F401
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
-                    expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
+                    expiring_text, markdown_details, markdown_face, markdown_face_step, markdown_first_step, markdown_headline,
                     markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
                     markdown_reach, markdown_why, next_lot, this_week)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
@@ -102,7 +102,16 @@ def short_next_step(r):
     return out.strip()
 
 
-PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "damp": 5, "expiring": 6}
+# The plan's order (plan_order): high severity first, by the same rule as each line's SCO
+# issue (1 high, 2 normal); within a severity, today's jobs in this order, then the damp air
+# still to come.
+PRIORITY = {"short": 0, "late": 1, "pull": 2, "call": 3, "chase": 4, "expiring": 5, "damp": 6}
+
+
+def plan_order(item):
+    """Sort key of a "Do first" line: its SCO severity, then PRIORITY (a stable sort keeps the
+    calls in call order)."""
+    return (item["severity"], PRIORITY[item["kind"]])
 
 
 def covered_text(r, by, called=(), waiting=0):
@@ -179,11 +188,14 @@ def plan_cards(items, ctx):
         elif k == "expiring":
             e = ctx["expiring"]
             m = e.get("summary") or {}
-            card["headline"] = markdown_headline(e)
-            # Why the number is so large, in one plain sentence under it: the stock's own dates.
+            # The headline says what the face says (one source for GET /board and the
+            # screen); the larger figure and why it is so large are the rule under Details.
+            card["headline"] = markdown_face(e)
             why = markdown_why(e, ctx.get("asof"))
-            if why:
-                card["rule"] = why
+            reach = markdown_headline(e)
+            rule = " ".join(x for x in (reach if reach != card["headline"] else None, why) if x)
+            if rule:
+                card["rule"] = rule
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
@@ -496,11 +508,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
                      f"{sp['peak']}% humidity inside at {plain.num(inside, 1)} °C{dew}. {DAMP_STEP}"))
-    # What Sam acts on today comes first: an order that cannot wait, then the stores already
-    # waiting, the expired stock on the shelf, the supplier calls, the damp air coming, and the
-    # mark-down.
     todo.sort(key=lambda t: PRIORITY[t[0]])
-    actions = [t for _, _, t in todo]
     action_items = []
     for k, r, t in todo:
         uids = line_issues(k, r, asof, humidity)
@@ -522,6 +530,11 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]
+    # High severity first (as in SCO), then what Sam acts on today: an order that cannot wait,
+    # the stores already waiting, the expired stock, the calls, the mark-down; the damp air
+    # still to come last.
+    action_items.sort(key=plan_order)
+    actions = [a["text"] for a in action_items]
     by_name = {s["supplierId"]: s for s in suppliers}
     cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],

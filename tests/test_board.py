@@ -132,9 +132,12 @@ def test_action_items_match_the_sentences(data):
     b = board.monday_board(data, "2026-12-11")
     assert [a["text"] for a in b["actionItems"]] == b["actions"]
     kinds = [a["kind"] for a in b["actionItems"]]
-    # What Sam acts on today first (board.PRIORITY); the Candy Canes gap that this week's
-    # arrivals cover is an info line, not a line to act on.
-    assert kinds == ["late", "pull", "call", "call", "call", "chase", "expiring"]
+    # High severity first, as in SCO (the mark-down at SCO's warning level), then what Sam acts
+    # on today (board.PRIORITY); the Candy Canes gap that this week's arrivals cover is an info
+    # line, not a line to act on.
+    assert kinds == ["expiring", "late", "pull", "call", "call", "call", "chase"]
+    sev = [a["severity"] for a in b["actionItems"]]
+    assert sev == sorted(sev) and sev[0] == 1
     # One story with the late-orders card (the 31 orders that wait) and the call card (the
     # late delivery it chases): short now, on the way, so no extra order.
     assert b["covered"] == ["104 Candy Canes (12 ct) short now and 31 late store orders wait on them; 94% likely in "
@@ -232,14 +235,16 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # to do and who does it; the share the rule catches is second, as context.
     w = m["weeks"][0]
     assert (w["days"], w["units"], w["lots"], w["value"]) == ("1-7", 21721, 17, 100981.0)
-    assert card["headline"] == "64,569 units can't reach stores in time."
+    # The headline is the face (one source for GET /board and the screen); the larger figure
+    # leads the rule under Details.
+    assert card["headline"] == "21,721 units to mark down this week."
     assert card["owner"] == "Sam"
     assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
     # Why the whole is so large, one plain sentence on the face: the stock's own dates (95% of
     # the units on hand expire by 27 Jan), not transit or lead times; what the number counts
     # is the second line under Details.
     assert b["expiring"]["horizon"] == "2027-01-27"
-    assert card["rule"] == ("Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027; "
+    assert card["rule"] == ("64,569 units can't reach stores in time. Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027; "
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} of it today.")
     assert card["details"][1] == f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule."
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
@@ -413,7 +418,7 @@ def test_sco_descriptions_read_whole(data):
             assert a["nextStep"].startswith(step) and step.endswith("."), step
             if d not in (a["text"], f"{board.LABEL[a['kind']]}: {a['text']}"):
                 assert a["text"].startswith(d[:-1]) and json.loads(body["issueData"])["text"] == a["text"]
-    card = board.monday_board(data, "2026-12-11")["actionItems"][0]
+    card = next(a for a in board.monday_board(data, "2026-12-11")["actionItems"] if a["kind"] == "late")
     assert board.action_issue(card)["description"] == "Late store orders: " + card["text"] == (
         "Late store orders: 82 store orders are past the committed ship date with units still to ship: $4,909.04 unshipped.")
 
@@ -518,18 +523,24 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     from packline import weather
     b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
     cards = b["cards"]
-    assert [c["kind"] for c in cards] == ["late", "pull", "suppliers", "damp", "expiring"]
+    assert [c["kind"] for c in cards] == ["expiring", "late", "pull", "suppliers", "damp"]
+    # High first, by the severity each card's SCO issue has (the order a reader sees the badges in).
+    assert [c["severity"] for c in cards] == sorted(c["severity"] for c in cards)
+    # One headline: the sentence GET /board gives says what the card's face shows.
+    for c in cards:
+        assert c["kind"] == "damp" or c["figure"]["value"] in c["headline"], (c["figure"], c["headline"])
+    assert cards[0]["headline"] == "21,721 units to mark down this week."
     assert sorted(i for c in cards for i in c["members"]) == list(range(len(b["actionItems"])))
     for c in cards:
         assert c["owner"] and c["nextStep"] and len(re.findall(r"[.!?](\s|$)", c["headline"])) == 1, c["headline"]
         assert len(c["headline"].split()) <= 16, c["headline"]
         assert board.split_first(c["nextStep"])[1] == "", c["nextStep"]     # one sentence
-    sup = cards[2]
+    sup = cards[3]
     assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
     assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
     assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
-    assert cards[0]["headline"] == "82 store orders are late."
-    assert "$4,909.04 still to ship." in cards[0]["details"][-1]
+    assert cards[1]["headline"] == "82 store orders are late."
+    assert "$4,909.04 still to ship." in cards[1]["details"][-1]
     # Few numbers on a card's face (headline and next step); the rest are under Details.
     for c in cards:
         face = c["headline"] + " " + c["nextStep"]
@@ -597,8 +608,9 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
     assert off["details"][1].startswith("The 64,569 units are 52.6% of stock: lots with too few days left for the 21-day rule.")
     assert on["details"][1].startswith("The 59,586 units are 48.5% of stock: lots with too few days left for the 21-day rule.")
-    assert off["headline"] == "64,569 units can't reach stores in time."
-    assert on["headline"] == "59,586 units fit no store or basket."
+    assert off["rule"].startswith("64,569 units can't reach stores in time.")
+    assert on["rule"].startswith("59,586 units fit no store or basket.")
+    assert off["headline"] == on["headline"] == "21,721 units to mark down this week."
     assert off["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
     assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
     assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
