@@ -13,6 +13,9 @@
            those exist, so Packline.Setup loads them from src/cube; listed here so the package
            carries them (a copy lands in the manager directory). -->
       <FileCopy Name="src/cube/" Target="{$mgrDir}packline-cube/"/>
+      <!-- The SCO Data Integration pipeline Weather: its DTL compiles only once WeatherReading
+           exists, so Packline.Setup loads it from src/di too. -->
+      <FileCopy Name="src/di/" Target="{$mgrDir}packline-di/"/>
       <!-- Data, web application (/packline, serving src/web), cubes, issues, dashboard,
            hourly service and the eight Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
       <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">

@@ -1,5 +1,5 @@
 /// Task 3 cube for the IRIS BI dashboard: one fact per forecast hour SCO holds (its custom
-/// object WeatherReading, loaded by SCO's bulk upload). Humidity inside is the humidity the
+/// object WeatherReading, loaded by SCO's Data Integration pipeline Weather). Humidity inside is the humidity the
 /// outdoor air would have inside the warehouse at its own temperature (Packline.Humidity
 /// InsideRH). The band edge (60) matches the default threshold. Loaded by Packline.Setup after
 /// the custom object exists (a cube cannot compile before its source class).

@@ -1,5 +1,5 @@
 /// Task 3: ingest the hourly forecast for each warehouse from the US National Weather
-/// Service into SCO's custom object WeatherReading (SCO's bulk upload, Packline.WeatherUpload),
+/// Service into SCO's custom object WeatherReading (an SCO Data Integration pipeline, Packline.WeatherIntegration),
 /// and feed SCO's issue KPI WarehouseHumidityHigh from the hours SCO holds, which raises one SCO issue per
 /// damp spell: three hours or more in a row at the threshold humidity or above inside. An
 /// hour counts by a storage zone's sensor reading where it has one, else by the outdoor air
@@ -148,9 +148,9 @@ ClassMethod Add(total As %DynamicObject, one As %DynamicObject)
 }
 
 /// Fetches one warehouse's forecast at its coordinates and loads it into SCO's custom object
-/// WeatherReading through SCO's bulk upload, waiting until SCO's production has loaded it
-/// (Packline.WeatherUpload.Load). SCO's copy is the one the rules read (Rows). An upload SCO
-/// refuses or fails is an SCO issue on the warehouse (UploadIssue) and a line in setup; the
+/// WeatherReading through SCO's Data Integration pipeline Weather, waiting until the pipeline
+/// has loaded it (Packline.WeatherIntegration.Load). SCO's copy is the one the rules read
+/// (Rows). A file the pipeline did not load is an SCO issue on the warehouse (UploadIssue) and a line in setup; the
 /// rules keep the hours SCO already holds. Returns the hours fetched.
 ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [ Language = python ]
 {
@@ -169,7 +169,9 @@ ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [
         # today is Fri 11 Dec on every page (weather.to_contest). When the shift changes (the
         # real clock passed midnight), the old hours go and the open issues keep their spells.
         from datetime import datetime, timedelta, timezone
-        shift = weather.contest_shift((datetime.now(timezone.utc) - timedelta(hours=5)).date())
+        # With ./setup.sh --today the pages run on the real date: the forecast stays where it is.
+        clock = iris.cls("Packline.Today").Clock()
+        shift = 0 if clock else weather.contest_shift((datetime.now(timezone.utc) - timedelta(hours=5)).date())
         rows = weather.to_contest(rows, shift)
         was = g["WeatherShift", loc]
         if was in (None, "") or int(was) != shift:
@@ -190,9 +192,11 @@ ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [
     from datetime import datetime, timezone
     g["WeatherFetched"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     g["WeatherIssued"] = (payload.get("properties") or {}).get("generatedAt") or ""
-    # Into SCO's data model through SCO's Data Integration (bulk upload into the custom object
-    # WeatherReading), waiting for SCO's production to load it: the rules read SCO's copy.
-    sc = iris.cls("Packline.WeatherUpload").Load(json.dumps(rows), loc, "mock" if base else "nws")
+    # Into SCO's data model through SCO's Data Integration (the pipeline Weather: CSV file,
+    # message, DTL, the custom object WeatherReading), waiting for it: the rules read SCO's copy.
+    n = iris.ref(0)
+    sc = iris.cls("Packline.WeatherIntegration").Load(json.dumps(rows), loc, "mock" if base else "nws", n)
+    g["WeatherHours", loc] = n.value
     status = iris.cls("%SYSTEM.Status")
     err = "" if status.IsOK(sc) else status.GetErrorText(sc)
     g["WeatherUploadError", loc] = err
@@ -214,7 +218,7 @@ ClassMethod UploadIssue(loc As %String, err As %String) As %Status
         quit ##class(Packline.SCO).CloseIssue(uid, "Closed by Packline: the next forecast loaded into SCO.")
     }
     set text = "Forecast not loaded into SCO: "_err
-    set step = "Check SCO's bulk upload of WeatherReading (Data Integration). Damp-air issues use the last hours SCO holds."
+    set step = "Check SCO's Data Integration pipeline Weather in the production's event log. Damp-air issues use the last hours SCO holds."
     if SQLCODE = 100 quit ..NewIssue(uid, text, 2, "Location", loc, "PacklineWeatherUpload", "IT", step, , "API")
     set body = {"description":($extract(text, 1, 128))}
     if 'open set body.status = "open", body.resolutionNote = "", body.resolutionType = "", body.closeTime = ""
@@ -297,9 +301,13 @@ ClassMethod Now() As %String [ Language = python ]
     import iris
     from datetime import datetime, timedelta, timezone
     from packline import weather
+    real = datetime.now(timezone.utc) - timedelta(hours=5)
+    if iris.cls("Packline.Today").Clock():
+        # ./setup.sh --today: the real date and hour, live or recorded forecast alike.
+        return real.strftime("%Y-%m-%dT%H:00")
     if iris.gref("^Packline")["WeatherBase"]:
         return weather.CONTEST_NOW
-    return weather.contest_now(datetime.now(timezone.utc) - timedelta(hours=5))
+    return weather.contest_now(real)
 }
 
 /// SCO's custom object the damp-air KPI reads: one record per hour and place, the humidity

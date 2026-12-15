@@ -99,7 +99,7 @@ ClassMethod WordLotIssues() As %Status
         &sql(SELECT COUNT(*), SUM(CASE WHEN issueData LIKE '%"wordedBy"%' THEN 1 ELSE 0 END) INTO :open, :done
              FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
         set all = all + $get(open), worded = worded + $get(done)
-        write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " too late for stores"), !
+        write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " that can't reach stores in time"), !
     }
     write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
     // The damp-air issues SCO's WarehouseHumidityHigh raised: words and the SOP (Packline.Humidity).
@@ -170,9 +170,18 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..Users(appDir_"packline.env"))
     write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
-    write "Adding the custom object WeatherReading to SCO's data model, for SCO's bulk upload", !
+    write "Adding the custom object WeatherReading to SCO's data model", !
     // The damp-air rules and the cube PacklineHumidity read the forecast SCO holds there.
-    $$$QuitOnError(##class(Packline.WeatherUpload).Define())
+    $$$QuitOnError(##class(Packline.WeatherIntegration).Define())
+    write "SCO Data Integration pipeline Weather (CSV file -> message -> DTL -> WeatherReading) into the production", !
+    // Its DTL compiles only once its source message and its target, SC.Data.WeatherReading,
+    // exist: loaded from src/di, one class after the other in that order.
+    for part = "Message/WeatherRequest", "BS/WeatherService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
+        $$$QuitOnError($system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "ck-d"))
+    }
+    $$$QuitOnError(##class(Packline.WeatherIntegration).MakeFolder())
+    $$$QuitOnError(..AddService("Packline.Integration.BP.WeatherProcess"))
+    $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherService", 2))
     $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
     do ..NewJournal()
     write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
@@ -231,17 +240,17 @@ ClassMethod NewJournal()
 /// line starting "WEATHER FAILED:", which setup.sh looks for to switch to the recorded mock.
 ClassMethod Weather() As %Status
 {
-    write "Fetching the forecast from ", $select($get(^Packline("WeatherBase"))="": "api.weather.gov", 1: ^Packline("WeatherBase")), !
+    write "Fetching the forecast: ", $select($get(^Packline("WeatherBase"))="": "live, from api.weather.gov", 1: "recorded (api.weather.gov, 10 Dec), from "_^Packline("WeatherBase")), !
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.WeatherReading)
-    // SCO's bulk upload of each warehouse's forecast: an upload SCO did not load is said here
-    // (and is an SCO issue, WXUP-<location>, on the Issues page).
+    // Each warehouse's forecast through SCO's Data Integration pipeline: a file it did not
+    // load in full is said here (and is an SCO issue, WXUP-<location>, on the Issues page).
     set it = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Warehouses()).%GetIterator()
     while it.%GetNext(, .w) {
         set err = $get(^Packline("WeatherUploadError", w.id))
-        if err '= "" { write "  SCO BULK UPLOAD FAILED for ", w.id, ": ", err, " (SCO issue WXUP-", w.id, ")", ! }
+        if err '= "" { write "  SCO DATA INTEGRATION FAILED for ", w.id, ": ", err, " (SCO issue WXUP-", w.id, ")", ! }
         elseif w.lat = "" { write "  ", w.id, ": no coordinates in SCO's location data, so no forecast (zone sensors only)", ! }
-        else { write "  ", w.id, ": forecast loaded into SCO's WeatherReading by SCO's bulk upload ", $get(^Packline("WeatherUpload")), !}
+        else { write "  ", w.id, ": ", $get(^Packline("WeatherHours", w.id)), " forecast hours loaded into SCO's WeatherReading by SCO Data Integration (pipeline Weather)", !}
     }
     if $$$ISOK(sc) && '+$get(n) set sc = $$$ERROR($$$GeneralError, "no readings stored in SCO")
     if $$$ISERR(sc) {
@@ -312,7 +321,7 @@ ClassMethod WebApps(ns As %String) As %Status
 /// both live there), IRIS's temporary database, and SCO's data and BI APIs. SC_BI_API needs
 /// W because SCO's POST /closeissue/:uid checks SC_BI_API:WRITE (Done and a logged call both
 /// close an issue); R reads KPI values, U runs the damp-air issue analysis. SC_Data_Model_API:R
-/// lets SCO's bulk upload read the WeatherReading definition when Sam checks the forecast. %DeepSee_Portal:U
+/// lets SCO's data model API read the WeatherReading definition when Sam checks the forecast. %DeepSee_Portal:U
 /// opens the IRIS BI dashboard to view (WebApps, BIAPP), not to edit. No management portal,
 /// no development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
 /// KPIs, and SQL rights on SC_Data and Packline.

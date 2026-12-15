@@ -1,7 +1,7 @@
-/// Task 3 in SCO's own terms: the forecast goes into SCO's data model through SCO's bulk
-/// upload (Data Integration), and each damp-air issue gets its SOP, an SCO issue-analysis
-/// business process. Both are run by SCO's production, so the tests wait for it (its queue
-/// service picks up work every 30 s). Each test works on its own rows (location
+/// Task 3 in SCO's own terms: the forecast goes into SCO's data model through an SCO Data
+/// Integration pipeline (Packline.Integration: CSV file, message, DTL, business process),
+/// and each damp-air issue gets its SOP, an SCO issue-analysis business process. Both are run
+/// by SCO's production, so the tests wait for it. Each test works on its own rows (location
 /// LOC-PACKLINE-TEST, issue HUM-LOC-PACKLINE-TEST-...) and deletes them again by id, so the
 /// warehouse's rows in SCO are never touched. Run with scripts/test-iris.sh.
 Class Packline.Test.Workflow Extends Packline.Test.Case
@@ -9,38 +9,44 @@ Class Packline.Test.Workflow Extends Packline.Test.Case
 
 Parameter LOC = "LOC-PACKLINE-TEST";
 
-/// The readings sent through SCO's bulk upload land in SC_Data.WeatherReading, every row.
-Method TestForecastThroughSCOBulkUpload()
+/// The pipeline is in SCO's production, running: its file source, its business process.
+Method TestPipelineIsInTheProduction()
+{
+    set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
+    for name = "Packline.Integration.BS.WeatherService", "Packline.Integration.BP.WeatherProcess" {
+        set found = 0
+        for i = 1:1:prod.Items.Count() { if (prod.Items.GetAt(i).Name = name) && prod.Items.GetAt(i).Enabled { set found = 1 } }
+        do $$$AssertTrue(found, name_" is enabled in the production")
+    }
+    do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("Packline.Integration.DTL.WeatherTransformation"), "the DTL is compiled")
+}
+
+/// The readings written as the pipeline's CSV file land in SC_Data.WeatherReading, every row,
+/// and a second file with the same hours updates them in place (the process upserts by uid).
+Method TestForecastThroughSCODataIntegration()
 {
     set rows = ##class(Packline.Humidity).Rows(), loc = ..#LOC
     set n = ##class(%DynamicArray).%FromJSON(rows).%Size()
     do $$$AssertTrue(n > 0, n_" readings to send")
-    do $$$AssertStatusOK(##class(Packline.WeatherUpload).Send(rows, loc, "test", .id, 0))
-    do $$$AssertTrue(id '= "", "SCO gave an upload id")
-    // SCO reports Received, then "in progress", then complete: wait for the end, not a step.
-    set st = ##class(Packline.WeatherUpload).Wait(id)
-    do $$$AssertEquals($select($isobject(st): st.status, 1: ""), "complete", "SCO's production loaded the file")
-    if $isobject(st) {
-        do $$$AssertEquals(+st.uploadDetails.totalRecords, n, "every reading")
-        do $$$AssertEquals(+st.uploadDetails.failedRecords, 0, "no row refused")
-    }
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(rows, loc, "test", .sent))
+    do $$$AssertEquals(sent, n, "every reading in the file")
     &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc AND source = 'test')
     do $$$AssertEquals(m, n, "SC_Data.WeatherReading holds the same hours")
-    do ..DeleteUpload(id)
+    // The adapter takes a file again once it is written again (a later time): one row per hour still.
+    hang 1.1
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(rows, loc, "test", .sent))
+    &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
+    do $$$AssertEquals(m, n, "a second file updates the same hours")
+    do ..DeleteRows()
     &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
     do $$$AssertEquals(m, 0, "the test's rows are gone again")
 }
 
-/// Deletes the test's readings (uid: location-time) and SCO's record of the upload (uid: the
-/// upload id) once SCO is done with it.
-ClassMethod DeleteUpload(id As %String)
+/// Deletes the test's readings (uid: location-time).
+ClassMethod DeleteRows()
 {
     set like = ..#LOC_"-"
     &sql(DELETE FROM SC_Data.WeatherReading WHERE uid %STARTSWITH :like)
-    quit:id=""
-    for t = "BulkUpload", "BulkUploadRequests", "BulkUploadDetails", "BulkUploadErrors" {
-        do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal."_t_" WHERE uid = ?", id)
-    }
 }
 
 /// The SOP's words for a spell: why, the risk, and three options, the first recommended.

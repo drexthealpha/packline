@@ -153,17 +153,17 @@ Method TestWarehousesFromSCOLocations()
     do $$$AssertEquals(##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Rows()).%Size(), n, "Rows reads SCO's copy")
 }
 
-/// An upload SCO did not load is an SCO issue on the location, with SCO's words; the next
-/// upload that loads closes it.
+/// A forecast SCO's Data Integration pipeline did not load is an SCO issue on the location,
+/// with the reason; the next file that loads closes it.
 Method TestUploadErrorIsAnIssue()
 {
     set loc = ..#LOC, uid = "WXUP-"_loc
     &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, "SCO bulk upload X: it ended failed"))
+    do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, "SCO's Data Integration pipeline loaded 0 of 156 hours"))
     &sql(SELECT status, description INTO :st, :desc FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(SQLCODE, 0, "the issue is in SCO")
     do $$$AssertTrue(st '= "closed", "open")
-    do $$$AssertTrue(desc [ "it ended failed", desc)
+    do $$$AssertTrue(desc [ "loaded 0 of 156 hours", desc)
     set i = ##class(Packline.Test.API).Call("GET", "/issues", "", .code), kind = ""
     set it = i.issues.%GetIterator()
     while it.%GetNext(, .row) { set:row.uid=uid kind = row.kind }
