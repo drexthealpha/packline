@@ -28,10 +28,12 @@ def test_no_test_count_to_drift():
 
 
 def test_walk_says_how_to_get_its_weather_figures():
-    """The walk's damp-air figures come from the recorded forecast: it says to install with
-    --offline for them, and what live weather changes."""
+    """The walk's figures come from a plain ./setup.sh (the recorded forecast is the default),
+    and it says what --live changes. The setup default is the recorded forecast too."""
     walk = README.split("## A 5-minute walk for reviewers", 1)[1].split("\n1. ", 1)[0]
-    assert "./setup.sh --offline" in walk and "live weather" in walk
+    assert "plain `./setup.sh`" in walk and "--live" in walk
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    assert "WEATHER_MODE=recorded" in setup and "--live) WEATHER_MODE=live" in setup
 
 
 def test_challenges_section_per_the_organisers():
@@ -54,7 +56,7 @@ def test_routes_in_readme_exist_in_the_api():
 
 def test_setup_modes_documented():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
-    for mode in ("--data-only", "--offline", "--reset"):
+    for mode in ("--data-only", "--live", "--today", "--ipm", "--reset"):
         assert mode in setup and mode in README
 
 
@@ -114,12 +116,12 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     the share the README gives second is the card's context line."""
     from packline import board
     text = README.replace("\n", " ")
-    quoted = re.search(r'"(Mark down the [^"]+)"', text).group(1)
+    quoted = re.search(r'"(\d[\d,]* units can\'t reach stores in time; [^"]+)"', text).group(1)
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     assert re.sub(r"\s+", " ", quoted) == card["headline"]
-    share = re.search(r"([\d.]+)% of stock can't go to stores", text).group(1)
-    assert f"{share}% of stock can't go to stores" in card["details"][1]
-    lots = re.search(r'Fri 18 Dec\." \((\d+) lots\)', text).group(1)
+    share = re.search(r"([\d.]+)% of stock", text).group(1)
+    assert f"are {share}% of stock" in card["details"][1]
+    lots = re.search(r'this week\." \((\d+) lots\)', text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
 
 
