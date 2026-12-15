@@ -107,20 +107,55 @@ ClassMethod ProcessFor(uid As %String, kpi As %String = "") As %String
     quit ""
 }
 
-/// Called by the SOP business processes: fills SCO's analysis of the issue. kind "damp": from
-/// its damp spell (issueData: start, end, peak, zoneId) and the stored forecast; "lot": from
-/// the lot Packline.LotIssues wrote into issueData; "supplier": from the issue's own text.
-ClassMethod Fill(context As SC.Core.BP.IssueContext, kind As %String = "damp") As %Status
+/// A lot this many days or fewer from expiry is marked down this week (Packline.ExpiringLotSOP's
+/// decision; packline.sop.MARK_DOWN_NOW_DAYS is the same number).
+Parameter MARKDOWNDAYS = 7;
+
+/// Days from today to the expiry of the lot an issue is about ("" when unknown): from the
+/// issue's issueData (Packline.LotIssues writes expirationDate there), else from SC_Data.
+ClassMethod DaysLeft(issue As SC.Data.Issue) As %String
+{
+    quit:'$isobject(issue) ""
+    set exp = ""
+    try { set exp = ##class(%DynamicObject).%FromJSON(issue.issueData).%Get("expirationDate") } catch {}
+    if exp = "" {
+        set lot = issue.impactedObjectId
+        &sql(SELECT TO_CHAR(expirationDate, 'YYYY-MM-DD') INTO :exp FROM SC_Data.ProductInventory WHERE uid = :lot)
+        if SQLCODE set exp = ""
+    }
+    quit:exp="" ""
+    set d = $zdateh($extract(exp, 1, 10), 3, , , , , , , "")
+    quit:d="" ""
+    quit d - $zdateh(##class(Packline.Today).Date(), 3)
+}
+
+/// The zone a damp-air issue's spell was measured in (issueData zoneId), or "" for a spell
+/// the forecast found (zoneId absent or ALL).
+ClassMethod Zone(issue As SC.Data.Issue) As %String
+{
+    quit:'$isobject(issue) ""
+    set z = ""
+    try { set z = ##class(%DynamicObject).%FromJSON(issue.issueData).%Get("zoneId") } catch {}
+    quit z
+}
+
+/// Called by the SOP business processes once they have chosen a path: fills SCO's analysis
+/// of the issue with the words and options for it. kind "damp", path "zone" or "forecast":
+/// from the spell (issueData: start, end, peak, zoneId) and the stored forecast; kind "lot",
+/// path "packFirst", "markDownNow" or "markDown": from the lot Packline.LotIssues wrote into
+/// issueData; kind "supplier", path "chase" or "call": from the issue's own text. The
+/// process sets the urgency itself.
+ClassMethod Fill(context As SC.Core.BP.IssueContext, kind As %String = "damp", path As %String = "") As %Status
 {
     set issue = context.issue, a = context.analysis
     quit:'$isobject(issue)||'$isobject(a) $$$ERROR($$$GeneralError, "no issue or analysis in the context")
     if kind = "damp" {
-        set sop = ##class(%DynamicObject).%FromJSON(..Text(issue.issueData))
+        set sop = ##class(%DynamicObject).%FromJSON(..Text(issue.issueData, path))
     } else {
-        set sop = ##class(%DynamicObject).%FromJSON(..TextFor(kind, issue.uid, issue.issueData, issue.description, issue.triggerObjectId, issue.impactedObjectId))
+        set sop = ##class(%DynamicObject).%FromJSON(..TextFor(kind, issue.uid, issue.issueData, issue.description, issue.triggerObjectId, issue.impactedObjectId, path))
     }
     set a.rootCauseAnalysis = sop.rootCause, a.impactAnalysis = sop.impact, a.recommendation = sop.recommendation
-    set a.severity = issue.severity, a.urgency = $select(issue.severity = 1: 1, 1: 2)
+    set a.severity = issue.severity
     set it = sop.options.%GetIterator(), sc = $$$OK
     while it.%GetNext(, .o) && $$$ISOK(sc) {
         set sc = context.createNewScenario()
@@ -134,7 +169,8 @@ ClassMethod Fill(context As SC.Core.BP.IssueContext, kind As %String = "damp") A
 }
 
 /// The SOP's words for one damp spell, as JSON: rootCause, impact, recommendation, options.
-ClassMethod Text(issueData As %String) As %String [ Language = python ]
+/// path: "zone" (a zone's readings found it) or "forecast"; "" decides from issueData.
+ClassMethod Text(issueData As %String, path As %String = "") As %String [ Language = python ]
 {
     import iris, json
     from packline import weather
@@ -142,8 +178,10 @@ ClassMethod Text(issueData As %String) As %String [ Language = python ]
     hum = iris.cls("Packline.Humidity")
     inside = float(hum.TempC())
     zone = data.get("zoneId")
+    if not path:
+        path = "zone" if zone and zone != "ALL" else "forecast"
     data = dict(data, end=weather.data_end(data) or data.get("start"))
-    if zone and zone != "ALL":          # a spell a zone's sensor measured
+    if path == "zone":                  # a spell a zone's sensor or meter measured
         from packline import zones
         z = {x[0]: x for x in zones.ZONES}.get(zone, (zone, zone, "stock"))
         return json.dumps(weather.damp_sop(data, [], inside, int(hum.Threshold()), z[1], z[2]))
@@ -153,7 +191,9 @@ ClassMethod Text(issueData As %String) As %String [ Language = python ]
 
 /// The SOP's words for a lot or supplier issue, as JSON (packline.sop): rootCause, impact,
 /// recommendation, options. text: the issue's description (a longer one is in issueData).
-ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, description As %String = "", kpi As %String = "", lot As %String = "") As %String [ Language = python ]
+/// path: the process's choice ("packFirst", "markDownNow", "markDown"; "chase", "call");
+/// "" decides from the issue as the process would.
+ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, description As %String = "", kpi As %String = "", lot As %String = "", path As %String = "") As %String [ Language = python ]
 {
     import iris, json
     from packline import sop
@@ -173,9 +213,11 @@ ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, descr
     if kind == "lot":
         asof = iris.cls("Packline.Today").Date()
         window = int(iris.cls("Packline.Lots").Window())
-        which = "packFirst" if kpi == "StockPackFirst" else "markDown"
-        return json.dumps(sop.lot_sop(which, data, text, asof, window))
-    return json.dumps(sop.supplier_sop(uid or "", text))
+        if path == "packFirst" or (not path and kpi == "StockPackFirst"):
+            return json.dumps(sop.lot_sop("packFirst", data, text, asof, window))
+        soon = {"markDownNow": True, "markDown": False}.get(path)
+        return json.dumps(sop.lot_sop("markDown", data, text, asof, window, soon=soon))
+    return json.dumps(sop.supplier_sop(uid or "", text, path or None))
 }
 
 /// The latest analysis SCO keeps for an issue, or "": {"process", "status", "rootCause",

@@ -2,12 +2,14 @@
 there, what it puts at risk, what to do, and three plain options, the first recommended.
 
   lot_sop("markDown" | "packFirst", issue_data, description, asof)   a lot issue SCO's KPI raised
-  supplier_sop(uid, description)                                    a supplier call or the chase
+  supplier_sop(uid, description, "chase" | "call")                  a supplier call or the chase
 
 SCO keeps them on the issue (its issue analysis: root cause, impact, recommendation and the
 options), written by the business processes Packline.ExpiringLotSOP and
-Packline.LateSupplierSOP through Packline.Workflow. The damp-air SOP is weather.damp_sop.
-Fixed rules, no AI model: the words come from the issue's own fields.
+Packline.LateSupplierSOP through Packline.Workflow. The processes make the decisions as
+steps of their own (which path, how urgent); these functions give the words for the path
+taken. The damp-air SOP is weather.damp_sop. Fixed rules, no AI model: the words come from
+the issue's own fields.
 """
 from . import plain
 from .dates import to_date
@@ -26,10 +28,12 @@ def _days_left(expiry, asof):
     return (e - a).days if e and a else None
 
 
-def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS):
+def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS, soon=None):
     """kind: "markDown" (StockExpiringRate: too late for stores) or "packFirst" (StockPackFirst:
     can still ship, pick it first). data: the issue's issueData as Packline.LotIssues wrote it
-    (productId, quantity, expirationDate, lastShipDate), with the item's name in "name" when known."""
+    (productId, quantity, expirationDate, lastShipDate), with the item's name in "name" when known.
+    soon: Packline.ExpiringLotSOP's decision that the lot is marked down this week (True) or
+    before it expires (False); None works it out from the days left."""
     qty = plain.num(data.get("quantity") or 0)
     exp = data.get("expirationDate")
     left = _days_left(exp, asof)
@@ -53,7 +57,8 @@ def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS):
                         f"Hold the {qty} units for the next large store order before {last}.", 0, 6, 0),
             ],
         }
-    soon = left is not None and left <= MARK_DOWN_NOW_DAYS
+    if soon is None:
+        soon = left is not None and left <= MARK_DOWN_NOW_DAYS
     return {
         "rootCause": (f"This lot of {qty} {item} expires {when}"
                       + (f", {plain.count(left, 'day')} from today" if left is not None and left >= 0 else "")
@@ -72,12 +77,15 @@ def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS):
     }
 
 
-def supplier_sop(uid, description=""):
+def supplier_sop(uid, description="", kind=None):
     """A late-supplier issue Packline raised: a supplier to call (DO-...-call-SUP-...) or the
     overdue shipments to chase (DO-...-chase). description: the issue's text, which says
-    which orders and how late."""
+    which orders and how late. kind: Packline.LateSupplierSOP's decision, "chase" or "call";
+    None works it out from the uid."""
     why = (description or "").strip() or "Supplier orders are late or due soon."
-    if "-chase" in uid:
+    if kind is None:
+        kind = "chase" if "-chase" in uid else "call"
+    if kind == "chase":
         return {
             "rootCause": why,
             "impact": ("Store orders that wait on these shipments stay late, and the stock they would refill "

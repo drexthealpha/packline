@@ -43,3 +43,13 @@ def test_supplier_call_and_chase():
     chase = sop.supplier_sop("DO-2026-12-11-chase", "Overdue shipments: 23 supplier shipments from 6 suppliers are overdue.")
     _shape(chase)
     assert chase["options"][0]["name"] == "Ask for dates and tracking"
+
+
+def test_the_words_follow_the_path_the_process_chose():
+    """Packline.ExpiringLotSOP and Packline.LateSupplierSOP decide in their own BPL steps and
+    pass the path on: the words follow it, whatever the days left or the uid would say."""
+    late = dict(LOT, expirationDate="2026-12-30")
+    assert sop.lot_sop("markDown", late, asof="2026-12-11", soon=True)["recommendation"] == "Option 1 this week: mark it down."
+    assert "this week" not in sop.lot_sop("markDown", late, asof="2026-12-11", soon=False)["recommendation"]
+    assert sop.supplier_sop("X", "Three overdue.", "chase")["options"][0]["name"] == "Ask for dates and tracking"
+    assert sop.supplier_sop("DO-2026-12-11-chase", "Three overdue.", "call")["options"][0]["name"] == "Call and log the dates"

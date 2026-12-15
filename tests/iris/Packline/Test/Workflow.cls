@@ -111,6 +111,38 @@ Method TestLotAndSupplierSops()
     do $$$AssertTrue(call.rootCause [ "Prairie Crunch", "the why is the issue's own text")
 }
 
+/// The SOPs make their decisions in steps of their own, which SCO's process editor and each
+/// run's trace show: the lot process switches on the KPI and the days left, the supplier
+/// process on chase or call, the damp process on zone or forecast, and each sets the urgency
+/// from the severity. The words then follow the path the process chose.
+Method TestSopDecisionsAreProcessSteps()
+{
+    for name = "Packline.DampAirSOP", "Packline.ExpiringLotSOP", "Packline.LateSupplierSOP" {
+        set x = ##class(%Dictionary.CompiledXData).%OpenId(name_"||BPL")
+        do $$$AssertTrue($isobject(x), name_" has its BPL")
+        continue:'$isobject(x)
+        set bpl = x.Data.Read(100000)
+        do $$$AssertTrue((bpl [ "<if ") || (bpl [ "<switch"), name_" decides in its own steps")
+        do $$$AssertTrue(bpl [ "context.analysis.urgency", name_" sets the urgency itself")
+        do $$$AssertTrue(bpl [ "context.path", name_" passes the path it chose to the words")
+    }
+    set data = "{""productId"":""PART004"",""quantity"":150,""expirationDate"":""2026-12-30""}"
+    set now = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("lot", "X", data, "", "StockExpiringRate", "", "markDownNow"))
+    set later = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("lot", "X", data, "", "StockExpiringRate", "", "markDown"))
+    do $$$AssertTrue(now.recommendation [ "this week", "the mark-down-now path: "_now.recommendation)
+    do $$$AssertTrue(later.recommendation '[ "this week", "the later path: "_later.recommendation)
+    set first = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("lot", "X", data, "", "StockExpiringRate", "", "packFirst"))
+    do $$$AssertEquals(first.options.%Get(0).name, "Pick this lot first")
+    set chase = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("supplier", "X", "{}", "Three shipments overdue.", "", "", "chase"))
+    do $$$AssertEquals(chase.options.%Get(0).name, "Ask for dates and tracking")
+    set issue = ##class(SC.Data.Issue).%New(), issue.issueData = data
+    do $$$AssertEquals(##class(Packline.Workflow).DaysLeft(issue), $zdateh("2026-12-30", 3) - $zdateh(##class(Packline.Today).Date(), 3))
+    set issue.issueData = "{""zoneId"":""CANDY""}"
+    do $$$AssertEquals(##class(Packline.Workflow).Zone(issue), "CANDY")
+    set issue.issueData = ""
+    do $$$AssertEquals(##class(Packline.Workflow).Zone(issue), "", "a forecast spell has no zone")
+}
+
 /// A damp-air issue gets its SOP in SCO: SCO's issue analysis runs Packline.DampAirSOP and
 /// keeps the root cause, recommendation and options on the issue. The test files its own
 /// damp-air issue (a spell in 2030), so the warehouse's issues get no extra analysis.

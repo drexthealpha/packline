@@ -1,19 +1,43 @@
 /// The damp-air issue's SOP, as an SCO issue-analysis business process. SCO runs it when
-/// Packline raises a damp-air issue (POST /api/SC/scbi/v1/runissueanalysis/:uid with
-/// processName Packline.DampAirSOP, see Packline.Workflow): SCO's Run Issue Analysis job
-/// sends it the issue, and it writes the analysis SCO keeps on the issue (root cause,
-/// impact, recommendation, and the options to act on), through SCO's IssueContext.
-/// SCO's issue API then returns it as the issue's latestAnalysis; the Issues page shows it.
+/// a damp-air issue is raised (POST /api/SC/scbi/v1/runissueanalysis/:uid with processName
+/// Packline.DampAirSOP, see Packline.Workflow): SCO's Run Issue Analysis job sends it the
+/// issue. The decisions are steps of the process, visible in SCO's process editor and each
+/// run's trace: whether a zone's own readings or the forecast found the damp spell, and how
+/// urgent it is. Packline.Workflow.Fill then writes the analysis for that path (root cause,
+/// impact, recommendation and the options to act on, packline.weather.damp_sop) through SCO's
+/// IssueContext. SCO's issue API returns it as the issue's latestAnalysis; the Issues page
+/// shows it.
 Class Packline.DampAirSOP Extends Ens.BusinessProcessBPL
 {
 
 XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 {
 <process language='objectscript' request='SC.Core.BP.Message.IssueAnalysisRequest' response='Ens.Response' contextsuperclass='SC.Core.BP.IssueContext'>
+<context>
+<property name='path' type='%String' instantiate='0'/>
+<property name='zone' type='%String' instantiate='0'/>
+</context>
 <sequence>
 <assign name="Issue" property="context.issueId" value="request.issueId" action="set"/>
 <assign name="Analysis" property="context.analysis" value="##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(request.issueAnalysisId)" action="set"/>
-<code name="SOP"><![CDATA[ $$$ThrowOnError(##class(Packline.Workflow).Fill(context)) ]]></code>
+<assign name="Zone of the spell" property="context.zone" value="##class(Packline.Workflow).Zone(context.issue)" action="set"/>
+<if name="Found by a zone's own readings, or by the forecast?" condition='(context.zone &apos;= "") &amp;&amp; (context.zone &apos;= "ALL")'>
+<true>
+<assign name="Zone: check the stock put away in that zone" property="context.path" value='"zone"' action="set"/>
+</true>
+<false>
+<assign name="Forecast: keep the doors shut and cover the stock" property="context.path" value='"forecast"' action="set"/>
+</false>
+</if>
+<if name="High severity?" condition="context.issue.severity = 1">
+<true>
+<assign name="Urgent" property="context.analysis.urgency" value="1" action="set"/>
+</true>
+<false>
+<assign name="Not urgent" property="context.analysis.urgency" value="2" action="set"/>
+</false>
+</if>
+<code name="Write the words and options for that path"><![CDATA[ $$$ThrowOnError(##class(Packline.Workflow).Fill(context, "damp", context.path)) ]]></code>
 <code name="Save"><![CDATA[ $$$ThrowOnError(context.saveWorkflowAnalysisToIssue()) ]]></code>
 </sequence>
 </process>
