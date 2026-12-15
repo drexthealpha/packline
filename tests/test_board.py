@@ -646,3 +646,20 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
     assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for PO 9c2e279b, saved in SCO. On time as planned: 13 orders."
+
+
+def test_the_second_call_leaves_no_stale_still_to_confirm(data):
+    """README step 4: one date, then "Rest on time as planned". After the second call every
+    order has an answer, so the line's next step reads 14 of 14 and names nothing left: the
+    closed issue does not keep the first call's "1 of 14 answered. Still to confirm" list."""
+    from packline import suppliers
+    asks = suppliers.supplier_detail(data, "SUP-0005", "2026-12-11")["asks"]
+    po = suppliers.find_ask(asks, "9c2e279b")
+    answers = {po["ref"]: "2026-12-17"}
+    assert suppliers.call_progress(asks, answers)["answered"] == 1
+    answers.update({a["ref"]: suppliers.ON_TIME for a in asks if a["ref"] not in answers})
+    done = suppliers.call_progress(asks, answers)
+    assert (done["answered"], done["left"]) == (14, [])
+    step = suppliers.all_answered(done)
+    assert step == "14 of 14 answered: nothing left to confirm."
+    assert "Still to confirm" not in step and "1 of 14" not in step

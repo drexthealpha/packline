@@ -74,8 +74,36 @@ Method TestOneCallAnswersSeveral()
     do $$$AssertEquals(r.status, "closed", "the call line is closed")
     do $$$AssertEquals(..LineStatus(), "closed")
     do $$$AssertTrue(r.note [ "On time as planned: 12 orders", r.note)
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    do $$$AssertEquals({}.%FromJSON(raw).nextStep, "14 of 14 answered: nothing left to confirm.")
     do $$$AssertEquals(r.savedInSco.object, "SupplyShipment", "the shipment's new arrival is in SCO")
     do $$$AssertEquals(..CallsLeft(), before - 1, "one call fewer on the plan")
+}
+
+/// README step 4 as Sam does it: one new date, then a second call with only "Rest on time as
+/// planned". The closed line's next step and the Issues page then read 14 of 14, not the
+/// first call's "1 of 14 answered. Still to confirm" list.
+Method TestSecondCallRestOnTimeLeavesCurrentText()
+{
+    do ..Fresh()
+    set r = ..Post("{""ref"":""9c2e279b"",""date"":""2026-12-17""}", .code)
+    do $$$AssertEquals(r.answered_"/"_r.asked, "1/14")
+    set r = ..Post("{""rest"":""onTime""}", .code)
+    do $$$AssertEquals(code, 200)
+    do $$$AssertEquals(r.status, "closed", "the second call closes the line")
+    do $$$AssertEquals(r.answered_"/"_r.asked, "14/14")
+    do $$$AssertTrue(r.note [ "On time as planned: 13 orders", r.note)
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005')
+    set step = {}.%FromJSON(raw).nextStep
+    do $$$AssertEquals(step, "14 of 14 answered: nothing left to confirm.", "SCO's issue record")
+    // The Issues page reads the same.
+    set list = ##class(Packline.Test.API).Call("GET", "/issues", "", .code)
+    set it = list.issues.%GetIterator(), row = ""
+    while it.%GetNext(, .i) { if i.uid = ..#LINE set row = i quit }
+    do $$$AssertTrue($isobject(row), "the line is on the Issues page")
+    do $$$AssertEquals(row.status, "closed")
+    do $$$AssertTrue(row.nextStep '[ "Still to confirm", row.nextStep)
+    do $$$AssertTrue(row.nextStep [ "14 of 14 answered", row.nextStep)
 }
 
 /// A bad answer is a 400 and nothing is logged or answered.

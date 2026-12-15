@@ -103,7 +103,17 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
     } elseif $isobject(..Item(line)) {
         set open = 1
     }
-    if open && 'progress.left.%Size() set uid = line quit ..Done(line, note)
+    if open && 'progress.left.%Size() {
+        // Every order answered: the line's next step says so before SCO closes it, so the
+        // closed issue does not keep the last call's "Still to confirm" list.
+        set uid = line
+        if '##class(Packline.Humidity).IssueExists(line) {
+            set item = ..Item(line)
+            if $isobject(item) $$$QuitOnError(##class(Packline.SCO).CreateIssue(..Body(item)))
+        }
+        $$$QuitOnError(..SetNextStep(line, ..AllAnswered(progress.%ToJSON())))
+        quit ..Done(line, note)
+    }
     &sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :supplierId)
     if SQLCODE quit $$$ERROR($$$GeneralError, "no supplier "_supplierId)
     // Two calls in the same second (a double click, two people) each get their own uid:
@@ -124,10 +134,7 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
         if open {
             // The line stays open: its next step says what is still to confirm.
             if '##class(Packline.Humidity).IssueExists(line) $$$ThrowOnError(..Raise(asof))
-            &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
-            set d = ##class(%DynamicObject).%FromJSON($select($get(raw) = "": "{}", 1: raw))
-            set d.nextStep = ..StillToConfirm(progress.%ToJSON())
-            $$$ThrowOnError(##class(Packline.SCO).UpdateIssue(line, {"issueData":(d.%ToJSON())}))
+            $$$ThrowOnError(..SetNextStep(line, ..StillToConfirm(progress.%ToJSON())))
             set uid = line
         }
     } catch ex {
@@ -135,6 +142,24 @@ ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %Strin
     }
     lock -^Packline("Call", supplierId)
     quit sc
+}
+
+/// Writes one issue's next step (issueData.nextStep) in SCO, keeping the rest of its issueData.
+ClassMethod SetNextStep(uid As %String, step As %String) As %Status
+{
+    &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :uid)
+    if SQLCODE quit $$$ERROR($$$GeneralError, "no SCO issue "_uid)
+    set d = ##class(%DynamicObject).%FromJSON($select($get(raw) = "": "{}", 1: raw))
+    set d.nextStep = step
+    quit ##class(Packline.SCO).UpdateIssue(uid, {"issueData":(d.%ToJSON())})
+}
+
+/// The call line's next step once every order has an answer (packline.suppliers.all_answered).
+ClassMethod AllAnswered(progress As %String) As %String [ Language = python ]
+{
+    import json
+    from packline import suppliers
+    return suppliers.all_answered(json.loads(progress))
 }
 
 ClassMethod StillToConfirm(progress As %String) As %String [ Language = python ]
