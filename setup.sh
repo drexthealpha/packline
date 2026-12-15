@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packline setup: checks, dataset, SCO Community Edition, Packline, data load, KPIs.
 #   ./setup.sh              everything (needs Docker), with the forecast recorded 10 Dec: the
-#                           README walk's exact figures
+#                           README's reviewer steps' exact figures
 #   ./setup.sh --live       the same, with the live forecast from api.weather.gov (the recorded
 #                           one if the container cannot reach it)
 #   ./setup.sh --today      today is the server's date instead of Fri 11 Dec (with --live too)
@@ -275,7 +275,7 @@ halt
 OS
 say "Done"
 if [ "$WEATHER_MODE" = recorded ]; then
-  echo "Weather:         recorded forecast (10 Dec), the README walk's figures; live: ./setup.sh --live"
+  echo "Weather:         recorded forecast (10 Dec), the README's reviewer-step figures; live: ./setup.sh --live"
 else
   echo "Weather:         live forecast from api.weather.gov"
 fi

@@ -30,7 +30,7 @@ def test_no_test_count_to_drift():
 def test_walk_says_how_to_get_its_weather_figures():
     """The walk's figures come from a plain ./setup.sh (the recorded forecast is the default),
     and it says what --live changes. The setup default is the recorded forecast too."""
-    walk = README.split("## A 5-minute walk for reviewers", 1)[1].split("\n1. ", 1)[0]
+    walk = README.split("## Try it in 5 minutes (reviewer steps)", 1)[1].split("\n1. ", 1)[0]
     assert "plain `./setup.sh`" in walk and "--live" in walk
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEATHER_MODE=recorded" in setup and "--live) WEATHER_MODE=live" in setup
@@ -123,6 +123,9 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     assert f"are {share}% of stock" in card["details"][1]
     lots = re.search(r'this week\." \((\d+) lots\)', text).group(1)
     assert f"Price these {lots} lots down today" in card["nextStep"]
+    # The cause the README gives is the one on the card's face.
+    cause = re.search(r"the card says why: (\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
+    assert f"Why so many: {cause}," in card["rule"]
 
 
 def test_walk_step_1_numbers_are_the_boards(data):
