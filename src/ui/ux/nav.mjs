@@ -172,6 +172,9 @@ try {
         if (!(await p.locator("[data-card-kind=damp] [data-card-details]").first().evaluate((d) => d.open).catch(() => false)))
           await p.locator("[data-card-kind=damp] summary").first().click({ timeout: 8000 }).catch(() => {})
       }
+      // ... under "More about this", one more click.
+      await p.locator("[data-card-kind=damp] [data-card-more] > summary").first().click({ timeout: 8000 }).catch(() => {})
+      await p.locator("[data-card-kind=damp] [data-card-more] p").first().waitFor({ timeout: 3000 }).catch(() => {})
       const damp = (await p.locator("[data-card-kind=damp] [data-card-details]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
       // A replay is never called "real"; live says "real" only for the forecast's own date.
       const ok = line.test(text) && card.test(damp) && (source === "nws" || !/\breal\b/i.test(text + plan))
