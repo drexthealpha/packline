@@ -184,9 +184,9 @@ fi
 
 # Packline's files go into the project's Docker volumes (docker-compose.yml), copied from this
 # folder by throwaway containers of the two images, as root inside them (no sudo on the host):
-# what runs (classes, built pages, KPI files, the weather mock), the Python package on Embedded
-# Python's path, the web gateway's configuration. Not the docs, tests, page sources or
-# dataset: the CSV files are read from this folder once, renamed to SC_Data's column names
+# what runs (classes, built pages, KPI files, the weather mock and the forecast it replays from
+# tests/fixtures), the Python package on Embedded Python's path, the web gateway's
+# configuration. Not the docs, the tests themselves, the page sources or the dataset: the CSV files are read from this folder once, renamed to SC_Data's column names
 # straight into the iris-data volume (one copy, deleted as soon as it is loaded). With --ipm
 # the dataset is copied too, for the IPM install to find. A rerun copies everything again.
 # The IRIS data folder is given to IRIS's user, 51773.
@@ -196,7 +196,7 @@ copy_in() {
     find /opt/packline /usr/irissys/mgr/python/packline -mindepth 1 -delete
     rm -rf /external/packline-data
     cd /from
-    tar -cf - --exclude=./.git --exclude=./external --exclude=./data --exclude=./docs --exclude=./tests \
+    tar -cf - --exclude=./.git --exclude=./external --exclude=./data --exclude=./docs --exclude=./tests/iris --exclude="./tests/*.py" \
       --exclude=./src/ui --exclude=./webgateway/durable --exclude="*/__pycache__" --exclude=./.pytest_cache . | tar -xf - -C /opt/packline
     cp -R /from/src/python/packline/. /usr/irissys/mgr/python/packline/
     if [ "$1" = 1 ]; then mkdir -p /opt/packline/data && cp -R /from/data/dataset /opt/packline/data/
