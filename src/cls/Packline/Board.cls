@@ -65,7 +65,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         except Exception as exc:
             revenue = None
             errors.append("revenue KPI: " + str(exc))
-    # The damp-air card: the forecast for the hours ahead; the zone sensors (sample data) for
+    # The damp-air card: the forecast for the hours ahead; zone sensors, once connected, for
     # past and current hours, where a zone has a reading (its spells are listed on the card).
     # The plan's lines are "DO-" issues; a test's own, in its sandbox (Packline.Actions.Line).
     lines.LINE = iris.cls("Packline.Actions").Line()

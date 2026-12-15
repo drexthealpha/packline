@@ -379,8 +379,7 @@ def calls_logged(b):
 
 
 def measured_lines(humidity):
-    """The damp spells real zone sensors measured (readings sent to POST /zones/readings; the
-    generated sample week raises none), one line each, with what to check: each is its own SCO
+    """The damp spells zone sensors measured (readings sent to POST /zones/readings), one line each, with what to check: each is its own SCO
     issue, raised by the KPI WarehouseHumidityHigh like the forecast's."""
     from .zones import ZONES
     stored = {z[0]: z[2] for z in ZONES}
@@ -417,8 +416,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     """data: the dict csvdata.load() or scdata.load() returns. otif: per-supplier
     {"due", "otif"} PO-line counts read from SCO's KPI SupplierOTIF (inside IRIS); without
     it Python counts them (scorecard.otif). The standing comes from that one OTIF figure.
-    The damp-air card comes from the weather forecast alone. The zone sensors (Packline's own
-    sample dataset) are not read here: the Weather page shows them as a check, not as a card.
+    The damp-air card comes from the weather forecast; a zone sensor's measured spell is a line
+    on it (measured_lines).
     window: the ship rule (lots.window_for, the day21Ships setting); every count follows it.
     basket_near_dated: the basketNearDated setting: this week's baskets may take lots with
     more than 14 days left before the mark-down (markdown.py); off, they follow the stores' rule."""

@@ -133,21 +133,13 @@ ClassMethod Differ() As %Boolean
 }
 
 /// How many zone readings a sensor sent to the warehouse (POST /zones/readings, as the
-/// README walk does). The tests leave them where they are; a check that needs the generated
-/// sample week alone says so and checks what it can.
+/// README walk does). The tests leave them where they are; a check that needs a fresh
+/// install's empty feed says so and checks what it can.
 ClassMethod SentReadings() As %Integer
 {
     set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
-    while rs.%Next() { set:$data(^Packline("ZoneFeed", rs.uid)) n = n + 1 }
+    while rs.%Next() { set n = n + 1 }
     quit n
-}
-
-/// The sample spell starting at `start` among a zone's spells (GET /zones), or "".
-ClassMethod Spell(zone As %DynamicObject, start As %String) As %DynamicObject
-{
-    set it = zone.spells.%GetIterator()
-    while it.%GetNext(, .s) { return:s.start=start s }
-    quit ""
 }
 
 }

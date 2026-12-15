@@ -30,7 +30,7 @@ from .common import DAMP_MORE, DAMP_STEP, ESTIMATED
 # from the dataset's locations.csv): Packline.Humidity.Warehouses reads it through
 # warehouses() below, and the forecast is fetched for each warehouse's coordinates. No
 # coordinates live in the code. HOME is only the id offline code (tests, the screen
-# fixtures, the sample sensor week) files its rows under: the dataset's one warehouse.
+# fixtures) files its rows under: the dataset's one warehouse.
 HOME = "LOC-WARE-001"
 # The chocolate room set point (the coolest room, where damp air condenses first), and the
 # humidity inside at that temperature that starts an alert (hard candy and cookies take up
@@ -315,20 +315,32 @@ def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     readings calibrate a zone (fit.py), the set point is only what the other zones keep."""
     if fitted:
         return f"A zone without its own readings uses the {plain.num(inside_c, 1)} °C chocolate room set point."
-    return (f"Inside temperature: the chocolate room set point, {plain.num(inside_c, 1)} °C, the coolest room, "
-            f"where damp air settles first. Change it under Settings (default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
+    return f"Inside temperature: the chocolate room set point, {plain.num(inside_c, 1)} °C, {set_point_source(inside_c)}. Change it under Settings."
 
 
-FEED_WORDS = {"sample": "only readings a real sensor sends; the sample ones raise no issue",
-              "mixed": "your sensors' readings; the sample ones raise no issue",
+# Where the 12 °C default comes from: chocolate storage guidance gives 12 to 18 °C (Callebaut's
+# storage guide, "Confectionery shelf life: good storage practices"); the cool end is where damp
+# air condenses first, so the rule is strictest there.
+STORAGE_RANGE_C = (12, 18)
+
+
+def set_point_source(inside_c=WAREHOUSE_TEMP_C):
+    """Why the set point is what it is, in a few words (Details, Settings, README)."""
+    lo, hi = STORAGE_RANGE_C
+    if float(inside_c) == lo:
+        return f"the cool end of the {lo}–{hi} °C chocolate storage range"
+    return f"chocolate storage guides give {lo}–{hi} °C"
+
+
+FEED_WORDS = {"none": "none, as no sensor is connected",
               "yours": "your sensors' readings"}
 
 
-def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="sample"):
+def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="none"):
     """Which hours the damp-air rule reads from where, in one plain line (card and README).
-    feed: where the zone readings come from (zones.feed_state): only "yours" drops "sample"."""
+    feed: whether a zone sensor has sent readings (zones.feed_state)."""
     ahead = f"forecast air at about {plain.num(inside_c, 1)} °C, calibrated on your sensors" if fitted else "the forecast"
-    return f"Hours ahead: {ahead}. Past hours: {FEED_WORDS.get(feed, FEED_WORDS['sample'])}."
+    return f"Hours ahead: {ahead}. Past hours: {FEED_WORDS.get(feed, FEED_WORDS['none'])}."
 
 
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):

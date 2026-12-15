@@ -4,8 +4,7 @@ against the outdoor air.
 The damp-air rule warms outdoor air to the coolest room's temperature (weather.inside_rh). By
 default that is the chocolate room set point, a stated setting (12 C; PACKLINE_SET_POINT_C in
 packline.env, or the Settings panel). This module runs only on readings a real sensor sent
-through POST /zones/readings with a temperature: the generated sample week is never fitted.
-Once a zone has MIN_HOURS of them, its temperature is fitted by least squares:
+through POST /zones/readings with a temperature; a fresh install has none. Once a zone has MIN_HOURS of them, its temperature is fitted by least squares:
 
     inside temperature = offset + slope x outdoor temperature
 
@@ -71,13 +70,6 @@ def recorded_outdoor(path=None):
         return {}
     with open(path, encoding="utf-8") as f:
         return {r["time"]: r["tempC"] for r in weather.readings(json.load(f)) if r.get("tempC") is not None}
-
-
-def calibration_readings(sensors, sent):
-    """The readings calibration may use: those a real sensor sent (their uid is in sent, the
-    hours POST /zones/readings saved). The generated sample week is left out."""
-    sent = set(sent or ())
-    return [r for r in sensors if r.get("uid") in sent]
 
 
 def zone_fits(sensors, outdoor=None, zones=None):

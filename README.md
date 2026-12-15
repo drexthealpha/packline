@@ -1,26 +1,22 @@
 # Packline
 
-**TL;DR** Packline gives Sam, who runs the CrunchCo warehouse, web pages inside InterSystems
-Supply Chain Orchestrator (SCO). Each morning it shows what to do first: late orders, expiring stock,
-supplier calls, damp air. Each task is an SCO issue; Done closes it.
+**TL;DR** Packline is a plan page for Sam, who runs the CrunchCo warehouse, built inside InterSystems
+Supply Chain Orchestrator (SCO). It lists late orders, expiring stock, supplier calls and damp air,
+most urgent first. To run it: `./setup.sh` (Docker, about 2 minutes).
 
 ![The plan page, served by SCO](docs/monday.png)
 
-## Sam's Monday morning
+## Sam's morning
 
-Before Christmas, Sam has three worries: suppliers who ship late, stock that expires
-before stores can take it, and damp air that softens candy and cookies.
+At 7:00 on Friday 11 December, Sam opens Packline. The Plan has his day in order. Three things stand out:
 
-Packline's **Plan** lists five tasks, most urgent first, each with one number, an owner and a next step:
+- **21,721 units to mark down this week.** They expire too soon for the stores. He prices them down today.
+- **Damp air from Tuesday, about 94% humidity inside.** He asks the floor to keep the dock doors
+  shut and to cover candy and cookies.
+- **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers,
+  whose Candy Canes shipment is overdue.
 
-1. **21,721 units to mark down this week**: too late for stores.
-2. **About 94% humidity inside** (an estimate) from Tue 15 Dec: cover candy and cookies.
-3. **82 store orders late**: ship the 51 that are ready; the other 31 wait on Candy Canes.
-4. **5,091 expired units to pull**.
-5. **3 suppliers to call**, Cocoa Ridge Chocolatiers first.
-
-Sam works down the list. **Done** closes the task's SCO issue for everyone. A ship date from a call
-goes into SCO's purchase order. When the damp air passes, SCO closes its issue itself.
+Each task is an SCO issue: **Done** closes it for everyone. A ship date from a call goes into SCO's purchase order.
 
 ## How it works
 
@@ -67,7 +63,7 @@ Figures from a plain `./setup.sh` (a recorded forecast). With `./setup.sh --live
 6. **Pick stock.** **Lots** opens on Gingerbread Cookies (PART004): the next lot stores can take expires 4 Jan.
    **Pick plan** for 150 takes three lots, skipping the lot with exactly 21 days left.
 7. **Check the weather.** **Weather** opens on the damp spell, Tue 15 Dec 00:00 to Wed 16 Dec 06:00;
-   **Inside sensors** reads "Sample data". Its SCO issue has three responses from SCO's workflow.
+   **Inside sensors** reads "None connected". Its SCO issue has three responses from SCO's workflow.
 8. **See the week at a glance.** The **Warehouse dashboard** (menu) opens IRIS BI, no second sign-in: 21,721 to mark down this week,
    64,569 can't reach stores in time, 52.6% of stock, 82 late store orders; 1,989 of 2,455 PO lines on time
    in full (Task 1's 81.0%). Damp hours: 24 on 15 Dec, 6 on 16 Dec. **Back to Packline** returns.
@@ -100,8 +96,9 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 - **Orders, stock, suppliers**: the contest's snapshot, which stops on Fri 11 Dec 2026, "today" on every page.
 - **Weather**: real api.weather.gov data, **Live (updated every hour)** or **Recorded 10 Dec forecast**, chosen in the
   **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead, the Plan says "No damp air forecast for the next 7 days".
-- **Humidity inside**: forecast air at the **chocolate room set point, 12 °C** (a setting): an estimate.
-- **Zone sensors**: a generated week, labelled "sample", raising no issue. Readings you send do (below).
+- **Humidity inside**: an estimate: forecast air at the **chocolate room set point, 12 °C, the cool end of the
+  12–18 °C chocolate storage range** (Callebaut's storage guide; a setting).
+- **Zone sensors**: none ship (the contest asks for a weather source). A real sensor can send readings (below).
 
 ## The four tasks
 
@@ -125,7 +122,7 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 
 ## Own dataset and Community Idea
 
-**Zone sensors** (`docs/DATASET.md`): a sample week in four zones. Three damp readings sent in a row raise that zone's issue
+**Own dataset** (`docs/DATASET.md`): forecast, inside humidity and sensor readings as SCO custom objects. No sensor ships; three damp readings sent in a row raise that zone's issue
 (12 hours with temperatures calibrate it: `src/python/packline/fit.py`):
 
 ```bash
@@ -154,11 +151,11 @@ the data, `--reset` deletes it (`external/`), `--ipm` installs with IPM (`module
 
 | Bonus Title | Proof | Added |
 |---|---|---|
-| Build Your Own Dataset | `src/python/packline/zones.py`, `docs/DATASET.md`; Weather page | + |
+| Build Your Own Dataset | `docs/DATASET.md`: custom objects WeatherReading, InsideHumidity, ZoneReading | + |
 | Business Intelligence Visualization | | |
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
-| IPM Package Deployment | Not claimed: `module.xml` works (`./setup.sh --ipm`); registry publishing pending | |
+| IPM Package Deployment | Not claimed: `module.xml` installs from the repo folder (`./setup.sh --ipm`); not in the IPM registry | |
 | Online Demo | | |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772): `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
 | Find a Bug in Supply Chain Orchestrator | | |

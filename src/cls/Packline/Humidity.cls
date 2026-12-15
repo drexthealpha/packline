@@ -107,10 +107,9 @@ ClassMethod DropForecast() [ Language = python ]
 }
 
 /// Optional calibration (packline.fit): each storage zone's inside temperature fitted from the
-/// readings a real sensor sent (POST /zones/readings, kept in ^Packline("ZoneFeed")) against
-/// the outdoor temperature of the same hour, as JSON {zoneId: fit}. The generated sample week
-/// is never used, so a fresh install has no fit and every hour uses the chocolate room set
-/// point (InsideC). Worked out once per location and kept in ^Packline("Fit", loc); Check,
+/// readings a sensor sent (POST /zones/readings) against the outdoor temperature of the same
+/// hour, as JSON {zoneId: fit}. A fresh install has no readings, so no fit: every hour uses
+/// the chocolate room set point (InsideC). Worked out once per location and kept in ^Packline("Fit", loc); Check,
 /// Recheck and a new reading (Packline.Zones.Save) work it out again.
 ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Language = python ]
 {
@@ -126,12 +125,8 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
         rows = iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC, uid "
                              "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL", loc)
-        sent = []
         for r in rows:
             sensors.append({"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3], "uid": r[4]})
-            if g.get(["ZoneFeed", r[4]]) is not None:
-                sent.append(r[4])
-        sensors = fit.calibration_readings(sensors, sent)
     if sensors and iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
         # The outdoor hour SCO holds for a reading's hour (the forecast in use), else the recorded one.
         for t, c in iris.sql.exec("SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC "
@@ -387,7 +382,7 @@ ClassMethod Define() As %Status
                $lb("locationId", "String", 1, "Warehouse location"),
                $lb("readingTime", "DateTime", 1, "Hour in warehouse local time"),
                $lb("relativeHumidity", "Integer", 1, "Relative humidity percent inside"),
-               $lb("source", "String", 1, "sensor for a real zone reading, sample for a generated one, or estimate for outdoor air warmed to the warehouse temperature") {
+               $lb("source", "String", 1, "sensor for a zone reading, or estimate for outdoor air warmed to the warehouse temperature") {
         set a = {"name":($list(spec)), "dataType":($list(spec, 2)), "required":($list(spec, 3)), "description":($list(spec, 4))}
         do:$list(spec, 2)="String" a.%Set("maxLength", 128)
         do attr.%Push(a)
@@ -433,11 +428,8 @@ ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = pyt
     estimate = json.loads(me.Rows(loc))
     sensors = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
-        # "sent": a real sensor's reading (POST /zones/readings, kept in ^Packline("ZoneFeed")),
-        # not the generated sample: only those make a spell "measured" (zones.inside_rows).
-        feed = iris.gref("^Packline")
-        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3],
-                    "sent": feed.get(["ZoneFeed", r[4]]) is not None}
+        # The readings zone sensors sent (POST /zones/readings): a storage zone's counts for its hour.
+        sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3]}
                    for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, uid "
                                           "FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
     recs = zones.inside_rows(estimate, sensors, loc)
@@ -678,8 +670,8 @@ ClassMethod Json() As %String [ Language = python ]
     for s in outdoor["spells"]:
         s["issue"] = weather.issue_of(s, oissues)
     g = iris.gref("^Packline")
-    # Where the zone readings come from (sample, mixed or yours): the basis line says so.
-    feed = json.loads(iris.cls("Packline.Zones").Json()).get("feed", {}).get("state", "sample")
+    # Whether a zone sensor has sent readings: the basis line says so.
+    feed = json.loads(iris.cls("Packline.Zones").Json()).get("feed", {}).get("state", "none")
     return json.dumps({"location": loc, "threshold": t, "now": now,
                        "uploadError": g["WeatherUploadError", loc] or None,
                        "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside, fitted, feed),

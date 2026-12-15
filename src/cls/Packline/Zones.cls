@@ -1,10 +1,7 @@
-/// Packline's own dataset (docs/DATASET.md): a week of hourly readings from four humidity
-/// sensors inside the warehouse, made by src/python/packline/zones.py from a fixed seed.
-/// Setup defines the custom object ZoneReading in SCO's data model (SCO's data model API),
-/// writes the CSV file next to the remapped contest files and loads it into
-/// SC_Data.ZoneReading with Packline.Loader, like the contest files. The Weather page reads
-/// it back (GET /packline/zones): damp spells measured in each zone, and what to check.
-/// A real sensor feed replaces the sample: POST /packline/zones/readings (Save).
+/// The warehouse's zone sensors (docs/DATASET.md): setup defines the custom object
+/// ZoneReading in SCO's data model (SCO's data model API) and loads no readings, since the
+/// contest asks for a weather source, not sensors. A real sensor sends its readings to
+/// POST /packline/zones/readings (Save); the Weather page reads them back (GET /packline/zones).
 Class Packline.Zones
 {
 
@@ -34,25 +31,9 @@ ClassMethod Define() As %Status
     quit $$$ERROR($$$GeneralError, "SCO did not define "_..#OBJECT_": "_$select($isobject(res):res.%ToJSON(), 1:res))
 }
 
-/// Defines the object, writes dataDir/zoneReadings.csv and loads it (skipped when loaded).
-ClassMethod Load(dataDir As %String) As %Status
-{
-    $$$QuitOnError(..Define())
-    set file = ..Write(##class(%File).NormalizeDirectory(dataDir))
-    quit:file="" $$$ERROR($$$GeneralError, "could not write the zone readings in "_dataDir)
-    quit ##class(Packline.Loader).LoadFile(file, ..#OBJECT)
-}
-
-ClassMethod Write(dataDir As %String) As %String [ Language = python ]
-{
-    import iris
-    from packline import zones
-    return zones.write_csv(dataDir, location=iris.cls("Packline.Humidity").Home() or zones.LOCATION)
-}
-
 /// A real sensor's readings (POST /packline/zones/readings), written into SC_Data.ZoneReading:
-/// checked by zones.readings_from; a reading for a zone and hour that is there already (a
-/// sample one, or one sent before) replaces it. Returns JSON {"saved", "replaced", "uids"},
+/// checked by zones.readings_from; a reading for a zone and hour that is there already
+/// replaces it. Returns JSON {"saved", "replaced", "uids"},
 /// or {"error"} with nothing written.
 ClassMethod Save(body As %String) As %String [ Language = python ]
 {
@@ -83,7 +64,7 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
             # SCO stamps recordCreatedTime and lastUpdatedTime itself.
             iris.sql.exec("INSERT INTO SC_Data.ZoneReading (uid, " + ", ".join(given) + ") VALUES (?, "
                           + ", ".join("?" for _ in given) + ")", r["uid"], *vals)
-    # Which hours are the user's own readings, not the sample's (the Weather page says so).
+    # When each hour was sent (the Weather page says when the last one came).
     feed = iris.gref("^Packline")
     for r in rows:
         feed.set(["ZoneFeed", r["uid"]], str(iris.cls("%Library.UTC").NowLocal())[:16])
@@ -111,17 +92,16 @@ ClassMethod Json() As %String [ Language = python ]
         rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5]}
                 for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), "
                                        "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
-    # The hours a real sensor sent (Save) that are still there; the rest are the sample's.
+    # When the last of them was sent (Save keeps the time per hour).
     feed, here = iris.gref("^Packline"), {r["uid"] for r in rows}
-    yours, last, key = 0, None, ""
+    last, key = None, ""
     while True:
         key = feed.order(["ZoneFeed", key])
         if key is None:
             break
         if key in here:
-            yours += 1
             last = max(last or "", feed.get(["ZoneFeed", key]) or "")
-    return json.dumps(zones.summary(rows, threshold, yours=yours, last=last))
+    return json.dumps(zones.summary(rows, threshold, last=last))
 }
 
 }

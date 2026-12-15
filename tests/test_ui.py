@@ -83,10 +83,10 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(weather_payload)
-    # Each hour at the chocolate room set point, as Packline.Humidity.Rows: the sample sensor
-    # week is never a calibration (fit.calibration_readings keeps only readings a sensor sent).
+    # Each hour at the chocolate room set point, as Packline.Humidity.Rows: a fresh install has
+    # no sensor readings, so no calibration.
     from packline import fit, zones
-    fits = fit.zone_fits(fit.calibration_readings(zones.generate(), []))
+    fits = fit.zone_fits([])
     inside = fit.typical_c(fits, weather.WAREHOUSE_TEMP_C)
     rows = fit.apply(weather.readings(recorded), fits, weather.WAREHOUSE_TEMP_C)
     now = weather.CONTEST_NOW
@@ -118,7 +118,7 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])
     assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004", "zones"} <= set(routes)
     from packline import zones
-    assert routes["zones"] == json.loads(json.dumps(zones.summary(zones.generate()))), "run: npm run fixtures (in src/ui)"
+    assert routes["zones"] == json.loads(json.dumps(zones.summary([]))), "run: npm run fixtures (in src/ui)"
     errs = routes["production/errors"]
     assert errs["errors"] == sum(g["count"] for g in errs["groups"] if g["type"] == "error")
     for issue in routes["issues"]["issues"]:

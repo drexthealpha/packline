@@ -8,33 +8,43 @@ WALK = "## Try it: Sam's morning in 8 steps"
 
 
 def _story():
-    return README.split("## Sam's Monday morning", 1)[1].split("\n## ", 1)[0]
+    return README.split("## Sam's morning", 1)[1].split("\n## ", 1)[0]
 
 
 def test_readme_opens_with_sams_morning_then_how_it_works():
     """The README tells Sam's morning before any command: the story, then how it works (4 to 6
     lines and the picture), then the install."""
-    order = [README.index(h) for h in ("## Sam's Monday morning", "## How it works", "## Install", WALK)]
+    order = [README.index(h) for h in ("**TL;DR**", "## Sam's morning", "## How it works", "## Install", WALK)]
     assert order == sorted(order)
     how = README.split("## How it works", 1)[1].split("\n## ", 1)[0]
     assert "docs/architecture.png" in how and 4 <= len([l for l in how.splitlines() if l.startswith("- ")]) <= 6
     assert "curl -" not in README.split(WALK, 1)[0]
 
 
-def test_story_tasks_are_the_plans_cards():
-    """The story's five tasks are the Plan's cards in order: each starts with the card's number
-    and the words on its face (the damp card's estimate said so)."""
-    cards = _routes()["board"]["cards"]
-    tasks = re.findall(r"^\d\. \*\*([^*]+)\*\*", _story(), re.M)
-    assert len(tasks) == len(cards) == 5
-    for t, c in zip(tasks, cards):
-        value, label = c["figure"]["value"], c["figure"]["label"]
-        assert t.lower().startswith(value.lower()), (t, value)
-        assert label.split(",")[0].split(" estimated")[0] in t, (t, label)
-    damp = next(t for t, c in zip(re.findall(r"^\d\. (.*)$", _story(), re.M), cards) if c["kind"] == "damp")
-    assert "(an estimate)" in damp
-    late = next(c for c in cards if c["kind"] == "late")
-    assert "the other 31 wait on Candy Canes" in _story() and late["nextStep"] == "Ship the 51 ready orders first."
+def test_story_is_one_morning_with_few_real_numbers():
+    """The story is Sam's one morning: the hour and day the recorded install replays, three
+    things from the Plan, each number the one a decision rests on and each the Plan's own.
+    At most 4 numbers beside the hour and the day."""
+    from packline import weather
+    story = re.sub(r"\s*\n\s*", " ", _story()).strip()
+    cards = {c["kind"]: c for c in _routes()["board"]["cards"]}
+    assert weather.CONTEST_NOW == "2026-12-11T07:00" and story.startswith("At 7:00 on Friday 11 December, Sam opens Packline.")
+    nums = re.findall(r"\d[\d,.]*", story.replace("At 7:00 on Friday 11 December", ""))
+    assert len(nums) <= 4, nums
+    assert f"**{cards['expiring']['figure']['value']} {cards['expiring']['figure']['label']}.**" in story
+    damp = cards["damp"]
+    from datetime import date
+    assert date.fromisoformat(damp["startsOn"]).strftime("%A") == "Tuesday" and "Damp air from Tuesday" in story
+    assert f"{damp['figure']['value']} humidity inside" in story and damp["figure"]["label"].startswith("humidity inside, estimated")
+    assert f"**{cards['late']['figure']['value']} store orders are late.**" in story
+    first = cards["suppliers"]["lines"][0]
+    assert first["name"] == "Cocoa Ridge Chocolatiers" and "Candy Canes" in first["text"] and "overdue" in first["text"]
+    assert "Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue." in story
+
+
+def test_tldr_says_what_for_whom_and_the_command():
+    tldr = README.split("**TL;DR**", 1)[1].split("\n\n", 1)[0]
+    assert "Sam" in tldr and "`./setup.sh`" in tldr and len(tldr.splitlines()) <= 3
 
 
 def test_tldr_first_and_short():

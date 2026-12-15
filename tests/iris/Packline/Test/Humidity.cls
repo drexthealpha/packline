@@ -27,16 +27,15 @@ Method Forecast(start As %String)
     }
 }
 
-/// A zone sensor reading for the test location (SCO's custom object ZoneReading).
-/// sent: as a real sensor sends it (POST /zones/readings marks it in ^Packline("ZoneFeed"));
-/// 0: as the generated sample is, which no text may call measured.
-Method Sensor(zone As %String, time As %String, rh As %Integer, sent As %Boolean = 1)
+/// A zone sensor reading for the test location (SCO's custom object ZoneReading), as
+/// POST /zones/readings writes it (with its time in ^Packline("ZoneFeed")).
+Method Sensor(zone As %String, time As %String, rh As %Integer)
 {
     set loc = ..#LOC, uid = loc_"-S-"_zone_"-"_$translate(time, "-: ")
     &sql(INSERT OR UPDATE INTO SC_Data.ZoneReading (uid, zoneId, zoneName, locationId, readingTime, relativeHumidity, temperatureC)
          VALUES (:uid, :zone, :zone, :loc, :time, :rh, 15))
     do $$$AssertEquals(SQLCODE, 0, "sensor "_uid)
-    if sent { set ^Packline("ZoneFeed", uid) = "test" } else { kill ^Packline("ZoneFeed", uid) }
+    set ^Packline("ZoneFeed", uid) = "test"
 }
 
 /// The open issues SCO's KPI raised on the test location's records.
@@ -139,41 +138,16 @@ Method TestSensorReadingBeatsEstimate()
     &sql(SELECT description INTO :desc FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertTrue($extract(desc, 1, 28) = "Damp air measured in the can", desc)
 
-    // The same hours from the generated sample (not sent by a sensor): they never reach the
-    // KPI's object InsideHumidity, so SCO raises nothing for an event that did not happen.
-    do ..Clean()
-    for h = 2:1:4 { do ..Sensor("CANDY", "2030-01-07 0"_h_":00:00", 66, 0) }
-    set r = ..Raise("2030-01-07T06:00")
-    do $$$AssertEquals(r.raised, 0, "three damp sample hours: no issue")
-    do $$$AssertEquals(..Open(), 0)
-    set loc = ..#LOC
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE locationId = :loc AND zoneId = 'CANDY')
-    do $$$AssertEquals(n, 0, "sample readings are not in SCO's InsideHumidity")
 }
 
-/// The contest week's generated zone readings open no SCO issue: their candy-aisle damp spell
-/// of Wed 9 Dec, 10:00 to 15:00, shows on the Weather page as sample data, and SCO's KPI never
-/// sees it. The plan's damp-air card says so, and gives its figure as an estimate.
-Method TestSampleWeekOpensNoIssue()
+/// No sensor is connected on a fresh install: SCO's damp-air KPI reads forecast estimates
+/// only, and the plan's damp-air card says which hours come from where, its figure an estimate
+/// at the set point, and where the 12 °C comes from.
+Method TestDampCardRestsOnTheForecast()
 {
-    set kpi = ..#KPI
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue
-         WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND impactedObjectId = 'CANDY-2026120910' AND status <> 'closed')
-    do $$$AssertEquals(n, 0, "no open issue for the sample candy-aisle spell")
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE source NOT IN ('estimate', 'sensor'))
-    do $$$AssertEquals(n, 0, "SCO's InsideHumidity holds forecast estimates and real readings only")
-    // The Weather page still shows the spell, labelled sample.
-    set z = ##class(%DynamicObject).%FromJSON(##class(Packline.Zones).Json()), candy = ""
-    set it = z.zones.%GetIterator()
-    while it.%GetNext(, .x) { set:x.zoneId="CANDY" candy = x }
-    set spell = $select($isobject(candy): ..Spell(candy, "2026-12-09T10:00"), 1: "")
-    do $$$AssertTrue($isobject(spell), "the candy aisle's sample spell is shown")
-    // Readings a sensor sent (the README walk) are measured: the page and the card say so
-    // then, and these words are checked on a fresh install.
-    if ..SentReadings() do $$$LogMessage("sensor readings were sent: the sample-only wording is checked on a fresh install") quit
-    do:$isobject(spell) $$$AssertTrue(spell.text [ "(sample, not measured)", spell.text)
-    do $$$AssertTrue(candy.spells.%Size() = 1, "one spell, the sample's")
-    do $$$AssertTrue(z.text [ "Sample data, not measured, so no SCO issue.", z.text)
+    do $$$AssertEquals(n, 0, "SCO's InsideHumidity holds forecast estimates and sensor readings only")
+    if ..SentReadings() do $$$LogMessage("sensor readings were sent (the README walk): the no-sensor wording is checked on a fresh install") quit
     // The plan's damp-air card: which hours come from where, and its figure an estimate.
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
     set it = b.cards.%GetIterator()
@@ -184,8 +158,8 @@ Method TestSampleWeekOpensNoIssue()
     do $$$AssertTrue(card.figure.label [ "estimated at 12 °C set point", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "the sample ones raise no issue", all)
-    do $$$AssertTrue(all [ "Inside temperature: the chocolate room set point, 12 °C", all)
+    do $$$AssertTrue(all [ "Past hours: none, as no sensor is connected.", all)
+    do $$$AssertTrue(all [ "Inside temperature: the chocolate room set point, 12 °C, the cool end of the 12–18 °C chocolate storage range", all)
     do $$$AssertTrue(all [ "Calibration: none yet.", all)
     do $$$AssertTrue(all [ "estimated from forecast at the 12 °C set point", all)
     do $$$AssertTrue(all '[ "fitted on", all)
@@ -240,7 +214,7 @@ Method Clean()
     set k = like for { set k = $order(^Packline("ZoneFeed", k)) quit:k=""  quit:$extract(k, 1, $length(like))'=like  kill ^Packline("ZoneFeed", k) }
 }
 
-/// The sample sensor week is never a calibration: every zone keeps the chocolate room set
+/// With no sensor readings there is no calibration: every zone keeps the chocolate room set
 /// point, and each hour SCO holds carries it (inC). Readings a real sensor sent, with
 /// temperatures, calibrate their zone once it has 12 hours (here 16 at 13 C in the test
 /// location's chocolate room, against the outdoor hours SCO holds).
@@ -249,7 +223,7 @@ Method TestSetPointUntilRealReadingsCalibrate()
     set fits = ##class(%DynamicObject).%FromJSON(##class(Packline.Humidity).Fits("LOC-WARE-001", 1))
     for z = "CANDY", "COOKIE", "CHOC" {
         set f = fits.%Get(z)
-        do $$$AssertTrue($isobject(f) && (f.offset = ""), z_" not fitted on the sample week: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
+        do $$$AssertTrue($isobject(f) && (f.offset = ""), z_" not fitted without readings: "_$select($isobject(f): f.%ToJSON(), 1: "none"))
     }
     do $$$AssertEquals(##class(Packline.Humidity).TempC("LOC-WARE-001"), ##class(Packline.Humidity).InsideC(), "the set point")
     do $$$AssertEquals(##class(Packline.Humidity).InsideC(), 12, "12 C by default")

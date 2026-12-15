@@ -50,17 +50,16 @@ function ForecastChart({ h }: { h: Humidity }) {
   )
 }
 
-/** The inside-sensor card: sample data (generated, not measured) or the user's readings. */
+/** The inside-sensor card: none connected yet, or the readings your sensors sent. */
 function feedTitle(f?: ZoneFeed): string {
   if (!f) return "…"
-  return f.state === "sample" ? "Sample data" : f.state === "yours" ? "Your readings" : `${f.yours.toLocaleString("en-US")} yours`
+  return f.state === "none" ? "None connected" : "Your readings"
 }
 
 function feedLine(f?: ZoneFeed): string {
   if (!f) return "loading"
-  if (f.state === "sample") return "Generated, not measured: raises no SCO issue. Real readings go to /zones/readings."
-  const sent = f.last ? ` Last sent ${logged(f.last)}.` : ""
-  return f.state === "yours" ? `Every hour is from your sensors.${sent}` : `Hours from your sensors; the other ${(f.rows - f.yours).toLocaleString("en-US")} are sample data.${sent}`
+  if (f.state === "none") return "Damp-air alerts use the weather forecast."
+  return `${f.rows.toLocaleString("en-US")} hours sent.${f.last ? ` Last sent ${logged(f.last)}.` : ""}`
 }
 
 export default function WeatherPage() {
@@ -191,13 +190,13 @@ export default function WeatherPage() {
         {!offline && (
           <CardContent className="grid gap-3 border-t pt-6">
             <h3 className="flex items-center gap-2 font-semibold">
-              <Warehouse className="size-5" aria-hidden /> <span data-zone-sample>{zones.data?.feed?.state === "yours" ? "Zone sensors: your readings" : zones.data?.feed?.state === "mixed" ? "Zone sensors: yours and sample" : "Sample zone sensors"}</span>
+              <Warehouse className="size-5" aria-hidden /> <span>Zone sensors</span>
             </h3>
             {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
             {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
-            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No zone readings loaded">Your zone sensors have sent nothing yet.</EmptyState>}
+            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No sensors connected">Damp-air alerts use the weather forecast.</EmptyState>}
             {zones.data && zones.data.zones.length > 0 && (
-              <Table aria-label="Sample humidity readings by zone" data-user-content>
+              <Table aria-label="Humidity readings by zone" data-user-content>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Zone</TableHead>
@@ -238,7 +237,7 @@ export default function WeatherPage() {
                 </TableBody>
               </Table>
             )}
-            {zones.data && (
+            {zones.data && zones.data.zones.length > 0 && (
               <details className="text-muted-foreground" data-zone-why>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">About these readings</summary>
                 <p className="max-w-[75ch] pb-2" data-user-content>
@@ -314,10 +313,10 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? (sensedN ? `open: ${aheadN} for spells ahead, ${sensedN} measured by sensors` : "open, for spells ahead; sample readings raise none") : "open"}</CardContent>
+            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? (sensedN ? `open: ${aheadN} for spells ahead, ${sensedN} measured by sensors` : "open, for spells ahead") : "open"}</CardContent>
           </Card>
           {!offline && (
-            // Inside humidity rests on the zone sensors: sample data until real readings come.
+            // Zone sensors: none until one sends readings; the forecast drives the alerts meanwhile.
             <Card className="gap-2 py-4" data-zone-feed={zones.data?.feed?.state ?? ""}>
               <CardHeader className="px-4">
                 <CardDescription>Inside sensors</CardDescription>

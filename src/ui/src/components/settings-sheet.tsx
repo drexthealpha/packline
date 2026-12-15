@@ -108,7 +108,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               <Label htmlFor="set-temp">Chocolate room set point (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. The coolest room, where damp air settles first: the forecast air is judged at this temperature.
+                0 to 30. Default 12 °C, the cool end of the 12–18 °C chocolate storage range (Callebaut storage guide). The forecast air is judged at this temperature.
               </p>
             </div>
             <div className="grid gap-2">

@@ -38,31 +38,36 @@ def test_a_zone_with_too_few_hours_keeps_the_setting():
         "12 hours of them uses its own measured temperature."]
 
 
-def test_the_sample_week_is_never_fitted_only_readings_a_sensor_sent():
-    """The generated sensor week is not a basis: calibration takes only the hours a real sensor
-    sent (their uids, as POST /zones/readings saves them). With none, every zone keeps the set
-    point, and the card says so."""
-    sample = zones.generate()
-    assert fit.calibration_readings(sample, []) == []
-    fits = fit.zone_fits(fit.calibration_readings(sample, []), fit.recorded_outdoor(RECORDED))
+def test_no_readings_no_fit():
+    """A fresh install has no sensor readings: every zone keeps the set point, and the card says so."""
+    fits = fit.zone_fits([], fit.recorded_outdoor(RECORDED))
     assert not fit.any_fitted(fits) and fit.typical_c(fits, 12) == 12
     assert fit.lines(fits, 12)[0].startswith("Calibration: none yet.")
 
 
 def test_readings_a_sensor_sent_calibrate_their_zone():
-    """Once a zone has 12 or more hours of real readings with temperatures, its fit is used and
-    shown as calibrated; here the sample week's chocolate room hours stand in for a real feed
-    (their uids marked as sent): 19 fitted, 6 held back, about 12 °C."""
-    sample = [dict(r, uid=f"{r['zoneId']}-{r['readingTime']}") for r in zones.generate()]
-    sent = [r["uid"] for r in sample if r["zoneId"] == "CHOC"]
-    fits = fit.zone_fits(fit.calibration_readings(sample, sent), fit.recorded_outdoor(RECORDED))
+    """Once a zone has 12 or more hours of readings with temperatures, its fit is used and
+    shown as calibrated: chocolate room readings at about 12 °C on the recorded forecast's
+    hours, the last quarter held back."""
+    outdoor = fit.recorded_outdoor(RECORDED)
+    hours = sorted(outdoor)[:24]
+    sent = [{"zoneId": "CHOC", "zoneName": "Chocolate room", "readingTime": t.replace("T", " "),
+             "temperatureC": round(11.5 + 0.1 * outdoor[t], 1)} for t in hours]
+    fits = fit.zone_fits(sent, outdoor)
     f = fits["CHOC"]
-    assert (f["hours"], f["held"]) == (19, 6) and f["maeC"] < 0.3
-    assert "offset" not in fits["CANDY"] and fit.typical_c(fits, 12) == 12.0
+    assert (f["hours"], f["held"]) == (18, 6) and f["maeC"] < 0.1
+    assert "offset" not in fits["CANDY"]
     lines = fit.lines(fits, 12)
     assert lines[0].startswith("Inside temperature calibrated on your sensor readings")
-    assert lines[1] == "Chocolate room 12 °C: off by 0.18 °C on 6 held-back hours; fitted on 19."
+    assert lines[1].startswith("Chocolate room ") and "held-back hours; fitted on 18." in lines[1]
     assert weather.setting_line(12, True) == "A zone without its own readings uses the 12 °C chocolate room set point."
+
+
+def test_the_set_point_says_where_12_comes_from():
+    """12 °C is the cool end of the 12-18 °C chocolate storage range; another value says the range."""
+    assert weather.setting_line(12) == ("Inside temperature: the chocolate room set point, 12 °C, the cool end of the "
+                                        "12–18 °C chocolate storage range. Change it under Settings.")
+    assert "chocolate storage guides give 12–18 °C" in weather.setting_line(15)
 
 
 def test_hours_ahead_use_the_set_point_and_a_calibration_moves_them():

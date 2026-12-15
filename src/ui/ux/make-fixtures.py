@@ -83,10 +83,10 @@ def main():
     mock = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mock)
     recorded = mock.shifted(mock.load(mock.HOURLY))      # what the offline mock answers
-    # Packline.Humidity.Rows: each hour at the chocolate room set point (the sample sensor week
-    # is never a calibration: only readings a sensor sent are, and on a fresh install none are).
+    # Packline.Humidity.Rows: each hour at the chocolate room set point (only readings a sensor
+    # sent calibrate a zone, and a fresh install has none).
     setting = weather.WAREHOUSE_TEMP_C
-    fits = fit.zone_fits(fit.calibration_readings(zones.generate(), []))
+    fits = fit.zone_fits([])
     inside = fit.typical_c(fits, setting)
     rows = fit.apply(weather.readings(recorded), fits, setting)
     issued = recorded["properties"].get("generatedAt")
@@ -178,7 +178,7 @@ def main():
             a["uid"] = a["uids"][0] if a["uids"] else None
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = weather.check_reply({"open": sum(1 for i in issues if i["kind"] == "damp" and i["status"] == "open")})
-    out["zones"] = zones.summary(zones.generate(), t)      # Packline.Zones.Json on the stack
+    out["zones"] = zones.summary([], t)      # Packline.Zones.Json on a fresh stack: no sensor yet
     # Packline.ProductionErrors.Json on the stack: two failed forecast fetches (the weather
     # source unreachable) and SCO's warning from the image, as the event log keeps them.
     fetch = ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>: "

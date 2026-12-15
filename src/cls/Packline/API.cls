@@ -9,9 +9,9 @@
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
-///   GET  /zones                              zone sensor readings (Packline's own dataset), damp spells per zone
+///   GET  /zones                              zone sensor readings (none until a sensor sends some), damp spells per zone
 ///   POST /zones/readings {"zone", "time", "humidity", "temperatureC"} or a list of them
-///                                            a real sensor's readings into SC_Data.ZoneReading; the same zone and hour replaces the sample
+///                                            a real sensor's readings into SC_Data.ZoneReading; the same zone and hour replaces the earlier one
 ///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind (Ideas DPI-I-772)
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step

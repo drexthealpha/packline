@@ -313,6 +313,9 @@ set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*") whil
 halt
 OS
 
+# The remapped CSV copies were for the load only (a rerun makes them again from data/dataset).
+dc exec -T sco rm -rf /external/packline-data
+
 # The data is in: journalling for the SC database back as it was (on, in the image). The walk
 # and the IRIS tests write a few MB of journal with it on; IRIS compresses each day's file and
 # deletes it after 2 days (its journal settings).

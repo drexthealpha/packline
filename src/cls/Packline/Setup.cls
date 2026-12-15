@@ -118,7 +118,7 @@ ClassMethod WordLotIssues() As %Status
     set kpi = ##class(Packline.Humidity).#KPI
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
     write "  WarehouseHumidityHigh: ", +$get(n), " open issue(s), one per damp spell (forecast, or readings sent to /zones/readings)", !
-    // Each rests on a forecast hour or a real sensor's reading, never on the generated sample week.
+    // Each rests on a forecast hour or a sensor's reading.
     &sql(SELECT COUNT(*) INTO :bad FROM SC_Data.Issue i WHERE i.triggerType = 'KPI' AND i.triggerObjectId = :kpi AND i.status <> 'closed'
          AND NOT EXISTS (SELECT 1 FROM SC_Data.InsideHumidity h WHERE h.uid = i.impactedObjectId AND h.source IN ('estimate', 'sensor')))
     if +$get(bad) {
@@ -205,9 +205,11 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherService", 2))
     $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
     do ..NewJournal()
-    write "Packline's own dataset: zone sensor readings into the custom object ZoneReading", !
-    set sc = ##class(Packline.Zones).Load(dataDir)
-    if $$$ISERR(sc) write "  not loaded: ", $system.Status.GetErrorText(sc), !
+    // The custom object a zone sensor's readings go into (POST /zones/readings). No readings
+    // are loaded: the contest asks for a weather source, and the forecast drives the alerts.
+    write "Adding the custom object ZoneReading to SCO's data model, for zone sensors (none connected yet)", !
+    set sc = ##class(Packline.Zones).Define()
+    if $$$ISERR(sc) write "  not defined: ", $system.Status.GetErrorText(sc), !
     do ..NewJournal()
     write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
     $$$QuitOnError(##class(Packline.Humidity).Define())
