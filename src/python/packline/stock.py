@@ -189,34 +189,40 @@ def markdown_share(expiring):
 
 
 def markdown_context(expiring):
-    """The card's second line under Details: what the first number counts, and, when it is
-    large because the stock is near-dated, why (markdown_why): 'The 64,569 units are 52.6% of
-    stock: lots with too few days left for the 21-day rule. Why so high: ...'. Only the why
-    when the face already is that share."""
+    """The card's second line under Details: what the first number counts. 'The 64,569 units
+    are 52.6% of stock: lots with too few days left for the 21-day rule.' Why it is so large
+    (markdown_why) is on the card's face. None when the face already is that share."""
     if not this_week(expiring.get("summary") or {}):
-        return markdown_why(expiring)
-    why = markdown_why(expiring)
+        return None
     m = expiring.get("summary") or {}
     units, _ = markdown_reach(expiring)
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
     share = f" are {plain.pct(m['pctUnits'])} of stock:" if m.get("pctUnits") else " are"
-    return (f"The {plain.num(units)} units{share} lots with too few days left for the {w}-day rule."
-            + (f" {why}" if why else ""))
+    return f"The {plain.num(units)} units{share} lots with too few days left for the {w}-day rule."
 
 
-def markdown_why(expiring):
-    """Why the mark-down is so large, for the card's face, when it is over SCO's warning level
-    and the stock is near-dated: 'Why so high: nearly all stock in the data expires within 90
-    days.' (most, from 75%). None otherwise."""
-    if not (expiring.get("summary") or {}).get("severe"):
+WHY_SHARE = 0.95       # the share of units on hand whose last expiry day markdown_why names
+WHY_WEEKS = 13         # ... when that day is this close: the stock itself is short-dated
+
+
+def markdown_why(expiring, asof=None):
+    """Why the mark-down is so large, in one plain sentence on the card's face, when it is over
+    SCO's warning level and the stock is short-dated: the cause is the stock's own dates, not
+    transit or lead times, which the rule does not use. 'Why so many: 95% of the stock in the
+    contest data expires by Wed 27 Jan, 7 weeks away, so the 21-day rule leaves 52.6% of it
+    too close to expiry to ship.' None otherwise."""
+    m = expiring.get("summary") or {}
+    horizon = expiring.get("horizon")
+    start = to_date(asof or expiring.get("asof") or SNAPSHOT)
+    if not (m.get("severe") and horizon and m.get("pctUnits")):
         return None
-    bands = expiring.get("bands") or []
-    total = sum(x["units"] for x in bands)
-    near = sum(x["units"] for x in bands[:4])       # expired, mark down, pack first, 31-90 days
-    if not total or near < 0.75 * total:
+    weeks = round((to_date(horizon) - start).days / 7)
+    if weeks > WHY_WEEKS:
         return None
-    return f"Why so high: {'nearly all' if near >= 0.95 * total else 'most'} stock in the data expires within 90 days."
-
+    w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
+    return (f"Why so many: {round(WHY_SHARE * 100)}% of the stock in the contest data expires by "
+            f"{plain.day(horizon)}, {plain.count(weeks, 'week')} away, so the {w}-day rule leaves "
+            f"{plain.pct(m['pctUnits'])} of it too close to expiry to ship.")
 
 
 def markdown_within(m, days):

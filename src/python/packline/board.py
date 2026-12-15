@@ -178,6 +178,10 @@ def plan_cards(items, ctx):
             e = ctx["expiring"]
             m = e.get("summary") or {}
             card["headline"] = markdown_headline(e)
+            # Why the number is so large, in one plain sentence under it: the stock's own dates.
+            why = markdown_why(e, ctx.get("asof"))
+            if why:
+                card["rule"] = why
             first = basket_step(e)
             # The face names the first job; its counts are the first lines under Details.
             card["nextStep"] = markdown_face_step(e) or expiring_next_step(e["markdown"])
@@ -345,6 +349,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     suppliers.sort(key=lambda r: (r["otifPct"] is None, r["otifPct"] or 0))
     expiring = expiring_inventory(data["productInventory"], data["products"], asof, window)
     expiring["bands"] = lots.expiry_bands(data["productInventory"], asof, window)
+    expiring["horizon"] = lots.expiry_horizon(data["productInventory"])
     expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
                                                data["purchaseOrderLines"], asof, window)
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
@@ -471,7 +476,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
                                       "expiringText": expiring_text(expiring, week)[0],
-                                      "suppliers": by_name, "chase": chase_card, "by": by,
+                                      "suppliers": by_name, "chase": chase_card, "by": by, "asof": asof,
                                       "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"])}
                                                      for r in week["atRisk"] if r.get("coverPlan")]})
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call},

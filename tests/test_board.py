@@ -235,11 +235,13 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     assert card["headline"] == "64,569 units can't reach stores in time; mark down the 21,721 that expire this week."
     assert card["owner"] == "Sam"
     assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
-    # The face is two lines: no context line on it; why the whole is so large (122,713 of the
-    # 122,783 units on hand expire within 90 days) is the second line under Details.
-    assert not card.get("rule")
-    assert card["details"][1] == (f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule. "
-                            "Why so high: nearly all stock in the data expires within 90 days.")
+    # Why the whole is so large, one plain sentence on the face: the stock's own dates (95% of
+    # the units on hand expire by 27 Jan), not transit or lead times; what the number counts
+    # is the second line under Details.
+    assert b["expiring"]["horizon"] == "2027-01-27"
+    assert card["rule"] == ("Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027, 7 weeks away, "
+                            f"so the 21-day rule leaves {plain.pct(m['pctUnits'])} of it too close to expiry to ship.")
+    assert card["details"][1] == f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule."
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
     assert card["details"][0] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."

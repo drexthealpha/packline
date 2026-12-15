@@ -168,8 +168,8 @@ def no_lot_reason(skipped, item, window=SHIP_WINDOW_DAYS):
 
 def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None):
     """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None, then with
-    "reason": no_lot_reason), "skipped" (each with its reason)} and, when qty > 0, a pick plan spreading qty over the shippable
-    lots ("plan", "picked", "shortfall"). The contest data has no lot numbers, so each pick
+    "reason": no_lot_reason), "skipped" (each with its reason)} and, when qty > 0, a pick plan
+    spreading qty over the shippable lots ("plan", "picked", "shortfall"). The contest data has no lot numbers, so each pick
     says how the floor finds it ("find": item, expiry date and quantity on hand) and "findBy"
     says so in words. The one source of the lot rules: Packline.Lots.Next in IRIS calls it."""
     res = next_lot(inventory, item, asof, window)
@@ -194,6 +194,20 @@ def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None
 def available(inventory, product_id, asof, window=SHIP_WINDOW_DAYS):
     return sum(l["quantity"] for l in lots_for(inventory, product_id, asof, window)
                if l["state"] in SHIPPABLE)
+
+
+def expiry_horizon(inventory, share=0.95):
+    """The day by which `share` of the units on hand expire (lots with stock and a date), as
+    "YYYY-MM-DD", or None. It says how short-dated the stock is: the cause of a large mark-down."""
+    rows = sorted((to_date(_get(r, "expirationDate")), to_number(_get(r, "Quantity")) or 0) for r in inventory
+                  if (to_number(_get(r, "Quantity")) or 0) > 0 and to_date(_get(r, "expirationDate")))
+    total = sum(q for _, q in rows)
+    seen = 0
+    for d, q in rows:
+        seen += q
+        if total and seen >= share * total:
+            return d.isoformat()
+    return None
 
 
 def expiry_bands(inventory, asof, window=SHIP_WINDOW_DAYS):
