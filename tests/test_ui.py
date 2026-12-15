@@ -144,3 +144,23 @@ def test_supplier_card_and_menu_share_one_call_count(data):
     routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
     after = next(c for c in routes["board@closed:DO-2026-12-11-call-SUP-0005"]["cards"] if c["kind"] == "suppliers")
     assert after["headline"] == "Call 2 suppliers today, Cocoa Ridge Chocolatiers first." and after["callsLeft"] == 2
+
+
+def test_bi_dashboard_sizes_the_score_rows_to_their_content():
+    """The IRIS BI dashboard's two score rows (one line of numbers each) take 3 of 20 grid rows,
+    so they hold no empty grey band at 1280 and 1366 px; the tables and charts share the rest,
+    and every column of widgets fills the grid exactly."""
+    import re
+    xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
+    rows = int(re.search(r'gridRows="(\d+)"', xml).group(1))
+    w = {m.group(1): (m.group(2), int(m.group(3)), int(m.group(4)), int(m.group(5)))
+         for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
+    w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
+    assert rows == 20
+    assert all(span == 3 for t, row, span in w.values() if t == "scoreCardWidget")
+    for col in (("Today", "Suppliers", "Humidity"), ("Orders", "Revenue", "DampHours")):
+        at = 0
+        for name in col:
+            assert w[name][1] == at, name
+            at += w[name][2]
+        assert at == rows
