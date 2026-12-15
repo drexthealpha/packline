@@ -12,7 +12,6 @@ import {
   Droplets,
   Gift,
   Hourglass,
-  Info,
   Monitor,
   PackageCheck,
   PackageX,
@@ -36,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { TERMS, count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
+import { TERMS, count, day, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -569,9 +568,6 @@ export default function MondayPage() {
                 <span data-user-content>{day(b.asof)}</span>
                 {preview ? "." : ": the contest's today."}
               </span>
-              <span className="max-sm:hidden">
-                {" "}Weather: {forecastFrom(b.humidity)}.
-              </span>
             </>
           ) : (
             "What to act on today comes first."
@@ -604,17 +600,8 @@ export default function MondayPage() {
                 ))}
               </div>
             )}
-            {b.covered.length > 0 && (
-              // A gap this week's arrivals cover: worth knowing, nothing to do on its own. On a
-              // phone it is in the folded "Short on the shelf" section (the same words, its table).
-              <ul className="text-muted-foreground grid max-w-[75ch] gap-1 max-sm:hidden" aria-label="Covered this week" data-covered data-user-content>
-                {b.covered.map((t) => (
-                  <li key={t} className="flex items-start gap-2">
-                    <Info className="mt-0.5 size-5 shrink-0" aria-hidden /> <span>Covered this week: {t}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {/* A gap this week's arrivals cover is a row of "Short on the shelf" below, with
+                its date and the late delivery to chase: not repeated here as a line of its own. */}
           </section>
           <PhoneFold title={`Short on the shelf: ${count(b.week.short.length, "part")}`}>
             <ShortThisWeek b={b} />

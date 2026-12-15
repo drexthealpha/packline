@@ -125,7 +125,7 @@ def test_markdown_first_line_in_readme_is_the_cards(data):
     assert f"Price these {lots} lots down today" in card["nextStep"]
     # The cause the README gives is the one on the card's face.
     cause = re.search(r"the card says why: (\d+% of the stock in the contest data expires by \w+ \d+ \w+ \d+)", text).group(1)
-    assert f"Why so many: {cause}," in card["rule"]
+    assert f"Why so many: {cause};" in card["rule"]
 
 
 def test_walk_step_1_numbers_are_the_boards(data):

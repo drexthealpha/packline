@@ -209,8 +209,8 @@ def markdown_why(expiring, asof=None):
     """Why the mark-down is so large, in one plain sentence on the card's face, when it is over
     SCO's warning level and the stock is short-dated: the cause is the stock's own dates, not
     transit or lead times, which the rule does not use. 'Why so many: 95% of the stock in the
-    contest data expires by Wed 27 Jan, 7 weeks away, so the 21-day rule leaves 52.6% of it
-    too close to expiry to ship.' None otherwise."""
+    contest data expires by Wed 27 Jan 2027; the 21-day rule catches 52.6% of it today.' None
+    otherwise, or when that day is more than WHY_WEEKS weeks away."""
     m = expiring.get("summary") or {}
     horizon = expiring.get("horizon")
     start = to_date(asof or expiring.get("asof") or SNAPSHOT)
@@ -221,8 +221,7 @@ def markdown_why(expiring, asof=None):
         return None
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
     return (f"Why so many: {round(WHY_SHARE * 100)}% of the stock in the contest data expires by "
-            f"{plain.day(horizon)}, {plain.count(weeks, 'week')} away, so the {w}-day rule leaves "
-            f"{plain.pct(m['pctUnits'])} of it too close to expiry to ship.")
+            f"{plain.day(horizon)}; the {w}-day rule catches {plain.pct(m['pctUnits'])} of it today.")
 
 
 def markdown_within(m, days):

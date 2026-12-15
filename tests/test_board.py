@@ -239,8 +239,8 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # the units on hand expire by 27 Jan), not transit or lead times; what the number counts
     # is the second line under Details.
     assert b["expiring"]["horizon"] == "2027-01-27"
-    assert card["rule"] == ("Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027, 7 weeks away, "
-                            f"so the 21-day rule leaves {plain.pct(m['pctUnits'])} of it too close to expiry to ship.")
+    assert card["rule"] == ("Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027; "
+                            f"the 21-day rule catches {plain.pct(m['pctUnits'])} of it today.")
     assert card["details"][1] == f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule."
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
