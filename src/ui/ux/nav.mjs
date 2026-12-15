@@ -49,7 +49,8 @@ try {
       const d = document.querySelector("[role=dialog]")
       return document.getElementById(d?.getAttribute("aria-describedby") ?? "")?.textContent ?? ""
     })
-    const named = /Chase PO [0-9a-f]{8} \(\S+ [0-9a-f]{8}\)/.test(first) && !/No action/.test(first)
+    // Named in words (carrier, units, part); the PO and tracking numbers are under Details.
+    const named = /Chase the (\S+ shipment|PO) of [\d,]+ /.test(first) && !/No action/.test(first)
     if (named) console.log(`PASS  the supplier card opens the sheet with the shipment to chase first: ${first.trim().slice(0, 70)}`)
     else {
       failed++

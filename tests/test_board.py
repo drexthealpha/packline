@@ -382,7 +382,7 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
             named.discard(c["shipmentId"][:8])
     assert not named
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
-    assert by_id["SUP-0003"]["advice"] == "Chase PO 2f68421d (FedEx d9882c88), 1 day overdue. Also 6 other overdue shipments."
+    assert by_id["SUP-0003"]["advice"] == "Chase the FedEx shipment of 440 Candy Canes (12 ct), 1 day overdue. Also 6 other overdue shipments."
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
     assert all(s["advice"] != "No action." for s in b["suppliers"] if s["overdueInTransit"])
 

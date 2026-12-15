@@ -203,7 +203,10 @@ def chase_advice(chase, overdue_in_transit=0):
     more = len(chase) - 1
     others = overdue_in_transit - sum(1 for c in chase if c["kind"] == "shipment")
     c = chase[0]
-    out = f"Chase {ship_ref(c)}, {plain.count(c['daysOverdue'], 'day')} overdue." + (f" {more} more below." if more else "")
+    # What it is in words; its PO and tracking numbers are on the sheet, under Details.
+    what = f"the {c['carrier']} shipment" if c["kind"] == "shipment" and c.get("carrier") else "the PO"
+    out = (f"Chase {what} of {plain.num(c['quantity'])} {c['part']}, {plain.count(c['daysOverdue'], 'day')} overdue."
+           + (f" {more} more below." if more else ""))
     if others > 0:
         out += f" Also {plain.count(others, 'other overdue shipment')}."
     return out

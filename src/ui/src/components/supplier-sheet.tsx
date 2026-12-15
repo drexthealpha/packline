@@ -55,14 +55,18 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
             <p className="flex items-center gap-2">
               <Truck className="size-5 shrink-0" aria-hidden /> Past the PO date: <span data-user-content>{count(d.overdueInTransit.length, "shipment")}</span>
             </p>
-            {/* Each with when it is likely in, from this supplier's own record: card 1's words. */}
-            <ul className="grid gap-1 pl-7" data-user-content data-overdue-odds>
-              {d.overdueInTransit.map((t) => (
-                <li key={t.shipmentId}>
-                  {`${shipRef(t)}: ${t.promised ? `new date ${day(t.promised)} from a call.` : (t.odds ?? `${count(t.daysLate, "day")} overdue.`)}`}
-                </li>
-              ))}
-            </ul>
+            {/* Each with when it is likely in, from this supplier's own record: card 1's words.
+                By PO and tracking number, so under Details. */}
+            <details className="pl-7">
+              <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+              <ul className="grid gap-1" data-user-content data-overdue-odds>
+                {d.overdueInTransit.map((t) => (
+                  <li key={t.shipmentId}>
+                    {`${shipRef(t)}: ${t.promised ? `new date ${day(t.promised)} from a call.` : (t.odds ?? `${count(t.daysLate, "day")} overdue.`)}`}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         )}
         {d.forecast?.line && (
