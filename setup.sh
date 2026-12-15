@@ -118,6 +118,53 @@ if [ "$MODE" != "--data-only" ]; then
   fi
 fi
 
+dc()  { docker compose --profile offline "$@"; }
+isc() { dc exec -T sco iris session IRIS -U "$1"; }
+
+if [ "$MODE" != "--data-only" ]; then
+say "Checks"
+command -v docker >/dev/null || fail "Docker is not installed." "Install Docker Desktop (macOS, Windows) or Docker Engine (Linux)."
+docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Start Docker Desktop, or: sudo systemctl start docker"
+docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
+echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok"
+
+# Free disk, before anything is downloaded or started. NEED_MB is setup's peak, measured on a
+# fresh clone (README, Install), with a margin: SCO's own first start takes most of it (it
+# copies its system databases into the iris-data volume), Packline's data, cubes and issues
+# the rest. The three images come on top when they are not pulled yet. A rerun on an existing
+# install needs little more. Measured on the disk Docker writes to; with Docker Desktop that
+# disk is inside its own virtual machine, so a small container that is already here reads it.
+NEED_MB=1000 IMAGES_MB=4400 RERUN_MB=200
+disk_free_mb() {
+  local root img
+  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null)
+  if [ -n "$root" ] && [ -d "$root" ]; then df -Pk "$root" | awk 'NR==2 {print int($4 / 1024)}'; return; fi
+  for img in python:3.12.8-alpine containers.intersystems.com/intersystems/webgateway:2026.1; do
+    docker image inspect "$img" >/dev/null 2>&1 || continue
+    docker run --rm --entrypoint df "$img" -Pk / 2>/dev/null | awk 'NR==2 {print int($4 / 1024)}'; return
+  done
+}
+gb() { awk -v m="$1" 'BEGIN {printf "%.1f GB", m / 1024}'; }
+say "Free disk space"
+need=$NEED_MB why="setup needs about $(gb $NEED_MB) free while it runs"
+if [ -n "$(dc ps -a -q sco 2>/dev/null)" ]; then
+  need=$RERUN_MB why="Packline is installed here already, so a rerun needs about $RERUN_MB MB"
+else
+  for img in $(sed -n 's/^ *image: *//p' docker-compose.yml); do
+    docker image inspect "$img" >/dev/null 2>&1 || { need=$((NEED_MB + IMAGES_MB)) why="setup needs about $(gb $NEED_MB) free while it runs, plus about 4.3 GB for the SCO images it downloads first"; break; }
+  done
+fi
+free=$(disk_free_mb || true)
+if [ -z "$free" ]; then
+  echo "Could not measure the free space on Docker's disk; $why."
+elif [ "$free" -lt "$need" ] && [ "${PACKLINE_SKIP_DISK_CHECK:-0}" != 1 ]; then
+  fail "not enough free disk space for Docker: $(gb "$free") free, and $why. Nothing was downloaded or started." \
+    "Free up space on the disk Docker uses (Docker Desktop: Settings, Resources, disk size), then run ./setup.sh again. To try anyway: PACKLINE_SKIP_DISK_CHECK=1 ./setup.sh"
+else
+  echo "$(gb "$free") free on Docker's disk: enough ($why)"
+fi
+fi
+
 # With --ipm the install downloads and checks the dataset itself, inside IRIS
 # (Packline.Setup.Fetch), unless the files are already in data/dataset.
 if [ "$IPM" = 1 ]; then
@@ -135,35 +182,36 @@ echo "17 files in $DATA_DIR, checksums match"
 fi
 [ "$MODE" = "--data-only" ] && exit 0
 
-say "Checks"
-command -v docker >/dev/null || fail "Docker is not installed." "Install Docker Desktop (macOS, Windows) or Docker Engine (Linux)."
-docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Start Docker Desktop, or: sudo systemctl start docker"
-docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
-echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok"
-
-# The weather mock (the recorded forecast) runs with either choice, so Sam can switch the
-# forecast in Settings without a restart.
-dc()  { docker compose --profile offline "$@"; }
-isc() { dc exec -T sco iris session IRIS -U "$1"; }
-
 # Packline's files go into the project's Docker volumes (docker-compose.yml), copied from this
 # folder by throwaway containers of the two images, as root inside them (no sudo on the host):
-# the classes, pages, KPI files and dataset for SCO, the Python package on Embedded Python's
-# path, the web gateway's configuration. A rerun copies them again. The IRIS data folder is
-# given to IRIS's user, 51773.
+# what runs (classes, built pages, KPI files, the weather mock), the Python package on Embedded
+# Python's path, the web gateway's configuration. Not the docs, tests, page sources or
+# dataset: the CSV files are read from this folder once, renamed to SC_Data's column names
+# straight into the iris-data volume (one copy, deleted as soon as it is loaded). With --ipm
+# the dataset is copied too, for the IPM install to find. A rerun copies everything again.
+# The IRIS data folder is given to IRIS's user, 51773.
 copy_in() {
   dc run --rm --no-deps -u root -v "$PWD:/from:ro" --entrypoint sh sco -c '
     set -e
     find /opt/packline /usr/irissys/mgr/python/packline -mindepth 1 -delete
+    rm -rf /external/packline-data
     cd /from
-    tar -cf - --exclude=./.git --exclude=./external --exclude=./src/ui/node_modules --exclude=./webgateway/durable . | tar -xf - -C /opt/packline
+    tar -cf - --exclude=./.git --exclude=./external --exclude=./data --exclude=./docs --exclude=./tests \
+      --exclude=./src/ui --exclude=./webgateway/durable --exclude="*/__pycache__" --exclude=./.pytest_cache . | tar -xf - -C /opt/packline
     cp -R /from/src/python/packline/. /usr/irissys/mgr/python/packline/
+    if [ "$1" = 1 ]; then mkdir -p /opt/packline/data && cp -R /from/data/dataset /opt/packline/data/
+    else /usr/irissys/bin/irispython -B /from/src/python/packline/remap.py /from/data/dataset /external/packline-data
+         chown -R 51773:51773 /external/packline-data; fi
     chmod -R a+rX /opt/packline /usr/irissys/mgr/python/packline
-    chown 51773:51773 /external' >/dev/null
+    chown 51773:51773 /external' sh "$IPM"
   dc run --rm --no-deps -v "$PWD/webgateway:/from:ro" --entrypoint sh webgateway -c '
     cp /from/CSP.conf /from/CSP.ini /webgateway-shared/ && mkdir -p /webgateway-shared/durable' >/dev/null
 }
-say "Copying Packline into its Docker volumes (it then runs without this folder; no sudo)"
+if [ "$IPM" = 1 ]; then
+  say "Copying Packline into its Docker volumes (it then runs without this folder; no sudo)"
+else
+  say "Copying Packline into its Docker volumes (it then runs without this folder; no sudo), the CSV headers renamed to SC_Data column names"
+fi
 copy_in
 echo "copied: once setup is done, Packline keeps running if this folder is moved or deleted"
 
@@ -182,6 +230,22 @@ for i in $(seq 1 60); do
   [ "$i" = 60 ] && fail "namespace SC did not appear." "Look at: docker compose logs sco"
 done
 echo
+
+# SCO's image keeps IRIS's own databases in the iris-data volume (ISC_DATA_DIRECTORY). To copy
+# them there, its first start runs IRIS once from the image's folder, which leaves two files in
+# the container's own layer that IRIS no longer uses: a 110 MB write-image journal and a 90 MB
+# copy of the system database (IRIS now runs from /external/dur). Each goes only when the
+# instance runs from the volume and no process has the file open.
+say "Freeing the disk space SCO's first start leaves behind"
+dc exec -T -u root sco sh -c '
+  grep -q "^IRISSYS=/external/dur/mgr/" /external/dur/iris.cpf 2>/dev/null || { echo "  nothing to free (IRIS does not run from /external/dur)"; exit 0; }
+  freed=0
+  for f in /usr/irissys/mgr/IRIS.WIJ /usr/irissys/mgr/IRIS.DAT; do
+    [ -f "$f" ] || continue
+    if ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q " $f\$"; then echo "  kept $f: in use"; continue; fi
+    mb=$(( $(stat -c %s "$f") / 1048576 )); rm -f "$f" && freed=$((freed + mb))
+  done
+  echo "  $freed MB freed"'
 
 say "Weather source"
 # Probed from inside the SCO container, because that is where the hourly service runs:
@@ -208,12 +272,6 @@ do ##class(Security.Users).UnExpireUserPasswords("*")
 do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")) set:db.GlobalJournalState'=2 ^|"SC"|Packline("JournalWas") = db.GlobalJournalState set db.GlobalJournalState = 2 do db.%Save()
 halt
 OS
-
-if [ "$IPM" = 0 ]; then      # with --ipm, Packline.Setup.Ipm does this step
-  say "Renaming the CSV headers to SC_Data column names"
-  dc exec -T sco /usr/irissys/bin/irispython /usr/irissys/mgr/python/packline/remap.py \
-    /opt/packline/data/dataset /external/packline-data
-fi
 
 say "Installing Packline and loading the data"
 # Packline.Setup.Run holds off SCO's own scheduled tasks while it builds the cubes and the
@@ -323,9 +381,6 @@ if ##class(%File).GetFileSize(old) > 5000000 { for i = 1:1:60 { quit:'##class(%F
 set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*") while rs.%Next() { if old ]] $piece(rs.Name, "z") { do ##class(%SYS.Journal.File).PurgeOne(rs.Name, $horolog) } }
 halt
 OS
-
-# The remapped CSV copies were for the load only (a rerun makes them again from data/dataset).
-dc exec -T sco rm -rf /external/packline-data
 
 # The data is in: journalling for the SC database back as it was (on, in the image). The walk
 # and the IRIS tests write a few MB of journal with it on; IRIS compresses each day's file and

@@ -40,6 +40,8 @@ ClassMethod IpmSteps(root As %String) As %Status [ Private ]
     write "Renaming the CSV headers to SC_Data column names", !
     $$$QuitOnError(..Remap(csv, data))
     $$$QuitOnError(..Run(data, root))
+    // A dataset this install downloaded itself is loaded now: deleted (a rerun fetches it again).
+    if csv [ "packline-dataset" do ##class(%File).RemoveDirectoryTree(csv)
     $$$QuitOnError(..Kpis(root_"kpi/"))
     write "Issues SCO raises from its KPIs", !
     $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
@@ -184,6 +186,11 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     do ..NewJournal()
     write "Loading the contest data into SC_Data", !
     if $$$ISERR(##class(Packline.Loader).LoadDir(dataDir)) write "  some files did not load, see above", !
+    // The renamed CSV copies were for this load only: gone at once, not left until the end
+    // (a rerun makes them again from the dataset).
+    if dataDir [ "/packline-data" {
+        if ##class(%File).RemoveDirectoryTree(dataDir) write "  the renamed CSV copies are deleted, now that they are loaded", !
+    }
     // SCO's own cubes take in the new rows now, as its minute task would at some point during
     // the steps below (some 25 MB of journal); then a new journal file, so IRIS compresses it.
     write "SCO's cubes take in the data", !
