@@ -14,6 +14,7 @@ ClassMethod Ipm(root As %String) As %Status
     set tl = $tlevel
     while $tlevel { tcommit }
     set sc = ..IpmSteps(root)
+    do ..ReleaseScoTasks()
     while $tlevel < tl { tstart }
     quit sc
 }
@@ -102,6 +103,14 @@ ClassMethod WordLotIssues() As %Status
         write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " that can't reach stores in time"), !
     }
     write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
+    // Every lot in a KPI's band has its issue (open, or closed by Sam): else the install is wrong.
+    for kpi = "StockExpiringRate:TooLate", "StockPackFirst:PackFirst" {
+        set n = ##class(Packline.LotIssues).Missing($piece(kpi, ":"), $piece(kpi, ":", 2))
+        if n {
+            write "ISSUES WRONG: ", n, " lot(s) in ", $piece(kpi, ":"), " have no open issue", !
+            set sc = $$$ERROR($$$GeneralError, n_" lot(s) in "_$piece(kpi, ":")_" have no open issue")
+        }
+    }
     // The damp-air issues SCO's WarehouseHumidityHigh raised: words and the SOP (Packline.Humidity).
     set sc2 = $$$OK
     try { do ##class(Packline.Humidity).WordIssues() } catch ex { set sc2 = ex.AsStatus() }
@@ -156,6 +165,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set appDir = ##class(%File).NormalizeDirectory(appDir)
     set ^Packline("WebDir") = ##class(%File).NormalizeDirectory(appDir_"src/web")
     set:$get(^Packline("AsOf"))="" ^Packline("AsOf") = "2026-12-11"
+    // SCO's own run of its KPI task waits until the install is over (setup.sh, or Ipm, ends it).
+    $$$QuitOnError(..HoldScoTasks())
     // With --ipm, the compile ran inside IPM's transaction (some 20 MB of journal): a new file first.
     do ..NewJournal()
     write "Loading the contest data into SC_Data", !
@@ -214,6 +225,39 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError($system.OBJ.LoadDir(appDir_"src/dfi", "ck", , 1))
     write "Adding the hourly service to the running production", !
     quit ..AddService("Packline.HumidityService", 3600)
+}
+
+/// Holds off SCO's own scheduled tasks in this namespace (its master task, every minute:
+/// cube sync, then the KPI task) until ReleaseScoTasks, and waits for a run in progress to
+/// end. While setup builds the cubes and raises the lot issues, a run of SCO's KPI task
+/// beside Packline's would see a cube being built, or overlap Packline's run, and close the
+/// issues of lots still in a KPI (Packline.LotIssues.RunKpiTask). A task suspended before is
+/// left as it is.
+ClassMethod HoldScoTasks() As %Status
+{
+    set ns = $namespace
+    new $namespace
+    set $namespace = "%SYS"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %SYS.Task WHERE NameSpace = ? AND TaskClass = 'SC.Tasks.MasterTask' AND Suspended = 0", ns)
+    while rs.%Next() {
+        set sc = ##class(%SYS.Task).Suspend(rs.ID)
+        return:$$$ISERR(sc) sc
+        set ^|ns|Packline("HeldScoTask", rs.ID) = $zdatetime($horolog, 3)
+        set t = ##class(%SYS.Task).%OpenId(rs.ID)
+        for i = 1:1:300 { quit:t.RunningJobNumber=""  hang 0.2 do t.%Reload() }
+    }
+    quit $$$OK
+}
+
+/// Lets SCO's scheduled tasks run again (those HoldScoTasks held).
+ClassMethod ReleaseScoTasks() As %Status
+{
+    set ns = $namespace, sc = $$$OK, id = ""
+    new $namespace
+    set $namespace = "%SYS"
+    for { set id = $order(^|ns|Packline("HeldScoTask", id)) quit:id=""  set sc = $$$ADDSC(sc, ##class(%SYS.Task).Resume(id)) }
+    kill ^|ns|Packline("HeldScoTask")
+    quit sc
 }
 
 /// A new journal file, then, when the one before it is over 5 MB, a wait (at most 30 s,

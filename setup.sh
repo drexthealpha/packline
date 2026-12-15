@@ -157,7 +157,11 @@ fi
 say "Installing Packline and loading the data"
 WEATHER=""
 [ "$WEATHER_MODE" = recorded ] && WEATHER="http://weather-mock:8080"
-LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
+# Packline.Setup.Run holds off SCO's own scheduled tasks while it builds the cubes and the
+# issues are raised; they run again at the end, or when setup stops early.
+HELD=0
+release() { [ "$HELD" = 1 ] && { echo 'do ##class(Packline.Setup).ReleaseScoTasks() halt' | isc SC >/dev/null 2>&1 || true; HELD=0; }; return 0; }
+LOG=$(mktemp); trap 'release; rm -f "$LOG"' EXIT
 if [ "$IPM" = 1 ]; then
   echo "IPM: the client in %SYS if missing (the SCO image's own, else $IPM_VERSION from $IPM_HOST), mapped to every namespace; then zpm load of module.xml"
   # Then a new journal file, and a wait until IRIS has compressed the install's (45 MB to 10),
@@ -184,6 +188,7 @@ halt
 OS
   grep -Eq 'Activate.{0,12}SUCCESS' "$LOG" || fail "IPM did not install Packline." "Read the lines above; or run ./setup.sh without --ipm."
 else
+HELD=1
 isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherBase") = "$WEATHER", ^Packline("AsOf") = "$ASOF"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
@@ -238,13 +243,16 @@ echo "  values: curl -u $PACKLINE_USER:$PACKLINE_PASSWORD $BASE/packline/kpis"
 # there at once; then each gets its own words (Packline.LotIssues), not just the KPI's.
 if [ "$IPM" = 0 ]; then
   say "Issues SCO raises from its KPIs"
-  isc SC <<'OS' | grep -E "^ +[A-Za-z0-9]" || true
+  isc SC <<'OS' > "$LOG"
 set sc = ##class(Packline.LotIssues).RunKpiTask()
 set sc = ##class(Packline.Setup).WordLotIssues()
 if $system.Status.IsError(sc) { write "  ", $system.Status.GetErrorText(sc), ! }
 halt
 OS
+  grep -E "^ +[A-Za-z0-9]|^ISSUES WRONG" "$LOG" || true
+  grep -q "^ISSUES WRONG" "$LOG" && fail "SCO's KPI task left lots without their issue." "Run ./setup.sh --reset and ./setup.sh again; if it happens again, look at: docker compose logs sco"
 fi
+release
 
 # A new journal file, and a wait until IRIS has compressed the one the KPIs and issues filled
 # (some 16 MB to 1). Then the install's earlier journal files go: no transaction is open

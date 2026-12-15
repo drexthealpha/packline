@@ -39,8 +39,6 @@ ClassMethod ApplyRule() As %Status
 {
     $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineStock", 0, 0))
     $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
-    $$$QuitOnError(..ReopenBack("StockExpiringRate", "TooLate"))
-    $$$QuitOnError(..ReopenBack("StockPackFirst", "PackFirst"))
     $$$QuitOnError(##class(Packline.LotIssues).Describe(1))
     $$$QuitOnError(##class(Packline.Actions).Reconcile())
     quit ##class(Packline.Actions).Raise()
@@ -49,7 +47,8 @@ ClassMethod ApplyRule() As %Status
 /// SCO's KPI task closes the issue of a lot that leaves the KPI ("noLongerValid") and, when
 /// the lot comes back, keeps that closed issue rather than raising a new one. After a rule
 /// change back, such an issue is opened again when its lot is in the KPI's band once more
-/// (band: Packline.Cube.Util.ExpiryBand). Issues Sam closed are left alone.
+/// (band: Packline.Cube.Util.ExpiryBand). Issues Sam closed are left alone. Run after each
+/// run of SCO's KPI task (Packline.LotIssues.RunKpiTask).
 ClassMethod ReopenBack(kpi As %String, band As %String) As %Status
 {
     set sc = $$$OK

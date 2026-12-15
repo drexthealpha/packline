@@ -11,18 +11,45 @@
 Class Packline.LotIssues
 {
 
-/// Runs SCO's KPI task now (it also runs every minute on its own), then closes any second
-/// issue it raised for one lot (Dedupe).
+/// Runs SCO's KPI task now (it also runs every minute on its own), one run at a time, then
+/// closes any second issue it raised for one lot (Dedupe) and opens again any lot issue it
+/// closed while the lot is still in its KPI (Packline.Lots.ReopenBack).
+/// Two runs of SCO's task at once close open issues of lots that are still in the KPI, all
+/// at one instant, as "noLongerValid" (two runs in parallel closed 48 of 54 lot issues in a
+/// test), and SCO keeps such an issue closed. So Packline's own runs (setup, the hourly
+/// service, a setting, "Check the forecast now") wait for each other on a lock; setup holds
+/// SCO's own run (each minute) off while it builds the cubes and raises the issues
+/// (Packline.Setup.HoldScoTasks); and an issue that a later overlap with SCO's own run closes
+/// is opened again by the next run here (ReopenBack), at the latest the hourly one.
 ClassMethod RunKpiTask() As %Status
 {
+    lock +^Packline("KpiTask"):120 else  quit $$$ERROR($$$GeneralError, "another run of SCO's KPI task did not finish in 2 minutes; try again")
     // SCO's task prints a line as it runs: to the null device, so that it cannot end up in
     // an answer of Packline's API (POST /humidity/check, /settings).
     set io = $io, null = ##class(%Device).GetNullDevice()
     open null use null
     try { set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask() } catch ex { set sc = ex.AsStatus() }
     use io close null
+    if $$$ISOK(sc) set sc = ##class(Packline.Lots).ReopenBack("StockExpiringRate", "TooLate")
+    if $$$ISOK(sc) set sc = ##class(Packline.Lots).ReopenBack("StockPackFirst", "PackFirst")
+    lock -^Packline("KpiTask")
     $$$QuitOnError(sc)
     quit ..Dedupe()
+}
+
+/// The lots in a KPI's band (Packline.Cube.Util.ExpiryBand) that have no open issue of that
+/// KPI and none that Sam closed: after a run of SCO's KPI task, this is 0. Setup checks it.
+ClassMethod Missing(kpi As %String, band As %String) As %Integer
+{
+    set n = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT p.uid, p.quantity, p.expirationDate,"
+        _" (SELECT COUNT(*) FROM SC_Data.Issue i WHERE i.triggerType = 'KPI' AND i.triggerObjectId = ? AND i.impactedObjectId = p.uid"
+        _" AND (i.status <> 'closed' OR ISNULL(i.resolutionType, '') <> 'noLongerValid')) AS kept FROM SC_Data.ProductInventory p", kpi)
+    while rs.%Next() {
+        continue:##class(Packline.Cube.Util).ExpiryBand(rs.expirationDate, rs.quantity)'=band
+        set:'rs.kept n = n + 1
+    }
+    quit n
 }
 
 /// When two runs of SCO's KPI task overlap (Packline runs it while its own schedule does),

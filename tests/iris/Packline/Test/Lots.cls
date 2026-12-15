@@ -151,6 +151,23 @@ Method TestLotIssuesComeFromKpisWithTheirOwnWords()
     }
 }
 
+/// Two runs of SCO's KPI task at once close lot issues whose lot is still in the KPI, as
+/// "noLongerValid". Packline's next run opens such an issue again, and setup's check
+/// (LotIssues.Missing) then finds no lot without its issue.
+Method TestIssueClosedByOverlapOpensAgain()
+{
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
+    &sql(SELECT TOP 1 uid INTO :uid FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockExpiringRate' AND status = 'open')
+    do $$$AssertTrue(uid '= "", "an open lot issue")
+    &sql(UPDATE SC_Data.Issue SET status = 'closed', resolutionType = 'noLongerValid' WHERE uid = :uid)
+    do $$$AssertEquals(##class(Packline.LotIssues).Missing("StockExpiringRate", "TooLate"), 1, "one lot without its issue")
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
+    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(st, "open", "open again after the next run")
+    do $$$AssertEquals(##class(Packline.LotIssues).Missing("StockExpiringRate", "TooLate"), 0, "every lot has its issue")
+    do $$$AssertEquals(##class(Packline.LotIssues).Missing("StockPackFirst", "PackFirst"), 0, "every pack-first lot too")
+}
+
 ClassMethod PythonNext(item As %String, qty As %Numeric = 0) As %String [ Language = python ]
 {
     import iris, json
