@@ -42,7 +42,7 @@ SCO's REST APIs and admin pages need `superuser`, password `SYS`.
 - **Weather**: a real api.weather.gov forecast for the warehouse in SCO. Sam picks **Live (updated every hour)**
   or **Recorded 10 Dec forecast** in the **Settings** panel (sidebar, or `#/settings`); a badge says which.
   Setup starts on the recording, so reviewers get the figures below. With no damp spell ahead, the Plan
-  says so where the damp-air card was ("No damp air forecast for the next 7 days").
+  says so under its tasks ("No damp air forecast for the next 7 days").
 - **Humidity inside**: forecast air at the **chocolate room set point, 12 °C**, the coolest room (a setting;
   `PACKLINE_SET_POINT_C` in `packline.env`), labelled an estimate.
 - **Zone sensors**: a generated week, labelled "sample": no SCO issue, no calibration. Sent readings do both.
