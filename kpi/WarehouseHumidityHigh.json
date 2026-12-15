@@ -1,7 +1,7 @@
 {
   "name": "WarehouseHumidityHigh",
   "label": "Damp-air spells open",
-  "description": "Damp spells inside: 3 hours at 60% humidity or more, by zone sensor where read, else outdoor air warmed to 15 C",
+  "description": "Damp spells inside: 3 hours at 60% humidity or more, by zone sensor where read, else forecast air warmed to the coolest zone, fitted on sample sensor data: the chocolate room, 12 C. With no fit, the 15 C setting",
   "type": "DeepSee",
   "baseObject": "InsideHumidity",
   "status": "Active",

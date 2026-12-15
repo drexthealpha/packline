@@ -7,11 +7,12 @@ Each period has startTime with its UTC offset (local time for the office),
 relativeHumidity.value in percent and dewpoint.value in degrees C.
 
 The rule: outdoor humidity alone says little in December. Air at 0 C and 90% holds
-little water; warmed to the warehouse's 15 C it is at about 35%. What makes candy canes
+little water; warmed to the warehouse's 15 C setting it is at about 35%. What makes candy canes
 sticky is the water the air carries, its dew point. So each hour is judged by the
 humidity the outdoor air would have inside the warehouse, at the warehouse's own
 temperature: 60% or more for 3 hours in a row is a damp spell (dew point about 7 C or
-more at 15 C). Only warm, wet fronts reach it. `base` points both calls at another server that
+more at 15 C; fit.py sets the hours ahead at the coolest zone's fitted
+temperature instead, 12 C on the sample sensors). Only warm, wet fronts reach it. `base` points both calls at another server that
 answers the same paths: the offline mock in docker-compose.yml.
 Only fetch() touches the network; readings() is tested on a recorded response.
 """

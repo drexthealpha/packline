@@ -89,3 +89,16 @@ def test_a_spell_ends_at_the_same_hour_on_the_card_the_description_and_the_issue
 def test_a_moved_window_moves_until_too(key):
     moved = weather.move_window({"start": "2026-12-13T06:00", "until": "2026-12-14T02:00"}, -1)
     assert moved[key] == {"start": "2026-12-12T06:00", "until": "2026-12-13T02:00"}[key]
+
+
+def test_every_place_names_the_temperature_the_fit_computes():
+    """The damp-air KPI SCO shows, the README and the fit agree: hours ahead are judged at the
+    coolest zone's fitted temperature (the chocolate room), and the setting is what a zone
+    with too few sensor hours keeps. No text names a temperature the fit does not compute."""
+    fits = fit.zone_fits(zones.generate(), fit.recorded_outdoor(RECORDED))
+    cool = plain.num(fit.typical_c(fits, weather.WAREHOUSE_TEMP_C), 1)
+    setting = plain.num(weather.WAREHOUSE_TEMP_C, 1)
+    kpi = json.load(open(os.path.join(ROOT, "kpi", "WarehouseHumidityHigh.json")))["description"]
+    assert f"chocolate room, {cool} C" in kpi and f"the {setting} C setting" in kpi
+    readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    assert f"chocolate room {cool} °C" in readme
