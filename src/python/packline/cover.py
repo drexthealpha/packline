@@ -130,7 +130,8 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
              "ref": r.get("shipmentId") or r["poId"]}
         if r.get("overdue") and f:
             # The words the supplier's sheet shows for the same arrival (forecast.overdue_odds).
-            u.update(daysOverdue=r["daysOverdue"], odds=forecast.overdue_odds(f, r["daysOverdue"], asof)["text"])
+            o = forecast.overdue_odds(f, r["daysOverdue"], asof)
+            u.update(daysOverdue=r["daysOverdue"], odds=o["text"], oddsShort=o["short"])
         if steps:
             arrivals.append((r["quantity"], steps))
             used.append(dict(u, expected=steps[0][0].isoformat(), chance=pct(steps[0][1])))
@@ -184,26 +185,28 @@ def when(p):
 
 
 def basis(p):
-    """What the "likely in" chance counts, in one or two plain sentences, so the plan's card
-    agrees with the supplier sheets: the arrivals in by that day as often as their suppliers
-    are on time, and each overdue one with its own odds (forecast.overdue_odds, the words the
-    supplier's sheet shows). None when nothing is likely in this week."""
+    """What the "likely in" chance counts, as a short list, so the plan's card agrees with the
+    supplier sheets: a first line, then one line per arrival ("- 210 from Harvest Hollow Nut
+    Co., due today"), each overdue one with its own odds in short (forecast.overdue_odds; the
+    supplier's sheet gives them in full). None when nothing is likely in this week."""
     from . import plain
-    from .common import ship_ref
     if not p.get("inBy"):
         return None
     due = [a for a in p["arrivals"] if not a.get("odds") and a.get("expected") and a["expected"] <= p["inBy"]]
     late = [a for a in p["arrivals"] if a.get("odds")]
-    out = []
-    if due:
-        said = [f"{plain.num(a['quantity'])} from {a['supplier']} due {'today' if a['date'] == p['today'] else plain.day(a['date'])}"
-                for a in due[:3]]
-        more = f" and {plain.count(len(due) - 3, 'more arrival')}" if len(due) > 3 else ""
-        out.append(f"That {p['chance']}% counts {', '.join(said[:-1]) + ' and ' if len(said) > 1 else ''}{said[-1]}{more}, "
-                   f"each as often as its supplier is on time.")
+    if not due and not late:
+        return None
+    out = [f"That {p['chance']}% counts each arrival as often as its supplier is on time:"]
+    for a in due[:3]:
+        out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}, due "
+                   f"{'today' if a['date'] == p['today'] else plain.day(a['date'])}")
+    if len(due) > 3:
+        out.append(f"- {plain.count(len(due) - 3, 'more arrival')}")
     for a in late[:2]:
-        out.append(f"The {plain.num(a['quantity'])} from {a['supplier']} on {ship_ref(a)} is {a['odds']}")
-    return " ".join(out) or None
+        po = f" (PO {a['poId'][:8]})" if a.get("poId") else ""
+        out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}{po}, "
+                   f"{plain.count(a['daysOverdue'], 'day')} overdue: {a.get('oddsShort') or a['odds']}")
+    return out
 
 
 def text(p):

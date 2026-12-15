@@ -125,6 +125,28 @@ def markdown_details(m):
     return out
 
 
+def markdown_options(expiring):
+    """What Sam can do with stock that can't reach stores, as a short list with the units from
+    the data: mark down this week's lots; send the lots with more days left to a buyer that
+    takes short-dated stock; donate what will not sell; write off what has expired. [] when
+    no lot."""
+    rows = [l for l in expiring.get("markdown") or [] if l.get("markDown", l["quantity"]) > 0]
+    if not rows:
+        return []
+    units = lambda keep: sum(l.get("markDown", l["quantity"]) for l in rows if keep(l.get("daysLeft") or 0))
+    week, later, last = units(lambda d: d <= 7), units(lambda d: d > 7), units(lambda d: d <= 3)
+    out = ["Options for these lots:"]
+    if week:
+        out.append(f"- Mark down: {plain.num(week)} units with 7 days or fewer left, sold locally this week")
+    if later:
+        out.append(f"- Short-dated buyer (outlet, discount grocer): {plain.num(later)} units with 8 days or more left")
+    if last:
+        out.append(f"- Donate: the {plain.num(last)} of them with 3 days or fewer left, if they will not sell in time")
+    if expiring.get("unitsExpired"):
+        out.append(f"- Write off: the {plain.num(expiring['unitsExpired'])} expired units (the pull card), and any unsold at expiry")
+    return out
+
+
 def this_week(m):
     """The mark-down's first expiry week, the lots with 1 to 7 days left (expiring by the end
     of the week), or None: what Sam can act on this week."""

@@ -58,7 +58,8 @@ def test_an_overdue_arrival_lowers_the_chance():
     assert (a["chance"], a["daysOverdue"]) == (40, 2)
     assert a["odds"] == ("2 days overdue. Of its last 20 deliveries, 5 were 2 days late or more; going by when those "
                          "5 came in, it is 40% likely in today (2 of 5), 60% by Sun 13 Dec (3 of 5), 100% by Tue 15 Dec (5 of 5).")
-    assert cover.basis(p) == ("The 150 from Zed on PO p1 (carrier s1) is " + a["odds"])
+    assert cover.basis(p) == ["That 100% counts each arrival as often as its supplier is on time:",
+                              "- 150 from Zed (PO p1), 2 days overdue: 40% today, 60% by Sun 13 Dec, 100% by Tue 15 Dec"]
 
 
 def test_a_bom_alternate_with_stock_comes_first():
@@ -76,7 +77,7 @@ def test_candy_canes_on_real_data(data):
     deliveries, 5 were 1 day late or more (by 2, 2, 4, 6, 6), so 2 of 5 by Sat 12 Dec. Today
     only Harvest Hollow can come: 85%, under 90. By Sat 12 Dec the gap stays open only if all
     three fail: 0.15 x 0.6 x 0.6 = 5.4%, so 94%. No extra order; the stores are told Sat 12
-    Dec, and the card says what that counts, in the words the supplier sheet uses."""
+    Dec, and the card says what that counts as a short list; the supplier sheet has the full words."""
     b = board.monday_board(data, "2026-12-11")
     p = {r["productId"]: r for r in b["week"]["atRisk"]}["PART001"]["coverPlan"]
     assert (p["gap"], p["substitutes"], p["inBy"], p["chance"], p["order"]) == (104, [], "2026-12-12", 94, 0)
@@ -86,15 +87,15 @@ def test_candy_canes_on_real_data(data):
     late = next(c for c in b["cards"] if c["kind"] == "late")
     assert late["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
     assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
-    assert late["details"][2] == (
-        "That 94% counts 210 from Harvest Hollow Nut Co. due today and 430 from Golden Oven Bakery due Sat 12 Dec, "
-        "each as often as its supplier is on time. The 440 from Cocoa Ridge Chocolatiers on PO 2f68421d (FedEx d9882c88) "
-        "is 1 day overdue. Of its last 20 deliveries, 5 were 1 day late or more; going by when those 5 came in, it is "
-        "40% likely by Sat 12 Dec (2 of 5), 60% by Mon 14 Dec (3 of 5), 100% by Wed 16 Dec (5 of 5).")
+    assert late["details"][2:6] == [
+        "That 94% counts each arrival as often as its supplier is on time:",
+        "- 210 from Harvest Hollow Nut Co., due today",
+        "- 430 from Golden Oven Bakery, due Sat 12 Dec",
+        "- 440 from Cocoa Ridge Chocolatiers (PO 2f68421d), 1 day overdue: 40% by Sat 12 Dec, 60% by Mon 14 Dec, 100% by Wed 16 Dec"]
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]
     assert next(t for t in sheet if t["shipmentId"].startswith("d9882c88"))["odds"] == cocoa["odds"]
-    assert cocoa["odds"] in late["details"][2]
+    assert cocoa["odds"].endswith("40% likely by Sat 12 Dec (2 of 5), 60% by Mon 14 Dec (3 of 5), 100% by Wed 16 Dec (5 of 5).")
 
 
 def test_a_date_from_a_call_replaces_the_po_date():

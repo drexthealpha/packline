@@ -18,7 +18,8 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
                      unshipped_value)
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
-                    markdown_context, markdown_rule, markdown_summary, markdown_value_line, markdown_why, next_lot)
+                    markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
+                    markdown_why, next_lot)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -166,7 +167,7 @@ def plan_cards(items, ctx):
             # What the "likely in" chance counts, overdue arrivals with their own odds (cover.basis).
             told = card["details"][:1]
             basis = [x for x in ctx.get("coverBasis", ()) if x and told and x["name"] in told[0]]
-            card["details"] = wait + told + [x["text"] for x in basis] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
+            card["details"] = wait + told + [t for x in basis for t in (x["text"] or [])] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
                                                  "committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
@@ -184,7 +185,7 @@ def plan_cards(items, ctx):
             # large, the rule it counts by and the size under the other setting are the first
             # lines under Details.
             card["details"] = [d for d in (markdown_first_step(m), markdown_context(e), markdown_rule(e),
-                                           markdown_value_line(m), first) if d] + markdown_details(m) + [
+                                           markdown_value_line(m), first) if d] + markdown_options(e) + markdown_details(m) + [
                 "Each lot is its own SCO issue, listed on Issues in mark-down order, soonest expiry first."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]

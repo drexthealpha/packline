@@ -566,6 +566,20 @@ def test_plan_card_faces_name_no_sco_record(data, weather_payload):
     assert any(hexid.search(d) for c in b["cards"] for d in c["details"])
 
 
+def test_markdown_card_lists_the_options_with_their_units(data):
+    """Under Details, the mark-down card lists what Sam can do with these lots, each with its
+    units from the data: mark down this week's, a short-dated buyer for the rest, donate the
+    last days', write off the expired."""
+    card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
+    i = card["details"].index("Options for these lots:")
+    assert card["details"][i + 1:i + 5] == [
+        "- Mark down: 21,721 units with 7 days or fewer left, sold locally this week",
+        "- Short-dated buyer (outlet, discount grocer): 42,848 units with 8 days or more left",
+        "- Donate: the 8,392 of them with 3 days or fewer left, if they will not sell in time",
+        "- Write off: the 5,091 expired units (the pull card), and any unsold at expiry"]
+    assert 21721 + 42848 == 64569
+
+
 def test_markdown_card_says_its_rule_and_the_other_setting(data):
     """The mark-down card says, in plain words, the rule it counts by and what the mark-down
     would be under the other basket setting (the first line under Details), so a manager sees

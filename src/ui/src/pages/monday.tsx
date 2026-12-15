@@ -116,6 +116,18 @@ function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
  * shipment or PO to chase (else the item's lots); the supplier card to the first supplier
  * to call, whose sheet starts with what to ask. In a preview the mark-down card opens the
  * lots: the mark-down order on the Issues page is today's SCO issues. */
+/** A card's Details lines as blocks: a line starting "- " is a list item, and items in a row
+ * form one short list (the server writes the counts behind a chance or the options that way). */
+function detailBlocks(lines: string[]): (string | string[])[] {
+  const out: (string | string[])[] = []
+  for (const l of lines) {
+    if (!l.startsWith("- ")) out.push(l)
+    else if (Array.isArray(out[out.length - 1])) (out[out.length - 1] as string[]).push(l.slice(2))
+    else out.push([l.slice(2)])
+  }
+  return out
+}
+
 function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go: string } | undefined {
   if (preview && card.kind === "expiring") return { to: "/lots", go: "See the lots" }
   if (card.kind === "suppliers" && card.lines[0]) return { to: `/suppliers/${card.lines[0].supplierId}`, go: "Open the first call" }
@@ -184,9 +196,17 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
             {open && (
             <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content>
-              {card.details.map((d) => (
-                <p key={d}>{d}</p>
-              ))}
+              {detailBlocks(card.details).map((b) =>
+                typeof b === "string" ? (
+                  <p key={b}>{b}</p>
+                ) : (
+                  <ul key={b.join("|")} className="grid list-disc gap-1 pl-5" data-detail-list>
+                    {b.map((d) => (
+                      <li key={d}>{d}</li>
+                    ))}
+                  </ul>
+                ),
+              )}
               {card.lines.length > 0 && (
                 <ul className="grid gap-1" aria-label="Suppliers to call, in order">
                   {card.lines.map((l) => (

@@ -82,7 +82,7 @@ def overdue_odds(f, days_overdue, asof):
     asof = to_date(asof)
     later = [d for d in f["record"] if d >= n]
     if not later:
-        return {"steps": [], "atLeast": 0,
+        return {"steps": [], "atLeast": 0, "short": "not counted on",
                 "text": (f"{plain.count(n, 'day')} overdue, and none of its last "
                          f"{plain.count(f['deliveries'], 'delivery')} was that late, so it is not counted on.")}
     steps = []
@@ -96,7 +96,9 @@ def overdue_odds(f, days_overdue, asof):
         said.append(f"{int(100 * c + 1e-9)}%{' likely' if i == 0 else ''} {when} "
                     f"({round(c * total)} of {total})")
     ran = f"{total} were" if total > 1 else "1 was"
-    return {"steps": steps, "atLeast": len(later),
+    short = ", ".join(f"{int(100 * c + 1e-9)}% {'today' if day == asof else 'by ' + plain.day(day)}"
+                      for day, c in (steps if len(steps) <= 3 else steps[:2] + steps[-1:]))
+    return {"steps": steps, "atLeast": len(later), "short": short,
             "text": (f"{plain.count(n, 'day')} overdue. Of its last {plain.count(f['deliveries'], 'delivery')}, "
                      f"{ran} {plain.count(n, 'day')} late or more; going by when "
                      f"{f'those {total}' if total > 1 else 'it'} came in, it is {', '.join(said)}.")}
