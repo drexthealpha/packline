@@ -41,6 +41,10 @@ Method OnBeforeOneTest(testname As %String) As %Status
         while rs.%Next() { set ^||PacklineTest("date", table, rs.uid) = rs.d }
     }
     set ^||PacklineTest("start") = $zdatetime($ztimestamp, 3)
+    // SCO's workflow runs (issue analyses) from here on: a run for an issue the test deletes
+    // is the test's own (SettleWorkflows).
+    &sql(SELECT MAX(ID) INTO :lastRun FROM SC_Core_Data_Internal.IssueAnalysis)
+    set ^||PacklineTest("analysis") = +$get(lastRun)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_..#COLUMNS_" FROM SC_Data.Issue")
     while rs.%Next() {
         set row = ""
@@ -114,8 +118,27 @@ Method OnAfterOneTest(testname As %String) As %Status
             if res.%SQLCODE < 0 do $$$AssertTrue(0, "could not put back "_table_" "_uid_": "_res.%Message)
         }
     }
+    do ..SettleWorkflows(^||PacklineTest("analysis"))
     kill ^||PacklineTest
     quit $$$OK
+}
+
+/// SCO starts an issue's workflow (its SOP's analysis) on its own, a moment after the issue is
+/// raised, and the run can still be going when a test deletes its own issue; it then ends
+/// "failed" (the issue is gone) and would count as a reviewer's failed run. So: wait (up to
+/// 90 s) for the runs after id `after` whose issue no longer exists, then delete those runs.
+/// Runs of issues that still exist (the reviewer's) are left alone.
+ClassMethod SettleWorkflows(after As %Integer)
+{
+    set orphans = "FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.ID > ? AND NOT EXISTS (SELECT 1 FROM SC_Data.Issue i WHERE i.ID = a.issueId)"
+    set end = $zh + 90
+    for {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n "_orphans_" AND a.status IN ('created', 'in progress', 'running custom bp')", after)
+        quit:'(rs.%Next() && rs.n)||($zh > end)
+        hang 1
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.ID AS id "_orphans, after)
+    while rs.%Next() { do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.id) }
 }
 
 /// 1 when the call answers differ from those noted before the test.
@@ -140,6 +163,17 @@ ClassMethod SentReadings() As %Integer
     set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
     while rs.%Next() { set n = n + 1 }
     quit n
+}
+
+/// Ends the IRIS web session that a test's request object holds (its session cookie for the
+/// web application of path), with IRIS's own IRISLogout=end. Community Edition serves at
+/// most 8 web connections at once, and a session left open keeps one until it times out
+/// (15 minutes), so every test that goes through the web gateway ends what it opened.
+ClassMethod EndSession(req As %Net.HttpRequest, path As %String)
+{
+    set req.Username = "", req.Password = "", req.ContentType = ""
+    do req.EntityBody.Clear()
+    do req.Get($piece(path, "?")_"?IRISLogout=end")
 }
 
 }

@@ -88,6 +88,7 @@ Method TestSignInPage()
         do $$$AssertEquals(http.HttpResponse.Data.Read(), "{""user"":""""}", "signed out: /me says nobody (200, no 401)")
         do http.Get("/packline/kpis")
         do $$$AssertEquals(http.HttpResponse.StatusCode, 401, "and the API needs a sign-in again")
+        do ..EndSession(http, "/packline/me")
     } catch ex {
         do $$$AssertTrue(0, ex.DisplayString())
     }
@@ -108,18 +109,21 @@ Method TestTypedPageAddress()
         do http.Get("/packline"_path)
         do $$$AssertEquals(http.HttpResponse.StatusCode, 302, "a browser opening /packline"_path_" is sent on")
         do $$$AssertEquals(http.HttpResponse.GetHeader("Location"), "/packline/#"_$zstrip(path, ">", "/"), "to the page's hash route")
+        do ..EndSession(http, "/packline/me")
     }
     set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
     set http.FollowRedirect = 0
     do http.SetHeader("Accept", "text/html")
     do http.Get("/packline/info")
     do $$$AssertEquals(http.HttpResponse.StatusCode, 401, "an API route that is no page keeps its answer, even in a browser")
+    do ..EndSession(http, "/packline/me")
     for path = "/suppliers", "/nothere" {
         set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
         set http.FollowRedirect = 0
         do http.Get("/packline"_path)
         do $$$AssertEquals(http.HttpResponse.StatusCode, 404, "from a script /packline"_path_" is still a JSON 404")
         do $$$AssertTrue(http.HttpResponse.ContentType [ "application/json", "in JSON")
+        do ..EndSession(http, "/packline/me")
     }
 }
 

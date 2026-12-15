@@ -11,6 +11,9 @@
 # (the Weather page's "Hourly check" counter) and the workflow runs that failed, before
 # and after the run. Any difference is a test that touched live data, and fails the run.
 #
+# A workflow run SCO starts late for an issue a test has already deleted is the tests' own and
+# is removed at the end (Packline.Test.Case SettleWorkflows); runs of live issues are not.
+#
 # Exits 0 only when the manager reports "All PASSED" and the live data is as it was.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,6 +32,42 @@ halt
 OS
 }
 
+# Web connections: SCO Community Edition serves at most 8 at once (its licence key), and
+# every signed-in browser holds 2 (Packline's page and the IRIS BI dashboard) until it signs
+# out or sits idle for 15 minutes. The tests need 3 of their own (this terminal, then a
+# sign-in and its dashboard through the web gateway), so a run that starts with too few
+# free waits for them instead of failing with HTTP 503. Prints "<in use> <limit>".
+connections() {
+  docker compose exec -T sco iris session IRIS -U %SYS <<'OS' 2>&1 | tr -d '\r' | grep -E '^conn |LICENSE LIMIT' || true
+write "conn ", $System.License.InstanceConnections(), " ", $System.License.KeyEnforcedUnits(), !
+halt
+OS
+}
+# The tests' own sessions come from the SCO container's address (user@address in IRIS's
+# licence list); after the run none may be left open.
+own_sessions() {
+  docker compose exec -T sco iris session IRIS -U %SYS <<'OS' | tr -d '\r' | grep '^own ' | awk '{print $2}'
+set ip = $System.INetInfo.HostNameToAddr($System.INetInfo.LocalHostName()), n = 0
+set rs = ##class(%ResultSet).%New("%SYSTEM.License:ConnectionList") do rs.Execute()
+while rs.Next() { set:$piece(rs.GetData(1), "@", 2) = ip n = n + rs.GetData(3) }
+write "own ", n, !
+halt
+OS
+}
+waited=0
+while :; do
+  read -r _ used limit <<<"$(connections | sed 's/.*LICENSE LIMIT.*/conn 8 8/' | head -1)" || true
+  used=${used:-0} limit=${limit:-8}
+  [ $((limit - used)) -ge 3 ] && break
+  if [ "$waited" = 0 ]; then
+    echo "Waiting for web connections: $used of the $limit that SCO Community Edition allows are in use."
+    echo "Each signed-in browser tab holds 2 until it signs out or is idle for 15 minutes."
+    echo "Sign out of Packline in open tabs to go on now."
+  fi
+  [ "$waited" -ge 960 ] && { echo "ObjectScript tests not run: still $used of $limit web connections in use after 16 minutes" >&2; exit 1; }
+  sleep 20; waited=$((waited + 20))
+done
+
 snapshot > "$BEFORE"
 # Packline runs from a copy in a Docker volume (setup.sh): the tests are copied in afresh, so
 # the run uses this folder's tests as they are now.
@@ -37,13 +76,17 @@ docker compose cp tests/iris sco:/opt/packline/tests/iris >/dev/null
 docker compose exec -T -u root sco chmod -R a+rX /opt/packline/tests
 docker compose exec -T sco iris session IRIS -U SC <<'OS' | sed -E "s#https?://[0-9.]+:[0-9]+/#http://localhost:${PACKLINE_WEB_PORT:-52773}/#g" | tee "$LOG"
 set ^UnitTestRoot = "/opt/packline/tests/iris"
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) AS m FROM SC_Core_Data_Internal.IssueAnalysis"), firstRun = $select(rs.%Next(): +rs.m, 1: 0)
 if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherIntegration","Packline.Today","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(%UnitTest.Manager).RunTest(, "/nodelete") }
+hang 5 do ##class(Packline.Test.Case).SettleWorkflows(firstRun)
 do ##class(%SYS.Journal.System).RollToNextFile()
 halt
 OS
 snapshot > "$AFTER"
 
 grep -q "All PASSED" "$LOG" || { echo "ObjectScript tests FAILED" >&2; exit 1; }
+left=$(own_sessions)
+[ "${left:-0}" = 0 ] || { echo "The tests left $left web connection(s) open (each test must end the sessions it opens)" >&2; exit 1; }
 if ! diff -u "$BEFORE" "$AFTER" > "$LOG"; then
   echo "The tests changed live data (before -> after):" >&2
   grep '^[-+]live' "$LOG" >&2

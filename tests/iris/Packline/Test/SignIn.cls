@@ -89,6 +89,8 @@ Method TestOneSignInOpensTheBIDashboard()
     do http.Post("/packline/signout")
     do http.Get(dash)
     do $$$AssertEquals(..Title(http), "Login IRIS", "after sign-out it asks again")
+    // Nothing left open: the dashboard's session ends too (Packline.Test.Case EndSession).
+    do ..EndSession(http, dash)
 }
 
 /// The title of the page a request just got.
@@ -99,17 +101,17 @@ ClassMethod Title(http As %Net.HttpRequest) As %String
     quit $zstrip($piece($piece(text, "<title>", 2), "</title>"), "<>W")
 }
 
-/// The title of a page through the web gateway, with Basic auth when user is given.
+/// The title of a page through the web gateway, with Basic auth when user is given; the
+/// request's session ends after it (EndSession), as in Get and Post.
 ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %String
 {
     set req = ##class(%Net.HttpRequest).%New()
     set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80), req.Timeout = 30
     if user '= "" set req.Username = user, req.Password = pw
     quit:$$$ISERR(req.Get(path)) ""
-    set text = ""
-    if $isobject(req.HttpResponse.Data) { while 'req.HttpResponse.Data.AtEnd { set text = text_req.HttpResponse.Data.Read(32000) } }
-    else { set text = req.HttpResponse.Data }
-    quit $zstrip($piece($piece(text, "<title>", 2), "</title>"), "<>W")
+    set title = ..Title(req)
+    do ..EndSession(req, path)
+    quit title
 }
 
 /// Both write actions over curl with Basic auth as the user from packline.env, as the
@@ -172,6 +174,7 @@ ClassMethod Post(path As %String, body As %DynamicObject, user As %String, pw As
     if $isobject(req.HttpResponse.Data) { while 'req.HttpResponse.Data.AtEnd { set text = text_req.HttpResponse.Data.Read(32000) } }
     else { set text = req.HttpResponse.Data }
     try { set out = ##class(%DynamicObject).%FromJSON(text) } catch { set out = text }
+    do ..EndSession(req, path)
     quit out
 }
 
@@ -194,7 +197,9 @@ ClassMethod Get(path As %String, user As %String = "", pw As %String = "") As %I
     set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80), req.Timeout = 30
     if user '= "" set req.Username = user, req.Password = pw
     quit:$$$ISERR(req.Get(path)) 0
-    quit req.HttpResponse.StatusCode
+    set code = req.HttpResponse.StatusCode
+    do ..EndSession(req, path)
+    quit code
 }
 
 }
