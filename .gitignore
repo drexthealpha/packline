@@ -4,3 +4,4 @@ webgateway/durable/
 __pycache__/
 .pytest_cache/
 *.pyc
+*.tsbuildinfo
