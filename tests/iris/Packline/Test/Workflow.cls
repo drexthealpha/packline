@@ -1,7 +1,8 @@
 /// Task 3 in SCO's own terms: the forecast goes into SCO's data model through an SCO Data
-/// Integration pipeline (Packline.Integration: CSV file, message, DTL, business process),
-/// and each damp-air issue gets its SOP, an SCO issue-analysis business process. Both are run
-/// by SCO's production, so the tests wait for it. Each test works on its own rows (location
+/// Integration pipeline in SCO's production (Packline.Integration: business service, business
+/// operation with the HTTP outbound adapter, message, DTL, business process), and each issue
+/// Packline words gets its SOP, an SCO issue-analysis business process. Both are run by SCO's
+/// production, so the tests wait for it. Each test works on its own rows (location
 /// LOC-PACKLINE-TEST, issue HUM-LOC-PACKLINE-TEST-...) and deletes them again by id, so the
 /// warehouse's rows in SCO are never touched. Run with scripts/test-iris.sh.
 Class Packline.Test.Workflow Extends Packline.Test.Case
@@ -9,37 +10,66 @@ Class Packline.Test.Workflow Extends Packline.Test.Case
 
 Parameter LOC = "LOC-PACKLINE-TEST";
 
-/// The pipeline is in SCO's production, running: its file source, its business process.
+/// The pipeline is in SCO's production, enabled: its service, its HTTP operation, its process;
+/// the operation fetches with the standard HTTP outbound adapter.
 Method TestPipelineIsInTheProduction()
 {
     set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
-    for name = "Packline.Integration.BS.WeatherService", "Packline.Integration.BP.WeatherProcess" {
+    for name = "Packline.Integration.BS.WeatherService", "Packline.Integration.BO.WeatherOperation", "Packline.Integration.BP.WeatherProcess" {
         set found = 0
         for i = 1:1:prod.Items.Count() { if (prod.Items.GetAt(i).Name = name) && prod.Items.GetAt(i).Enabled { set found = 1 } }
         do $$$AssertTrue(found, name_" is enabled in the production")
     }
+    do $$$AssertEquals($parameter("Packline.Integration.BO.WeatherOperation", "ADAPTER"), "EnsLib.HTTP.OutboundAdapter", "the fetch uses the HTTP outbound adapter")
     do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("Packline.Integration.DTL.WeatherTransformation"), "the DTL is compiled")
 }
 
-/// The readings written as the pipeline's CSV file land in SC_Data.WeatherReading, every row,
-/// and a second file with the same hours updates them in place (the process upserts by uid).
+/// The forecast in use is the operation's production setting; choosing the one in use again
+/// changes nothing and keeps it.
+Method TestForecastIsAProductionSetting()
+{
+    set now = ##class(Packline.Humidity).Forecast()
+    do $$$AssertTrue($listfind($lb("live", "recorded"), now), "live or recorded: "_now)
+    do $$$AssertEquals(##class(Packline.WeatherIntegration).Setting("Forecast"), $select(now = "live": "Live", 1: "Recorded"), "read from the production's setting")
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).UseForecast(now), "the choice goes through the pipeline")
+    do $$$AssertEquals(##class(Packline.Humidity).Forecast(), now, "and stays")
+}
+
+/// One run of the pipeline for a location of its own: the operation fetches the forecast (the
+/// one in use), every hour lands in SC_Data.WeatherReading, and a second run updates the same
+/// hours in place (the process upserts by uid).
 Method TestForecastThroughSCODataIntegration()
 {
-    set rows = ##class(Packline.Humidity).Rows(), loc = ..#LOC
-    set n = ##class(%DynamicArray).%FromJSON(rows).%Size()
-    do $$$AssertTrue(n > 0, n_" readings to send")
-    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(rows, loc, "test", .sent))
-    do $$$AssertEquals(sent, n, "every reading in the file")
-    &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc AND source = 'test')
-    do $$$AssertEquals(m, n, "SC_Data.WeatherReading holds the same hours")
-    // The adapter takes a file again once it is written again (a later time): one row per hour still.
-    hang 1.1
-    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(rows, loc, "test", .sent))
+    set loc = ..#LOC
+    set w = ##class(%DynamicArray).%FromJSON(##class(Packline.Humidity).Warehouses()).%Get(0)
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(loc, w.lat, w.lon, 0, 0, .out))
+    do $$$AssertTrue($isobject(out) && (out.fetchError = "") && (out.loadError = ""), "fetched and loaded: "_$select($isobject(out): out.fetchError_out.loadError, 1: "no answer"))
+    set n = $select($isobject(out): out.hours, 1: 0)
+    do $$$AssertTrue(n > 100, n_" hours fetched")
     &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
-    do $$$AssertEquals(m, n, "a second file updates the same hours")
+    do $$$AssertEquals(m, n, "SC_Data.WeatherReading holds the same hours")
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).Load(loc, w.lat, w.lon, 0, 0, .out))
+    &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
+    do $$$AssertEquals(m, n, "a second run updates the same hours")
+    // Each fetch is a message in the production's trace, from the service to the operation.
+    &sql(SELECT COUNT(*) INTO :msgs FROM Ens.MessageHeader WHERE SourceConfigName = 'Packline.Integration.BS.WeatherService' AND TargetConfigName = 'Packline.Integration.BO.WeatherOperation')
+    do $$$AssertTrue(msgs >= 2, msgs_" fetch messages in the trace")
     do ..DeleteRows()
     &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
     do $$$AssertEquals(m, 0, "the test's rows are gone again")
+}
+
+/// The hours of a recorded payload, as the service reads them, moved by whole days on demand.
+Method TestHoursFromPayload()
+{
+    set f = ##class(%Stream.FileCharacter).%New()
+    do f.LinkToFile("/opt/packline/tests/fixtures/nws-hourly-ctp-109-38-2026-12-10.json")
+    set h = ##class(%DynamicObject).%FromJSON(##class(Packline.WeatherIntegration).Hours(f.Read(f.Size + 1), 1))
+    do $$$AssertEquals(h.rows.%Size(), 156, "156 hours")
+    do $$$AssertEquals($extract(h.rows.%Get(0).time, 1, 10), "2026-12-11", "moved one day")
+    do $$$AssertTrue(h.issued '= "", "when it was issued")
+    set none = ##class(%DynamicObject).%FromJSON(##class(Packline.WeatherIntegration).Hours("not json"))
+    do $$$AssertEquals(none.rows.%Size(), 0, "not a forecast: no hours")
 }
 
 /// Deletes the test's readings (uid: location-time).

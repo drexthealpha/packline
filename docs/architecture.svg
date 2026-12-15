@@ -36,8 +36,9 @@
 
   <!-- Packline column inside SCO -->
   <rect x="474" y="118" width="246" height="62" rx="8" fill="#dcfce7" stroke="#16a34a"/>
-  <text x="597" y="144" text-anchor="middle" font-weight="bold">Hourly weather service</text>
-  <text x="597" y="164" text-anchor="middle" font-size="12">in SCO's interoperability production</text>
+  <text x="597" y="140" text-anchor="middle" font-weight="bold">Weather pipeline, hourly</text>
+  <text x="597" y="157" text-anchor="middle" font-size="12">in SCO's production: HTTP fetch,</text>
+  <text x="597" y="172" text-anchor="middle" font-size="12">message, DTL, WeatherReading</text>
 
   <rect x="474" y="226" width="246" height="62" rx="8" fill="#dcfce7" stroke="#16a34a"/>
   <text x="597" y="252" text-anchor="middle" font-weight="bold">Rules in Embedded Python</text>
@@ -57,7 +58,7 @@
 
   <rect x="770" y="140" width="214" height="54" rx="8" fill="#f3f4f6" stroke="#6b7280"/>
   <text x="877" y="163" text-anchor="middle" font-weight="bold">api.weather.gov</text>
-  <text x="877" y="182" text-anchor="middle" font-size="12">instead, with ./setup.sh --live</text>
+  <text x="877" y="182" text-anchor="middle" font-size="12">Live, in Settings or --live</text>
 
   <!-- container: webgateway -->
   <rect x="770" y="300" width="214" height="62" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-dasharray="5 3"/>
@@ -88,7 +89,8 @@
   <g font-size="11" fill="#374151">
     <text x="160" y="140">load</text>
     <text x="886" y="384">HTTP</text>
+    <text x="748" y="132">HTTP</text>
   </g>
   <text x="180" y="476" font-size="12" fill="#374151">A call logged on Suppliers writes the promised date back to the SCO purchase order or shipment.</text>
-  <text x="180" y="494" font-size="12" fill="#374151">Dashed: a helper container. weather-mock is not started with --live.</text>
+  <text x="180" y="494" font-size="12" fill="#374151">Dashed: a helper container. The pipeline reads weather-mock or api.weather.gov over HTTP (Settings).</text>
 </svg>

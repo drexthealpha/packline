@@ -204,8 +204,6 @@ if [ "$IPM" = 0 ]; then      # with --ipm, Packline.Setup.Ipm does this step
 fi
 
 say "Installing Packline and loading the data"
-WEATHER=""
-[ "$WEATHER_MODE" = recorded ] && WEATHER="http://weather-mock:8080"
 # Packline.Setup.Run holds off SCO's own scheduled tasks while it builds the cubes and the
 # issues are raised; they run again at the end, or when setup stops early.
 HELD=0
@@ -231,7 +229,7 @@ OS
   grep -E "^IPM: " "$LOG" || true
   grep -q "^IPM FAILED" "$LOG" && fail "no IPM client: the SCO image's installer did not load and https://$IPM_HOST could not be reached from the container." "Allow HTTPS to $IPM_HOST from Docker, or run ./setup.sh without --ipm (the same install, without IPM)."
   isc SC <<OS | tee "$LOG"
-set ^Packline("WeatherBase") = "$WEATHER", ^Packline("AsOf") = "$ASOF"
+set ^Packline("WeatherAtSetup") = "$WEATHER_MODE", ^Packline("AsOf") = "$ASOF"
 zpm "load /opt/packline -v"
 halt
 OS
@@ -239,7 +237,7 @@ OS
 else
 HELD=1
 isc SC <<OS | tee "$LOG"
-set ^Packline("WeatherBase") = "$WEATHER", ^Packline("AsOf") = "$ASOF"
+set ^Packline("WeatherAtSetup") = "$WEATHER_MODE", ^Packline("AsOf") = "$ASOF"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) set t = \$system.Status.GetErrorText(sc), c = "" if \$locate(t, "class 'Packline[\w.]+", , , c) { set c = \$piece(c, "'", 2) } elseif \$locate(t, "Packline(\.\w+)+", , , c) {} write !, "COMPILE FAILED: ", \$piece(c, ".cls"), ! halt }
 set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/")
@@ -258,7 +256,8 @@ if grep -q "^WEATHER FAILED:" "$LOG"; then
   WEATHER_MODE=recorded
   docker compose --profile offline up -d weather-mock
   isc SC <<'OS' | tee "$LOG"
-set ^Packline("WeatherBase") = "http://weather-mock:8080"
+set sc = ##class(Packline.WeatherIntegration).UseForecast("recorded")
+do ##class(Packline.Humidity).DropForecast()
 do ##class(Packline.Setup).Weather()
 do ##class(Packline.Actions).Raise()
 halt

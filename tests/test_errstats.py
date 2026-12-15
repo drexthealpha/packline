@@ -41,6 +41,10 @@ def test_stats_group_by_component_and_kind_errors_first():
 def test_said_is_a_plain_sentence_without_the_raw_text():
     assert errstats.said(FETCH) == "Weather site did not answer, so the last forecast was kept."
     assert errstats.said("<urlopen error [Errno 111] Connection refused>").startswith("Weather site did not answer")
+    # The pipeline's HTTP operation (EnsLib.HTTP.OutboundAdapter) words a failed fetch its own way.
+    assert errstats.said("ERROR #6059: Unable to open TCP/IP socket to server 127.0.0.1:1").startswith("Weather site did not answer")
+    assert errstats.said("ERROR #6085: Unable to write to socket with SSL/TLS configuration 'Packline'").startswith("Weather site")
+    assert errstats.said("ERROR #5001: HTTP 503 from api.weather.gov/points/40.1,-77.2").startswith("Weather site")
     assert errstats.said("1 open user transaction found; committing before EnQueue(3)").startswith("SCO's scheduler")
     other = errstats.said("ERROR #5001: <UNDEFINED>x+3^y", "Bulk Upload Process Job")
     assert other == "Bulk Upload Process Job logged a problem. Details are in the API."

@@ -1,41 +1,28 @@
-/// The forecast into SCO's own data model through an SCO Data Integration pipeline, in the shape
-/// SCO's Data Integration wizard generates: a CSV file source, a request message, a business
-/// service that reads the file (file inbound adapter, source kept, each file read once), a DTL
-/// that maps each column onto SCO's class, and a business process that upserts the record.
-/// SCO Community Edition ships no generator for these (none of its SC.* classes builds a
-/// pipeline), and the wizard's sources are CSV files and SQL, not HTTP: so Load writes the
-/// fetched forecast as the CSV file the service polls. The pipeline (src/di, package
-/// Packline.Integration) runs in SCO's own production; its target is the custom object
-/// WeatherReading (SC_Data.WeatherReading, defined through SCO's data model API, Define).
-/// Load writes each fetch as that CSV file and waits until the pipeline has taken it in.
-/// Packline's damp-air rules read SCO's copy (Packline.Humidity.Rows). A file the pipeline
-/// did not load in full is an SCO issue (Packline.Humidity.UploadIssue).
+/// The forecast into SCO's own data model through an SCO Data Integration pipeline that runs
+/// in SCO's interoperability production, from the HTTP fetch to the saved record (src/di,
+/// package Packline.Integration):
+///   business service  Packline.Integration.BS.WeatherService: the entry point, one request
+///                     per warehouse (Load calls it)
+///   business operation Packline.Integration.BO.WeatherOperation: fetches the hourly forecast
+///                     with the standard HTTP outbound adapter, from api.weather.gov (Live) or
+///                     the weather-mock container's recorded 10 Dec forecast (Recorded), as its
+///                     production setting Forecast says (UseForecast)
+///   request message   Packline.Integration.Message.WeatherRequest, one per hour
+///   DTL               Packline.Integration.DTL.WeatherTransformation, each field onto SCO's class
+///   business process  Packline.Integration.BP.WeatherProcess, upserts the record by uid
+/// The target is the custom object WeatherReading (SC_Data.WeatherReading, defined through
+/// SCO's data model API, Define). Packline's damp-air rules read SCO's copy
+/// (Packline.Humidity.Rows). A forecast the pipeline did not load in full is an SCO issue
+/// (Packline.Humidity.UploadIssue).
 Class Packline.WeatherIntegration
 {
 
 Parameter OBJECT = "WeatherReading";
 
-/// The pipeline's source file, as SCO's Data Integration file source reads it: one CSV in a
-/// folder of the IRIS data directory (durable), written again for each fetch.
-Parameter FILE = "packline-weather.csv";
+/// The pipeline's entry point and its fetching operation, by their names in the production.
+Parameter SERVICE = "Packline.Integration.BS.WeatherService";
 
-/// The pipeline's source folder (Packline.Integration.BS.WeatherService polls it).
-ClassMethod Folder() As %String
-{
-    quit ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"packline-weather")
-}
-
-/// Makes the source folder, before the pipeline's service first polls it.
-ClassMethod MakeFolder() As %Status
-{
-    set dir = ..Folder()
-    quit:##class(%File).DirectoryExists(dir) $$$OK
-    quit:##class(%File).CreateDirectoryChain(dir) $$$OK
-    quit $$$ERROR($$$GeneralError, "cannot make the pipeline's folder "_dir)
-}
-
-/// The CSV columns, in order: the source fields of the pipeline's request message.
-Parameter COLUMNS = "uid,locationId,readingTime,relativeHumidity,temperatureC,dewPointC,rainPct,source";
+Parameter OPERATION = "Packline.Integration.BO.WeatherOperation";
 
 /// Defines the custom object in SCO's data model once (SCO's CreateCustomObject).
 ClassMethod Define() As %Status
@@ -62,54 +49,150 @@ ClassMethod Define() As %Status
     quit $$$ERROR($$$GeneralError, "SCO did not define "_..#OBJECT_": "_$select($isobject(res):res.%ToJSON(), 1:res))
 }
 
-/// Writes the readings (JSON rows: time, rh, tempC, dewC, rainPct) as the pipeline's CSV
-/// source file, then waits until the pipeline's business service has read it and checks that
-/// every row is in SC_Data.WeatherReading. An error says what is missing. rows returns how
-/// many hours the file held.
-ClassMethod Load(rowsJson As %String, location As %String, source As %String, Output rows As %Integer) As %Status
+/// Runs the pipeline for one warehouse: the business service has the operation fetch the
+/// forecast at lat, lon over HTTP, sends each hour through the DTL into SC_Data.WeatherReading
+/// and answers how many hours it fetched and loaded (result, a ForecastLoaded). shift moves a
+/// live forecast onto the contest's week; replace drops the warehouse's old hours first. The
+/// status is an error only when the pipeline could not be run at all; a failed fetch or load
+/// is said in result.fetchError or result.loadError.
+ClassMethod Load(loc As %String, lat As %String, lon As %String, shift As %Integer = 0, replace As %Boolean = 0, Output result As %RegisteredObject) As %Status
 {
-    set rows = 0
+    set result = ""
     $$$QuitOnError(..Define())
-    $$$QuitOnError(..MakeFolder())
-    set dir = ..Folder()
-    // Written beside the file first and then renamed, so the adapter never reads half a file.
-    set tmp = dir_"packline-weather.tmp", file = ##class(%Stream.FileCharacter).%New()
-    $$$QuitOnError(file.LinkToFile(tmp))
-    do file.WriteLine(..#COLUMNS)
-    set it = ##class(%DynamicArray).%FromJSON(rowsJson).%GetIterator(), first = "", last = ""
-    while it.%GetNext(, .r) {
-        set t = $translate(r.time, "T", " ")_":00"
-        set:first="" first = t
-        set last = t
-        do file.WriteLine(location_"-"_$translate(r.time, "-:")_","_location_","_t_","_r.rh_","_r.tempC_","_r.dewC_","_r.rainPct_","_source)
-        set rows = rows + 1
-    }
-    quit:rows=0 $$$OK
-    $$$QuitOnError(file.%Save())
-    kill file
-    // The file's number: the business service records it once it has read the file (Wait).
-    set seq = $increment(^Packline("WeatherDI", "sent"))
-    set target = dir_..#FILE
-    do ##class(%File).Delete(target)
-    if '##class(%File).Rename(tmp, target) quit $$$ERROR($$$GeneralError, "cannot write the pipeline's file "_target)
-    if '..Wait(seq, 45) quit $$$ERROR($$$GeneralError, "SCO's Data Integration pipeline (Packline.Integration.BS.WeatherService) had not read the forecast file after 45 s: is it running in the production?")
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.WeatherReading WHERE locationId = :location AND source = :source AND readingTime BETWEEN :first AND :last)
-    set n = $select(SQLCODE = 0: +n, 1: 0)
-    quit:n>=rows $$$OK
-    quit $$$ERROR($$$GeneralError, "SCO's Data Integration pipeline loaded "_n_" of "_rows_" hours; the production's event log says why")
+    set sc = ##class(Ens.Director).CreateBusinessService(..#SERVICE, .svc)
+    quit:$$$ISERR(sc) $$$ERROR($$$GeneralError, "SCO's Data Integration pipeline Weather is not running in the production ("_..#SERVICE_"): "_$system.Status.GetErrorText(sc))
+    set req = ##class(Packline.Integration.Message.ForecastRequest).%New()
+    set req.locationId = loc, req.latitude = lat, req.longitude = lon, req.shiftDays = +shift, req.replace = +replace
+    set sc = svc.ProcessInput(req, .result)
+    kill svc
+    quit:$$$ISERR(sc) sc
+    quit:'$isobject(result) $$$ERROR($$$GeneralError, "SCO's Data Integration pipeline Weather gave no answer")
+    quit $$$OK
 }
 
-/// Waits until the pipeline's business service has read file number seq, up to `seconds`.
-/// The service polls its folder every 2 s.
-ClassMethod Wait(seq As %Integer, seconds As %Integer = 45) As %Boolean
+/// The hours of a forecast payload (GeoJSON text) as the request message's fields, moved by
+/// shift whole days (packline.weather.readings, to_contest), with when it was issued:
+/// {"rows": [{"time", "rh", "tempC", "dewC", "rainPct"}], "issued"}.
+ClassMethod Hours(payload As %String, shift As %Integer = 0) As %String [ Language = python ]
 {
-    set end = $zh + seconds
-    for {
-        quit:$get(^Packline("WeatherDI", "done"))>=seq
-        quit:$zh>end
-        hang 0.5
+    import json
+    from packline import weather
+    try:
+        data = json.loads(payload or "{}")
+    except ValueError:
+        return json.dumps({"rows": [], "issued": ""})
+    rows = weather.readings(data) if (data.get("properties") or {}).get("periods") else []
+    if int(shift or 0):
+        rows = weather.to_contest(rows, int(shift))
+    keep = ("time", "rh", "tempC", "dewC", "rainPct")
+    return json.dumps({"rows": [{k: r.get(k) for k in keep} for r in rows],
+                       "issued": (data.get("properties") or {}).get("generatedAt") or ""})
+}
+
+/// The production's setting that chooses the forecast: "live" or "recorded" (the business
+/// operation's Forecast; "recorded" until the operation is in the production).
+ClassMethod Forecast() As %String
+{
+    set v = ..Setting("Forecast")
+    quit $select(v = "Live": "live", 1: "recorded")
+}
+
+/// One Host setting of the business operation as the running production has it ("" when unset
+/// or not running: the operation's default then applies).
+ClassMethod Setting(name As %String) As %String
+{
+    set prod = ##class(Ens.Director).GetActiveProductionName()
+    quit:prod="" ""
+    set v = ##class(Ens.Director).GetItemSettingValue(prod_"||"_..#OPERATION, "Host", name, .sc)
+    quit $select($$$ISOK(sc): v, 1: "")
+}
+
+/// A Host setting of the business operation as the production's definition holds it: ""
+/// when the item does not set it (its default applies). Needs rights on the production.
+ClassMethod Explicit(name As %String) As %String
+{
+    set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
+    quit:'$isobject(prod) ""
+    set item = prod.FindItemByConfigName(..#OPERATION)
+    quit:'$isobject(item) ""
+    set s = item.FindSettingByName(name, "Host")
+    quit $select($isobject(s): s.Value, 1: "")
+}
+
+/// Switches the forecast in the production's settings: to "live" or "recorded". The choice
+/// goes through the pipeline as a message: the business service hands it to the business
+/// operation, which points its HTTP adapter at the other server at once and records the
+/// setting in the production's definition (SaveSettings), so it holds after a restart and
+/// shows on the production's configuration page. The operation runs as the production, so
+/// this works from Packline's page, whose user has no rights on the production itself.
+ClassMethod UseForecast(to As %String) As %Status
+{
+    set sc = ##class(Ens.Director).CreateBusinessService(..#SERVICE, .svc)
+    quit:$$$ISERR(sc) $$$ERROR($$$GeneralError, "SCO's Data Integration pipeline Weather is not running in the production ("_..#SERVICE_"): "_$system.Status.GetErrorText(sc))
+    set req = ##class(Packline.Integration.Message.ForecastChoice).%New()
+    set req.forecast = $select(to = "live": "Live", 1: "Recorded")
+    set sc = svc.ProcessInput(req, .out)
+    kill svc
+    quit:$$$ISERR(sc) sc
+    quit:..Forecast()'=to $$$ERROR($$$GeneralError, "the production's setting Forecast did not change to "_req.forecast)
+    quit $$$OK
+}
+
+/// Records Host settings of the business operation in the production's definition (pairs of
+/// name, value; a value of "" removes the setting, so its default applies), as an edit on the
+/// production's configuration page does. changed returns whether anything changed.
+ClassMethod SaveSettings(Output changed As %Boolean, args...) As %Status
+{
+    set changed = 0
+    set prodName = ##class(Ens.Director).GetActiveProductionName()
+    quit:prodName="" $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
+    set prod = ##class(Ens.Config.Production).%OpenId(prodName)
+    quit:'$isobject(prod) $$$ERROR($$$GeneralError, "cannot open production "_prodName)
+    set item = prod.FindItemByConfigName(..#OPERATION)
+    quit:'$isobject(item) $$$ERROR($$$GeneralError, ..#OPERATION_" is not in the production")
+    for i = 1:2:$get(args) {
+        set name = args(i), value = $get(args(i + 1))
+        set s = item.FindSettingByName(name, "Host")
+        if value = "" {
+            continue:'$isobject(s)
+            for j = 1:1:item.Settings.Count() { if item.Settings.GetAt(j) = s { do item.Settings.RemoveAt(j) quit } }
+            set changed = 1
+            continue
+        }
+        if '$isobject(s) {
+            set s = ##class(Ens.Config.Setting).%New(), s.Name = name, s.Target = "Host"
+            do item.Settings.Insert(s)
+        }
+        continue:s.Value=value
+        set s.Value = value, changed = 1
     }
-    quit $get(^Packline("WeatherDI", "done")) >= seq
+    quit:'changed $$$OK
+    $$$QuitOnError(item.%Save())
+    quit prod.SaveToClass(item)
+}
+
+/// SaveSettings, then an update of the production, which restarts the business operation
+/// with the new settings (setup and the tests; they run with rights on the production).
+ClassMethod SetSettings(args...) As %Status
+{
+    $$$QuitOnError(..SaveSettings(.changed, args...))
+    quit:'changed $$$OK
+    quit ##class(Ens.Director).UpdateProduction(30)
+}
+
+/// Makes the TLS client configuration "Packline" in %SYS, used for the live forecast
+/// (https://api.weather.gov): peers checked against the container's CA bundle.
+ClassMethod MakeTLS() As %Status
+{
+    new $namespace
+    set $namespace = "%SYS"
+    quit:##class(Security.SSLConfigs).Exists("Packline") $$$OK
+    set p("Description") = "Packline: the live weather forecast (api.weather.gov)"
+    set p("Type") = 0, p("Enabled") = 1
+    if ##class(%File).Exists("/etc/ssl/certs/ca-certificates.crt") {
+        set p("VerifyPeer") = 1, p("CAFile") = "/etc/ssl/certs/ca-certificates.crt"
+    }
+    quit ##class(Security.SSLConfigs).Create("Packline", .p)
 }
 
 }

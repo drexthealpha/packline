@@ -164,23 +164,29 @@ Method TestUnknownIdsAre404()
 /// {"error"}, not IRIS's error format, and the failed fetch is logged for the error stats.
 Method TestWeatherDownIs502()
 {
-    set was = $get(^Packline("WeatherBase"))
+    // The pipeline's operation pointed at a server that does not answer, through the
+    // production's settings, then put back as it was.
+    set wasForecast = ##class(Packline.WeatherIntegration).Explicit("Forecast")
+    set wasUrl = ##class(Packline.WeatherIntegration).Explicit("RecordedURL")
     // The failed fetch is logged in the production's event log (the Weather page's Hourly
     // checks); the rows this test adds come after lastId and are deleted by ID below.
     &sql(SELECT MAX(ID) INTO :lastId FROM Ens_Util.Log)
     &sql(SELECT COUNT(*) INTO :before FROM Ens_Util.Log WHERE Type = 2)
     set lastId = +$get(lastId), before = +$get(before)
-    set ^Packline("WeatherBase") = "http://127.0.0.1:1"
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).SetSettings("Forecast", "Recorded", "RecordedURL", "http://127.0.0.1:1"))
     try {
         set out = ..Call("POST", "/humidity/check", "", .status)
     } catch ex {
         set out = "", status = 0
     }
-    if was = "" { kill ^Packline("WeatherBase") } else { set ^Packline("WeatherBase") = was }
+    do $$$AssertStatusOK(##class(Packline.WeatherIntegration).SetSettings("Forecast", wasForecast, "RecordedURL", wasUrl))
+    do $$$AssertEquals(##class(Packline.WeatherIntegration).Explicit("RecordedURL"), wasUrl, "the setting is back")
     do $$$AssertEquals(status, 502, "weather source down is 502")
     do $$$AssertTrue($isobject(out) && (out.error [ "weather source did not answer"), "with a plain sentence")
     do $$$AssertTrue($isobject(out) && (out.error '[ "<") && (out.error '[ "&lt;") && (out.%Get("errors") = ""), "no IRIS error text or format")
-    &sql(DELETE FROM Ens_Util.Log WHERE ID > :lastId AND ConfigName = 'Packline.HumidityService')
+    &sql(SELECT COUNT(*) INTO :opErr FROM Ens_Util.Log WHERE ID > :lastId AND ConfigName = 'Packline.Integration.BO.WeatherOperation' AND Type = 2)
+    do $$$AssertTrue(opErr >= 1, "the operation logged the failed fetch")
+    &sql(DELETE FROM Ens_Util.Log WHERE ID > :lastId AND ConfigName IN ('Packline.HumidityService', 'Packline.Integration.BO.WeatherOperation', 'Packline.Integration.BS.WeatherService'))
     &sql(SELECT COUNT(*) INTO :after FROM Ens_Util.Log WHERE Type = 2)
     do $$$AssertEquals(after, before, "the test leaves no error in the Hourly checks")
 }

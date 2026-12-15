@@ -8,7 +8,7 @@ the zone sensor table stays empty until a real sensor sends readings.
 
 | Object | What one row is | Where it comes from | Rows on a fresh install |
 |---|---|---|---|
-| `SC_Data.WeatherReading` | one forecast hour at the warehouse: humidity, temperature, dew point, chance of rain | api.weather.gov for the warehouse's coordinates in the contest's `locations.csv`, loaded hourly by an SCO Data Integration pipeline (`src/di`: file service, message, DTL, business process). The recorded mode replays a forecast recorded on Thu 10 Dec 2026 (`tests/fixtures/nws-hourly-ctp-109-38-2026-12-10.json`, served by `mock/weather_mock.py`) | 156 |
+| `SC_Data.WeatherReading` | one forecast hour at the warehouse: humidity, temperature, dew point, chance of rain | api.weather.gov for the warehouse's coordinates in the contest's `locations.csv`, loaded hourly by an SCO Data Integration pipeline in SCO's production (`src/di`: business service, HTTP business operation, message, DTL, business process). The recorded mode replays a forecast recorded on Thu 10 Dec 2026 (`tests/fixtures/nws-hourly-ctp-109-38-2026-12-10.json`, served by `mock/weather_mock.py`) | 156 |
 | `SC_Data.InsideHumidity` | one hour of estimated humidity inside: forecast air at the chocolate room set point (12 °C, the cool end of the 12–18 °C chocolate storage range; a setting), or a sensor's reading | `Packline.Humidity` (`src/python/packline/weather.py`, `zones.py`); the cube `PacklineDampAir` and the issue KPI `WarehouseHumidityHigh` read it | one per forecast hour |
 | `SC_Data.ZoneReading` | one hourly reading from a humidity sensor in a warehouse zone | `POST /packline/zones/readings` (`Packline.Zones.Save`). **Setup loads none**: the contest asks for a weather source, not sensors | 0 |
 

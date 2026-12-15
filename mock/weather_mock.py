@@ -9,7 +9,8 @@ day, so the night-time damp stays at night), whatever the computer's clock says.
 recorded-weather "now" is Fri 11 Dec, 07:00 (packline.weather.CONTEST_NOW).
 A path that starts with /later/{n} answers with the forecast moved n hours more, to try an
 hour change (the forecast moves by an hour):
-  ^Packline("WeatherBase") = "http://weather-mock:8080/later/1"
+  RecordedURL = http://weather-mock:8080/later/1  (the setting of the production's
+  Packline.Integration.BO.WeatherOperation)
 Standard library only:  python3 mock/weather_mock.py [--port 8080] [--no-shift]
 """
 import argparse

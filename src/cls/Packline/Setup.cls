@@ -194,15 +194,22 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Adding the custom object WeatherReading to SCO's data model", !
     // The damp-air rules and the cube PacklineHumidity read the forecast SCO holds there.
     $$$QuitOnError(##class(Packline.WeatherIntegration).Define())
-    write "SCO Data Integration pipeline Weather (CSV file -> message -> DTL -> WeatherReading) into the production", !
+    write "SCO Data Integration pipeline Weather (HTTP fetch -> message -> DTL -> WeatherReading) into the production", !
     // Its DTL compiles only once its source message and its target, SC.Data.WeatherReading,
     // exist: loaded from src/di, one class after the other in that order.
-    for part = "Message/WeatherRequest", "BS/WeatherService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
+    for part = "Message/WeatherRequest", "Message/ForecastRequest", "Message/ForecastPayload", "Message/ForecastLoaded", "Message/ForecastChoice", "BO/WeatherOperation", "BS/WeatherService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
         $$$QuitOnError($system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "ck-d"))
     }
-    $$$QuitOnError(##class(Packline.WeatherIntegration).MakeFolder())
+    // The live forecast is https: a TLS client configuration for the operation's HTTP adapter.
+    $$$QuitOnError(##class(Packline.WeatherIntegration).MakeTLS())
     $$$QuitOnError(..AddService("Packline.Integration.BP.WeatherProcess"))
-    $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherService", 2))
+    $$$QuitOnError(..AddService("Packline.Integration.BO.WeatherOperation"))
+    // No adapter: the service runs in the caller's job (Ens.Director.CreateBusinessService).
+    $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherService", , 0))
+    // The forecast setup was asked for (setup.sh: recorded unless --live), as the operation's
+    // production setting; the Settings panel changes it later.
+    $$$QuitOnError(##class(Packline.WeatherIntegration).UseForecast($select($get(^Packline("WeatherAtSetup")) = "live": "live", 1: "recorded")))
+    kill ^Packline("WeatherAtSetup"), ^Packline("WeatherBase")
     $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
     do ..NewJournal()
     // The custom object a zone sensor's readings go into (POST /zones/readings). No readings
@@ -296,7 +303,8 @@ ClassMethod NewJournal()
 /// line starting "WEATHER FAILED:", which setup.sh looks for to switch to the recorded mock.
 ClassMethod Weather() As %Status
 {
-    write "Fetching the forecast: ", $select($get(^Packline("WeatherBase"))="": "live, from api.weather.gov", 1: "recorded (api.weather.gov, 10 Dec), from "_^Packline("WeatherBase")), !
+    set op = ##class(Packline.WeatherIntegration).#OPERATION
+    write "Fetching the forecast through the production (", op, "): ", $select(##class(Packline.WeatherIntegration).Forecast() = "live": "live, from api.weather.gov", 1: "recorded (api.weather.gov, 10 Dec), from the weather-mock container"), !
     set sc = ##class(Packline.Humidity).Check(.raised, .changes)
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.WeatherReading)
     // Each warehouse's forecast through SCO's Data Integration pipeline: a file it did not
@@ -466,7 +474,7 @@ ClassMethod GrantCubes() As %Status
 /// Adds a business service or process to the active production through the Ens.Config object API
 /// and applies it with UpdateProduction; a second production would stop SCO's own one.
 /// interval: a business service's CallInterval; "" for a business process.
-ClassMethod AddService(className As %String, interval As %Integer = "") As %Status
+ClassMethod AddService(className As %String, interval As %Integer = "", poolSize As %Integer = 1) As %Status
 {
     set prodName = ##class(Ens.Director).GetActiveProductionName()
     if prodName = "" quit $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
@@ -477,7 +485,7 @@ ClassMethod AddService(className As %String, interval As %Integer = "") As %Stat
     }
     if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) quit $$$OK
     set item = ##class(Ens.Config.Item).%New()
-    set item.Name = className, item.ClassName = className, item.Enabled = 1, item.PoolSize = 1
+    set item.Name = className, item.ClassName = className, item.Enabled = 1, item.PoolSize = poolSize
     if interval '= "" {
         set setting = ##class(Ens.Config.Setting).%New()
         set setting.Name = "CallInterval", setting.Target = "Adapter", setting.Value = interval

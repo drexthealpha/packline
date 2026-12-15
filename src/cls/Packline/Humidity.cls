@@ -11,8 +11,9 @@
 ///   ^Packline("SetPointC")          the chocolate room set point, C: the coolest room, where
 ///                                   damp air settles first (Settings; default from packline.env
 ///                                   PACKLINE_SET_POINT_C, kept in ^Packline("SetPointEnv"), else 12)
-///   ^Packline("WeatherBase")        the recorded forecast's server (the weather-mock container);
-///                                   "" for the live forecast. Sam switches it in Settings.
+///   The forecast, Live or Recorded, is not a global: it is the setting Forecast of the
+///   pipeline's business operation in the production (Packline.WeatherIntegration.UseForecast).
+///   Sam switches it in Settings.
 ///   ^Packline("OutdoorIssue")       default 0: 1 also raises one low-severity watch issue per
 ///                                   spell of outdoor humidity at 85% or more (HUMO-...). Off by
 ///                                   default: that cold air is dry once inside, so Sam cannot act
@@ -64,7 +65,7 @@ ClassMethod InsideC() As %Numeric
 /// The forecast in use: "recorded" (the forecast recorded 10 Dec, replayed) or "live".
 ClassMethod Forecast() As %String
 {
-    quit $select($get(^Packline("WeatherBase"))'="": "recorded", 1: "live")
+    quit ##class(Packline.WeatherIntegration).Forecast()
 }
 
 /// Switches the forecast to "live" or "recorded" and fetches it at once (Check), so the
@@ -72,26 +73,25 @@ ClassMethod Forecast() As %String
 /// one cannot be fetched, the old choice is put back and fetched again, and the error says so.
 ClassMethod SwitchForecast(to As %String, Output changes As %DynamicObject) As %Status
 {
-    set was = $get(^Packline("WeatherBase")), changes = {"raised":0, "updated":0, "closed":0}
-    set new = $select(to = "recorded": ..#RECORDED, 1: "")
-    quit:new=was $$$OK
+    set was = ..Forecast(), changes = {"raised":0, "updated":0, "closed":0}
+    set to = $select(to = "live": "live", 1: "recorded")
+    quit:to=was $$$OK
+    // The production's setting first (the pipeline's business operation restarts with the
+    // other server), then the fetch through the pipeline.
+    $$$QuitOnError(##class(Packline.WeatherIntegration).UseForecast(to))
     do ..DropForecast()
-    set ^Packline("WeatherBase") = new
     set sc = ..Check(, .changes)
     if $$$ISERR(sc) || ($get(^Packline("WeatherHours", ..Home())) = 0) {
-        // The raw reason goes to the event log (the Weather page's hourly check counts it);
-        // Sam gets one plain sentence.
-        do ##class(Packline.ProductionErrors).LogFetchError($select($$$ISERR(sc): $system.Status.GetErrorText(sc), 1: "the weather source answered with no hours"))
+        // The raw reason is in the production's event log (the pipeline's operation logs a
+        // failed fetch; the Weather page's hourly check counts it); Sam gets one plain sentence.
+        do:$$$ISOK(sc) ##class(Packline.ProductionErrors).LogFetchError("the weather source answered with no hours")
+        do ##class(Packline.WeatherIntegration).UseForecast(was)
         do ..DropForecast()
-        set ^Packline("WeatherBase") = was
         do ..Check(, .changes)
-        quit $$$ERROR($$$GeneralError, $select(to = "live": "The live forecast could not be fetched: the weather site did not answer", 1: "The recorded forecast could not be read")_". Still using the "_$select(was = "": "live", 1: "recorded")_" forecast.")
+        quit $$$ERROR($$$GeneralError, $select(to = "live": "The live forecast could not be fetched: the weather site did not answer", 1: "The recorded forecast could not be read")_". Still using the "_was_" forecast.")
     }
     quit $$$OK
 }
-
-/// The recorded forecast's server: the weather-mock container setup starts.
-Parameter RECORDED = "http://weather-mock:8080";
 
 /// Forgets the stored forecast hours and the live forecast's day shift (a switch of source).
 ClassMethod DropForecast() [ Language = python ]
@@ -205,24 +205,22 @@ ClassMethod Add(total As %DynamicObject, one As %DynamicObject)
     for k = "raised", "updated", "closed" { do total.outdoor.%Set(k, +total.outdoor.%Get(k) + one.outdoor.%Get(k), "number") }
 }
 
-/// Fetches one warehouse's forecast at its coordinates and loads it into SCO's custom object
-/// WeatherReading through SCO's Data Integration pipeline Weather, waiting until the pipeline
-/// has loaded it (Packline.WeatherIntegration.Load). SCO's copy is the one the rules read
-/// (Rows). A file the pipeline did not load is an SCO issue on the warehouse (UploadIssue) and a line in setup; the
+/// Loads one warehouse's forecast into SCO's custom object WeatherReading through SCO's Data
+/// Integration pipeline Weather, which runs in the production from the HTTP fetch (its
+/// business operation, Live or Recorded as its setting says) to the saved record
+/// (Packline.WeatherIntegration.Load). SCO's copy is the one the rules read (Rows). A failed
+/// fetch raises an error and leaves the stored hours as they were; a forecast fetched but not
+/// loaded in full is an SCO issue on the warehouse (UploadIssue) and a line in setup, and the
 /// rules keep the hours SCO already holds. Returns the hours fetched.
 ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [ Language = python ]
 {
-    import iris, json
+    import iris
     from packline import weather
-    base = iris.gref("^Packline")["WeatherBase"] or None
     me = iris.cls("Packline.Humidity")
-    inside = float(me.InsideC())
-    payload = weather.fetch(float(lat), float(lon), base=base)
-    rows = weather.readings(payload, inside)
-    if not rows:
-        raise RuntimeError("the weather source answered with no hourly readings")
+    recorded = me.Forecast() == "recorded"
     g = iris.gref("^Packline")
-    if not base:
+    shift, replace, was = 0, False, g["WeatherShift", loc]
+    if not recorded:
         # A live forecast follows the real clock: moved onto the contest's week, so the real
         # today is Fri 11 Dec on every page (weather.to_contest). When the shift changes (the
         # real clock passed midnight), the old hours go and the open issues keep their spells.
@@ -230,16 +228,18 @@ ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [
         # With ./setup.sh --today the pages run on the real date: the forecast stays where it is.
         clock = iris.cls("Packline.Today").Clock()
         shift = 0 if clock else weather.contest_shift((datetime.now(timezone.utc) - timedelta(hours=5)).date())
-        rows = weather.to_contest(rows, shift)
-        was = g["WeatherShift", loc]
-        if was in (None, "") or int(was) != shift:
-            if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
-                try:
-                    iris.sql.exec("DELETE FROM SC_Data.WeatherReading WHERE locationId = ?", loc)
-                except Exception:
-                    pass        # nothing stored yet (SQLCODE 100)
-            if was not in (None, ""):
-                me.MoveWindows(loc, shift - int(was))
+        replace = was in (None, "") or int(was) != shift
+    result = iris.ref(None)
+    status = iris.cls("%SYSTEM.Status")
+    sc = iris.cls("Packline.WeatherIntegration").Load(loc, lat, lon, shift, 1 if replace else 0, result)
+    if not status.IsOK(sc):
+        raise RuntimeError(status.GetErrorText(sc))
+    out = result.value
+    if out.fetchError:
+        raise RuntimeError(out.fetchError)
+    if not recorded:
+        if replace and was not in (None, ""):
+            me.MoveWindows(loc, shift - int(was))
         g["WeatherShift", loc] = shift
         g["WeatherShift"] = shift
     else:
@@ -249,19 +249,14 @@ ClassMethod Ingest(loc As %String, lat As %String, lon As %String) As %Integer [
     # says "live, fetched ..." or "recorded on ..." (the mock replays a recorded forecast).
     from datetime import datetime, timezone
     g["WeatherFetched"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    g["WeatherIssued"] = (payload.get("properties") or {}).get("generatedAt") or ""
-    # Into SCO's data model through SCO's Data Integration (the pipeline Weather: CSV file,
-    # message, DTL, the custom object WeatherReading), waiting for it: the rules read SCO's copy.
-    n = iris.ref(0)
-    sc = iris.cls("Packline.WeatherIntegration").Load(json.dumps(rows), loc, "mock" if base else "nws", n)
-    g["WeatherHours", loc] = n.value
-    status = iris.cls("%SYSTEM.Status")
-    err = "" if status.IsOK(sc) else status.GetErrorText(sc)
+    g["WeatherIssued"] = out.issued or ""
+    g["WeatherHours", loc] = out.hours
+    err = out.loadError or ""
     g["WeatherUploadError", loc] = err
     sc = me.UploadIssue(loc, err)
     if not status.IsOK(sc):
         raise RuntimeError(status.GetErrorText(sc))
-    return len(rows)
+    return out.hours
 }
 
 /// The SCO issue that says a warehouse's forecast did not get into SCO (uid WXUP-<location>):
@@ -351,7 +346,7 @@ ClassMethod InsideRH(dew As %String, outdoorC As %String = "") As %String [ Lang
 }
 
 /// The current hour at the warehouse on the contest's calendar, so every page has one today,
-/// Fri 11 Dec. With the recorded weather (^Packline("WeatherBase") set, the offline mock) it
+/// Fri 11 Dec. With the recorded weather (the pipeline's Forecast setting, the weather-mock) it
 /// is Fri 11 Dec, 07:00, the hour the replay is set against; with the live forecast it is
 /// Fri 11 Dec at the real hour (Eastern Standard Time), as the forecast is moved there.
 ClassMethod Now() As %String [ Language = python ]
@@ -363,7 +358,7 @@ ClassMethod Now() As %String [ Language = python ]
     if iris.cls("Packline.Today").Clock():
         # ./setup.sh --today: the real date and hour, live or recorded forecast alike.
         return real.strftime("%Y-%m-%dT%H:00")
-    if iris.gref("^Packline")["WeatherBase"]:
+    if iris.cls("Packline.Humidity").Forecast() == "recorded":
         return weather.CONTEST_NOW
     return weather.contest_now(real)
 }

@@ -38,7 +38,8 @@ def label(text):
 
 # What Sam reads on the Weather page instead of the raw text (kept in "label" for the API).
 _SAID = [
-    (re.compile(r"urlopen|URLError|Connection refused|Name or service not known|timed out|HTTP Error 5", re.I),
+    (re.compile(r"urlopen|URLError|Connection refused|Name or service not known|timed out|HTTP Error 5"
+                r"|TCP/IP socket|SSL/TLS|ErrOutConnect|HTTP 5\d\d from|weather source answered with no", re.I),
      "Weather site did not answer, so the last forecast was kept."),
     (re.compile(r"open user transaction", re.I),
      "SCO's scheduler found a half-finished save and finished it. Nothing to do."),
