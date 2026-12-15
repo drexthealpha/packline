@@ -93,6 +93,9 @@ ClassMethod Sha256(path As %String) As %String
 /// and the counts are printed.
 ClassMethod WordLotIssues() As %Status
 {
+    // The damp-air issue's words and SOP first: SCO's issue-analysis queue takes the SOPs in turn.
+    set sc2 = $$$OK
+    try { do ##class(Packline.Humidity).WordIssues() } catch ex { set sc2 = ex.AsStatus() }
     // (The hourly service, started a moment earlier, may have worded some of them already.)
     set sc = ##class(Packline.LotIssues).Describe()
     set all = 0, worded = 0
@@ -104,6 +107,10 @@ ClassMethod WordLotIssues() As %Status
         write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first (low severity)", 1: " that can't reach stores in time; "_(+$get(high))_" high severity (7 days or fewer left: mark down this week), the rest low"), !
     }
     write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
+    // Each lot issue and each late-supplier issue has its SOP queued in SCO (Describe started them).
+    set p1 = ##class(Packline.Workflow).#LOTPROCESS, p2 = ##class(Packline.Workflow).#SUPPLIERPROCESS
+    &sql(SELECT COUNT(DISTINCT issueId) INTO :sops FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName IN (:p1, :p2))
+    write "  ", +$get(sops), " lot and late-supplier issues have their SOP in SCO's issue analysis (options to respond)", !
     // Every lot in a KPI's band has its issue (open, or closed by Sam): else the install is wrong.
     for kpi = "StockExpiringRate:TooLate", "StockPackFirst:PackFirst" {
         set n = ##class(Packline.LotIssues).Missing($piece(kpi, ":"), $piece(kpi, ":", 2))
@@ -112,9 +119,7 @@ ClassMethod WordLotIssues() As %Status
             set sc = $$$ERROR($$$GeneralError, n_" lot(s) in "_$piece(kpi, ":")_" have no open issue")
         }
     }
-    // The damp-air issues SCO's WarehouseHumidityHigh raised: words and the SOP (Packline.Humidity).
-    set sc2 = $$$OK
-    try { do ##class(Packline.Humidity).WordIssues() } catch ex { set sc2 = ex.AsStatus() }
+    // The damp-air issues SCO's WarehouseHumidityHigh raised (worded above, with their SOP).
     set kpi = ##class(Packline.Humidity).#KPI
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
     write "  WarehouseHumidityHigh: ", +$get(n), " open issue(s), one per damp spell (forecast, or readings sent to /zones/readings)", !
@@ -189,8 +194,13 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..Users(appDir_"packline.env"))
     // The chocolate room set point the damp-air rule uses until Sam changes it in Settings.
     set ^Packline("SetPointEnv") = ..Env(appDir_"packline.env", "PACKLINE_SET_POINT_C", 12)
-    write "Adding the damp-air SOP (an SCO issue-analysis business process) to the production", !
+    write "Adding the SOPs (SCO issue-analysis business processes) to the production: damp air, expiring lots, late suppliers", !
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
+    $$$QuitOnError(..AddService("Packline.ExpiringLotSOP"))
+    $$$QuitOnError(..AddService("Packline.LateSupplierSOP"))
+    // SCO's queue starts one issue analysis per poll, every 30 s as shipped: some 70 SOPs on day
+    // one would take over half an hour. Every 3 s they are done in about four minutes.
+    $$$QuitOnError(..ItemSetting(..#ANALYSISQUEUE, "Adapter", "CallInterval", 3))
     write "Adding the custom object WeatherReading to SCO's data model", !
     // The damp-air rules and the cube PacklineHumidity read the forecast SCO holds there.
     $$$QuitOnError(##class(Packline.WeatherIntegration).Define())
@@ -469,6 +479,26 @@ ClassMethod GrantCubes() As %Status
         if r.%SQLCODE < 0 return $$$ERROR($$$GeneralError, "GRANT on "_rs.Name_": "_r.%Message)
     }
     quit $$$OK
+}
+
+/// SCO's production item that starts the queued issue analyses (the SOPs), one per poll.
+Parameter ANALYSISQUEUE = "Queue Issue Analysis";
+
+/// Sets one setting of an item in the active production (Target "Host" or "Adapter") and
+/// updates the production, as an edit on its configuration page does.
+ClassMethod ItemSetting(item As %String, target As %String, name As %String, value As %String) As %Status
+{
+    set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
+    quit:'$isobject(prod) $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
+    set it = prod.FindItemByConfigName(item)
+    quit:'$isobject(it) $$$OK
+    set s = it.FindSettingByName(name, target)
+    quit:$isobject(s)&&(s.Value=value) $$$OK
+    if '$isobject(s) set s = ##class(Ens.Config.Setting).%New(), s.Name = name, s.Target = target do it.Settings.Insert(s)
+    set s.Value = value
+    $$$QuitOnError(it.%Save())
+    $$$QuitOnError(prod.SaveToClass(it))
+    quit ##class(Ens.Director).UpdateProduction()
 }
 
 /// Adds a business service or process to the active production through the Ens.Config object API

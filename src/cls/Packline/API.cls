@@ -342,8 +342,9 @@ ClassMethod Issues() As %Status
             // A lot issue: its lot, as Packline.LotIssues wrote it, for the page's grouping.
             if data.productId '= "" set row.productId = data.productId, row.quantity = +data.quantity, row.expirationDate = data.expirationDate
         } catch { }
-        // The damp-air SOP: the analysis SCO keeps on the issue (Packline.DampAirSOP).
-        if kind = "damp" set row.workflow = ##class(Packline.Workflow).Latest(rs.uid)
+        // The SOP: the analysis SCO keeps on the issue (Packline.DampAirSOP, ExpiringLotSOP,
+        // LateSupplierSOP), for the kinds that get one.
+        if (kind = "damp") || (kind = "kpi") || (kind = "packFirst") || ((kind = "doFirst") && (##class(Packline.Workflow).ProcessFor(rs.uid) '= "")) set row.workflow = ##class(Packline.Workflow).Latest(rs.uid)
         if ((kind = "kpi") || (kind = "packFirst")) && (row.productId = "") {
             // Not worded yet (SCO raised it after the last hourly run): the lot from SC_Data.
             set lot = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD') AS exp FROM SC_Data.ProductInventory WHERE uid = ?", rs.impactedObjectId)

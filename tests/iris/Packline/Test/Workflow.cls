@@ -89,6 +89,28 @@ Method TestSopText()
     do $$$AssertEquals(sop.options.%Get(0).recommended, 1, "the first is recommended")
 }
 
+/// The lot and late-supplier issues get their own SOPs: each is an SCO issue-analysis business
+/// process in the production, the issue kinds map onto them, and the words have three options.
+Method TestLotAndSupplierSops()
+{
+    set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
+    for name = "Packline.DampAirSOP", "Packline.ExpiringLotSOP", "Packline.LateSupplierSOP" {
+        do $$$AssertTrue($isobject(prod.FindItemByConfigName(name)), name_" is in the production")
+    }
+    do $$$AssertEquals(##class(Packline.Workflow).ProcessFor("X", "StockExpiringRate"), "Packline.ExpiringLotSOP")
+    do $$$AssertEquals(##class(Packline.Workflow).ProcessFor("X", "StockPackFirst"), "Packline.ExpiringLotSOP")
+    do $$$AssertEquals(##class(Packline.Workflow).ProcessFor("DO-2026-12-11-call-SUP-0005"), "Packline.LateSupplierSOP")
+    do $$$AssertEquals(##class(Packline.Workflow).ProcessFor("DO-2026-12-11-chase"), "Packline.LateSupplierSOP")
+    do $$$AssertEquals(##class(Packline.Workflow).ProcessFor("DO-2026-12-11-pull"), "", "pulling expired stock has no SOP")
+    set lot = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("lot", "X", "{""productId"":""PART004"",""quantity"":150,""expirationDate"":""2026-12-15""}", "", "StockExpiringRate"))
+    do $$$AssertEquals(lot.options.%Size(), 3, "three options for a lot")
+    do $$$AssertEquals(lot.options.%Get(0).name, "Mark it down")
+    do $$$AssertTrue(lot.rootCause [ "150 Gingerbread", "the why names the lot: "_lot.rootCause)
+    set call = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).TextFor("supplier", "DO-2026-12-11-call-SUP-0005", "{}", "Call Prairie Crunch Snacks (Very poor): 11 POs due."))
+    do $$$AssertEquals(call.options.%Get(0).name, "Call and log the dates")
+    do $$$AssertTrue(call.rootCause [ "Prairie Crunch", "the why is the issue's own text")
+}
+
 /// A damp-air issue gets its SOP in SCO: SCO's issue analysis runs Packline.DampAirSOP and
 /// keeps the root cause, recommendation and options on the issue. The test files its own
 /// damp-air issue (a spell in 2030), so the warehouse's issues get no extra analysis.

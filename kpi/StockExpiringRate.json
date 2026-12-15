@@ -9,6 +9,7 @@
   "warningThreshold": 25,
   "issueKpi": true,
   "defaultIssueSeverity": 2,
+  "analysisService": "Packline.ExpiringLotSOP",
   "deepseeKpiSpec": {
     "namespace": "SC",
     "cube": "PacklineStock",

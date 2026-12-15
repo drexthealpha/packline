@@ -75,7 +75,8 @@ ClassMethod Dedupe(Output closed As %Integer) As %Status
 
 /// Words every open lot issue of the two KPIs that Packline has not worded yet (force: every
 /// open one, after a ship-rule change). Returns how many were worded. A second issue for one
-/// lot is closed first (Dedupe).
+/// lot is closed first (Dedupe). Then each lot and late-supplier issue without its SOP gets
+/// it (Packline.Workflow.StartAll).
 ClassMethod Describe(force As %Boolean = 0, Output worded As %Integer) As %Status
 {
     set worded = 0, sc = $$$OK
@@ -87,6 +88,8 @@ ClassMethod Describe(force As %Boolean = 0, Output worded As %Integer) As %Statu
             $$$ThrowOnError(##class(Packline.SCO).UpdateIssue(w.uid, {"description":(w.description), "issueData":(w.issueData), "severity":(w.severity)}))
             set worded = worded + 1
         }
+        // Each lot issue and each late-supplier issue gets its SOP in SCO (Packline.Workflow).
+        $$$ThrowOnError(##class(Packline.Workflow).StartAll())
     } catch ex {
         set sc = ex.AsStatus()
     }

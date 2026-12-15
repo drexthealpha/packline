@@ -1,0 +1,45 @@
+"""The SOPs for lot and late-supplier issues (packline.sop): three plain options each, the
+first recommended, and the why and the risk taken from the issue's own fields."""
+from packline import sop
+
+LOT = {"productId": "PART004", "quantity": 1100, "expirationDate": "2026-12-15", "lastShipDate": "2026-12-11"}
+
+
+def _shape(s):
+    assert set(s) == {"rootCause", "impact", "recommendation", "options"}
+    assert len(s["options"]) == 3
+    assert [o["recommended"] for o in s["options"]] == [1, 0, 0]
+    assert all(o["name"] and o["description"] for o in s["options"])
+    # SCO keeps each option's name short; no ISO dates or brackets in what Sam reads.
+    assert all(len(o["name"]) <= 40 for o in s["options"])
+    assert "2026-" not in str(s)
+
+
+def test_mark_down_lot_this_week():
+    s = sop.lot_sop("markDown", LOT, asof="2026-12-11")
+    _shape(s)
+    assert "This lot of 1,100 PART004 expires" in s["rootCause"] and "Tue 15 Dec" in s["rootCause"] and "4 days from today" in s["rootCause"]
+    assert s["options"][0]["name"] == "Mark it down"
+    assert s["recommendation"] == "Option 1 this week: mark it down."
+    assert "This is" not in s["impact"] and s["impact"].endswith("That is this week.")
+
+
+def test_mark_down_lot_later_names_its_expiry():
+    s = sop.lot_sop("markDown", dict(LOT, expirationDate="2026-12-26"), asof="2026-12-11")
+    assert s["recommendation"] == "Option 1 before Sat 26 Dec: mark it down, or option 2."
+
+
+def test_pack_first_lot():
+    s = sop.lot_sop("packFirst", dict(LOT, name="Gingerbread Cookies", expirationDate="2027-01-09", lastShipDate="2026-12-18"), asof="2026-12-11")
+    _shape(s)
+    assert s["rootCause"].startswith("This lot of 1,100 Gingerbread Cookies expires")
+    assert "until Fri 18 Dec" in s["rootCause"] and s["options"][0]["name"] == "Pick this lot first"
+
+
+def test_supplier_call_and_chase():
+    call = sop.supplier_sop("DO-2026-12-11-call-SUP-0003", "Call Cocoa Ridge Chocolatiers (Watch): PO 2f68421d is 1 day overdue.")
+    _shape(call)
+    assert call["rootCause"].startswith("Call Cocoa Ridge") and call["options"][0]["name"] == "Call and log the dates"
+    chase = sop.supplier_sop("DO-2026-12-11-chase", "Overdue shipments: 23 supplier shipments from 6 suppliers are overdue.")
+    _shape(chase)
+    assert chase["options"][0]["name"] == "Ask for dates and tracking"

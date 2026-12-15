@@ -1,16 +1,23 @@
-/// The SOP attached to each damp-air issue: SCO's issue analysis runs the business process
-/// Packline.DampAirSOP for it, which writes the root cause, the impact, a recommendation and
-/// three options into the issue's analysis in SCO.
+/// The SOPs attached to Packline's issues, each an SCO issue-analysis business process that
+/// writes the root cause, the impact, a recommendation and three options into the issue's
+/// analysis in SCO:
+///   Packline.DampAirSOP       each damp-air issue (packline.weather.damp_sop)
+///   Packline.ExpiringLotSOP   each lot issue SCO's KPIs raise: mark down, pick first (packline.sop)
+///   Packline.LateSupplierSOP  each supplier to call, and the overdue shipments to chase (packline.sop)
 Class Packline.Workflow
 {
 
 Parameter PROCESS = "Packline.DampAirSOP";
 
-/// Asks SCO to run the SOP for one issue (SCO's runissueanalysis). SCO's queue service picks
+Parameter LOTPROCESS = "Packline.ExpiringLotSOP";
+
+Parameter SUPPLIERPROCESS = "Packline.LateSupplierSOP";
+
+/// Asks SCO to run an SOP for one issue (SCO's runissueanalysis). SCO's queue service picks
 /// it up within seconds. A run still in progress is left to finish.
-ClassMethod Start(uid As %String) As %Status
+ClassMethod Start(uid As %String, process As %String = {..#PROCESS}) As %Status
 {
-    set body = {"processName":(..#PROCESS)}
+    set body = {"processName":(process)}
     if ##class(Packline.SCO).Rest("POST", "scbi/v1/runissueanalysis/"_$zconvert(uid, "O", "URL"), body, .code, .res) {
         quit:code<300 $$$OK
         quit:$isobject(res)&&(res.Message["still running") $$$OK
@@ -42,19 +49,76 @@ ClassMethod Stop(uid As %String) As %Integer
 }
 
 /// Starts the SOP when the issue has no analysis by it yet.
-ClassMethod StartIfNone(uid As %String) As %Status
+ClassMethod StartIfNone(uid As %String, process As %String = {..#PROCESS}) As %Status
 {
     quit:$isobject(..Latest(uid)) $$$OK
-    quit ..Start(uid)
+    quit ..Start(uid, process)
 }
 
-/// Called by Packline.DampAirSOP: fills SCO's analysis of the issue from its damp spell
-/// (issueData: start, end, peak, zoneId) and the stored forecast.
-ClassMethod Fill(context As SC.Core.BP.IssueContext) As %Status
+/// The SOP for each open lot issue (SCO's StockExpiringRate and StockPackFirst) and each open
+/// late-supplier issue (DO-...-call-..., DO-...-chase) that has none yet. Run after the lot
+/// issues are worded (Packline.LotIssues.Describe: setup, the hourly service). Not in a test
+/// sandbox, which keeps off the reviewer's issues. SCO's queue takes one analysis per poll, so
+/// they are asked for in the order Sam needs them: the supplier calls, the lots to mark down
+/// this week, the next lot to pick first, then the rest by expiry. Returns how many started.
+ClassMethod StartAll(Output started As %Integer) As %Status
+{
+    set started = 0, sc = $$$OK
+    quit:$data(^||PacklineSandbox) $$$OK
+    set line = ##class(Packline.Actions).Line()
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT i.uid, %EXACT(i.triggerObjectId) AS kpi, i.severity, TO_CHAR(p.expirationDate, 'YYYY-MM-DD') AS exp"
+        _" FROM SC_Data.Issue i LEFT JOIN SC_Data.ProductInventory p ON p.uid = i.impactedObjectId WHERE i.status <> 'closed'"
+        _" AND ((i.triggerType = 'KPI' AND i.triggerObjectId IN ('StockExpiringRate', 'StockPackFirst')) OR i.uid %STARTSWITH ?)", line)
+    set firstPick = 1
+    while rs.%Next() {
+        set process = ..ProcessFor(rs.uid, rs.kpi)
+        continue:process=""
+        if process = ..#SUPPLIERPROCESS { set rank = 1 }
+        elseif rs.kpi = "StockPackFirst" { set rank = 4 }
+        elseif rs.severity = 1 { set rank = 2 }
+        else { set rank = 3 }
+        set todo(rank, rs.exp_" ", rs.uid) = process
+    }
+    // The pick-first lot that expires soonest goes right after this week's mark-downs.
+    set exp = $order(todo(4, "")), uid = $select(exp = "": "", 1: $order(todo(4, exp, "")))
+    if uid '= "" set todo(2, "~", uid) = todo(4, exp, uid) kill todo(4, exp, uid)
+    set rank = ""
+    for { set rank = $order(todo(rank)) quit:rank=""
+        set exp = ""
+        for { set exp = $order(todo(rank, exp)) quit:exp=""
+            set uid = ""
+            for { set uid = $order(todo(rank, exp, uid), 1, process) quit:uid=""
+                continue:$isobject(..Latest(uid))
+                set one = ..Start(uid, process)
+                if $$$ISOK(one) { set started = started + 1 } else { set sc = $$$ADDSC(sc, one) }
+            }
+        }
+    }
+    quit sc
+}
+
+/// Which SOP an issue gets ("" for none): from SCO's KPI that raised it, or its uid.
+ClassMethod ProcessFor(uid As %String, kpi As %String = "") As %String
+{
+    quit:(kpi = "StockExpiringRate")||(kpi = "StockPackFirst") ..#LOTPROCESS
+    quit:kpi="WarehouseHumidityHigh" ..#PROCESS
+    quit:$extract(uid, 1, 4)="HUM-" ..#PROCESS
+    quit:(uid [ "-call-SUP-")||($piece(uid, "-", *) = "chase") ..#SUPPLIERPROCESS
+    quit ""
+}
+
+/// Called by the SOP business processes: fills SCO's analysis of the issue. kind "damp": from
+/// its damp spell (issueData: start, end, peak, zoneId) and the stored forecast; "lot": from
+/// the lot Packline.LotIssues wrote into issueData; "supplier": from the issue's own text.
+ClassMethod Fill(context As SC.Core.BP.IssueContext, kind As %String = "damp") As %Status
 {
     set issue = context.issue, a = context.analysis
     quit:'$isobject(issue)||'$isobject(a) $$$ERROR($$$GeneralError, "no issue or analysis in the context")
-    set sop = ##class(%DynamicObject).%FromJSON(..Text(issue.issueData))
+    if kind = "damp" {
+        set sop = ##class(%DynamicObject).%FromJSON(..Text(issue.issueData))
+    } else {
+        set sop = ##class(%DynamicObject).%FromJSON(..TextFor(kind, issue.uid, issue.issueData, issue.description, issue.triggerObjectId, issue.impactedObjectId))
+    }
     set a.rootCauseAnalysis = sop.rootCause, a.impactAnalysis = sop.impact, a.recommendation = sop.recommendation
     set a.severity = issue.severity, a.urgency = $select(issue.severity = 1: 1, 1: 2)
     set it = sop.options.%GetIterator(), sc = $$$OK
@@ -87,14 +151,41 @@ ClassMethod Text(issueData As %String) As %String [ Language = python ]
     return json.dumps(weather.damp_sop(data, rows, inside, int(hum.Threshold())))
 }
 
+/// The SOP's words for a lot or supplier issue, as JSON (packline.sop): rootCause, impact,
+/// recommendation, options. text: the issue's description (a longer one is in issueData).
+ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, description As %String = "", kpi As %String = "", lot As %String = "") As %String [ Language = python ]
+{
+    import iris, json
+    from packline import sop
+    try:
+        data = json.loads(issueData or "{}")
+    except ValueError:
+        data = {}
+    text = data.get("text") or description or ""
+    if kind == "lot" and not data.get("productId") and lot:
+        # Not worded yet (SCO's queue was quicker than Packline's words): the lot from SC_Data.
+        for item, qty, exp in iris.sql.exec("SELECT productId, quantity, TO_CHAR(expirationDate, 'YYYY-MM-DD') "
+                                            "FROM SC_Data.ProductInventory WHERE uid = ?", lot):
+            data = dict(data, productId=item, quantity=qty, expirationDate=exp)
+    if kind == "lot" and data.get("productId"):
+        for (name,) in iris.sql.exec("SELECT name FROM SC_Data.Product WHERE uid = ?", data["productId"]):
+            data = dict(data, name=name)
+    if kind == "lot":
+        asof = iris.cls("Packline.Today").Date()
+        window = int(iris.cls("Packline.Lots").Window())
+        which = "packFirst" if kpi == "StockPackFirst" else "markDown"
+        return json.dumps(sop.lot_sop(which, data, text, asof, window))
+    return json.dumps(sop.supplier_sop(uid or "", text))
+}
+
 /// The latest analysis SCO keeps for an issue, or "": {"process", "status", "rootCause",
 /// "impact", "recommendation", "options": [{"n", "name", "description", "recommended"}]}.
 ClassMethod Latest(uid As %String) As %DynamicObject
 {
     &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
     quit:SQLCODE ""
-    set process = ..#PROCESS
-    &sql(SELECT TOP 1 ID INTO :id FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId AND processName = :process ORDER BY runSequence DESC)
+    set p1 = ..#PROCESS, p2 = ..#LOTPROCESS, p3 = ..#SUPPLIERPROCESS
+    &sql(SELECT TOP 1 ID INTO :id FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId AND processName IN (:p1, :p2, :p3) ORDER BY runSequence DESC)
     quit:SQLCODE ""
     set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(id)
     quit:'$isobject(a) ""
