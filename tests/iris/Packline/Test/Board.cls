@@ -12,6 +12,28 @@ Method TestBoardNumbers()
     do $$$AssertEquals(b.expiring.unitsExpired, 5091)
 }
 
+/// The board loads on the real calendar too: with ^Packline("AsOf") = "clock" (what
+/// ./setup.sh --today sets), GET /board answers 200 for the server's date, with its cards, and
+/// GET /lots/next and /info use the same today. The setting is put back after (Case).
+Method TestBoardOnTheLiveDate()
+{
+    set ^Packline("AsOf") = "clock"
+    set today = $zdate(+$horolog, 3)
+    do $$$AssertEquals(##class(Packline.Today).Date(), today, "today is the server's date")
+    set b = ##class(Packline.Test.API).Call("GET", "/board", "", .code)
+    do $$$AssertEquals(code, 200, "GET /board on the live date")
+    do $$$AssertTrue($isobject(b) && (b.asof = today) && (b.today = today), "the board is for "_today)
+    do $$$AssertTrue($isobject(b.cards) && (b.cards.%Size() > 0), "with its cards")
+    do $$$AssertTrue($isobject(b.humidity) && (b.humidity.error = ""), "and its weather")
+    set lot = ##class(Packline.Test.API).Call("GET", "/lots/next?item=PART004", "", .code)
+    do $$$AssertEquals(code, 200, "GET /lots/next on the live date")
+    do $$$AssertEquals(lot.asof, today, "the lot rule counts from the same today")
+    set info = ##class(Packline.Test.API).Call("GET", "/info", "", .code)
+    do $$$AssertEquals(info.today, today, "/info says it")
+    set ^Packline("AsOf") = "2026-12-11"
+    do $$$AssertEquals(##class(Packline.Today).Date(), "2026-12-11", "the default: the snapshot")
+}
+
 /// One figure reads the same on every screen: SCO's KPI SupplierOTIF (GET /kpis, SCO's own
 /// value, the share to one decimal), the board (GET /board: the supplier table, the call
 /// lines), and the IRIS BI tiles (GET /bi), all one decimal; so is the stock share.
@@ -47,8 +69,11 @@ Method TestSameFigureOnEveryScreen()
     do $$$AssertEquals($fnumber(tile("WorstOTIF").value, "", 1), $fnumber(worst, "", 1), "worst OTIF on the BI dashboard")
     do $$$AssertEquals(tile("WorstOTIF").format, "#.#", "shown with one decimal")
     set e = kpi("StockExpiringRate")
-    do $$$AssertEquals($fnumber(tile("PctExpiring").value, "", 1), $fnumber(e.exact, "", 1), "stock too late for stores: BI tile and KPI")
+    do $$$AssertEquals($fnumber(tile("PctExpiring").value, "", 1), $fnumber(e.exact, "", 1), "stock that can't reach stores in time: BI tile and KPI")
     do $$$AssertEquals($fnumber(b.expiring.pctExpiring, "", 1), $fnumber(e.exact, "", 1), "and the board")
+    // The mark-down card's two numbers, as tiles in the same words.
+    do $$$AssertEquals(+tile("UnitsLate").value, +e.raw, "units that can't reach stores in time: BI tile and KPI")
+    do $$$AssertEquals(+tile("MarkDownWeek").value, 21721, "of those, to mark down this week")
 }
 
 /// Before the mark-down, this week's baskets take what they can of the stock too late for
@@ -136,11 +161,12 @@ Method TestMarkDownSummaryMatchesSQL()
     // Dec), counted again here; the share of all stock is the second line under Details.
     set wunits = wk(0), wlots = wn(0)
     do $$$AssertEquals(wunits_"/"_wlots, "21721/17", "21,721 units in 17 lots with 1 to 7 days left")
-    do $$$AssertEquals(card.headline, "Mark down the "_$fnumber(wunits, ",", 0)_" units that expire by Fri 18 Dec.")
+    // Both numbers as one picture: the units that can't reach stores in time, then this week's.
+    do $$$AssertEquals(card.headline, $fnumber(units, ",", 0)_" units can't reach stores in time; mark down the "_$fnumber(wunits, ",", 0)_" that expire this week.")
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
     do $$$AssertEquals(card.rule, "", "the face is the headline and one step: no context line")
-    do $$$AssertTrue(card.details.%Get(1) [ ("Context: under the "_win_"-day rule, "_$fnumber(100 * units / all, "", 1)_"% of stock can't go to stores"), card.details.%Get(1))
+    do $$$AssertTrue(card.details.%Get(1) [ ("The "_$fnumber(units, ",", 0)_" units are "_$fnumber(100 * units / all, "", 1)_"% of stock: lots with too few days left for the "_win_"-day rule"), card.details.%Get(1))
     do $$$AssertEquals(card.details.%Get(0), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }

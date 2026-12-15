@@ -17,7 +17,7 @@ Method Fresh()
     set line = ..#LINE
     &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :line)
     if SQLCODE = 0, st = "closed" do $$$AssertStatusOK(##class(Packline.SCO).ReopenIssue(line))
-    kill ^Packline("Answers", $get(^Packline("AsOf"), "2026-12-11"), ..#SUP)
+    kill ^Packline("Answers", ##class(Packline.Today).Date(), ..#SUP)
 }
 
 Method Post(body As %String, Output status As %Integer) As %DynamicObject

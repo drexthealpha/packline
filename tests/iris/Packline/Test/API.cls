@@ -142,6 +142,10 @@ Method TestUnknownIdsAre404()
     }
     set out = ..Call("GET", "/lots/next?item=NOPE", "", .status)
     do $$$AssertEquals(status, 404, "unknown item")
+    // A known item with no shippable lot is an answer, not an error: 200, lot null, the skips.
+    set out = ..Call("GET", "/lots/next?item=PROD001", "", .status)
+    do $$$AssertEquals(status, 200, "known item, no shippable lot: 200")
+    do $$$AssertTrue($isobject(out) && (out.%GetTypeOf("lot") = "null") && (out.%GetTypeOf("skipped") = "array"), "lot null, with the skipped lots")
     set out = ..Call("GET", "/nothere", "", .status)
     do $$$AssertEquals(status, 404, "unknown route")
     do $$$AssertTrue($isobject(out) && (out.error [ "/info"), "unknown route points at /info")

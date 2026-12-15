@@ -232,13 +232,13 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # to do and who does it; the share the rule catches is second, as context.
     w = m["weeks"][0]
     assert (w["days"], w["units"], w["lots"], w["value"]) == ("1-7", 21721, 17, 100981.0)
-    assert card["headline"] == "Mark down the 21,721 units that expire by Fri 18 Dec."
+    assert card["headline"] == "64,569 units can't reach stores in time; mark down the 21,721 that expire this week."
     assert card["owner"] == "Sam"
     assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
     # The face is two lines: no context line on it; why the whole is so large (122,713 of the
     # 122,783 units on hand expire within 90 days) is the second line under Details.
     assert not card.get("rule")
-    assert card["details"][1] == (f"Context: under the 21-day rule, {plain.pct(m['pctUnits'])} of stock can't go to stores in all. "
+    assert card["details"][1] == (f"The 64,569 units are {plain.pct(m['pctUnits'])} of stock: lots with too few days left for the 21-day rule. "
                             "Why so high: nearly all stock in the data expires within 90 days.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
@@ -341,7 +341,7 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     words = [lots.kpi_issue("StockExpiringRate", l, names[l["productId"]]) for l in md]
     assert len(words) == 54 and len({w["description"] for w in words}) == 54
     assert words[0]["description"] == ("Mark down 2,190 Cranberry Granola Bars (6 ct): 1 day left (expires Sat 12 Dec), "
-                                       "too late for stores. SCO record " + md[0]["lotId"][:8] + ".")
+                                       "can't reach stores in time. SCO record " + md[0]["lotId"][:8] + ".")
     assert all(len(w["issueData"]) <= 512 and json.loads(w["issueData"])["owner"] == "Sam" for w in words)
     texts += [w["description"] for w in words]
     for t in texts:
@@ -479,9 +479,13 @@ def test_late_orders_say_what_holds_them_up(data):
     assert all(o["baskets"] for o in late["orders"])
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
-    assert line["nextStep"] == ("Ship the 51 with every part on the shelf first; 31 wait on "
+    assert line["nextStep"] == ("Ship the 51 ready orders first. The other 31 wait on "
                                 "Candy Canes (12 ct), which are on the way: no extra order. "
                                 "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec.")
+    # The card's face is the first sentence; the wait and what to tell the stores are under Details.
+    card = next(c for c in b["cards"] if c["kind"] == "late")
+    assert card["nextStep"] == "Ship the 51 ready orders first."
+    assert card["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
 
 
 def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
@@ -568,8 +572,10 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert off["details"][1].startswith("Context: under the 21-day rule, 52.6% of stock can't go to stores in all.")
-    assert on["details"][1].startswith("Context: under the 21-day rule, 48.5% of stock fits no store or basket in all.")
+    assert off["details"][1].startswith("The 64,569 units are 52.6% of stock: lots with too few days left for the 21-day rule.")
+    assert on["details"][1].startswith("The 59,586 units are 48.5% of stock: lots with too few days left for the 21-day rule.")
+    assert off["headline"] == "64,569 units can't reach stores in time; mark down the 21,721 that expire this week."
+    assert on["headline"] == "59,586 units fit no store or basket; mark down the 21,721 that expire this week."
     assert off["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
     assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
     assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "

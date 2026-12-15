@@ -7,7 +7,9 @@ Class Packline.KPI.Warehouse Extends %DeepSee.KPI
 XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 {
 <kpi xmlns="http://www.intersystems.com/deepsee/kpi" name="Packline/Warehouse" sourceType="manual" caption="Warehouse today">
-<property name="PctExpiring" displayName="% stock too late for stores" format="#.#"/>
+<property name="UnitsLate" displayName="Units that can't reach stores in time" format="#,#"/>
+<property name="MarkDownWeek" displayName="Of those, to mark down this week" format="#,#"/>
+<property name="PctExpiring" displayName="% stock that can't reach stores in time" format="#.#"/>
 <property name="PctExpired" displayName="% stock expired" format="#.#"/>
 <property name="LateStoreOrders" displayName="Late store orders" format="#"/>
 <property name="PartsShort" displayName="Parts short this week" format="#"/>
@@ -19,8 +21,13 @@ XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 
 Method %OnLoadKPI() As %Status
 {
-    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json($get(^Packline("AsOf"), "2026-12-11")))
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(##class(Packline.Today).Date()))
     set ..%seriesCount = 1, ..%seriesNames(1) = b.asof
+    // The mark-down card's two numbers, in its words: the units that can't reach stores in
+    // time (KPI StockExpiringRate), and those of them that expire this week (7 days or fewer).
+    set ..%data(1, "UnitsLate") = b.expiring.unitsExpiring
+    set w = $select($isobject(b.expiring.summary) && $isobject(b.expiring.summary.weeks) && b.expiring.summary.weeks.%Size(): b.expiring.summary.weeks.%Get(0), 1: "")
+    set ..%data(1, "MarkDownWeek") = $select($isobject(w) && (w.days = "1-7"): w.units, 1: 0)
     set ..%data(1, "PctExpiring") = b.expiring.pctExpiring
     set ..%data(1, "PctExpired") = b.expiring.pctExpired
     set ..%data(1, "LateStoreOrders") = b.lateSalesOrders.count

@@ -84,8 +84,9 @@ def test_candy_canes_on_real_data(data):
     cocoa = next(a for a in p["arrivals"] if a["ref"].startswith("d9882c88"))
     assert (cocoa["chance"], cocoa["expected"], cocoa["daysOverdue"]) == (40, "2026-12-12", 1)
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert late["details"][0] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
-    assert late["details"][1] == (
+    assert late["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
+    assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
+    assert late["details"][2] == (
         "That 94% counts 210 from Harvest Hollow Nut Co. due today and 430 from Golden Oven Bakery due Sat 12 Dec, "
         "each as often as its supplier is on time. The 440 from Cocoa Ridge Chocolatiers on PO 2f68421d (FedEx d9882c88) "
         "is 1 day overdue. Of its last 20 deliveries, 5 were 1 day late or more; going by when those 5 came in, it is "
@@ -93,7 +94,7 @@ def test_candy_canes_on_real_data(data):
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]
     assert next(t for t in sheet if t["shipmentId"].startswith("d9882c88"))["odds"] == cocoa["odds"]
-    assert cocoa["odds"] in late["details"][1]
+    assert cocoa["odds"] in late["details"][2]
 
 
 def test_a_date_from_a_call_replaces_the_po_date():
@@ -115,12 +116,12 @@ def test_cards_and_table_give_one_date(data):
     when = r["when"]
     assert when == "94% likely in by Sat 12 Dec"
     late = next(c for c in b["cards"] if c["kind"] == "late")
-    assert when in late["details"][0]
+    assert when in late["details"][1]
     assert when in b["covered"][0] and when in r["coverText"]
     # The table's "When it is in" cell shows the row's when (the same phrase as the cards), and
     # the late deliveries to chase have their own column, so "in today" never sits beside "overdue".
     ui = open(os.path.join(os.path.dirname(__file__), "..", "src", "ui", "src", "pages", "monday.tsx"),
               encoding="utf-8").read()
     assert "{r.when ??" in ui and "Late deliveries to chase" in ui and "day\")} overdue" not in ui
-    every = " ".join([late["details"][0], b["covered"][0], r["coverText"]])
+    every = " ".join([late["details"][1], b["covered"][0], r["coverText"]])
     assert "Fri 18 Dec" not in every and "sure" not in every

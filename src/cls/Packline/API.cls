@@ -4,7 +4,7 @@
 ///   GET  /assets/<file>                      their script and style files (src/web/assets)
 ///   POST /signin {"user", "password"}        sign the browser's session in (the page's own form); POST /signout
 ///   GET  /me                                 who is signed in ("" when nobody)
-///   GET  /info                               routes and snapshot date
+///   GET  /info                               routes, snapshot date and today (Packline.Today)
 ///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2 (minDays: the ship rule in Settings)
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
@@ -26,7 +26,8 @@
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
 ///   POST /settings {"warehouseTempC", "humidityThreshold", "outdoorIssue", "day21Ships", "basketNearDated"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
-/// unknown supplier, issue, item or route, 405 a method the route does not take, 502 the
+/// unknown supplier, issue, item or route (a known item with no shippable lot is a 200 with
+/// "lot": null and the skipped lots), 405 a method the route does not take, 502 the
 /// weather source did not answer.
 Class Packline.API Extends %CSP.REST
 {
@@ -146,7 +147,7 @@ ClassMethod ToPage(url As %String, method As %String) As %Boolean
     quit:((method '= "GET") || (url = "/") || ($extract(url, 1, 8) = "/assets/")) 0
     quit:($get(%request.CgiEnvs("HTTP_ACCEPT")) '[ "text/html") 0
     set path = $zstrip(url, ">", "/")
-    if '$listfind($listbuild("suppliers", "lots", "weather", "orders", "issues"), $piece(path, "/", 2)) {
+    if '$listfind($listbuild("suppliers", "lots", "weather", "orders", "issues", "settings"), $piece(path, "/", 2)) {
         quit:(..DispatchMap(url, method, .verbs, .args) '= "") 0
     }
     set %response.Status = "302 Found"
@@ -187,7 +188,7 @@ ClassMethod SendFile(path As %String, type As %String) As %Status
 
 ClassMethod Info() As %Status
 {
-    write {"app":"packline","snapshot":(..#SNAPSHOT),
+    write {"app":"packline","snapshot":(..#SNAPSHOT),"today":(##class(Packline.Today).Date()),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","POST /zones/readings","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
                      "POST /suppliers/SUP-0005/call","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
@@ -202,7 +203,7 @@ ClassMethod NextLot() As %Status
         write {"error":"item is required, e.g. /lots/next?item=PART004"}.%ToJSON()
         quit $$$OK
     }
-    set asof = $get(%request.Data("asof", 1), ..#SNAPSHOT)
+    set asof = $get(%request.Data("asof", 1), ##class(Packline.Today).Date())
     if '$zdateh(asof, 3, , , , , , , "") {
         set %response.Status = ..#HTTP400BADREQUEST
         write {"error":"asof must be a date like 2026-12-11"}.%ToJSON()
@@ -227,8 +228,9 @@ ClassMethod NextLot() As %Status
     if +res.shortfall > 0 {
         try { set res.arrivals = ##class(%DynamicArray).%FromJSON(##class(Packline.Board).ArrivalsJson(item, asof, res.shortfall)) } catch { }
     }
-    // A known item with no lot that can still ship: 404 too, with the lots it skipped.
-    if res.lot = "" set %response.Status = ..#HTTP404NOTFOUND
+    // A known item with no lot that can still ship is a valid answer: 200 with "lot": null and
+    // the lots it skipped, each with its reason (only an unknown item is a 404, above).
+    if res.lot = "" do res.%Set("lot", "", "null")
     write res.%ToJSON()
     quit $$$OK
 }
@@ -304,8 +306,8 @@ ClassMethod Supplier(id As %String) As %Status
     quit $$$OK
 }
 
-/// The issues Packline raised in SCO, newest first: WXUP-... a forecast SCO's bulk upload did
-/// not load (Packline.Humidity.UploadIssue), HUMO-... one low-severity watch issue
+/// The issues Packline raised in SCO, newest first: WXUP-... a forecast SCO's Data Integration
+/// pipeline did not load (Packline.Humidity.UploadIssue), HUMO-... one low-severity watch issue
 /// per spell of outdoor humidity at 85% or more, DO-... one per "Do first" line, CALL-... a
 /// call logged; and the issues SCO itself raises from its issue KPIs (StockExpiringRate, one
 /// per lot too late for stores, kind "kpi"; StockPackFirst, one per lot to pick first, kind
@@ -388,8 +390,9 @@ ClassMethod SupplierCall(id As %String) As %Status
             continue
         }
         set d = $zdateh(a.value, 3, , , , , , , "")
-        if (a.value '? 4N1"-"2N1"-"2N) || (d = "") || (d < $zdateh(..#SNAPSHOT, 3)) || (d > ($zdateh(..#SNAPSHOT, 3) + 90)) {
-            do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_..#SNAPSHOT_" to 90 days later, like 2026-12-15")
+        set today = ##class(Packline.Today).Date()
+        if (a.value '? 4N1"-"2N1"-"2N) || (d = "") || (d < $zdateh(today, 3)) || (d > ($zdateh(today, 3) + 90)) {
+            do ..Fail(..#HTTP400BADREQUEST, "date must be a day from "_today_" to 90 days later, like "_$zdate($zdateh(today, 3) + 4, 3))
             return $$$OK
         }
     }
@@ -621,10 +624,11 @@ ClassMethod ParseBody(content, Output body As %DynamicObject, type As %String = 
     quit ""
 }
 
-/// ?asof=, a date like 2026-12-11 (default the snapshot), or a 400.
+/// ?asof=, a date like 2026-12-11 (default Packline's today: the snapshot, or the clock's date
+/// with ./setup.sh --today), or a 400.
 ClassMethod AsOf(Output asof As %String) As %Boolean
 {
-    set asof = $get(%request.Data("asof", 1), ..#SNAPSHOT)
+    set asof = $get(%request.Data("asof", 1), ##class(Packline.Today).Date())
     quit:asof?4N1"-"2N1"-"2N&&$zdateh(asof, 3, , , , , , , "") 1
     quit ..Fail(..#HTTP400BADREQUEST, "asof must be a date like 2026-12-11")
 }

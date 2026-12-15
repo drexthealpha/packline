@@ -157,10 +157,16 @@ def plan_cards(items, ctx):
             verb = "is" if late["count"] == 1 else "are"
             # One number on the face; the money is under Details.
             card["headline"] = f"{plain.count(late['count'], 'store order')} {verb} late."
+            # The face is one short step; the orders that wait (and on what) come first under
+            # Details, then what to tell their stores.
+            wait = []
+            if card["details"] and card["details"][0].startswith("The other "):
+                w, t = split_first(card["details"][0])
+                wait, card["details"] = [w], ([t] if t else []) + card["details"][1:]
             # What the "likely in" chance counts, overdue arrivals with their own odds (cover.basis).
             told = card["details"][:1]
             basis = [x for x in ctx.get("coverBasis", ()) if x and told and x["name"] in told[0]]
-            card["details"] = told + [x["text"] for x in basis] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
+            card["details"] = wait + told + [x["text"] for x in basis] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
                                                  "committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
@@ -188,14 +194,14 @@ def plan_cards(items, ctx):
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
             from .weather import rule_face, rule_line, setting_line
-            card["rule"] = rule_face(ctx["humidity"])
-            card["nextStep"] = "Keep dock doors shut; while receiving, use one door and shut it between trucks."
+            card["nextStep"] = "Keep dock doors shut."
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
             # Each zone's fitted inside temperature (fit.py), then the setting the others keep.
             fit = ctx["humidity"].get("fit") or {}
             setting = fit.get("settingC", inside)
-            card["details"] = [d for d in (rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
+            card["details"] = [d for d in (rule_face(ctx["humidity"]), "While receiving, use one door and shut it between trucks.",
+                                           rule_line(ctx["humidity"]), *(fit.get("lines") or ()),
                                            setting_line(setting, fit.get("fitted")) if setting is not None else None,
                                            ctx["humidity"].get("basis")) if d] + [
                 f"Up to {sp['peak']}% humidity inside{dew}; {forecast_words(ctx['humidity'])}.",
@@ -232,9 +238,9 @@ def call_face(calls, by):
         # The card face says what to ask; the PO and tracking numbers are under Details.
         what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
         # The headline names the supplier, so the step does not.
-        out["nextStep"] = (f"Ask for a firm date{'' if c.get('tracking') else ' and tracking number'} "
-                           f"on the {what} due {plain.day(c['date'])}.")
-        out["shipment"] = f"The shipment: {ship_ref(c)}."
+        out["nextStep"] = f"Ask for a firm date on the {what}."
+        out["shipment"] = (f"The shipment: {ship_ref(c)}, due {plain.day(c['date'])}"
+                           f"{'' if c.get('tracking') else '; ask for its tracking number too'}.")
     else:
         out["nextStep"] = f"Ask for a ship date for each PO due by {plain.day(by)}."
     return out

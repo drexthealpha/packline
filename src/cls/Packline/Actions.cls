@@ -8,7 +8,7 @@ Class Packline.Actions
 {
 
 /// Raises the issue of every "Do first" line that has none yet. Returns how many were new.
-ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output raised As %Integer) As %Status
+ClassMethod Raise(asof As %String = {##class(Packline.Today).Date()}, Output raised As %Integer) As %Status
 {
     set raised = 0, sc = $$$OK
     try {
@@ -32,7 +32,7 @@ ClassMethod Raise(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Out
 /// are booked out, the late orders shipped) is closed in SCO, with a note that says so.
 /// Lines still on the board, and issues Sam closed, are left as they are. Returns how many
 /// were closed.
-ClassMethod Reconcile(asof As %String = {$get(^Packline("AsOf"), "2026-12-11")}, Output closed As %Integer) As %Status
+ClassMethod Reconcile(asof As %String = {##class(Packline.Today).Date()}, Output closed As %Integer) As %Status
 {
     set closed = 0, sc = $$$OK
     try {
@@ -93,7 +93,7 @@ ClassMethod Undo(uid As %String) As %Status
 /// {"asked", "answered", "left": [labels]}.
 ClassMethod LogCall(supplierId As %String, note As %String, Output uid As %String, Output progress As %DynamicObject) As %Status
 {
-    set asof = $get(^Packline("AsOf"), "2026-12-11")   // a call always counts for today
+    set asof = ##class(Packline.Today).Date()   // a call always counts for today
     set note = $extract("Call logged by "_$username_$select(note = "": ".", 1: ": "_note), 1, 500)
     set progress = ##class(%DynamicObject).%FromJSON(..Progress(supplierId))
     set line = "DO-"_asof_"-call-"_supplierId, open = 0
@@ -149,7 +149,7 @@ ClassMethod Asks(supplierId As %String) As %String [ Language = python ]
 {
     import iris, json
     from packline import board, scdata
-    asof = iris.gref("^Packline")["AsOf"] or "2026-12-11"
+    asof = iris.cls("Packline.Today").Date()
     return json.dumps(board.supplier_detail(scdata.load(iris), supplierId, asof)["asks"])
 }
 
@@ -173,7 +173,7 @@ ClassMethod Note(given As %String, asks As %String) As %String [ Language = pyth
 /// The answers recorded today for one supplier: {full ref: "YYYY-MM-DD" or "onTime"}.
 ClassMethod Answers(supplierId As %String) As %DynamicObject
 {
-    set asof = $get(^Packline("AsOf"), "2026-12-11"), out = {}, ref = ""
+    set asof = ##class(Packline.Today).Date(), out = {}, ref = ""
     for { set ref = $order(^Packline("Answers", asof, supplierId, ref), 1, v) quit:ref=""  do out.%Set(ref, $list(v)) }
     quit out
 }
@@ -181,7 +181,7 @@ ClassMethod Answers(supplierId As %String) As %DynamicObject
 /// Records one answer the supplier gave on a call: a date, or "onTime" (on time as planned).
 ClassMethod Answer(supplierId As %String, ref As %String, value As %String)
 {
-    set ^Packline("Answers", $get(^Packline("AsOf"), "2026-12-11"), supplierId, ref) = $lb(value, $username, $zdatetime($ztimestamp, 3))
+    set ^Packline("Answers", ##class(Packline.Today).Date(), supplierId, ref) = $lb(value, $username, $zdatetime($ztimestamp, 3))
 }
 
 /// The call's progress: asked, answered, and the labels still open, as JSON.
@@ -208,7 +208,7 @@ ClassMethod CallUid(asof As %String, supplierId As %String) As %String
 /// The "Do first" line with this uid on today's board, or "": only today's lines are raised.
 ClassMethod Item(uid As %String) As %DynamicObject
 {
-    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json($get(^Packline("AsOf"), "2026-12-11"), 0))
+    set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json(##class(Packline.Today).Date(), 0))
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .item) { if item.uid = uid return item }
     quit ""

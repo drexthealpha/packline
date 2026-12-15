@@ -1,6 +1,6 @@
 {
   "name": "StockExpiringRate",
-  "label": "Stock too late for stores",
+  "label": "Stock that can't reach stores in time",
   "description": "Units on hand with too few days left to ship to stores (21 or fewer by default, a Packline setting), as a share of units on hand",
   "type": "DeepSee",
   "baseObject": "ProductInventory",

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Packline setup: checks, dataset, SCO Community Edition, Packline, data load, KPIs.
-#   ./setup.sh              everything (needs Docker)
-#   ./setup.sh --offline    the same, with the recorded weather mock instead of api.weather.gov
-#   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
+#   ./setup.sh              everything (needs Docker), with the forecast recorded 10 Dec: the
+#                           README walk's exact figures
+#   ./setup.sh --live       the same, with the live forecast from api.weather.gov (the recorded
+#                           one if the container cannot reach it)
+#   ./setup.sh --today      today is the server's date instead of Fri 11 Dec (with --live too)
 #   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
+#   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
 #   ./setup.sh --reset      stop the containers and delete the IRIS data (external/), to start over
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -26,9 +29,20 @@ IPM_VERSION=0.10.11
 WEB_PORT=${PACKLINE_WEB_PORT:-52773}
 SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}
 BASE=http://localhost:$WEB_PORT
-MODE=${1:-}
-IPM=0
-if [ "$MODE" = "--ipm" ]; then IPM=1; MODE=; fi
+# Options combine (./setup.sh --ipm --live). MODE: --reset, --data-only or "" (install).
+# WEATHER_MODE: recorded (the default, the forecast recorded 10 Dec, replayed by the
+# weather-mock container) or live (api.weather.gov). ASOF: Packline's today (Packline.Today).
+MODE= IPM=0 WEATHER_MODE=recorded ASOF=2026-12-11
+for arg in "$@"; do
+  case "$arg" in
+    --ipm) IPM=1 ;;
+    --live) WEATHER_MODE=live ;;
+    --offline) WEATHER_MODE=recorded ;;      # earlier name of the default
+    --today) ASOF=clock ;;
+    --reset|--data-only) MODE=$arg ;;
+    *) printf 'Unknown option %s. Options: --live --today --ipm --data-only --reset\n' "$arg"; exit 2 ;;
+  esac
+done
 
 say()  { printf '\n== %s\n' "$*"; }
 fail() { printf '\nSTOP: %s\nFix:  %s\n' "$1" "$2"; exit 1; }
@@ -85,7 +99,7 @@ if ! docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
 fi
 echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok; ports free"
 
-dc()  { if [ "$MODE" = "--offline" ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
+dc()  { if [ "$WEATHER_MODE" = recorded ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
 isc() { dc exec -T sco iris session IRIS -U "$1"; }
 
 say "Durable folder for IRIS, owned by its user 51773 (no sudo: done inside the container)"
@@ -111,18 +125,20 @@ echo
 say "Weather source"
 # Probed from inside the SCO container, because that is where the hourly service runs:
 # a proxy or firewall can let the host through and still stop the container.
-if [ "$MODE" != "--offline" ] && ! dc exec -T sco /usr/irissys/bin/irispython -c "
+if [ "$WEATHER_MODE" = live ] && ! dc exec -T sco /usr/irissys/bin/irispython -c "
 import urllib.request as u
 u.urlopen(u.Request('https://api.weather.gov/points/40.2641,-76.7954',
           headers={'User-Agent': 'packline-weather-client'}), timeout=15)" >/dev/null 2>&1; then
-  echo "api.weather.gov cannot be reached from the container: using the recorded weather mock"
-  MODE=--offline
+  echo "api.weather.gov cannot be reached from the container: using the recorded forecast instead"
+  WEATHER_MODE=recorded
 fi
-if [ "$MODE" = "--offline" ]; then
+if [ "$WEATHER_MODE" = recorded ]; then
   docker compose --profile offline up -d weather-mock
+  echo "Weather: recorded forecast (api.weather.gov, recorded 10 Dec), from the weather-mock container. Live: ./setup.sh --live"
 else
-  echo "live: api.weather.gov"
+  echo "Weather: live forecast from api.weather.gov, fetched every hour"
 fi
+if [ "$ASOF" = clock ]; then echo "Today: the server's date (--today)"; else echo "Today: Fri 11 Dec 2026, the contest snapshot (the server's date: ./setup.sh --today)"; fi
 
 say "Un-expiring the image's default passwords; no journal for the SC database while the data loads"
 # The journal state it had is kept (^Packline("JournalWas") in SC) and given back at the end.
@@ -140,7 +156,7 @@ fi
 
 say "Installing Packline and loading the data"
 WEATHER=""
-[ "$MODE" = "--offline" ] && WEATHER="http://weather-mock:8080"
+[ "$WEATHER_MODE" = recorded ] && WEATHER="http://weather-mock:8080"
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
 if [ "$IPM" = 1 ]; then
   echo "IPM: the client in %SYS if missing (the SCO image's own, else $IPM_VERSION from $IPM_HOST), mapped to every namespace; then zpm load of module.xml"
@@ -162,29 +178,30 @@ OS
   grep -E "^IPM: " "$LOG" || true
   grep -q "^IPM FAILED" "$LOG" && fail "no IPM client: the SCO image's installer did not load and https://$IPM_HOST could not be reached from the container." "Allow HTTPS to $IPM_HOST from Docker, or run ./setup.sh without --ipm (the same install, without IPM)."
   isc SC <<OS | tee "$LOG"
-set ^Packline("WeatherBase") = "$WEATHER"
+set ^Packline("WeatherBase") = "$WEATHER", ^Packline("AsOf") = "$ASOF"
 zpm "load /opt/packline -v"
 halt
 OS
   grep -Eq 'Activate.{0,12}SUCCESS' "$LOG" || fail "IPM did not install Packline." "Read the lines above; or run ./setup.sh without --ipm."
 else
 isc SC <<OS | tee "$LOG"
-set ^Packline("WeatherBase") = "$WEATHER"
+set ^Packline("WeatherBase") = "$WEATHER", ^Packline("AsOf") = "$ASOF"
 set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) set t = \$system.Status.GetErrorText(sc), c = "" if \$locate(t, "class 'Packline[\w.]+", , , c) { set c = \$piece(c, "'", 2) } elseif \$locate(t, "Packline(\.\w+)+", , , c) {} write !, "COMPILE FAILED: ", \$piece(c, ".cls"), ! halt }
 set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/")
-if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) }
+if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) write !, "SETUP FAILED: ", \$system.Status.GetErrorText(sc), ! }
 halt
 OS
   c=$(sed -n 's/^COMPILE FAILED: *//p' "$LOG" | head -1)
   grep -q "^COMPILE FAILED:" "$LOG" && fail "${c:-a Packline class} did not compile." "Read the ERROR lines above, fix that class and run ./setup.sh again."
+  grep -q "^SETUP FAILED:" "$LOG" && fail "Packline's install stopped: $(sed -n 's/^SETUP FAILED: *//p' "$LOG" | head -1)" "Read the lines above; then ./setup.sh --reset and ./setup.sh again."
 fi
 if grep -q "^WEATHER FAILED:" "$LOG"; then
   say "Weather: the fetch inside IRIS failed"
   grep "^WEATHER FAILED:" "$LOG" | sed 's/^WEATHER FAILED: /  /'
-  [ "$MODE" = "--offline" ] && fail "the recorded weather mock did not answer either." "Look at: docker compose --profile offline logs weather-mock"
-  echo "  Switching to the recorded weather mock (a recorded api.weather.gov forecast, replayed as the contest's week)."
-  MODE=--offline
+  [ "$WEATHER_MODE" = recorded ] && fail "the recorded weather mock did not answer either." "Look at: docker compose --profile offline logs weather-mock"
+  echo "  Switching to the recorded forecast (api.weather.gov, recorded 10 Dec, replayed as the contest's week)."
+  WEATHER_MODE=recorded
   docker compose --profile offline up -d weather-mock
   isc SC <<'OS' | tee "$LOG"
 set ^Packline("WeatherBase") = "http://weather-mock:8080"
@@ -249,6 +266,11 @@ write "  SC database journal state: ", ##class(SYS.Database).%OpenId(d("Director
 halt
 OS
 say "Done"
+if [ "$WEATHER_MODE" = recorded ]; then
+  echo "Weather:         recorded forecast (10 Dec), the README walk's figures; live: ./setup.sh --live"
+else
+  echo "Weather:         live forecast from api.weather.gov"
+fi
 echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, from packline.env)"
 echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"
 echo "IRIS BI board:   $BASE/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"

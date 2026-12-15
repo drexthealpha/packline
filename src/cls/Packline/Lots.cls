@@ -111,7 +111,7 @@ ClassMethod Day(h As %Integer) As %String
     set d = $zdate(h, 2)
     set year = $piece(d, " ", 3)
     // The data's year (the snapshot date), not the clock's: as packline.plain.day.
-    quit $zdate(h, 11)_" "_(+$piece(d, " ", 1))_" "_$piece(d, " ", 2)_$select(year = $extract($get(^Packline("AsOf"), "2026-12-11"), 1, 4): "", 1: " "_year)
+    quit $zdate(h, 11)_" "_(+$piece(d, " ", 1))_" "_$piece(d, " ", 2)_$select(year = $extract(##class(Packline.Today).Date(), 1, 4): "", 1: " "_year)
 }
 
 }

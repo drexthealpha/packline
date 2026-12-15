@@ -242,7 +242,7 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
                 f"when the lot is used up or can no longer ship.")
     else:
         left = plain.count(lot["daysLeft"], "day")
-        text = f"Mark down {qty} {item}: {left} left (expires {exp}), too late for stores."
+        text = f"Mark down {qty} {item}: {left} left (expires {exp}), can't reach stores in time."
         owner = "Sam"
         step = (f"Mark these {qty} units down or sell them locally before {exp}. Stores take only lots "
                 f"with more than {window} days left. SCO closes this issue once the lot is gone or expired.")

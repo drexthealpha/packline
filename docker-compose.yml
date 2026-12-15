@@ -40,8 +40,9 @@ services:
     volumes:
       - ./webgateway:/webgateway-shared
 
-  # Offline weather: a recorded National Weather Service forecast on the same paths,
-  # replayed against the contest's week from Fri 11 Dec. Started by `./setup.sh --offline`.
+  # The recorded weather: a National Weather Service forecast recorded 10 Dec, on the same
+  # paths, replayed against the contest's week from Fri 11 Dec. Started by `./setup.sh` (the
+  # default); `./setup.sh --live` uses api.weather.gov instead.
   weather-mock:
     profiles: ["offline"]
     image: python:3.12.8-alpine

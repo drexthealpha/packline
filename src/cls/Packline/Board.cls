@@ -3,7 +3,8 @@
 /// the contest CSV files; here it reads SC_Data instead. With sco=1 (the screens) it also
 /// reads back from SCO: the OTIF counts of the SupplierOTIF KPI, the values of
 /// Packline's eight Business KPIs, and the status of each line's SCO issue. SCO's KPIs,
-/// issues and calls are for today (the snapshot, Fri 11 Dec) only: another date is a
+/// issues and calls are for today (Packline.Today: the snapshot, Fri 11 Dec, or the clock's
+/// date with ./setup.sh --today) only: another date is a
 /// preview of that day's numbers, computed from SC_Data without SCO.
 Class Packline.Board
 {
@@ -15,7 +16,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     from packline import alerts, board, scdata, weather, zones
 
     data = scdata.load(iris)
-    sco = sco and board.to_date(asof).isoformat() == board.SNAPSHOT
+    today = iris.cls("Packline.Today").Date()      # the snapshot, or the clock's date (--today)
+    sco = sco and board.to_date(asof).isoformat() == today
     try:
         hum = iris.cls("Packline.Humidity")
         rows = json.loads(hum.Rows())
@@ -41,7 +43,8 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         humidity["fetchedAt"] = g["WeatherFetched"] or None  # UTC, when Packline fetched it
         humidity["issuedAt"] = g["WeatherIssued"] or None    # when the weather service issued it
         # Live: the real date the forecast is for, shown beside the contest's today.
-        humidity["realDay"] = weather.real_day(g["WeatherShift"]) if humidity["source"] == "nws" else None
+        humidity["realDay"] = (weather.real_day(g["WeatherShift"]) if humidity["source"] == "nws"
+                               and not iris.cls("Packline.Today").Clock() else None)
     except Exception as exc:  # no readings yet: the board still answers
         humidity = {"error": str(exc)}
     otif, kpis, errors = None, None, []
@@ -103,7 +106,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         for s in b["suppliers"]:
             k, n = "", 0
             while True:
-                k = g.order(["Answers", board.SNAPSHOT, s["supplierId"], k])
+                k = g.order(["Answers", today, s["supplierId"], k])
                 if k is None:
                     break
                 n += 1
@@ -119,13 +122,14 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             s["lastCall"] = {"when": calls[-1].get("closed"), "note": calls[-1].get("note")} if calls else None
             # One rule for "who to call" on Monday and Suppliers: called today, every order it
             # asks about answered (its call line closed); a supplier with no call line, called.
-            line = status.get("DO-" + board.SNAPSHOT + "-call-" + s["supplierId"])
+            line = status.get("DO-" + today + "-call-" + s["supplierId"])
             s["called"] = (line.get("status") == "closed" if line
-                           else any(c["uid"].startswith("CALL-" + board.SNAPSHOT + "-") for c in calls))
+                           else any(c["uid"].startswith("CALL-" + today + "-") for c in calls))
             s["asked"] = s["openPOsDueSoon"] + s["overdueInTransit"]
             s["answered"] = answered.get(s["supplierId"], 0)
     if errors:
         b["scoErrors"] = errors
+    b["today"] = today
     return json.dumps(b)
 }
 

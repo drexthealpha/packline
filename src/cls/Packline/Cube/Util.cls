@@ -77,7 +77,7 @@ ClassMethod SupplierName(supplierId As %String) As %String
 /// The data's "today" (the snapshot date), as $H.
 ClassMethod AsOf() As %Integer
 {
-    quit $zdateh($get(^Packline("AsOf"), "2026-12-11"), 3)
+    quit $zdateh(##class(Packline.Today).Date(), 3)
 }
 
 /// $H date of a %Date or %TimeStamp value, or "".

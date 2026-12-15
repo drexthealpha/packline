@@ -71,7 +71,7 @@ ClassMethod Words(force As %Boolean = 0) As %String [ Language = python ]
 {
     import iris, json
     from packline import lots
-    asof = iris.gref("^Packline")["AsOf"] or "2026-12-11"
+    asof = iris.cls("Packline.Today").Date()
     window = int(iris.cls("Packline.Lots").Window())
     kpis = list(lots.LOT_KPIS)
     out = []

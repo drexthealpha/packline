@@ -101,6 +101,7 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     # What the stack adds from SCO (KPI values, issue status, last call) is left out here.
     got = json.loads(json.dumps(routes["board"]))
     got.pop("kpis")
+    assert got.pop("today") == "2026-12-11"      # Packline.Today, added by Packline.Board
     got["revenue"].pop("source")
     for s in got["suppliers"] + fresh["suppliers"]:
         s.pop("otifSource"), s.pop("lastCall", None)

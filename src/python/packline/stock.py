@@ -132,44 +132,54 @@ def this_week(m):
     return w if w and w["days"] == "1-7" else None
 
 
+REACH = "can't reach stores in time"
+
+
+def markdown_reach(expiring):
+    """(units, words): how many units of stock can't reach a store in time (too few days left
+    for the ship rule), and the words for them. The same words name the KPI StockExpiringRate
+    and the BI tile, so the card, the KPI and the BI tile read as one picture. When this week's
+    baskets may take near-dated lots, the units are those that fit no store or basket."""
+    b = expiring.get("baskets") or {}
+    units = b.get("markdownUnits", expiring["unitsExpiring"])
+    return units, ("fit no store or basket" if b.get("units") else REACH)
+
+
 def markdown_headline(expiring):
-    """The mark-down card's face leads with this week's job: 'Mark down the 21,721 units that
-    expire by Fri 18 Dec.' (the lots with 7 days or fewer left). The share of all stock the
-    rule catches comes second, as context (markdown_context). With no lot expiring this week,
-    the face is that share: '21-day rule: 53% of stock can't go to stores.'"""
+    """The mark-down card's face, both numbers as one picture: '64,569 units can't reach stores
+    in time; mark down the 21,721 that expire this week.' (this week: the lots with 7 days or
+    fewer left). With no lot expiring this week: '64,569 units (52.6% of stock) can't reach
+    stores in time.'"""
     m = expiring.get("summary") or {}
     w = this_week(m)
     if w:
-        return f"Mark down the {plain.num(w['units'])} units that expire by {plain.day(w['to'])}."
+        units, words = markdown_reach(expiring)
+        return f"{plain.num(units)} units {words}; mark down the {plain.num(w['units'])} that expire this week."
     return markdown_share(expiring)
 
 
 def markdown_share(expiring):
-    """'21-day rule: 53% of stock can't go to stores.'"""
+    """'64,569 units (52.6% of stock) can't reach stores in time.'"""
     m = expiring.get("summary") or {}
-    b = expiring.get("baskets") or {}
-    w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    share = (f"{plain.pct(m['pctUnits'])} of stock" if m.get("pctUnits")
-             else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
-    where = "fits no store or basket" if b.get("units") else "can't go to stores"
-    return f"{w}-day rule: {share} {where}."
+    units, words = markdown_reach(expiring)
+    share = f" ({plain.pct(m['pctUnits'])} of stock)" if m.get("pctUnits") else ""
+    return f"{plain.count(units, 'unit')}{share} {words}."
 
 
 def markdown_context(expiring):
-    """The card's second line, context for the week's job: the share of all stock the rule
-    catches and, when that is large because the stock is near-dated, why (markdown_why):
-    'Context: under the 21-day rule, 53% of stock can't go to stores in all. Why so high: ...'.
-    Only the why when the face already is that share."""
+    """The card's second line under Details: what the first number counts, and, when it is
+    large because the stock is near-dated, why (markdown_why): 'The 64,569 units are 52.6% of
+    stock: lots with too few days left for the 21-day rule. Why so high: ...'. Only the why
+    when the face already is that share."""
     if not this_week(expiring.get("summary") or {}):
         return markdown_why(expiring)
     why = markdown_why(expiring)
     m = expiring.get("summary") or {}
-    b = expiring.get("baskets") or {}
+    units, _ = markdown_reach(expiring)
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    share = (f"{plain.pct(m['pctUnits'])} of stock" if m.get("pctUnits")
-             else plain.count(b.get("markdownUnits", expiring["unitsExpiring"]), "unit"))
-    where = "fits no store or basket" if b.get("units") else "can't go to stores"
-    return f"Context: under the {w}-day rule, {share} {where} in all." + (f" {why}" if why else "")
+    share = f" are {plain.pct(m['pctUnits'])} of stock:" if m.get("pctUnits") else " are"
+    return (f"The {plain.num(units)} units{share} lots with too few days left for the {w}-day rule."
+            + (f" {why}" if why else ""))
 
 
 def markdown_why(expiring):
@@ -265,9 +275,10 @@ def expiring_text(expiring, week):
     wk = this_week(m)
     if wk:
         # This week's job first; the size of the whole mark-down after it, as context.
-        text = (f"This week: mark down {plain.count(wk['units'], 'unit')} that expire by {plain.day(wk['to'])}. "
-                f"In all, {share.rstrip(': ') + ' (' if share else ''}{plain.count(md_units, 'unit')}"
-                f"{')' if share else ''} {'fit no store or basket' if b.get('units') else 'can' + chr(39) + 't go to stores'}.")
+        # Both numbers as one picture, in the words of the card, the KPI and the BI tile.
+        units, words = markdown_reach(expiring)
+        text = (f"{plain.count(units, 'unit')}{' (' + share.rstrip(': ') + ')' if share else ''} {words}; "
+                f"mark down the {plain.num(wk['units'])} that expire by {plain.day(wk['to'])}.")
     else:
         text = f"Mark down {share}{plain.count(md_units, 'unit')}, {plain.money0(md_value)} at cost{of_value}."
     if b.get("units"):

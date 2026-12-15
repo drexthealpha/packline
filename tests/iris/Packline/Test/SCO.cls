@@ -168,7 +168,7 @@ Method TestCallCountsForToday()
 {
     // The start this test needs: today's call line still open. A reviewer may have logged
     // the call already; the base class closes it again after the test.
-    set uid = "DO-"_$get(^Packline("AsOf"), "2026-12-11")_"-call-SUP-0005"
+    set uid = "DO-"_##class(Packline.Today).Date()_"-call-SUP-0005"
     &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
     if (SQLCODE = 0) && (st = "closed") do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid), "call line opened for the test")
     kill ^Packline("Answers", "2026-12-11", "SUP-0005")      // put back by Packline.Test.Case
