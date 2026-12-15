@@ -101,13 +101,14 @@ ClassMethod Json() As %String [ Language = python ]
 {
     import iris, json
     from packline import zones
-    threshold = int(iris.cls("Packline.Humidity").Threshold())
+    me = iris.cls("Packline.Humidity")
+    threshold = int(me.Threshold())
+    loc = me.Home() or zones.LOCATION
     rows = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
         rows = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3], "temperatureC": r[4], "uid": r[5]}
                 for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), "
-                                       "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?",
-                                       iris.cls("Packline.Humidity").Home() or zones.LOCATION)]
+                                       "relativeHumidity, temperatureC, uid FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
     # The hours a real sensor sent (Save) that are still there; the rest are the sample's.
     feed, here = iris.gref("^Packline"), {r["uid"] for r in rows}
     yours, last, key = 0, None, ""
