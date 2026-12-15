@@ -24,17 +24,39 @@ Class Packline.LotIssues
 ClassMethod RunKpiTask() As %Status
 {
     lock +^Packline("KpiTask"):120 else  quit $$$ERROR($$$GeneralError, "another run of SCO's KPI task did not finish in 2 minutes; try again")
+    // SCO's own run (each minute) is held off for this one where the caller may suspend a
+    // task (the hourly service, setup, the tests): two runs at once can raise one spell's or
+    // lot's issue twice, after Dedupe below has looked. A caller who may not (Packline's
+    // sign-in user) runs as before, and Dedupe on a later run closes such a second issue.
+    set held = ..HoldSco()
     // SCO's task prints a line as it runs: to the null device, so that it cannot end up in
     // an answer of Packline's API (POST /humidity/check, /settings).
     set io = $io, null = ##class(%Device).GetNullDevice()
     open null use null
     try { set sc = ##class(SC.Core.Tasks.UpdateKPIIssue).%New().OnTask() } catch ex { set sc = ex.AsStatus() }
     use io close null
+    do:held ##class(Packline.Setup).ReleaseScoTasks()
     if $$$ISOK(sc) set sc = ##class(Packline.Lots).ReopenBack("StockExpiringRate", "TooLate")
     if $$$ISOK(sc) set sc = ##class(Packline.Lots).ReopenBack("StockPackFirst", "PackFirst")
     lock -^Packline("KpiTask")
     $$$QuitOnError(sc)
     quit ..Dedupe()
+}
+
+/// Holds off SCO's scheduled tasks for one run of its KPI task (Packline.Setup.HoldScoTasks),
+/// and returns 1 when this call did, so the caller lets them run again. Returns 0 when setup
+/// holds them already, or the caller may not suspend a task. A hold left by a process that
+/// stopped half-way (older than 15 minutes) is let go first, so SCO's tasks never stay held.
+ClassMethod HoldSco() As %Boolean
+{
+    set id = $order(^Packline("HeldScoTask", ""), 1, since)
+    if id '= "" {
+        quit:$system.SQL.Functions.DATEDIFF("mi", since, $zdatetime($horolog, 3)) < 15 0
+        try { do ##class(Packline.Setup).ReleaseScoTasks() } catch { quit }
+    }
+    try { set sc = ##class(Packline.Setup).HoldScoTasks() } catch { set sc = $$$ERROR($$$GeneralError, "no right to suspend a task") }
+    quit:$$$ISOK(sc) ''$data(^Packline("HeldScoTask"))
+    quit 0
 }
 
 /// The lots in a KPI's band (Packline.Cube.Util.ExpiryBand) that have no open issue of that

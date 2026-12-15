@@ -210,8 +210,12 @@ Method Clean()
     &sql(DELETE FROM SC_Data.InsideHumidity WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)
     &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUMO-LOC-TEST-HUM-')
-    kill ^Packline("DampKey", loc), ^Packline("Fit", loc)
+    kill ^Packline("DampKey", loc), ^Packline("Fit", loc), ^Packline("InRH", loc)
     set k = like for { set k = $order(^Packline("ZoneFeed", k)) quit:k=""  quit:$extract(k, 1, $length(like))'=like  kill ^Packline("ZoneFeed", k) }
+    // The cube forgets the deleted records at once: otherwise SCO's own run of its KPI task
+    // (each minute) can meet a spell's first hour still marked Open in the cube, whose issue
+    // was just deleted, and raise it again in the middle of the next test.
+    do ##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0)
 }
 
 /// With no sensor readings there is no calibration: every zone keeps the chocolate room set
