@@ -348,7 +348,30 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
     method = "outdoor dew point up to 11.1 °C at the 12 °C set point gives about 94% inside"
     assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
     assert any("A reading from your handheld meter or a sensor replaces this estimate." in d for d in damp["details"])
-    assert f'Card 2 reads "{face}"; Details say how: "{method}"' in re.sub(r"\s*\n\s*", " ", README)
+    # The walk quotes the face's figure; the method section quotes how it is worked out.
+    assert f'Card 2 reads "{damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
+    part = README.split("## How the numbers are worked out", 1)[1].split("\n## ", 1)[0]
+    assert f"Card 2's Details: \"{method}\"" in re.sub(r"\s*\n\s*", " ", part)
+
+
+def test_no_statistics_words_before_the_method_section():
+    """A reviewer reads the README's first parts without knowing the code: the statistics
+    words, and "set point", wait for the method section ("How the numbers are worked out")."""
+    head = README.split("## How the numbers are worked out", 1)[0].lower()
+    for word in ("brier", "beta-binomial", "empirical bayes", "set point", "magnus"):
+        assert word not in head, word
+
+
+def test_install_states_the_measured_disk_figures():
+    """The disk line gives setup's peak and the installed size, measured on a fresh clone, and
+    setup checks the free space first with the same peak (NEED_MB, with a margin)."""
+    install = README.split("## Install", 1)[1].split("\n## ", 1)[0]
+    m = re.search(r"peaks at (\d+) MB.*?(\d+) MB stays installed", re.sub(r"\s*\n\s*", " ", install))
+    assert m, "the disk line names the measured peak and installed size"
+    peak, installed = int(m.group(1)), int(m.group(2))
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    need = int(re.search(r"NEED_MB=(\d+)", setup).group(1))
+    assert installed < peak < need <= peak + 150
 
 
 def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
