@@ -54,7 +54,8 @@ ClassMethod HoldSco() As %Boolean
         // Minutes since the hold, by $horolog arithmetic (no SQL: inside IPM's install an SQL
         // date function here stopped the install).
         set h = $zdatetimeh(since, 3, , , , , , , , ""), now = $horolog
-        quit:(h '= "") && ((($piece(now, ",") - $piece(h, ",")) * 86400 + $piece(now, ",", 2) - $piece(h, ",", 2)) < 900) 0
+        set age = $select(h = "": 999999, 1: ($piece(now, ",") - $piece(h, ",")) * 86400 + $piece(now, ",", 2) - $piece(h, ",", 2))
+        quit:age<900 0
         try { do ##class(Packline.Setup).ReleaseScoTasks() } catch { quit }
     }
     try { set sc = ##class(Packline.Setup).HoldScoTasks() } catch { set sc = $$$ERROR($$$GeneralError, "no right to suspend a task") }
