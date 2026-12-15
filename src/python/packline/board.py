@@ -19,7 +19,7 @@ from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, reve
 from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next_step,  # noqa: F401
                     expiring_text, markdown_details, markdown_face_step, markdown_first_step, markdown_headline,
                     markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
-                    markdown_why, next_lot)
+                    markdown_reach, markdown_why, next_lot, this_week)
 from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
@@ -228,7 +228,50 @@ def plan_cards(items, ctx):
             sup.update(kind="chase", owner="Purchasing", headline=split_first(ch[0])[0],
                        nextStep=split_first(ch[2])[0], details=[], lines=sup.pop("chaseLines", []))
         sup["details"] = [d for d in sup["details"] if d]
+    for c in cards:
+        c["figure"] = card_figure(c, ctx)
     return cards
+
+
+def card_figure(card, ctx):
+    """The card's face: one number and a few words ({"value", "label"}). The full sentence
+    (headline), its cause and the counts behind it are under Details."""
+    k = card["kind"]
+    if k == "late":
+        n = ctx["late"]["count"]
+        return {"value": plain.num(n), "label": "store order late" if n == 1 else "store orders late"}
+    if k == "pull":
+        return {"value": plain.num(ctx["expiring"]["unitsExpired"]), "label": "expired units to pull"}
+    if k == "expiring":
+        w = this_week(ctx["expiring"].get("summary") or {})
+        if w:
+            return {"value": plain.num(w["units"]), "label": "units to mark down this week"}
+        units, words = markdown_reach(ctx["expiring"])
+        return {"value": plain.num(units), "label": f"units {words}"}
+    if k == "damp":
+        sp = ctx["humidity"]["spells"][0]
+        start = plain.span(sp["start"], plain.hour_after(sp["end"])).split(" to ")[0]
+        return {"value": f"{sp['peak']}%", "label": f"humidity inside from {start}"}
+    if k == "short":
+        r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
+        if r:
+            return {"value": plain.num(r["shortfall"] or r["gap"]), "label": f"{r['name']} short"}
+    if k == "suppliers":
+        return supplier_figure(card.get("calls") or [])
+    if k == "chase":
+        n = len(ctx.get("overdue") or ())
+        return {"value": plain.num(n), "label": "overdue shipment to chase" if n == 1 else "overdue shipments to chase"}
+    return None
+
+
+def supplier_figure(calls):
+    """The supplier card's face for the calls still to make, in call order."""
+    n = len(calls)
+    if not n:
+        return {"value": "0", "label": "calls left today"}
+    if n == 1:
+        return {"value": "1", "label": f"supplier to call: {calls[0]['name']}"}
+    return {"value": str(n), "label": f"suppliers to call, {calls[0]['name']} first"}
 
 
 def call_face(calls, by):
@@ -280,7 +323,7 @@ def calls_logged(b):
     else:
         card.update(headline="Every supplier call is logged.",
                     nextStep="Nothing left to call today; the overdue shipments are under Details.")
-    card.update(details=details, callsLeft=len(left),
+    card.update(details=details, callsLeft=len(left), figure=supplier_figure(left),
                 lines=[l for l in card["lines"] if l["supplierId"] in open_])
     return b
 
@@ -475,6 +518,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
                                       "expiringText": expiring_text(expiring, week)[0],
                                       "suppliers": by_name, "chase": chase_card, "by": by, "asof": asof,
+                                      "short": week["atRisk"], "overdue": overdue,
                                       "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"])}
                                                      for r in week["atRisk"] if r.get("coverPlan")]})
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call},

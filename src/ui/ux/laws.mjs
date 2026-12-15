@@ -450,11 +450,29 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //   S3 the tab title names the screen ("No such page" for an unknown address)
 //   S4 a form showing an error shows no result from an earlier, valid entry
 //   S5 every plan card shows its "Next:" step and who acts, phones included
+//   S6 a plan card's face is one number and 9 words or fewer, and its next step 20 words or
+//      fewer, the rest under Details (closed); an issue row shows a title of 12 words or
+//      fewer, the rest under Details (review of 15 Dec 2026: "the text is dense")
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux
-    const out = { header: [], ticks: [], title: document.title, stale: [], next: [] }
+    const out = { header: [], ticks: [], title: document.title, stale: [], next: [], dense: [] }
+    // A time (00:00) or a range (10:00-15:00) is one word here.
+    const words = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,:%$-]*/gu) ?? []).length
+    for (const card of document.querySelectorAll("[data-action-card]")) {
+      const f = card.querySelector("[data-figure]")
+      const t = (f?.textContent ?? "").trim()
+      if (!f) out.dense.push("a plan card with no [data-figure] face")
+      else if (words(t) > 10 || (t.match(/\d[\d,.]*%?/g) ?? []).length < 1) out.dense.push(`card face "${t.slice(0, 60)}": want one number and 9 words or fewer`)
+      const n = card.querySelector("[data-next-step]")
+      if (n && words(n.textContent) > 21) out.dense.push(`next step of ${words(n.textContent) - 1} words: "${n.textContent.trim().slice(0, 50)}"`)
+      // Below the face only the next step and the closed Details are visible text.
+      const loose = [...card.querySelectorAll("p")].filter((p) => U.visible(p) && !p.closest("[data-figure], [data-next-step], details"))
+      for (const p of loose) out.dense.push(`card text outside Details: "${p.textContent.trim().slice(0, 50)}"`)
+    }
+    for (const t of document.querySelectorAll("[data-issue-title]"))
+      if (U.visible(t) && words(t.textContent) > 12) out.dense.push(`issue title of ${words(t.textContent)} words: "${t.textContent.trim().slice(0, 50)}"`)
     // (behind an open dialog or menu the page is hidden on purpose)
     if (!document.querySelector("[role=dialog]")) for (const card of document.querySelectorAll("[data-action-card]")) {
       const n = card.querySelector("[data-next-step]")
@@ -496,6 +514,7 @@ async function screenChecks(page, where, state) {
   check("S3", "The tab title names the screen", where, d.title === want ? [] : [`"${d.title}", want "${want}"`])
   check("S4", "A form with an error shows no earlier result", where, d.stale)
   check("S5", "Every plan card shows its next step and who acts", where, d.next)
+  check("S6", "Plan cards: one number and a short line; issue rows: a short title; the rest under Details", where, d.dense)
 }
 
 // U5 R9, U3 R6, R8, R10, U4 R1, U2 rule list 14: the screen's main action.

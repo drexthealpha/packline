@@ -663,3 +663,23 @@ def test_the_second_call_leaves_no_stale_still_to_confirm(data):
     step = suppliers.all_answered(done)
     assert step == "14 of 14 answered: nothing left to confirm."
     assert "Still to confirm" not in step and "1 of 14" not in step
+
+
+def test_each_card_face_is_one_number_and_a_few_words(data):
+    """Each plan card's face is one number and a short label (figure); the sentence, its cause
+    and the counts behind it are under Details. The supplier card's figure follows the calls
+    still open, as its headline does."""
+    b = board.monday_board(data, "2026-12-11")
+    faces = {c["kind"]: c["figure"] for c in b["cards"]}
+    assert faces["late"] == {"value": "82", "label": "store orders late"}
+    assert faces["pull"] == {"value": "5,091", "label": "expired units to pull"}
+    assert faces["suppliers"] == {"value": "3", "label": "suppliers to call, Cocoa Ridge Chocolatiers first"}
+    assert faces["expiring"] == {"value": "21,721", "label": "units to mark down this week"}
+    for f in faces.values():
+        assert len(f["label"].split()) <= 9, f
+    card = next(c for c in b["cards"] if c["kind"] == "suppliers")
+    for a in b["actionItems"]:
+        if a["kind"] == "call" and a["ref"] == card["calls"][0]["supplierId"]:
+            a["status"] = "closed"
+    board.calls_logged(b)
+    assert card["figure"]["value"] == "2" and card["figure"]["label"].startswith("suppliers to call, ")

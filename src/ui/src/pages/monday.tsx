@@ -144,7 +144,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
   const k = KIND[card.kind]
   const ck = CARD_KPI[card.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
-  const more = card.details.length > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
+  const more = !!card.figure || !!card.rule || card.details.length > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
   // The details are drawn only while open, so a closed card holds no hidden links.
   const [open, setOpen] = React.useState(false)
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
@@ -172,14 +172,17 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
                 </Badge>
               )}
             </CardDescription>
-            <CardTitle className="col-span-2 text-lg leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content>
-              {card.headline}
+            {/* One number and a few words; the sentence and its cause are under Details. */}
+            <CardTitle className="col-span-2 flex flex-wrap items-baseline gap-x-2 leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content data-figure>
+              {card.figure ? (
+                <>
+                  <span className="text-3xl font-semibold tabular-nums">{card.figure.value}</span>{" "}
+                  <span className="text-lg">{card.figure.label}</span>
+                </>
+              ) : (
+                <span className="text-lg">{card.headline}</span>
+              )}
             </CardTitle>
-            {card.rule && (
-              <p className="text-muted-foreground col-span-2 sm:col-span-1 sm:col-start-2" data-user-content data-card-rule>
-                {card.rule}
-              </p>
-            )}
           </div>
         </div>
       </CardHeader>
@@ -195,6 +198,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
             {open && (
             <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content>
+              {card.figure && <p className="text-foreground" data-card-headline>{card.headline}</p>}
+              {card.rule && <p data-card-rule>{card.rule}</p>}
               {detailBlocks(card.details).map((b) =>
                 typeof b === "string" ? (
                   <p key={b}>{b}</p>

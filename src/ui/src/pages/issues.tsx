@@ -58,7 +58,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)
     const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
     const open = list.filter((i) => i.status !== "closed")
-    const what = kind === "kpi" ? "can't reach stores in time, still sellable" : "to pack first"
+    const what = kind === "kpi" ? "to mark down" : "to pack first"
     // The days its lots really have left (pack first stops at 30), not the whole 7-day bucket.
     const left = list.map((i) => daysTo(i.expirationDate!, TODAY))
     const [lo, hi] = [Math.max(Math.min(...left), Number(week.split("-")[0])), Math.min(Math.max(...left), Number(week.split("-")[1]))]
@@ -69,7 +69,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       kind,
       severity: Math.min(...list.map((i) => i.severity)),
       status: open.length ? "open" : "closed",
-      description: `${count(list.length, "lot")} ${what}, expiring in ${span} days: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
+      description: `${count(list.length, "lot")} ${what}, ${span} days left: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}${kind === "kpi" ? "; they can't reach stores in time but can still sell" : ""}.`,
       objectType: "Week",
       objectId: `${span} days`,
       nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
@@ -82,6 +82,26 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     })
   }
   return out
+}
+
+/** The labels a "Do first" issue's description starts with ("Late store orders: ..."). */
+const LABELS = ["Short on the shelf", "Overdue shipments", "Supplier", "Pull expired stock", "Expiring soon", "Late store orders", "Weather"]
+
+/** A row's short title: the description's first clause, without its label or a closing
+ * figure in brackets ("Pull 5,091 expired units in 8 lots off the shelf"). The whole
+ * description is under the row's Details. */
+function issueTitle(desc: string): string {
+  let t = desc
+  for (const l of LABELS) if (t.startsWith(`${l}: `)) t = t.slice(l.length + 2)
+  t = t.split(/: |; |\.\s+(?=[A-Z])/)[0].replace(/ \([^)]*\d[^)]*\)\.?$/, "").replace(/\.$/, "")
+  // Still long: up to its last ", " or " with " within the first 12 words.
+  const words = t.split(" ")
+  if (words.length > 12) {
+    const head = words.slice(0, 12).join(" ")
+    const cut = Math.max(head.lastIndexOf(", "), head.lastIndexOf(" with "))
+    if (cut > 0) t = head.slice(0, cut)
+  }
+  return t
 }
 
 /** A record id that may wrap only at its hyphens ("CANDY" / "-2026120910"), never inside a
@@ -182,14 +202,21 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
         enableHiding: false,
         header: "Issue",
         cell: ({ row }) => (
-          <div className="grid gap-1">
-            <span>{row.original.description}</span>
-            {row.original.owner && (
-              <span className="text-muted-foreground">
-                <span className="text-foreground font-medium">{row.original.owner}:</span> {row.original.nextStep}
-              </span>
-            )}
-            {row.original.note && <span className="text-muted-foreground">Note: {row.original.note}</span>}
+          <div className="grid gap-2 pb-1">
+            <span className="font-medium" data-issue-title>{issueTitle(row.original.description)}</span>
+            {/* The whole description, who acts and SCO's note: one press away. */}
+            <details className="group" data-issue-details>
+              <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+              <div className="text-muted-foreground grid gap-1">
+                <span>{row.original.description}</span>
+                {row.original.owner && (
+                  <span>
+                    <span className="text-foreground font-medium">{row.original.owner}:</span> {row.original.nextStep}
+                  </span>
+                )}
+                {row.original.note && <span>Note: {row.original.note}</span>}
+              </div>
+            </details>
             {row.original.workflow && row.original.workflow.options.length > 0 && (
               <details className="group" data-workflow={row.original.workflow.process}>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">

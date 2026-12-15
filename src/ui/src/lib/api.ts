@@ -33,6 +33,8 @@ export type PlanCard = {
   members: number[]
   severity: number
   headline: string
+  /** The card's face: one number and a few words; the headline sentence is under Details. */
+  figure?: { value: string; label: string } | null
   nextStep: string
   /** The mark-down card's rule in plain words, with its size under the other basket setting. */
   rule?: string

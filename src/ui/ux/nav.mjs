@@ -103,8 +103,8 @@ try {
       await p2.waitForTimeout(800)
       const after = [await card(), await menuCount()]
       const wide = await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-      const want = ["Call 3 suppliers today, Cocoa Ridge Chocolatiers first.", "Suppliers, 3 waiting",
-                    "Call 2 suppliers today, Cocoa Ridge Chocolatiers first.", "Suppliers, 2 waiting"]
+      const want = ["3 suppliers to call, Cocoa Ridge Chocolatiers first", "Suppliers, 3 waiting",
+                    "2 suppliers to call, Cocoa Ridge Chocolatiers first", "Suppliers, 2 waiting"]
       const got = [...before, ...after]
       if (got.join("|") === want.join("|") && !errors.length && !wide) {
         console.log(`PASS  ${width} px: after the call, card 3 reads "${after[0]}" and the menu "${after[1]}"; no console error, no sideways scroll`)
