@@ -190,3 +190,18 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         assert re.search(r"seriesColorsOverride:'#(1f744f|c66c00)'", body), name
     assert (seen, len(charts)) == (2, 4)
     assert xml.count("_type:'scoreCard'") == 2
+
+
+def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
+    """Task 1's rate on the dashboard's supplier table: per supplier the PO lines on time in
+    full, missed, their total and OTIF % (the cube's otifPct, the KPI's measure), with an All
+    suppliers row (1,989 of 2,455: 81.0). Only due lines count (the KPI's condition), and the
+    pivot sums no column, so the % is never added up."""
+    xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "SupplierOnTime.pivot.xml")).read()
+    assert 'rowTotals="false" columnTotals="false"' in xml
+    assert '<filter spec="[due].[H1].[flag].&amp;[Yes]"' in xml
+    cols = re.findall(r'<columnLevel spec="[^"]*" text="([^"]+)"', xml)
+    assert cols == ["On time in full", "Missed", "Total", "OTIF %"]
+    assert "[Measures].[otifPct]" in xml and "[supplier].[All supplier]" in xml
+    kpi = json.load(open(os.path.join(ROOT, "kpi", "SupplierOTIF.json")))["deepseeKpiSpec"]
+    assert kpi["kpiMeasure"] == "otifPct" and kpi["kpiConditions"] == ["[due].[H1].[flag].&[Yes]"]
