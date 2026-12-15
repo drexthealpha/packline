@@ -50,6 +50,13 @@ function ForecastChart({ h }: { h: Humidity }) {
   )
 }
 
+/** The hourly checks in one short line: the warnings beside the error count, and whether SCO's
+ * production passed every message. The full sentence and each kind are under Details. */
+function hourlyLine(e: ProductionErrors) {
+  const msgs = e.erroredMessages ? `${e.erroredMessages} of ${count(e.messages, "message")} failed` : `all ${count(e.messages, "message")} went through`
+  return `${count(e.warnings, "warning")}; ${msgs}.`
+}
+
 export default function WeatherPage() {
   const board = useBoard()
   const hum = useApi<Humidity>(offline ? null : "humidity")
@@ -126,14 +133,22 @@ export default function WeatherPage() {
             </CardHeader>
             <CardContent className="px-4">
               <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
-              {/* One "now": live or recorded, and the clock the times are in. */}
+              {/* One "now": live or recorded, in one short line; the clock the times are in under Details. */}
               {h && (
-                <p className="text-muted-foreground mt-1" data-forecast-line>
-                  {h.source === "mock"
-                    ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed as the contest's week; now is ${hour(h.now)}. Not live.`
-                    : `Forecast: ${forecastFrom(h)}${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}; now is ${hour(h.now)}.`}{" "}
-                  Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
-                </p>
+                <>
+                  <p className="text-muted-foreground mt-1">
+                    {h.source === "mock" ? "Recorded forecast, not live." : "Live forecast."} Now: {hour(h.now)}.
+                  </p>
+                  <details className="text-muted-foreground">
+                    <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+                    <p data-forecast-line>
+                      {h.source === "mock"
+                        ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed as the contest's week; now is ${hour(h.now)}. Not live.`
+                        : `Forecast: ${forecastFrom(h)}${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}; now is ${hour(h.now)}.`}{" "}
+                      Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
+                    </p>
+                  </details>
+                </>
               )}
             </CardContent>
           </Card>
@@ -167,21 +182,27 @@ export default function WeatherPage() {
                 <CardTitle className="text-2xl">{errs.data ? errs.data.errors : errs.error ? "n/a" : "…"}</CardTitle>
               </CardHeader>
               <CardContent className="text-muted-foreground px-4">
-                {errs.data ? errs.data.text : errs.error ? "could not load" : "loading"}
-                {errs.data && errs.data.groups.length > 0 && (
-                  <ul aria-label="Errors and warnings by kind" className="mt-2 grid gap-2">
-                    {errs.data.groups.slice(0, 4).map((g) => (
-                      // A plain sentence; the raw text is in the API and the tooltip only.
-                      <li key={g.component + g.type + g.kind} className="break-words" title={`${g.component}: ${g.label}`}>
-                        <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
-                          {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
-                        </Badge>{" "}
-                        <span className="text-foreground">{g.said}</span>
-                        {/* Both weather modes run on the contest's calendar: the day only, as calls are shown. */}
-                        <span className="block text-sm">last logged {logged(g.last)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                {errs.data ? hourlyLine(errs.data) : errs.error ? "could not load" : "loading"}
+                {errs.data && (
+                  <details>
+                    <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+                    {errs.data.text}
+                    {errs.data.groups.length > 0 && (
+                      <ul aria-label="Errors and warnings by kind" className="mt-2 grid gap-2">
+                        {errs.data.groups.slice(0, 4).map((g) => (
+                          // A plain sentence; the raw text is in the API and the tooltip only.
+                          <li key={g.component + g.type + g.kind} className="break-words" title={`${g.component}: ${g.label}`}>
+                            <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
+                              {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
+                            </Badge>{" "}
+                            <span className="text-foreground">{g.said}</span>
+                            {/* Both weather modes run on the contest's calendar: the day only, as calls are shown. */}
+                            <span className="block text-sm">last logged {logged(g.last)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </details>
                 )}
               </CardContent>
             </Card>

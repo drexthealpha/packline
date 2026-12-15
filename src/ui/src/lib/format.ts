@@ -134,6 +134,19 @@ export function span(start: string, end: string): string {
   return `${day(start)} ${start.slice(11, 16)} to ${day(end)} ${end.slice(11, 16)}`
 }
 
+/** The zones of the damp-air records: the sensor zones (zones.py) and ALL, the forecast for
+ * the whole warehouse. */
+const ZONE_NAMES: Record<string, string> = { ALL: "Whole warehouse", DOCK: "Receiving dock", CANDY: "Candy aisle", COOKIE: "Cookie aisle", CHOC: "Chocolate room" }
+
+/** A damp spell's SCO record id (InsideHumidity: zone, then the start hour as YYYYMMDDHH) said
+ * as a place and a time: "CANDY-2026120910" -> "Candy aisle, Wed 9 Dec 10:00". Any other id: null. */
+export function spellPlace(id: string): string | null {
+  const m = /(?:^|-)([A-Z]+)-(\d{4})(\d{2})(\d{2})(\d{2})$/.exec(id)
+  if (!m) return null
+  const [, zone, y, mo, d, h] = m
+  return `${ZONE_NAMES[zone] ?? zone}, ${day(`${y}-${mo}-${d}`)} ${h}:00`
+}
+
 /** Order, PO and shipment ids are UUIDs: the first block is enough to name one. */
 export const shortId = (id: string) => id.slice(0, 8)
 

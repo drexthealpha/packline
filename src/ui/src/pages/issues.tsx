@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
-import { TODAY, count, day, logged, money0, recordId } from "@/lib/format"
+import { TODAY, count, day, logged, money0, recordId, spellPlace } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -246,6 +246,19 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             <Link to={`/lots/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
               {row.original.objectId}
             </Link>
+          ) : spellPlace(row.original.objectId) ? (
+            // A damp spell: its zone and start hour; SCO's record id under Details.
+            <div className="grid justify-items-start gap-2">
+              <Link to="/weather" className="inline-flex min-h-12 items-center underline underline-offset-4">
+                {spellPlace(row.original.objectId)}
+              </Link>
+              <details>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
+                <span className="font-mono">
+                  SCO record <IdBreaks id={row.original.objectId} />
+                </span>
+              </details>
+            </div>
           ) : (
             <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-block min-h-12 py-3 [overflow-wrap:normal] underline underline-offset-4">
               <IdBreaks id={row.original.objectId} />
