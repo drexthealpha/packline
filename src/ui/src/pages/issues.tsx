@@ -288,7 +288,8 @@ function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: (
             </div>
           ) : (
             <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-block min-h-12 py-3 [overflow-wrap:normal] underline underline-offset-4">
-              <IdBreaks id={row.original.objectId} />
+              {/* The warehouse by a word, not its SCO code (LOC-...): Sam knows one warehouse. */}
+              {row.original.objectType === "Location" ? "The warehouse" : <IdBreaks id={row.original.objectId} />}
             </Link>
           ),
       },
