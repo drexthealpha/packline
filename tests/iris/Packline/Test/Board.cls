@@ -68,6 +68,15 @@ Method TestSameFigureOnEveryScreen()
     while it.%GetNext(, .t) { set tile(t.name) = t }
     do $$$AssertEquals($fnumber(tile("WorstOTIF").value, "", 1), $fnumber(worst, "", 1), "worst OTIF on the BI dashboard")
     do $$$AssertEquals(tile("WorstOTIF").format, "#.#", "shown with one decimal")
+    // The dashboard's "Call first" is the plan's first call, which can differ from the worst on
+    // time (on the contest data: Cocoa Ridge, with an overdue shipment of a short item).
+    set k = ##class(Packline.KPI.Warehouse).%New()
+    do $$$AssertStatusOK(k.%OnLoadKPI())
+    set it = b.suppliers.%GetIterator(), first = ""
+    while it.%GetNext(, .s) { set:s.callRank=1 first = s.name }
+    do $$$AssertEquals($get(k.%data(1, "CallFirst")), first, "Call first on the dashboard is the plan's first call")
+    do $$$AssertEquals($get(k.%data(1, "WorstSupplier")), b.suppliers.%Get(0).name, "beside the worst on time")
+    do $$$AssertTrue('$data(tile("CallFirst")), "a name, so no number tile on the plan")
     set e = kpi("StockExpiringRate")
     do $$$AssertEquals($fnumber(tile("PctExpiring").value, "", 1), $fnumber(e.exact, "", 1), "stock that can't reach stores in time: BI tile and KPI")
     do $$$AssertEquals($fnumber(b.expiring.pctExpiring, "", 1), $fnumber(e.exact, "", 1), "and the board")

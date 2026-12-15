@@ -70,4 +70,24 @@ Method TestSensorReadingsRoute()
     do $$$AssertEquals(z.feed.yours, yours, "deleted again: the readings sent before the test are still there")
 }
 
+/// GET /zones sets a storage zone's reading beside the forecast estimate for the same hour
+/// (zones.estimate_check): one chocolate room reading at an hour the forecast covers, deleted
+/// again. An hour a reviewer has already sent a reading for is left alone.
+Method TestEstimateCheckedAgainstAReading()
+{
+    set uid = "CHOC-2026121205"
+    if ##class(Packline.Test.API).Call("GET", "/zones", "", .status).check = "" {
+        do $$$AssertEquals(..SentReadings(), 0, "no check without readings")
+    }
+    &sql(SELECT COUNT(*) INTO :had FROM SC_Data.ZoneReading WHERE uid = :uid)
+    if had do $$$LogMessage(uid_" was sent before the test: left as it is") quit
+    set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", {"zone":"CHOC","time":"2026-12-12 05:00","humidity":50}.%ToJSON(), .status, , "application/json")
+    do $$$AssertEquals(status, 201)
+    set c = ##class(Packline.Test.API).Call("GET", "/zones", "", .status).check
+    do $$$AssertTrue($isobject(c) && (c.hours >= 1), "the estimate checked against the reading")
+    do $$$AssertTrue($select($isobject(c): $extract(c.text, 1, 15) = "Estimate check,", 1: 0), $select($isobject(c): c.text, 1: "no check"))
+    &sql(DELETE FROM SC_Data.ZoneReading WHERE uid = :uid)
+    kill ^Packline("ZoneFeed", uid), ^Packline("Fit")
+}
+
 }
