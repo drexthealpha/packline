@@ -279,7 +279,9 @@ if [ "$WEATHER_MODE" = recorded ]; then
 else
   echo "Weather:         live forecast from api.weather.gov"
 fi
-echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, from packline.env)"
+# packline.env ships with the repo; a copy made without it gets setup's own defaults (sam).
+if [ -f packline.env ]; then FROM="from packline.env"; else FROM="setup.sh's defaults: no packline.env here"; fi
+echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, $FROM)"
 echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"
 echo "IRIS BI board:   $BASE/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
 echo "                 (user $PACKLINE_USER, password $PACKLINE_PASSWORD, view only)"
