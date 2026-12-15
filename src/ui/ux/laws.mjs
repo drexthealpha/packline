@@ -528,8 +528,10 @@ async function screenChecks(page, where, state) {
   const many = await page.evaluate(() => {
     const out = []
     for (const el of document.querySelectorAll("[data-action-card] [data-card-details] :is(p, li)")) {
-      const t = el.textContent ?? ""
-      if ((t.match(/\d+%/g) ?? []).length >= 3) out.push(`Details line with ${(t.match(/\d+%/g) ?? []).length} chances: "${t.trim().slice(0, 60)}"`)
+      // A chance is a share said with a day ("40% likely by Sat 12 Dec", "60% by Mon", "75% today");
+      // a band's limits ("Watch 80 to 90%") are no chances.
+      const n = (el.textContent?.match(/\d+%( likely)? (by|in today|today)\b/g) ?? []).length
+      if (n >= 3) out.push(`Details line with ${n} chances by day: "${el.textContent.trim().slice(0, 60)}"`)
     }
     return out
   })
