@@ -99,3 +99,24 @@ def test_a_forecast_spell_keeps_its_issue_as_it_moves_and_passes():
 def test_another_location_has_its_own_records():
     assert zones.hour_uid("ALL", "2030-01-07T12:00", "LOC-TEST") == "LOC-TEST-ALL-2030010712"
     assert zones.hour_uid("CANDY", "2026-12-09 10:00:00") == "CANDY-2026120910"
+
+
+def test_a_real_sensor_reading_becomes_a_zone_reading_row():
+    """POST /packline/zones/readings (Packline.Zones.Save) checks each reading here: zone,
+    time to the hour, humidity 0-100, temperature optional. Its uid is zone and hour, as the
+    sample's are, so a real reading for an hour replaces the sample one."""
+    rows, err = zones.readings_from({"zone": "candy", "time": "2026-12-09T11:20", "humidity": 61.6, "temperatureC": 14.84})
+    assert err is None and rows == [{"uid": "CANDY-2026120911", "zoneId": "CANDY", "zoneName": "Candy aisle",
+                                     "locationId": zones.LOCATION, "readingTime": "2026-12-09 11:00:00",
+                                     "relativeHumidity": 62, "temperatureC": 14.8}]
+    assert rows[0]["uid"] in {r["uid"] for r in zones.generate()}     # the sample's hour: replaced
+    rows, err = zones.readings_from([{"zone": "DOCK", "time": "2026-12-11 07:00", "humidity": 70}] * 2)
+    assert err is None and len(rows) == 2 and rows[0]["temperatureC"] is None
+    for bad, why in (({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 101}, "humidity"),
+                     ({"zone": "CANDY", "time": "11 Dec 07:00", "humidity": 60}, "time"),
+                     ({"zone": "", "time": "2026-12-11 07:00", "humidity": 60}, "zone"),
+                     ({"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 60, "temperatureC": "warm"}, "temperatureC"),
+                     ([], "send one reading")):
+        rows, err = zones.readings_from(bad)
+        assert rows is None and err.startswith((why, "reading")) or why in err, err
+        assert zones.READING_EXAMPLE in err

@@ -77,6 +77,45 @@ def write_csv(out_dir, rows=None):
     return path
 
 
+READING_EXAMPLE = '{"zone": "CANDY", "time": "2026-12-11 07:00", "humidity": 71, "temperatureC": 14.8}'
+
+
+def readings_from(body):
+    """A real sensor feed (POST /packline/zones/readings): one reading or a list of them, as
+    ZoneReading rows, or the reason they cannot be saved. Each is {"zone", "time" (warehouse
+    local, to the hour), "humidity" (%), "temperatureC" (optional)}. A row's uid is its zone and
+    hour, as the sample's are, so a real reading for an hour replaces the sample one."""
+    import re
+    items = body if isinstance(body, list) else [body]
+    if not items or len(items) > 1000:
+        return None, "send one reading or a list of 1 to 1000, e.g. " + READING_EXAMPLE
+    names = {z[0]: z[1] for z in ZONES}
+    rows = []
+    for n, r in enumerate(items, 1):
+        where = f"reading {n}: " if len(items) > 1 else ""
+        if not isinstance(r, dict):
+            return None, f"{where}each reading is a JSON object, e.g. {READING_EXAMPLE}"
+        zone = str(r.get("zone") or "").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9_]{1,32}", zone):
+            return None, f"{where}zone is missing or not a zone id (letters, digits, _), e.g. {READING_EXAMPLE}"
+        m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(:\d{2}(\.\d+)?)?", str(r.get("time") or "").strip())
+        try:
+            hour = datetime.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H") if m else None
+        except ValueError:
+            hour = None
+        if hour is None:
+            return None, f"{where}time must be warehouse local time like 2026-12-11 07:00, e.g. {READING_EXAMPLE}"
+        rh, tc = r.get("humidity"), r.get("temperatureC")
+        if isinstance(rh, bool) or not isinstance(rh, (int, float)) or not 0 <= rh <= 100:
+            return None, f"{where}humidity must be a number from 0 to 100 (%), e.g. {READING_EXAMPLE}"
+        if tc is not None and (isinstance(tc, bool) or not isinstance(tc, (int, float)) or not -40 <= tc <= 60):
+            return None, f"{where}temperatureC must be a number from -40 to 60, or left out, e.g. {READING_EXAMPLE}"
+        rows.append({"uid": f"{zone}-{hour:%Y%m%d%H}", "zoneId": zone, "zoneName": names.get(zone, zone),
+                     "locationId": LOCATION, "readingTime": f"{hour:%Y-%m-%d %H}:00:00",
+                     "relativeHumidity": int(round(rh)), "temperatureC": None if tc is None else round(float(tc), 1)})
+    return rows, None
+
+
 def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS):
     """Per zone: the last reading, hours at the threshold or more, and the damp spells
     (min_hours or more in a row at the threshold, the forecast's rule, measured here),

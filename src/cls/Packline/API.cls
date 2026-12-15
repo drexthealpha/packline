@@ -10,6 +10,8 @@
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
 ///   GET  /zones                              zone sensor readings (Packline's own dataset), damp spells per zone
+///   POST /zones/readings {"zone", "time", "humidity", "temperatureC"} or a list of them
+///                                            a real sensor's readings into SC_Data.ZoneReading; the same zone and hour replaces the sample
 ///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind (Ideas DPI-I-772)
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
@@ -55,6 +57,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/humidity" Method="GET" Call="Humidity"/>
 <Route Url="/humidity/check" Method="POST" Call="HumidityCheck"/>
 <Route Url="/zones" Method="GET" Call="Zones"/>
+<Route Url="/zones/readings" Method="POST" Call="ZoneReadings"/>
 <Route Url="/production/errors" Method="GET" Call="ProductionErrors"/>
 <Route Url="/suppliers/:id" Method="GET" Call="Supplier"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
@@ -185,7 +188,7 @@ ClassMethod SendFile(path As %String, type As %String) As %Status
 ClassMethod Info() As %Status
 {
     write {"app":"packline","snapshot":(..#SNAPSHOT),
-           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","/production/errors?days=7",
+           "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","POST /zones/readings","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
                      "POST /suppliers/SUP-0005/call","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
     quit $$$OK
@@ -246,6 +249,24 @@ ClassMethod Humidity() As %Status
 ClassMethod Zones() As %Status
 {
     write ##class(Packline.Zones).Json()
+    quit $$$OK
+}
+
+/// A real sensor's readings (Packline.Zones.Save): 201 with what was saved, or 400 and why.
+ClassMethod ZoneReadings() As %Status
+{
+    set type = %request.ContentType
+    set:type="" type = $get(%request.CgiEnvs("CONTENT_TYPE"))
+    if $zconvert($zstrip($piece(type, ";"), "<>W"), "L") '= "application/json" {
+        do ..Fail(..#HTTP400BADREQUEST, "the body must be JSON (Content-Type: application/json), e.g. "_##class(Packline.Zones).Example())
+        quit $$$OK
+    }
+    set text = "", body = %request.Content
+    if $isobject(body) { do body.Rewind() while 'body.AtEnd { set text = text_body.Read(32000) } }
+    set out = ##class(%DynamicObject).%FromJSON(##class(Packline.Zones).Save(text))
+    if out.error '= "" do ..Fail(..#HTTP400BADREQUEST, out.error) quit $$$OK
+    set %response.Status = "201 Created"
+    write out.%ToJSON()
     quit $$$OK
 }
 
