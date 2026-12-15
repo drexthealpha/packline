@@ -68,6 +68,29 @@ if [ "$MODE" = "--reset" ]; then
   exit 0
 fi
 
+# Ports first, before anything is downloaded or started: a port in use (often another IRIS on
+# 52773/1972) stops here, with the command that picks free ones. Skipped while Packline's own
+# containers run (a rerun), since they hold the ports themselves.
+in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+next_free() { local p=$1; while in_use "$p" || [ "$p" = "${2:-}" ]; do p=$((p + 1)); done; echo "$p"; }
+if [ "$MODE" != "--data-only" ]; then
+  say "Ports"
+  if command -v docker >/dev/null && docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    echo "Packline is running: ports $WEB_PORT and $SS_PORT are its own"
+  else
+    busy= vars=
+    if in_use "$WEB_PORT"; then
+      w=$(next_free 8080 "$SS_PORT"); busy="$WEB_PORT (web)"; vars="PACKLINE_WEB_PORT=$w "
+    else w=$WEB_PORT; fi
+    if in_use "$SS_PORT"; then
+      busy="${busy:+$busy and }$SS_PORT (superserver)"; vars="${vars}PACKLINE_SUPERSERVER_PORT=$(next_free 1973 "$w") "
+    fi
+    [ -z "$busy" ] || fail "port $busy is already in use (another IRIS?). Nothing was downloaded or started." \
+      "Stop what uses it, or run on free ports:  ${vars}./setup.sh${*:+ $*}   then open http://localhost:$w/packline/"
+    echo "ports $WEB_PORT (web) and $SS_PORT (superserver) are free"
+  fi
+fi
+
 # With --ipm the install downloads and checks the dataset itself, inside IRIS
 # (Packline.Setup.Fetch), unless the files are already in data/dataset.
 if [ "$IPM" = 1 ]; then
@@ -89,15 +112,7 @@ say "Checks"
 command -v docker >/dev/null || fail "Docker is not installed." "Install Docker Desktop (macOS, Windows) or Docker Engine (Linux)."
 docker info >/dev/null 2>&1 || fail "Docker is installed but not running." "Start Docker Desktop, or: sudo systemctl start docker"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is missing." "Update Docker; 'docker compose version' must work."
-# (grep -q would stop reading early; under pipefail that can fail the pipe while sco runs)
-if ! docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
-  for port in "$WEB_PORT" "$SS_PORT"; do
-    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-      fail "port $port is already in use." "Stop what uses it (another IRIS?), or pick other ports: PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh"
-    fi
-  done
-fi
-echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok; ports free"
+echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short) ok"
 
 dc()  { if [ "$WEATHER_MODE" = recorded ]; then docker compose --profile offline "$@"; else docker compose "$@"; fi; }
 isc() { dc exec -T sco iris session IRIS -U "$1"; }
