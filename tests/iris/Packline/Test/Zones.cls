@@ -7,8 +7,10 @@ Class Packline.Test.Zones Extends Packline.Test.Case
 Method TestNoSensorReadingsShipped()
 {
     do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("SC.Data.ZoneReading"), "ZoneReading is in SCO's data model")
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ZoneReading WHERE uid NOT %STARTSWITH 'LOC-' AND readingTime < '2026-12-11 07:00:00')
-    do $$$AssertEquals(n, 0, "no generated readings before the contest's today")
+    // Every reading there is one a sensor sent (POST /zones/readings keeps its time): none from setup.
+    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
+    while rs.%Next() { set:'$data(^Packline("ZoneFeed", rs.uid)) n = n + 1 }
+    do $$$AssertEquals(n, 0, "no reading loaded by setup")
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
     set it = b.actionItems.%GetIterator(), k = 0
     while it.%GetNext(, .a) { if a.kind = "zone" set k = k + 1 }

@@ -10,7 +10,7 @@ most urgent first. To run it: `./setup.sh` (Docker, about 2 minutes).
 
 At 7:00 on Friday 11 December, Sam opens Packline. The Plan has his day in order. Three things stand out:
 
-- **21,721 units to mark down this week.** They expire too soon for the stores. He prices them down today.
+- **21,721 units to mark down this week.** They expire too soon for the stores. He marks them down.
 - **Damp air from Tuesday, about 94% humidity inside.** He asks the floor to keep the dock doors
   shut and to cover candy and cookies.
 - **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers,
@@ -26,12 +26,13 @@ Each task is an SCO issue: **Done** closes it for everyone. A ship date from a c
 - IRIS BI cubes count late deliveries, expiring lots and damp hours; SCO KPIs on them raise one
   SCO issue per lot or damp spell, and an SCO workflow (SOP) suggests responses.
 - Embedded Python orders the day's tasks and words each issue plainly (fixed rules, no AI model).
-- React pages, served by IRIS, send Done, calls and new dates back to SCO through its APIs.
+- React pages, served by IRIS, send Done, calls and dates back to SCO's APIs.
 
 ## Install
 
 - **x86-64 (amd64)**: Linux, an Intel Mac, or Windows (WSL2, Docker Desktop). **arm64: untested**, emulating amd64 (SCO's arm64 image lacks working Embedded Python).
-- Docker with Compose v2, git, bash, curl; no sudo or Node.js. 6 GB disk, 2 GB RAM, internet once.
+- Docker with Compose v2, git, bash, curl; no sudo or Node.js. 2 GB RAM, internet once.
+- Disk: 4.3 GB of images, plus about 950 MB installed (600 MB of it SCO's own start-up; Packline's data, 35 MB).
 - Ports 52773 and 1972, or setup prints a command with free ones (`PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh`).
 
 ```bash
@@ -41,11 +42,11 @@ cd packline
 ```
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo` (set in `packline.env`).
-SCO's own APIs and admin pages: `superuser`, password `SYS`.
+SCO's admin pages: `superuser`, password `SYS`.
 
 ## Try it: Sam's morning in 8 steps
 
-Figures from a plain `./setup.sh` (a recorded forecast). With `./setup.sh --live` only the damp-air figures move.
+Figures from a plain `./setup.sh` (a recorded forecast); `./setup.sh --live` moves only the damp-air ones.
 
 1. **Read the plan.** Cards 1 and 2 are High (mark-down, damp air).
    Card 2 reads "about 94% humidity inside, estimated at 12 °C set point"; Details: "estimated from forecast at the 12 °C set point".
@@ -97,7 +98,7 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 - **Weather**: real api.weather.gov data, **Live (updated every hour)** or **Recorded 10 Dec forecast**, chosen in the
   **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead, the Plan says "No damp air forecast for the next 7 days".
 - **Humidity inside**: an estimate: forecast air at the **chocolate room set point, 12 °C, the cool end of the
-  12–18 °C chocolate storage range** (Callebaut's storage guide; a setting).
+  12–18 °C chocolate storage range** (a setting).
 - **Zone sensors**: none ship (the contest asks for a weather source). A real sensor can send readings (below).
 
 ## The four tasks
@@ -134,7 +135,7 @@ curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # 
 
 ## More on setup
 
-Setup loads the data unjournaled, then turns journalling back on; rerunning is safe. `--stop`/`--start` keep
+Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep
 the data, `--reset` deletes it (`external/`), `--ipm` installs with IPM (`module.xml`), `--today` uses the real date.
 
 ## Tests
@@ -144,7 +145,7 @@ the data, `--reset` deletes it (`external/`), `--ipm` installs with IPM (`module
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-`test-iris.sh` checks it leaves every SCO issue and error count as it was. Optional, for the screens: Node.js 20.19+ and Playwright
+`test-iris.sh` checks it leaves your SCO issues as they were. Optional, for the screens: Node.js 20.19+, Playwright
 (`cd src/ui && npm ci && npx playwright install --only-shell chromium`); then `./scripts/test-all.sh`.
 
 ## Bonus Table
