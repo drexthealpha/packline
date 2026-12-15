@@ -263,6 +263,8 @@ export default function WeatherPage() {
                 </TableBody>
               </Table>
             )}
+            {/* The estimate side by side with the readings for the same hours, once there are any. */}
+            {zones.data?.check && <p className="text-muted-foreground max-w-[75ch]" data-user-content data-estimate-check>{zones.data.check.text}</p>}
             {zones.data && zones.data.zones.length > 0 && (
               <details className="text-muted-foreground" data-zone-why>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">About these readings</summary>

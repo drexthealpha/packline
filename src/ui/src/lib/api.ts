@@ -361,7 +361,9 @@ export type Zone = {
 }
 /** The zone sensors' readings (POST /zones/readings): none until a sensor sends some. */
 export type ZoneFeed = { state: "none" | "yours"; yours: number; rows: number; last: string | null; meter?: number; sensor?: number }
-export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed }
+/** The forecast estimate checked against the readings for the same hours (zones.estimate_check). */
+export type EstimateCheck = { hours: number; read: number; estimate: number; largestGap: number; text: string }
+export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed; check?: EstimateCheck | null }
 
 export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; said: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
 /** What the error counts mean for the damp-air warning, in Sam's words (errstats.weather_check). */

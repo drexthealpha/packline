@@ -29,6 +29,21 @@ def test_sent_readings_are_summed_up_per_zone():
     assert s["feed"] == {"state": "yours", "yours": 10, "rows": 10, "last": "2026-12-15 10:00", "meter": 0, "sensor": 10}
 
 
+def test_the_estimate_is_checked_against_readings_for_the_same_hours():
+    """No reading, no check (a fresh install); with readings, the estimate for those hours and the
+    readings side by side. The dock holds no stock and an hour with no estimate is left out."""
+    est = [{"time": f"2026-12-11T{h:02d}:00", "inRH": 50 + h} for h in range(8, 12)]
+    assert zones.summary([], estimate=est)["check"] is None
+    rows = (_sent("CANDY", "2026-12-11", (8, 9, 10), 72) + _sent("DOCK", "2026-12-11", (8,), 99)
+            + _sent("CANDY", "2026-12-12", (8,), 40))
+    c = zones.summary(rows, estimate=est)["check"]
+    assert (c["hours"], c["read"], c["estimate"], c["largestGap"]) == (3, 72, 59, 14)
+    assert c["text"] == ("Estimate check, 3 hours with a reading: your readings averaged 72%, the estimate 59%. "
+                         "The estimate ran 13 points low (largest gap 14 points).")
+    same = zones.estimate_check(_sent("CHOC", "2026-12-11", (9,), 59), est)
+    assert same["text"].endswith("the estimate 59%. The estimate matched them on average (largest gap 0 points).")
+
+
 def test_threshold_setting_counts():
     rows = _sent("COOKIE", "2026-12-09", range(10, 14), 57)
     assert zones.summary(rows)["zones"][0]["spells"] == []

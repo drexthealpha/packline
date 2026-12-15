@@ -81,11 +81,33 @@ def feed_state(rows):
     return "yours" if rows else "none"
 
 
-def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None):
+def estimate_check(rows, estimate):
+    """The forecast estimate checked against real readings: for each storage-zone reading whose
+    hour also has an estimate (estimate: {"time", "inRH"} rows, Packline.Humidity.Rows), the two
+    side by side, averaged. None when no hour has both, as on a fresh install."""
+    est = {e["time"][:13].replace(" ", "T"): e["inRH"] for e in estimate or () if e.get("inRH") is not None}
+    keep = {z[0] for z in ZONES if z[0] != "DOCK"}
+    pairs = [(int(r["relativeHumidity"]), est[k]) for r in rows
+             if r["zoneId"] in keep and r.get("relativeHumidity") not in (None, "")
+             and (k := str(r["readingTime"])[:13].replace(" ", "T")) in est]
+    if not pairs:
+        return None
+    read = round(sum(m for m, _ in pairs) / len(pairs))
+    guess = round(sum(e for _, e in pairs) / len(pairs))
+    gap = max(abs(m - e) for m, e in pairs)
+    how = ("matched them on average" if read == guess
+           else f"ran {abs(read - guess)} points {'low' if guess < read else 'high'}")
+    return {"hours": len(pairs), "read": read, "estimate": guess, "largestGap": gap,
+            "text": (f"Estimate check, {plain.count(len(pairs), 'hour')} with a reading: your readings averaged "
+                     f"{read}%, the estimate {guess}%. The estimate {how} (largest gap {gap} points).")}
+
+
+def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None, estimate=None):
     """Per zone: the last reading, hours at the threshold or more, and the damp spells
     (min_hours or more in a row at the threshold, the forecast's rule, measured here),
     each with what to check. rows: readings as SC_Data.ZoneReading gives them (sent by a sensor,
-    or typed in from a handheld meter: source). feed: how many hours there are, how many of them
+    or typed in from a handheld meter: source). estimate: the forecast estimate's hours, for the
+    check of it against the readings (estimate_check). feed: how many hours there are, how many of them
     each way, when the last one came, and the state."""
     sent = last
     state = feed_state(rows)
@@ -132,6 +154,7 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
                      f" normal while the doors are open for receiving.")
     meter = sum(1 for r in rows if r.get("source") == "meter")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text,
+            "check": estimate_check(rows, estimate),
             "feed": {"state": state, "yours": len(rows), "rows": len(rows), "last": sent,
                      "meter": meter, "sensor": len(rows) - meter}}
 

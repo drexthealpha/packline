@@ -86,7 +86,8 @@ ClassMethod Example() As %String [ Language = python ]
     return zones.READING_EXAMPLE
 }
 
-/// The readings from SC_Data.ZoneReading, summed up per zone (zones.summary), as JSON.
+/// The readings from SC_Data.ZoneReading, summed up per zone (zones.summary), with the
+/// forecast estimate checked against them (zones.estimate_check), as JSON.
 ClassMethod Json() As %String [ Language = python ]
 {
     import iris, json
@@ -110,7 +111,9 @@ ClassMethod Json() As %String [ Language = python ]
             break
         if key in here:
             last = max(last or "", feed.get(["ZoneFeed", key]) or "")
-    return json.dumps(zones.summary(rows, threshold, last=last))
+    # The forecast estimate for the same hours, to check it against the readings.
+    estimate = json.loads(me.Rows(loc)) if rows else []
+    return json.dumps(zones.summary(rows, threshold, last=last, estimate=estimate))
 }
 
 }
