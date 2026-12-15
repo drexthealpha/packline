@@ -343,6 +343,27 @@ def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="none"):
     return f"Hours ahead: {ahead}. Past hours: {FEED_WORDS.get(feed, FEED_WORDS['none'])}."
 
 
+def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
+    """How an estimated inside humidity is worked out, in one plain line (the damp card and the
+    Weather page), and that a sensor's readings replace it: the forecast's dew point is the
+    water in the outdoor air; the same air at the inside temperature has that relative humidity
+    (inside_rh: Magnus formula, WMO constants)."""
+    if dew_c is None or peak is None:
+        return None
+    at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the {plain.num(inside_c, 1)} °C chocolate room set point"
+    return (f"How {peak}% is worked out: the forecast's outdoor dew point, {plain.num(dew_c, 1)} °C, is the water in the air; "
+            f"that air at {at} is about {peak}% humidity. A connected sensor's readings replace this estimate.")
+
+
+def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
+    """method_line in two short sentences, for what the damp card's Details opens with."""
+    if dew_c is None or peak is None:
+        return []
+    at = f"about {plain.num(inside_c, 1)} °C measured" if fitted else f"the {plain.num(inside_c, 1)} °C set point"
+    return [f"Estimated: outdoor dew point {plain.num(dew_c, 1)} °C at {at} gives about {peak}% inside.",
+            "A connected sensor's readings replace this estimate."]
+
+
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     """How a modelled inside humidity is labelled wherever it is shown: from the forecast, at
     the set point (or at the temperature real readings calibrated)."""

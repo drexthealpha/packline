@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils"
  * line at 48 px or more each, 320 px wide included. */
 const stack = "max-lg:h-14 max-lg:min-w-14 max-lg:flex-col max-lg:gap-0 max-lg:px-1.5 max-lg:has-[>svg]:px-1.5 max-lg:text-base max-lg:leading-tight"
 
-/** Plainly, on every page but Weather (which says it in full): is the weather forecast
+/** Plainly, on every page, Weather included: is the weather forecast
  * behind the damp-air alerts live or a recording. Live: api.weather.gov, with the time
  * Packline fetched it. Recorded: the offline mock replays a recorded forecast for the
  * coming hours, named with the day it was recorded. */
@@ -47,7 +47,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
     : "Weather: recorded"
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
-  // tooltip, and the Weather page says it in full; under 390 px (one header row), and on the Weather page itself, only that page does.
+  // tooltip, and the Weather page says it in full too; under 390 px (one header row) only the Weather page does.
   return (
     <Badge
       variant="outline"
@@ -121,7 +121,7 @@ export function SiteHeader({ onSearch }: { onSearch: () => void }) {
         </BreadcrumbList>
       </Breadcrumb>
       {/* The Weather page says it in full: once is enough there. */}
-      <ForecastBadge humidity={data?.humidity} className={page.path === "/weather" ? "hidden" : undefined} />
+      <ForecastBadge humidity={data?.humidity} />
       <Button variant="outline" className={`gap-2 ${stack} max-lg:border-transparent max-lg:shadow-none`} onClick={onSearch} title="Go to a page, supplier or item">
         <Search aria-hidden />
         <span className="lg:hidden">Find</span>

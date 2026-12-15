@@ -498,7 +498,7 @@ def test_late_orders_say_what_holds_them_up(data):
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 ready orders first. The other 31 wait on "
                                 "Candy Canes (12 ct), which are on the way: no extra order. "
-                                "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec.")
+                                "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec, counting every shipment.")
     # The card's face is the first sentence; the wait and what to tell the stores are under Details.
     card = next(c for c in b["cards"] if c["kind"] == "late")
     assert card["nextStep"] == "Ship the 51 ready orders first."

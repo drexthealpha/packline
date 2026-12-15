@@ -71,8 +71,8 @@ def test_an_overdue_arrival_lowers_the_chance():
     # One sentence that says what the counts are: past deliveries of the supplier, not open orders.
     assert a["odds"] == ("2 days overdue: 40% likely in today, 100% by Tue 15 Dec. Counted from the 5 of the "
                          "supplier's last 20 deliveries that were 2 days late or more. Fewer than 8 cases, so it is a rough guess.")
-    assert cover.basis(p) == ["That 100% counts each arrival by how late its supplier's last 20 deliveries were:",
-                              "- 150 from Zed (PO p1), 2 days overdue: 40% likely in today (rough: 2 of 5 past late deliveries)"]
+    assert cover.basis(p) == ["That 100% is for all the shipments on the way together; each counts by how late its supplier's last 20 deliveries were:",
+                              "- 150 from Zed (PO p1), 2 days overdue: this shipment alone is 40% likely in today (rough: 2 of 5 past late deliveries)"]
     # The chance by day is a small table under Details: "2 of 5" counts those past deliveries.
     assert cover.odds_tables(p) == [{"label": "150 from Zed (PO p1), 2 days overdue",
                                      "basis": "Counted from the 5 of the supplier's last 20 deliveries that were 2 days late or more. Fewer than 8 cases, so it is a rough guess.",
@@ -105,12 +105,12 @@ def test_candy_canes_on_real_data(data):
     assert (cocoa["chance"], cocoa["expected"], cocoa["daysOverdue"]) == (40, "2026-12-12", 1)
     late = next(c for c in b["cards"] if c["kind"] == "late")
     assert late["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
-    assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
+    assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec, counting every shipment."
     assert late["details"][2:6] == [
-        "That 94% counts each arrival by how late its supplier's last 20 deliveries were:",
+        "That 94% is for all the shipments on the way together; each counts by how late its supplier's last 20 deliveries were:",
         "- 210 from Harvest Hollow Nut Co., due today",
         "- 430 from Golden Oven Bakery, due Sat 12 Dec",
-        "- 440 from Cocoa Ridge Chocolatiers (PO 2f68421d), 1 day overdue: 40% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)"]
+        "- 440 from Cocoa Ridge Chocolatiers (PO 2f68421d), 1 day overdue: this shipment alone is 40% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)"]
     assert late["oddsTables"][0]["rows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]

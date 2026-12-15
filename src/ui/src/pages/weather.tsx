@@ -172,6 +172,8 @@ export default function WeatherPage() {
               </TableBody>
             </Table>
           )}
+          {/* How the estimate is worked out, in one line, in view: it is a model, not a reading. */}
+          {h?.method && spells.length > 0 && <p className="text-muted-foreground mt-3 max-w-[75ch]" data-user-content data-method>{h.method}</p>}
           {/* Why these hours and not the other humid ones: the words, folded under the table. */}
           <details className="text-muted-foreground mt-2" data-damp-why>
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Why these hours</summary>

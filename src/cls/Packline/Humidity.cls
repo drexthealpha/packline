@@ -676,7 +676,9 @@ ClassMethod Json() As %String [ Language = python ]
                        "realDay": weather.real_day(g["WeatherShift"]) if source == "nws" else None,
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
-                       "spells": spells, "measured": measured})
+                       "spells": spells, "measured": measured,
+                       # How the first spell's estimate is worked out, in one line (the Weather page).
+                       "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None})
 }
 
 }

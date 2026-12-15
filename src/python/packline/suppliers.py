@@ -119,8 +119,11 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
 CALL_STANDINGS = ("Very poor", "Poor")
 
 
-CALL_RULE = ("Call today: a supplier that holds an overdue arrival a short item waits on, or a Poor or "
-             "Very poor one that still owes POs this week.")
+CALL_RULE = ("Call first: a supplier with an overdue shipment that a short item waits on. Then the Poor "
+             "and Very poor ones that still owe POs this week, lowest on time first.")
+
+# The same order in a few words: the Suppliers page's subtitle.
+CALL_ORDER = "Call first: overdue shipments of short items, then the lowest on time."
 
 
 def call_why(s):

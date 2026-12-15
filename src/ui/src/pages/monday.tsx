@@ -34,7 +34,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
 import { TERMS, count, day, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -84,7 +84,20 @@ function useDone(b: Board | undefined, reload: () => void) {
     }
   }
   const note = (c: PlanCard) => items(c).find((a) => a.note)?.note
-  return { isDone, set, busy, note }
+  /** A card for a later day: its issues stay open, and SCO notes the precaution is in hand. */
+  const ready = async (c: PlanCard) => {
+    setBusy(c.headline)
+    try {
+      for (const a of items(c)) for (const uid of a.uids ?? (a.uid ? [a.uid] : [])) await readyIssue(uid)
+      toast.success("Noted in SCO: ready", { description: "The card stays on the plan until the damp air starts." })
+      reload()
+    } catch (e) {
+      toast.error("SCO did not take the note", { description: (e as Error).message })
+    } finally {
+      setBusy(null)
+    }
+  }
+  return { isDone, set, busy, note, ready }
 }
 
 /** A percentage KPI as every page shows it: its exact share, raw / base to one decimal. SCO's
@@ -140,7 +153,7 @@ function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go:
 
 /** One plan card: what to do (headline), who does it, the one next step, and the rest behind
  * "Details": the reasons, the supplier list, the SCO KPI behind it. */
-function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link, preview, note, asof }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null; asof?: string }) {
+function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kpis, link, preview, note, asof }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; onReady?: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null; asof?: string }) {
   // The supplier card comes from the server as it is: GET /board already counts only the
   // calls still open (board.calls_logged), so the page recounts nothing.
   const card = given
@@ -306,11 +319,21 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
         </Button>
         {!preview && (
           later ? (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Button variant="outline" size="sm" disabled data-later>
-                <Check /> Mark done from {day(card.startsOn)}
-              </Button>
-              <span className="text-muted-foreground text-sm">when the damp air starts</span>
+            // Done waits for the day: closed now, SCO's KPI would raise the issue again, as the
+            // damp air is still ahead. What Sam can do now is say the precaution is in hand.
+            <span className="grid gap-1" data-later>
+              {note?.startsWith("Ready:") ? (
+                <Badge variant="secondary" data-status data-ready className="w-fit">
+                  <Check aria-hidden /> Ready: noted in SCO
+                </Badge>
+              ) : (
+                <Button variant="outline" size="sm" className="w-fit" onClick={onReady} disabled={busy || offline} title="Keeps the card, and notes in SCO that the dock and stock are prepared">
+                  {busy ? <Spinner /> : <Check />} Ready: tell SCO
+                </Button>
+              )}
+              <span className="text-muted-foreground text-sm" data-later-why>
+                Done opens {day(card.startsOn)}, when the damp air starts. Closed now, SCO would raise it again.
+              </span>
             </span>
           ) : (
           <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the card's issues in SCO"}>
@@ -595,7 +618,7 @@ function ShortThisWeek({ b }: { b: Board }) {
 
 export default function MondayPage() {
   const { data: b, error, loading, reload } = useBoard()
-  const { isDone, set, busy, note } = useDone(b, reload)
+  const { isDone, set, busy, note, ready } = useDone(b, reload)
   const toggle = async (card: PlanCard) => {
     const was = isDone(card)
     if (!(await set(card, !was)) || was || !b) return
@@ -652,7 +675,7 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.cards.map((c, i) => (
-                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>
             )}

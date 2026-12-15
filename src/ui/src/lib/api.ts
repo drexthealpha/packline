@@ -243,6 +243,8 @@ export type Board = {
   standingRule?: string
   /** Who Sam calls today, in one sentence (board.CALL_RULE). */
   callRule?: string
+  /** The call order in a few words (board.CALL_ORDER): the Suppliers page's subtitle. */
+  callOrder?: string
   /** The inventory sites by name (SC_Data.Location): the data has no bins or lot numbers. */
   sites?: Record<string, string>
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
@@ -326,6 +328,8 @@ export type Humidity = {
   basis?: string
   /** Damp spells the zone sensors measured, each an issue of SCO's KPI WarehouseHumidityHigh. */
   measured?: MeasuredSpell[]
+  /** How the first spell's estimated inside humidity is worked out, in one line. */
+  method?: string | null
 }
 
 export type MeasuredSpell = { key: string; zoneId: string; zoneName: string; start: string; end: string; hours: number; peak: number; source: string; state: string; issue?: string | null }
@@ -381,6 +385,8 @@ const post = (path: string, body?: unknown) =>
 export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURIComponent(uid)}/done`, { note })
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
+/** An issue for a later day (the damp air): stays open, and SCO notes the precaution is in hand. */
+export const readyIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/ready`)
 /** One answer on a call: a new date for an order, or on time as planned. */
 export type CallAnswer = { ref: string; date?: string; onTime?: boolean }
 /** Logs a call with its answers; rest: every other order it asks about is on time as planned.

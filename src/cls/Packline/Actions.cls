@@ -112,6 +112,18 @@ ClassMethod Done(uid As %String, note As %String = "") As %Status
     quit ##class(Packline.SCO).CloseIssue(uid, $extract(note, 1, 500))
 }
 
+/// The damp-air card before its day: the issue cannot close yet (SCO's KPI would raise it
+/// again while the damp spell is still ahead), so Sam's "Ready" is kept as the issue's note in
+/// SCO instead: who, when, and that the dock and stock are prepared. The issue stays open.
+ClassMethod Ready(uid As %String) As %Status
+{
+    &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
+    quit:SQLCODE $$$ERROR($$$GeneralError, "no Packline issue "_uid)
+    quit:status="closed" $$$OK
+    set when = $zdatetime($ztimestamp, 3, 1)
+    quit ##class(Packline.SCO).UpdateIssue(uid, {"resolutionNote":("Ready: dock doors to stay shut and soft stock covered, noted by "_$username_" at "_when_" UTC.")})
+}
+
 ClassMethod Undo(uid As %String) As %Status
 {
     if '##class(Packline.Humidity).IssueExists(uid) quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)

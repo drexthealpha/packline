@@ -102,7 +102,7 @@ def late_step(late, short_rows=None):
     out += f"{'The other ' if free else ''}{plain.num(len(held))} wait on {', '.join(parts)}{on_way}."
     if days:
         return out + " Tell those stores: " + "; ".join(
-            f"{n} are {cover.when(p)}" for n, p in days) + "."
+            f"{n} are {cover.when(p)}" for n, p in days) + ", counting every shipment."
     return out + " Tell the stores the new date."
 
 

@@ -21,7 +21,7 @@ from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next
                     expiring_text, markdown_details, markdown_face, markdown_face_step, markdown_first_step, markdown_headline,
                     markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
                     markdown_reach, markdown_why, next_lot, this_week)
-from .suppliers import (CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
+from .suppliers import (CALL_ORDER, CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
 
@@ -146,7 +146,7 @@ def plan_cards(items, ctx):
                 "headline": a["text"], "nextStep": first, "details": [rest] if rest else [], "lines": []}
         if k in ("call", "chase"):
             if sup is None:
-                sup = dict(card, kind="suppliers", ref=None, owner="Sam", members=[], details=[], calls=[])
+                sup = dict(card, kind="suppliers", ref=None, owner="Sam", members=[], details=[], calls=[], rule=CALL_RULE)
                 cards.append(sup)
             sup["members"].append(i)
             sup["severity"] = min(sup["severity"], a["severity"])
@@ -214,7 +214,7 @@ def plan_cards(items, ctx):
             # One plain sentence on the face, so the hours of high outdoor humidity outside the
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
-            from .weather import estimate_words, rule_face, rule_line, setting_line
+            from .weather import estimate_words, method_brief, rule_face, rule_line, setting_line
             card["nextStep"] = DAMP_STEP
             dew = f"; outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
@@ -228,6 +228,8 @@ def plan_cards(items, ctx):
                                            *(fit.get("lines") or ()),
                                            ctx["humidity"].get("basis")) if d] + [
                 f"Up to about {sp['peak']}% humidity inside ({estimate_words(sp.get('inC', setting), fit.get('fitted'))}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
+            # What Details opens with: how the estimate is worked out, and that a sensor replaces it.
+            card["details"] = method_brief(sp.get("dewC"), sp.get("inC", setting), sp.get("peak"), fit.get("fitted")) + card["details"]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -265,8 +267,10 @@ def card_brief(card):
     if k == "expiring":
         out = [next((x for x in d if x.startswith("This week: ")), None), split_first(card.get("rule") or "")[0]]
     elif k == "damp":
+        # How the estimate is worked out (weather.method_brief), else the spell's peak.
+        est = [x for x in d if x.startswith("Estimated: ") or x.startswith("A connected sensor")]
         peak = next((x for x in d if x.startswith("Up to about ")), "")
-        out = [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
+        out = est or [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
     elif k == "suppliers":
         then = [l["name"] for l in card.get("lines") or ()][1:]
         out = [first[0] if first else None,
@@ -511,7 +515,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     # One call rule (call_why): the supplier holding an overdue arrival a short item waits on
     # first, then the Poor and Very poor ones that owe POs this week, worst on time first.
     by = to_date(asof) + timedelta(days=week["days"])
-    to_call = sorted((s for s in suppliers if call_why(s)), key=lambda s: not s.get("chase"))
+    to_call = sorted((s for s in suppliers if call_why(s)),
+                     key=lambda s: (not s.get("chase"), s["otifPct"] if s.get("otifPct") is not None else 101))
     for s in suppliers:
         s["callWhy"] = call_why(s)
         s["callRank"] = to_call.index(s) + 1 if s in to_call else None
@@ -582,7 +587,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                for r in week["atRisk"] if not r["shortfall"]]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "cards": cards, "covered": covered,
-            "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE,
+            "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE, "callOrder": CALL_ORDER,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity,
             # No damp spell ahead: the Plan says so where the damp-air card would be.

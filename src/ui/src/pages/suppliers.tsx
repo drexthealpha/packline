@@ -64,6 +64,12 @@ export default function SuppliersPage() {
   // Calls are for today, not in a preview.
   const preview = useAsOf()
   const toCall = preview ? undefined : b?.suppliers.filter((s) => s.callRank && !s.called).sort((a, c) => a.callRank! - c.callRank!)[0]
+  // The table in the same order as the call list: those to call today by their place on it,
+  // then the rest, lowest on time first. A column header click sorts it another way.
+  const ordered = React.useMemo(
+    () => (b?.suppliers ?? []).slice().sort((a, c) => (a.callRank ?? 99) - (c.callRank ?? 99) || (a.otifPct ?? 101) - (c.otifPct ?? 101)),
+    [b?.suppliers],
+  )
 
   const columns = React.useMemo<ColumnDef<Supplier, unknown>[]>(
     () => [
@@ -179,7 +185,7 @@ export default function SuppliersPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={Truck} title="Suppliers" description="Whom to call first, worst first." />
+      <PageHeader icon={Truck} title="Suppliers" description={b?.callOrder ?? "Call first: overdue shipments of short items, then the lowest on time."} />
       {toCall && (
         <NextStep
           icon={PhoneOutgoing}
@@ -225,10 +231,9 @@ export default function SuppliersPage() {
               <DataTable
                 caption="Supplier scorecard"
                 columns={columns}
-                data={b.suppliers}
+                data={ordered}
                 searchColumns={["name"]}
                 searchPlaceholder="Find a supplier"
-                initialSorting={[{ id: "otifPct", desc: false }]}
                 // Late counts are in the call dialog and the details; hidden here so Call and
                 // Details stay in the card at 1280 px (Columns brings them back).
                 initialHidden={["lateDeliveries", "avgDaysLate"]}

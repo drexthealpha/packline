@@ -17,6 +17,7 @@
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
 ///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
 ///   POST /issues/<uid>/undo                  open it again in SCO
+///   POST /issues/<uid>/ready                 an issue for a later day stays open; SCO notes the precaution is in hand
 ///   POST /suppliers/SUP-0005/call {"note", "ref", "date"} or {"note", "answers": [...], "rest": "onTime"}
 ///                                            log a call and its answers: the "Call" line closes once every order it asks about has one
 ///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
@@ -64,6 +65,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/issues/:uid/done" Method="POST" Call="IssueDone"/>
 <Route Url="/issues/:uid/undo" Method="POST" Call="IssueUndo"/>
+<Route Url="/issues/:uid/ready" Method="POST" Call="IssueReady"/>
 <Route Url="/suppliers/:id/call" Method="POST" Call="SupplierCall"/>
 <Route Url="/kpis" Method="GET" Call="Kpis"/>
 <Route Url="/bi" Method="GET" Call="BiTiles"/>
@@ -361,6 +363,13 @@ ClassMethod IssueDone(uid As %String) As %Status
     quit:'..ReadBody(.body) $$$OK
     quit:'..KnownIssue(uid, 1) $$$OK
     quit ..Reply(##class(Packline.Actions).Done(uid, body.note), uid, "closed")
+}
+
+ClassMethod IssueReady(uid As %String) As %Status
+{
+    quit:'..ReadBody(.body) $$$OK
+    quit:'..KnownIssue(uid, 0) $$$OK
+    quit ..Reply(##class(Packline.Actions).Ready(uid), uid, "open")
 }
 
 ClassMethod IssueUndo(uid As %String) As %Status

@@ -379,3 +379,11 @@ def test_no_damp_spell_is_said_not_left_out(weather_payload):
     assert note == "No damp air forecast for the next 7 days: inside, the air stays at about 55% or less, under the 60% line."
     assert weather.no_damp_note(weather.summary([])).startswith("No weather forecast yet")
     assert weather.no_damp_note({"error": "no table"}).startswith("No weather forecast yet")
+
+
+def test_inside_humidity_agrees_with_published_dew_point_values():
+    """inside_rh (Magnus formula, WMO constants) gives the relative humidity that published
+    meteorology test values give for air of a dew point at a temperature: dew point 15 °C is
+    72.9% at 20 °C and 40.2% at 30 °C. The damp card's 94% is dew point 11.1 °C at 12 °C."""
+    assert weather.inside_rh(15, 20) == 73 and weather.inside_rh(15, 30) == 40
+    assert weather.inside_rh(11.1, 12) == 94
