@@ -17,6 +17,7 @@ import type * as React from "react"
 
 import { Badge } from "@/components/ui/badge"
 import type { AlertState, Lot, Standing } from "@/lib/api"
+import { TERMS } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const tone = {
@@ -36,7 +37,7 @@ export function StandingBadge({ standing }: { standing: Standing | null }) {
   if (!standing) return <Badge variant="outline">No deliveries</Badge>
   const [Icon, cls] = map[standing]
   return (
-    <Badge variant="outline" data-status className={cls}>
+    <Badge variant="outline" data-status className={cls} title={TERMS.bands}>
       <Icon aria-hidden /> {standing}
     </Badge>
   )

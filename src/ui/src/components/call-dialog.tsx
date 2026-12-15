@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useApi, useAsOf, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
-import { CONTEST_TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
+import { TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
@@ -75,7 +75,7 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
 
 export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; detail?: SupplierDetail; trigger?: React.ReactNode }) {
   const { reload, data: b } = useBoard()
-  const by = weekEnd(b?.asof ?? CONTEST_TODAY)
+  const by = weekEnd(b?.asof ?? TODAY)
   const preview = useAsOf()
   const [open, setOpen] = React.useState(false)
   // Opened from the scorecard there is no detail yet: fetch the POs when the dialog opens.
@@ -95,7 +95,7 @@ export function CallDialog({ supplier, detail, trigger }: { supplier: Supplier; 
   const before = d?.answers ?? {}
   const open_ = asks.filter((a) => !before[a.ref])
   const given = Object.entries(answers).filter(([, v]) => v)
-  const today = b?.asof ?? CONTEST_TODAY
+  const today = b?.asof ?? TODAY
   const [busy, setBusy] = React.useState(false)
   // A double click fires twice before the button re-renders disabled: one call at a time.
   const sending = React.useRef(false)

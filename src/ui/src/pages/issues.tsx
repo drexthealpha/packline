@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
-import { CONTEST_TODAY, count, day, logged, money0, recordId } from "@/lib/format"
+import { TODAY, count, day, logged, money0, recordId } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Do first", icon: CalendarCheck },
@@ -44,7 +44,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
   const groups = new Map<string, Issue[]>()
   for (const i of issues) {
     if ((i.kind === "kpi" || i.kind === "packFirst") && i.expirationDate) {
-      const n = Math.max(0, Math.floor((daysTo(i.expirationDate, CONTEST_TODAY) - 1) / 7))
+      const n = Math.max(0, Math.floor((daysTo(i.expirationDate, TODAY) - 1) / 7))
       const key = `${i.kind}:${7 * n + 1}-${7 * n + 7}`
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key)!.push(i)
@@ -58,9 +58,9 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)
     const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
     const open = list.filter((i) => i.status !== "closed")
-    const what = kind === "kpi" ? "too late for stores, still sellable" : "to pack first"
+    const what = kind === "kpi" ? "can't reach stores in time, still sellable" : "to pack first"
     // The days its lots really have left (pack first stops at 30), not the whole 7-day bucket.
-    const left = list.map((i) => daysTo(i.expirationDate!, CONTEST_TODAY))
+    const left = list.map((i) => daysTo(i.expirationDate!, TODAY))
     const [lo, hi] = [Math.max(Math.min(...left), Number(week.split("-")[0])), Math.min(Math.max(...left), Number(week.split("-")[1]))]
     const span = lo === hi ? `${lo}` : `${lo}-${hi}`
     out.push({
@@ -316,7 +316,7 @@ export default function IssuesPage() {
   }, [reload, reloadBoard])
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={TriangleAlert} title="Issues" description={`Today's SCO issues (${day(CONTEST_TODAY).slice(4)}), and who acts.`} />
+      <PageHeader icon={TriangleAlert} title="Issues" description={`Today's SCO issues (${day(TODAY).slice(4)}), and who acts.`} />
       {offline && (
         <EmptyState icon={Inbox} title="Issues live in SCO">
           This offline file has no SCO behind it. Open Packline on the running stack to see them.

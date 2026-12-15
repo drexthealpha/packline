@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { logged, money, pct, units } from "@/lib/format"
+import { TERMS, logged, money, pct, units } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
@@ -206,7 +206,11 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>On time in full</CardTitle>
-              {b.suppliers[0]?.otifSource?.startsWith("SCO") && <CardDescription className="max-sm:hidden">OTIF: as SCO's KPI SupplierOTIF counts it.</CardDescription>}
+              {/* What OTIF and the standing words mean, where they first appear. */}
+              <CardDescription data-legend>
+                {TERMS.otif}
+                <span className="max-sm:hidden"> {TERMS.bands}{b.suppliers[0]?.otifSource?.startsWith("SCO") ? " As SCO's KPI SupplierOTIF counts it." : ""}</span>
+              </CardDescription>
               {/* The standing and call rules in full, folded: the table says the result. */}
               <details className="text-muted-foreground" data-score-rule>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How OTIF and standings work</summary>

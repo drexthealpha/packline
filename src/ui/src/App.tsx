@@ -15,7 +15,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SignIn } from "@/components/sign-in"
 import { BoardProvider, setAsOf, useAsOf, useSignedOut } from "@/lib/api"
-import { CONTEST_TODAY, day } from "@/lib/format"
+import { TODAY, day } from "@/lib/format"
 import { PAGES, pageFor, titleFor } from "@/lib/nav"
 import MondayPage from "@/pages/monday"
 
@@ -117,7 +117,7 @@ function PreviewBanner() {
     <div role="status" data-preview={d} className="border-warning/40 bg-warning/15 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2">
       <CalendarDays className="size-5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 basis-64">
-        <span className="font-medium">Preview of {day(d)},</span> assuming nothing arrives or ships after today, {day(CONTEST_TODAY)}. Actions and SCO issues are for today.
+        <span className="font-medium">Preview of {day(d)},</span> assuming nothing arrives or ships after today, {day(TODAY)}. Actions and SCO issues are for today.
       </span>
       <Button variant="outline" onClick={() => setAsOf(null)}>
         Back to today
@@ -151,6 +151,8 @@ function Shell() {
             <Route path="/weather" element={<WeatherPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/issues" element={<IssuesPage />} />
+            {/* The Settings panel by address: the plan, with the panel open (AppSidebar). */}
+            <Route path="/settings" element={<MondayPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           </React.Suspense>

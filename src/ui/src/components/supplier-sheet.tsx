@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { CONTEST_TODAY, count, day, money, pct, shortId, units, weekEnd } from "@/lib/format"
+import { TODAY, count, day, money, pct, shortId, units, weekEnd } from "@/lib/format"
 
 const weekly = {
   otifPct: { label: "OTIF %", color: "var(--chart-1)" },
@@ -187,7 +187,7 @@ export function SupplierSheet({ supplier, onClose }: { supplier: Supplier | unde
                   <Stat label="OTIF, requested date" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
                   {supplier.otifCommittedPct != null && <Stat label="OTIF, committed date" value={pct(supplier.otifCommittedPct)} />}
                   <Stat label="PO lines due" value={supplier.linesDue != null ? `${supplier.linesOtif} of ${supplier.linesDue} in` : "none"} />
-                  <Stat label={`POs owed by ${weekEnd(b?.asof ?? CONTEST_TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
+                  <Stat label={`POs owed by ${weekEnd(b?.asof ?? TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>
                 {detail.error && <ErrorState error={detail.error} onRetry={detail.reload} />}
                 {!d && !detail.error && <TableSkeleton rows={6} what={`${supplier.name}'s POs`} />}

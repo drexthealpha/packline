@@ -36,7 +36,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
+import { TERMS, count, day, forecastFrom, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -95,7 +95,7 @@ const share = (k: ScoKpi) => (k.base ? pct((100 * (k.raw ?? 0)) / k.base) : `${k
 
 /** The SCO Business KPI behind a card: its value is shown once, on the card. */
 const CARD_KPI: Partial<Record<CardKind, { name: string; value: (k: ScoKpi) => string }>> = {
-  expiring: { name: "StockExpiringRate", value: (k) => share(k) + " of stock" },
+  expiring: { name: "StockExpiringRate", value: (k) => share(k) + ` of stock (${units(k.raw ?? 0)} units)` },
   late: { name: "LateStoreOrders", value: (k) => count(k.value ?? 0, "order") },
   damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "spell") + " open" },
 }
@@ -215,6 +215,9 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
                   <KpiChip kpi={kpi} value={ck.value(kpi)} />
                 </p>
               )}
+              {/* The words a first-time reader may not know, in one line where they first appear. */}
+              {card.kind === "suppliers" && <p data-legend>{TERMS.otif} {TERMS.bands}</p>}
+              {card.kind === "damp" && <p data-legend>{TERMS.dewPoint}</p>}
             </div>
             )}
           </details>
@@ -284,7 +287,7 @@ function Kpi({ icon: Icon, label, value, sub, to, level, kpi }: { icon: LucideIc
     >
       <Card className="hover:bg-accent/50 h-full gap-1 py-4 transition-colors">
         <CardHeader className="px-4">
-          <CardDescription>{label}</CardDescription>
+          <CardDescription title={label.includes("OTIF") ? TERMS.otif : undefined}>{label}</CardDescription>
           <CardAction>
             <Icon className="text-muted-foreground size-5" aria-hidden />
           </CardAction>
@@ -318,7 +321,7 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
       icon: Hourglass,
       to: "/lots",
       value: (k) => share(k),
-      sub: (k) => `${units(k.raw ?? 0)} units to mark down`,
+      sub: (k) => `${units(k.raw ?? 0)} units can't reach stores in time`,
     },
     StockPackFirst: {
       icon: PackageCheck,
@@ -377,7 +380,7 @@ function BiTiles() {
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-x-4 gap-y-3 rounded-xl border p-4" data-user-content>
         {data.tiles.map((t) => (
           <div key={t.name} data-bi-tile={t.name}>
-            <dt className="text-muted-foreground">{label(t)}</dt>
+            <dt className="text-muted-foreground" title={t.label.includes("OTIF") ? TERMS.otif : undefined}>{label(t)}</dt>
             <dd className="text-xl font-semibold tabular-nums">{value(t)}</dd>
           </div>
         ))}

@@ -111,7 +111,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="skip">Is too late for stores (default)</SelectItem>
+                  <SelectItem value="skip">Can't reach stores in time (default)</SelectItem>
                   <SelectItem value="ships">Can still ship to stores</SelectItem>
                 </SelectContent>
               </Select>

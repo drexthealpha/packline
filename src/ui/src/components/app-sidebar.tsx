@@ -1,7 +1,7 @@
 import * as React from "react"
 import { CalendarDays, LogOut, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
 import { toast } from "sonner"
-import { NavLink, useLocation } from "react-router"
+import { NavLink, useLocation, useNavigate } from "react-router"
 
 import {
   Sidebar,
@@ -22,7 +22,7 @@ import { SettingsSheet } from "@/components/settings-sheet"
 import { Input } from "@/components/ui/input"
 import { BI_DASHBOARD, callsLeft, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
 import { PAGES, knownPath, pageFor } from "@/lib/nav"
-import { CONTEST_TODAY, day } from "@/lib/format"
+import { TODAY, day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
 function useCounts(): Record<string, number | undefined> {
@@ -48,9 +48,9 @@ function AsOfControl() {
   return (
     <div className="grid gap-1 px-2 py-1">
       <label htmlFor="asof" className="flex items-center gap-2 text-sm">
-        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Preview: ${day(chosen)}` : `Today: ${day(CONTEST_TODAY)}`}
+        <CalendarDays className="size-4" aria-hidden /> {chosen ? `Preview: ${day(chosen)}` : `Today: ${day(TODAY)}`}
       </label>
-      <Input id="asof" type="date" value={chosen ?? CONTEST_TODAY} onChange={(e) => setAsOf(e.target.value || null)} className="h-12 w-full" />
+      <Input id="asof" type="date" value={chosen ?? TODAY} onChange={(e) => setAsOf(e.target.value || null)} className="h-12 w-full" />
     </div>
   )
 }
@@ -63,6 +63,13 @@ export function AppSidebar() {
   const { setOpenMobile } = useSidebar()
   const [settings, setSettings] = React.useState(false)
   const preview = useAsOf()
+  // #/settings typed or bookmarked: the plan, with the Settings panel open over it.
+  const navigate = useNavigate()
+  React.useEffect(() => {
+    if (pathname !== "/settings") return
+    if (!offline) setSettings(true)
+    navigate("/", { replace: true })
+  }, [pathname, navigate])
   // The settings sheet sits outside the menu: on a phone the menu closes (and unmounts) when
   // Settings is pressed.
   return (

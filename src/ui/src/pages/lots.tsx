@@ -291,7 +291,7 @@ function BandsChart({ b }: { b: Board }) {
   return (
     <Card>
       <CardContent data-user-content>
-        <Fold heading="h2" icon={<ChartColumn className="size-5 shrink-0" aria-hidden />} title="Expiry:" summary={<span data-user-content>{units(b.expiring.unitsExpiring)} units too late for stores</span>}>
+        <Fold heading="h2" icon={<ChartColumn className="size-5 shrink-0" aria-hidden />} title="Expiry:" summary={<span data-user-content>{units(b.expiring.unitsExpiring)} units can't reach stores in time</span>}>
         <ChartContainer config={bandConfig} className="aspect-auto h-80 w-full">
           <BarChart data={b.expiring.bands} layout="vertical" margin={{ left: 0, right: 56, top: 4 }} accessibilityLayer title="Units on hand by days to expiry, bar chart">
             <CartesianGrid horizontal={false} />

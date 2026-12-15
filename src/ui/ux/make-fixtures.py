@@ -42,7 +42,7 @@ def sco_view(b):
          "watching": 90, "warning": 80, "valueType": "raw"},
         {"name": "LatePOLines", "label": "PO lines missed (late or not in)", "value": missed,
          "watching": 250, "warning": 500, "valueType": "raw"},
-        {"name": "StockExpiringRate", "label": "Stock too late for stores",
+        {"name": "StockExpiringRate", "label": "Stock that can't reach stores in time",
          "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
          "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},
         {"name": "StockPackFirst", "label": "Stock to pack first",
@@ -104,6 +104,7 @@ def main():
                fit=fit_view)
     b = board.monday_board(data, ASOF, hum)
     sco_view(b)
+    b["today"] = ASOF             # Packline.Board adds the server's today (Packline.Today)
     out = {"board": b}
     # The board after Prairie Crunch's call is logged, as GET /board answers it on the stack
     # (Packline.Board runs board.calls_logged on SCO's statuses): the fixture server gives this
@@ -188,7 +189,10 @@ def main():
         production="SC.Core.BP.SCDefaultProduction")
     out["kpis"] = {"kpis": b["kpis"]}
     # Packline.API.BiTiles on the stack: the BI dashboard's KPI (Packline.KPI.Warehouse.%OnLoadKPI).
-    tiles = [("PctExpiring", "% stock too late for stores", "#.#", b["expiring"]["pctExpiring"]),
+    wk = (b["expiring"].get("summary") or {}).get("weeks") or [{}]
+    tiles = [("UnitsLate", "Units that can't reach stores in time", "#,#", b["expiring"]["unitsExpiring"]),
+             ("MarkDownWeek", "Of those, to mark down this week", "#,#", wk[0].get("units", 0) if wk[0].get("days") == "1-7" else 0),
+             ("PctExpiring", "% stock that can't reach stores in time", "#.#", b["expiring"]["pctExpiring"]),
              ("PctExpired", "% stock expired", "#.#", b["expiring"]["pctExpired"]),
              ("LateStoreOrders", "Late store orders", "#", b["lateSalesOrders"]["count"]),
              ("PartsShort", "Parts short this week", "#", len(b["week"]["short"])),

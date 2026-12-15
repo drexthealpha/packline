@@ -25,11 +25,11 @@ export function count(n: number, noun: string, plural?: string) {
  * days to Fri 11 Dec; or the recorded fallback (source "mock"), issued on Thu 10 Dec and
  * replayed from Fri 11 Dec. */
 export function forecastFrom(h: { source?: string | null; issuedAt?: string | null; realDay?: string | null } | null | undefined) {
-  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(CONTEST_TODAY)}`
+  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(TODAY)}`
   if (h?.source !== "nws") return "forecast"
   // Live: one today on every page (Fri 11 Dec), with the real date of the forecast beside it.
-  if (h.realDay && h.realDay !== CONTEST_TODAY) return `real forecast for ${day(h.realDay)}, shown as ${day(CONTEST_TODAY)}`
-  return h.realDay ? `live forecast for ${day(CONTEST_TODAY)}` : `live forecast, shown as ${day(CONTEST_TODAY)}`
+  if (h.realDay && h.realDay !== TODAY) return `real forecast for ${day(h.realDay)}, shown as ${day(TODAY)}`
+  return h.realDay ? `live forecast for ${day(TODAY)}` : `live forecast, shown as ${day(TODAY)}`
 }
 
 /** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",
@@ -58,9 +58,21 @@ export function day(iso: string | null | undefined, thisYear = dataYear): string
   return d.getFullYear() === thisYear ? s : `${s} ${d.getFullYear()}`
 }
 
-/** Today on the contest's calendar: the data's last day, Fri 11 Dec 2026, which the organiser
- * said may be treated as today. */
-export const CONTEST_TODAY = "2026-12-11"
+/** Packline's today, as the server has it (GET /board "today"): by default the contest's
+ * calendar, the data's last day, Fri 11 Dec 2026, which the organiser said may be treated as
+ * today; with ./setup.sh --today the server's own date. */
+export let TODAY = "2026-12-11"
+export function setToday(d: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) TODAY = d
+}
+
+/** Short explanations of the words a first-time reader may not know, shown where they first
+ * appear (a one-line legend, or a tooltip on the word). The bands are scorecard.py's. */
+export const TERMS = {
+  otif: "OTIF, on time in full: the share of a supplier's PO lines that arrived complete by the date asked for.",
+  bands: "Supplier standing by OTIF: Watch 80 to 90%, Poor 60 to 80%, Very poor under 60% (90% or more: Reliable).",
+  dewPoint: "Dew point: the temperature at which the air's moisture turns to water. Air near its dew point is damp.",
+} as const
 
 /** The warehouse's clock: US Eastern in December (UTC-5), the same hour Packline.Humidity.Now uses. */
 export const WAREHOUSE_ZONE = "EST"
@@ -92,7 +104,7 @@ export function logged(iso: string | null | undefined): string {
   if (!d) return iso
   const back = Math.round((Date.parse(local(new Date())!.slice(0, 10)) - Date.parse(d.slice(0, 10))) / 864e5)
   if (back <= 0) return "today"
-  return day(new Date(Date.parse(CONTEST_TODAY) - back * 864e5).toISOString())
+  return day(new Date(Date.parse(TODAY) - back * 864e5).toISOString())
 }
 
 /** The clock time of a UTC time stamp in warehouse time, no date: "08:12". The pages' today is

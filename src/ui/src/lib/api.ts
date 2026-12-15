@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { CONTEST_TODAY, setDataYear } from "@/lib/format"
+import { TODAY, setDataYear, setToday } from "@/lib/format"
 
 // ---------------------------------------------------------------- shapes of the JSON
 export type ActionKind = "short" | "chase" | "call" | "pull" | "expiring" | "late" | "damp"
@@ -202,6 +202,8 @@ export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recoverin
 
 export type Board = {
   asof: string
+  /** Packline's today (the snapshot, or the server's date with ./setup.sh --today). */
+  today?: string
   actions: string[]
   actionItems: ActionItem[]
   cards: PlanCard[]
@@ -510,7 +512,7 @@ export function useApi<T>(path: string | null): Resource<T> {
 // null: today, Fri 11 Dec (the API's default, ?asof= left out): every action, SCO issue and KPI
 // is for today. Another date picked in the menu is a read-only preview of that day's numbers,
 // kept in the address (/packline/?asof=2026-12-14#/lots), so a reload or a shared link keeps it.
-const previewDate = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== CONTEST_TODAY ? d : null)
+const previewDate = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== TODAY ? d : null)
 let asOf: string | null = typeof window === "undefined" || offline ? null : previewDate(new URLSearchParams(window.location.search).get("asof"))
 const asOfListeners = new Set<() => void>()
 export function setAsOf(day: string | null) {
@@ -549,6 +551,7 @@ export function BoardProvider({ children }: { children: React.ReactNode }) {
   const board = useApi<Board>(withAsOf("board", useAsOf()))
   // Dates are read in the data's year (the snapshot), not the clock's.
   if (board.data?.asof) setDataYear(board.data.asof)
+  if (board.data?.today) setToday(board.data.today)
   return React.createElement(BoardContext.Provider, { value: board }, children)
 }
 

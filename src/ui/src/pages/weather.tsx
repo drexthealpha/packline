@@ -14,7 +14,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones } from "@/lib/api"
-import { WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, hourAfter, logged, span } from "@/lib/format"
+import { TERMS, WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, hourAfter, logged, span } from "@/lib/format"
 
 const config = {
   inRH: { label: "Inside, at the warehouse temperature", color: "var(--chart-4)" },
@@ -196,6 +196,7 @@ export default function WeatherPage() {
             </CardTitle>
             <CardDescription>
               Area: inside<span className="max-sm:hidden"> at {h.rule?.insideC ?? 15} °C</span>. Dashed: outdoors.
+              <span className="max-sm:hidden" data-legend> {TERMS.dewPoint}</span>
             </CardDescription>
           </CardHeader>
           {/* The chart's ticks and labels are the forecast's values: data. */}
