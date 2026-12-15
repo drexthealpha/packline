@@ -10,7 +10,10 @@
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
 #   ./setup.sh --stop       stop the containers and keep the data (after: ./setup.sh --start)
 #   ./setup.sh --start      start the stopped containers again, with the data as it was
-#   ./setup.sh --reset      stop the containers and delete the IRIS data (external/), to start over
+#   ./setup.sh --reset      stop the containers and delete their Docker volumes (the IRIS data and
+#                           the copy of Packline's files), to start over
+# Packline runs from Docker volumes, not from this folder: setup copies the files in (copy_in),
+# so moving or deleting the clone does not stop a running Packline.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -55,36 +58,28 @@ sha()  { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a
 command -v curl >/dev/null || fail "curl is missing." "Install curl (apt install curl / brew install curl)."
 
 if [ "$MODE" = "--reset" ]; then
-  command -v docker >/dev/null || fail "Docker is not installed." "Install Docker, or delete external/ and webgateway/durable/ by hand."
-  say "Stopping Packline's containers"
-  docker compose --profile offline down
-  # external/ belongs to the IRIS user (51773): it is emptied from inside a throwaway SCO
-  # container running as root, so no sudo is needed on the host. The dataset in data/ stays.
-  say "Deleting the IRIS data in external/ and the web gateway's in webgateway/durable/"
-  if [ -d external ] || [ -d webgateway/durable ]; then
-    mkdir -p external webgateway/durable
-    docker compose run --rm --no-deps -u root -v "$PWD/webgateway:/wg" --entrypoint sh sco \
-      -c 'rm -rf /external/* /external/.[!.]* /wg/durable/* /wg/durable/.[!.]*'
-    rmdir external webgateway/durable
-    docker compose --profile offline down >/dev/null 2>&1 || true   # the throwaway run's network
-  fi
+  command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
+  # The IRIS data and the copy of Packline's files are this project's Docker volumes: removed
+  # with the containers, no sudo needed. The dataset in data/ stays.
+  say "Stopping Packline's containers and deleting their volumes (IRIS data, copied files)"
+  docker compose --profile offline down -v
   echo "Done: run ./setup.sh (or ./setup.sh --ipm) for a fresh install."
   exit 0
 fi
 
-# Stop and start again without losing anything: the IRIS data lives in external/ (a bind
-# mount), so stopping the containers keeps every issue, logged call and setting. --start
-# restarts the containers this folder's install created (the weather mock too).
+# Stop and start again without losing anything: the IRIS data lives in a Docker volume, so
+# stopping the containers keeps every issue, logged call and setting. --start restarts the
+# containers this folder's install created (the weather mock too).
 if [ "$MODE" = "--stop" ]; then
   command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
-  say "Stopping Packline's containers (the data in external/ stays)"
+  say "Stopping Packline's containers (the data in their volume stays)"
   docker compose --profile offline stop
   echo "Done: ./setup.sh --start brings Packline back with its data; ./setup.sh --reset deletes it."
   exit 0
 fi
 if [ "$MODE" = "--start" ]; then
   command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
-  [ -n "$(docker compose --profile offline ps -a -q sco 2>/dev/null)" ] && [ -d external/dur ] ||
+  [ -n "$(docker compose --profile offline ps -a -q sco 2>/dev/null)" ] ||
     fail "there is no stopped Packline here to start." "Run ./setup.sh to install it."
   say "Starting Packline's containers with their data"
   docker compose --profile offline start
@@ -151,9 +146,26 @@ echo "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose 
 dc()  { docker compose --profile offline "$@"; }
 isc() { dc exec -T sco iris session IRIS -U "$1"; }
 
-say "Durable folder for IRIS, owned by its user 51773 (no sudo: done inside the container)"
-mkdir -p external webgateway/durable
-dc run --rm --no-deps -u root --entrypoint chown sco 51773:51773 /external
+# Packline's files go into the project's Docker volumes (docker-compose.yml), copied from this
+# folder by throwaway containers of the two images, as root inside them (no sudo on the host):
+# the classes, pages, KPI files and dataset for SCO, the Python package on Embedded Python's
+# path, the web gateway's configuration. A rerun copies them again. The IRIS data folder is
+# given to IRIS's user, 51773.
+copy_in() {
+  dc run --rm --no-deps -u root -v "$PWD:/from:ro" --entrypoint sh sco -c '
+    set -e
+    find /opt/packline /usr/irissys/mgr/python/packline -mindepth 1 -delete
+    cd /from
+    tar -cf - --exclude=./.git --exclude=./external --exclude=./src/ui/node_modules --exclude=./webgateway/durable . | tar -xf - -C /opt/packline
+    cp -R /from/src/python/packline/. /usr/irissys/mgr/python/packline/
+    chmod -R a+rX /opt/packline /usr/irissys/mgr/python/packline
+    chown 51773:51773 /external' >/dev/null
+  dc run --rm --no-deps -v "$PWD/webgateway:/from:ro" --entrypoint sh webgateway -c '
+    cp /from/CSP.conf /from/CSP.ini /webgateway-shared/ && mkdir -p /webgateway-shared/durable' >/dev/null
+}
+say "Copying Packline into its Docker volumes (it then runs without this folder; no sudo)"
+copy_in
+echo "copied: once setup is done, Packline keeps running if this folder is moved or deleted"
 
 say "Starting SCO Community Edition (the first pull: images of about 4.3 GB on disk)"
 dc up -d

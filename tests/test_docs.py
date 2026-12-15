@@ -12,8 +12,21 @@ def _read(*path):
 
 def _services():
     """The service names under docker-compose.yml's services: (two-space indented keys)."""
-    compose = _read("docker-compose.yml").split("\nservices:\n", 1)[1]
+    compose = _read("docker-compose.yml").split("\nservices:\n", 1)[1].split("\nvolumes:\n", 1)[0]
     return re.findall(r"^  ([a-z][\w-]*):\s*$", compose, re.M)
+
+
+def test_the_app_runs_from_volumes_not_the_clone():
+    """Nothing a running container reads is bind-mounted from the clone: SCO, the web gateway and
+    the weather mock read Docker volumes, which setup.sh fills (copy_in) and --reset deletes, so
+    moving or deleting the clone does not stop Packline."""
+    compose = _read("docker-compose.yml")
+    mounts = re.findall(r"^      - (\S+):(/\S+)", compose, re.M)
+    assert mounts and all(not src.startswith((".", "/")) for src, _ in mounts), mounts
+    named = compose.split("\nvolumes:\n", 1)[1]
+    assert all(re.search(rf"^  {src}:\s*$", named, re.M) for src, _ in mounts)
+    setup = _read("setup.sh")
+    assert "copy_in" in setup and "down -v" in setup.split('if [ "$MODE" = "--reset" ]', 1)[1].split("\nfi\n", 1)[0]
 
 
 def test_architecture_picture_names_every_container_compose_runs():

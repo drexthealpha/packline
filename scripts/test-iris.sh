@@ -30,6 +30,11 @@ OS
 }
 
 snapshot > "$BEFORE"
+# Packline runs from a copy in a Docker volume (setup.sh): the tests are copied in afresh, so
+# the run uses this folder's tests as they are now.
+docker compose exec -T -u root sco sh -c 'rm -rf /opt/packline/tests/iris && mkdir -p /opt/packline/tests'
+docker compose cp tests/iris sco:/opt/packline/tests/iris >/dev/null
+docker compose exec -T -u root sco chmod -R a+rX /opt/packline/tests
 docker compose exec -T sco iris session IRIS -U SC <<'OS' | sed -E "s#https?://[0-9.]+:[0-9]+/#http://localhost:${PACKLINE_WEB_PORT:-52773}/#g" | tee "$LOG"
 set ^UnitTestRoot = "/opt/packline/tests/iris"
 if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherIntegration","Packline.Today","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(%UnitTest.Manager).RunTest(, "/nodelete") }

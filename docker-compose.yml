@@ -1,5 +1,7 @@
-# SCO Community Edition (the image the contest requires) behind the IRIS web gateway,
-# with Packline's sources mounted read-only. ./setup.sh drives it; see README.md.
+# SCO Community Edition (the image the contest requires) behind the IRIS web gateway.
+# ./setup.sh drives it; see README.md. Everything the running app reads lives in Docker
+# volumes of this project: ./setup.sh copies Packline's files from this folder into them, so
+# the clone can be moved or deleted while Packline runs; ./setup.sh --reset deletes them.
 # Host ports: PACKLINE_WEB_PORT (default 52773, the pages and REST API) and
 # PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver), e.g.
 #   PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh
@@ -15,9 +17,9 @@ services:
     environment:
       - ISC_DATA_DIRECTORY=/external/dur
     volumes:
-      - ./external:/external                       # durable IRIS data; owned by 51773:51773
-      - ./:/opt/packline:ro                        # classes, screen, dashboard, KPI files, dataset
-      - ./src/python/packline:/usr/irissys/mgr/python/packline:ro   # on Embedded Python's path
+      - iris-data:/external                        # durable IRIS data; owned by 51773:51773
+      - code:/opt/packline                         # a copy of the clone: classes, screen, dashboard, KPI files, dataset
+      - python:/usr/irissys/mgr/python/packline    # a copy of src/python/packline, on Embedded Python's path
     healthcheck:
       test: ["CMD-SHELL", "iris qlist | grep -qi running"]
       interval: 10s
@@ -39,7 +41,7 @@ services:
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
       - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
     volumes:
-      - ./webgateway:/webgateway-shared
+      - gateway:/webgateway-shared                 # a copy of webgateway/ (CSP.conf, CSP.ini) and its durable files
 
   # The recorded weather: a National Weather Service forecast recorded 10 Dec, on the same
   # paths, replayed against the contest's week from Fri 11 Dec. `./setup.sh` always starts it,
@@ -49,4 +51,10 @@ services:
     image: python:3.12.8-alpine
     command: ["python", "/app/mock/weather_mock.py", "--port", "8080"]
     volumes:
-      - ./:/app:ro
+      - code:/app:ro
+
+volumes:
+  iris-data:
+  code:
+  python:
+  gateway:
