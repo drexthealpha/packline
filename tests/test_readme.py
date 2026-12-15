@@ -22,13 +22,28 @@ def test_named_files_exist():
         assert os.path.exists(os.path.join(ROOT, path))
 
 
-def test_test_count_is_current():
-    n = int(re.search(r"# (\d+) tests, no Docker needed", README).group(1))
-    count = 0
-    for name in os.listdir(os.path.join(ROOT, "tests")):
-        if name.startswith("test_") and name.endswith(".py"):
-            count += len(re.findall(r"^def test_", open(os.path.join(ROOT, "tests", name)).read(), re.M))
-    assert n == count
+def test_no_test_count_to_drift():
+    """The README names no count of tests, which would drift as tests are added."""
+    assert not re.search(r"\b\d+ tests\b", README)
+
+
+def test_walk_says_how_to_get_its_weather_figures():
+    """The walk's damp-air figures come from the recorded forecast: it says to install with
+    --offline for them, and what live weather changes."""
+    walk = README.split("## A 5-minute walk for reviewers", 1)[1].split("\n1. ", 1)[0]
+    assert "./setup.sh --offline" in walk and "live weather" in walk
+
+
+def test_challenges_section_per_the_organisers():
+    """RULES-UPDATE section 4: share the challenges and how you solved them."""
+    part = README.split("## Challenges and how they were solved", 1)[1].split("\n## ", 1)[0]
+    rows = [l for l in part.splitlines() if l.startswith("| ") and not l.startswith("| Challenge")]
+    assert 3 <= len(rows) <= 5
+
+
+def test_sensor_feed_is_documented_and_routed():
+    api = open(os.path.join(ROOT, "src", "cls", "Packline", "API.cls")).read()
+    assert '<Route Url="/zones/readings" Method="POST"' in api and "/packline/zones/readings" in README
 
 
 def test_routes_in_readme_exist_in_the_api():
