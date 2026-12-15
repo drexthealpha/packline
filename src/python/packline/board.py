@@ -21,7 +21,7 @@ from .stock import (arrivals_for, basket_step, expiring_inventory, expiring_next
                     expiring_text, markdown_details, markdown_face, markdown_face_step, markdown_first_step, markdown_headline,
                     markdown_context, markdown_options, markdown_rule, markdown_summary, markdown_value_line,
                     markdown_reach, markdown_why, next_lot, this_week)
-from .suppliers import (CALL_ORDER, CALL_RULE, CALL_STANDINGS, apply_otif, call_step, call_text, call_why,  # noqa: F401
+from .suppliers import (CALL_GROUPS, CALL_ORDER, CALL_RULE, CALL_STANDINGS, apply_otif, call_group, call_step, call_text, call_why,  # noqa: F401
                         chase_advice, chase_by_supplier, chase_line, chase_overdue, overdue_shipments,
                         owed_pos, owed_text, supplier_detail, supplier_scorecard)
 
@@ -146,7 +146,8 @@ def plan_cards(items, ctx):
                 "headline": a["text"], "nextStep": first, "details": [rest] if rest else [], "lines": []}
         if k in ("call", "chase"):
             if sup is None:
-                sup = dict(card, kind="suppliers", ref=None, owner="Sam", members=[], details=[], calls=[], rule=CALL_RULE)
+                sup = dict(card, kind="suppliers", ref=None, owner="Sam", members=[], details=[], calls=[], rule=CALL_RULE,
+                           groups=CALL_GROUPS)
                 cards.append(sup)
             sup["members"].append(i)
             sup["severity"] = min(sup["severity"], a["severity"])
@@ -154,7 +155,8 @@ def plan_cards(items, ctx):
                 s = ctx["suppliers"][a["ref"]]
                 sup["calls"].append(dict(s, member=i))
                 # One short line per supplier; the full reasons are on its call sheet.
-                sup["lines"].append({"supplierId": s["supplierId"], "name": s["name"],
+                # Each under the reason it is called for (call_group), chase today first.
+                sup["lines"].append({"supplierId": s["supplierId"], "name": s["name"], "group": s.get("callGroup"),
                                      "text": f"{s['name']}: {s['callWhy']}"})
             else:
                 sup["details"].append(split_first(a["text"])[0])
@@ -211,6 +213,7 @@ def plan_cards(items, ctx):
             # Short (screen check S6: 10 words); the span to the hour is on the face and under Details.
             card["headline"] = f"Damp air from {plain.day(sp['start'])} {sp['start'][11:16]} for {plain.count(sp['hours'], 'hour')}."
             card["startsOn"] = sp["start"][:10]     # not Done before its day (the page)
+            card["startsAt"], card["endsAt"] = sp["start"], plain.hour_after(sp["end"])
             # One plain sentence on the face, so the hours of high outdoor humidity outside the
             # spell read as the rule working, not as a missed alert; the rule, its counts and
             # the inside temperature setting are the first lines under Details.
@@ -268,7 +271,7 @@ def card_brief(card):
         out = [next((x for x in d if x.startswith("This week: ")), None), split_first(card.get("rule") or "")[0]]
     elif k == "damp":
         # How the estimate is worked out (weather.method_brief), else the spell's peak.
-        est = [x for x in d if x.startswith("Estimated: ") or x.startswith("A connected sensor")]
+        est = [x for x in d if x.startswith("Estimated: ") or x.startswith("Assumes ")]
         peak = next((x for x in d if x.startswith("Up to about ")), "")
         out = est or [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
     elif k == "suppliers":
@@ -338,7 +341,7 @@ def call_face(calls, by):
         # The card face says what to ask; the PO and tracking numbers are under Details.
         what = f"overdue {c['carrier']} shipment" if c.get("kind") == "shipment" and c.get("carrier") else "overdue order"
         # The headline names the supplier, so the step does not.
-        out["nextStep"] = f"Ask for a firm date on the {what}."
+        out["nextStep"] = f"Short of {c['part']}: get a date for the {what}."
         out["shipment"] = (f"The shipment: {ship_ref(c)}, due {plain.day(c['date'])}"
                            f"{'' if c.get('tracking') else '; ask for its tracking number too'}.")
     else:
@@ -398,14 +401,14 @@ def measured_lines(humidity):
 
 def forecast_words(humidity):
     """Where the damp-air forecast comes from, said plainly. Every page counts from the
-    contest's today, Fri 11 Dec (weather.CONTEST_NOW): "forecast recorded Thu 10 Dec, replayed
-    from Fri 11 Dec" (the mock, source "mock"), or for a live one (source "nws", moved by whole
+    contest's today, Fri 11 Dec (weather.CONTEST_NOW): "real National Weather Service forecast
+    issued Thu 10 Dec, shown from Fri 11 Dec" (the mock replays it, source "mock"), or for a live one (source "nws", moved by whole
     days) the real date beside it: "real forecast for Mon 14 Dec, shown as Fri 11 Dec"."""
     from .weather import CONTEST_NOW
     h = humidity or {}
     if h.get("source") == "mock":
         when = f" {plain.day(h['issuedAt'])}" if h.get("issuedAt") else ""
-        return f"forecast recorded{when}, replayed from {plain.day(CONTEST_NOW)}"
+        return f"real National Weather Service forecast issued{when}, shown from {plain.day(CONTEST_NOW)}"
     if h.get("source") == "nws":
         real = h.get("realDay")
         if real and real != CONTEST_NOW[:10]:
@@ -520,6 +523,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     for s in suppliers:
         s["callWhy"] = call_why(s)
         s["callRank"] = to_call.index(s) + 1 if s in to_call else None
+        s["callGroup"] = call_group(s)
     for s in to_call:
         todo.append(("call", s["supplierId"], call_text(s, by)))
     if chase_card and to_call:
@@ -587,7 +591,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                for r in week["atRisk"] if not r["shortfall"]]
     return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "cards": cards, "covered": covered,
-            "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE, "callOrder": CALL_ORDER,
+            "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE, "callOrder": CALL_ORDER, "callGroups": CALL_GROUPS,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
             "week": week, "nextLots": pick, "humidity": humidity,
             # No damp spell ahead: the Plan says so where the damp-air card would be.

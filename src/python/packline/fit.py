@@ -105,12 +105,13 @@ def warehouse_c(fits, outdoor_c, default):
 
 def apply(rows, fits, default):
     """The forecast hours with inRH worked out at each hour's inside temperature (warehouse_c),
-    which each row keeps as inC. Rows without fitted zones keep the setting."""
+    which each row keeps as inC. Rows without fitted zones keep the setting. The water in the
+    air is the inside air's (inDewC, weather.indoors), else the outdoor dew point."""
     from .weather import inside_rh
     out = []
     for r in rows:
         c = warehouse_c(fits, r.get("tempC"), default)
-        out.append(dict(r, inC=c, inRH=inside_rh(r.get("dewC"), c)))
+        out.append(dict(r, inC=c, inRH=inside_rh(r.get("inDewC", r.get("dewC")), c)))
     return out
 
 

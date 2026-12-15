@@ -25,7 +25,7 @@ export function count(n: number, noun: string, plural?: string) {
  * days to Fri 11 Dec; or the recorded fallback (source "mock"), issued on Thu 10 Dec and
  * replayed from Fri 11 Dec. */
 export function forecastFrom(h: { source?: string | null; issuedAt?: string | null; realDay?: string | null } | null | undefined) {
-  if (h?.source === "mock") return `forecast recorded${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, replayed from ${day(TODAY)}`
+  if (h?.source === "mock") return `real forecast issued${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""}, shown from ${day(TODAY)}`
   if (h?.source !== "nws") return "forecast"
   // Live: one today on every page (Fri 11 Dec), with the real date of the forecast beside it.
   if (h.realDay && h.realDay !== TODAY) return `real forecast for ${day(h.realDay)}, shown as ${day(TODAY)}`

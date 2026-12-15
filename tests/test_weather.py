@@ -6,7 +6,7 @@ from packline import weather
 def test_readings_parse(weather_payload):
     rows = weather.readings(weather_payload)
     assert len(rows) == 156
-    assert rows[0] == {"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0, "dewC": -1.7, "inRH": 39,
+    assert rows[0] == {"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0, "dewC": -1.7, "inDewC": -1.7, "inRH": 39,
                        "rainPct": 0}
     assert all(0 <= r["rh"] <= 100 and 0 <= r["inRH"] <= 100 for r in rows)
 
@@ -15,11 +15,28 @@ def test_inside_humidity_from_the_dew_point():
     assert weather.WAREHOUSE_TEMP_C == 12        # the chocolate room set point, by default
     assert weather.inside_rh(12) == 100          # dew point at the set point
     assert weather.inside_rh(-1.7) == 39         # 0 C air at 89% outside is dry inside
-    # The rule's dew point is the lowest 0.1 °C reading that counts: 4.4 °C gives 60%, 4.3 59%.
-    assert weather.rule()["dewC"] == 4.4 and "dew point 4.4 °C or more" in weather.rule()["text"]
-    assert (weather.inside_rh(4.4), weather.inside_rh(4.3)) == (60, 59)
-    # At another setting, the same rule (15 °C: 7.2 °C).
-    assert weather.rule(inside_c=15)["dewC"] == 7.2 and (weather.inside_rh(7.2, 15), weather.inside_rh(7.1, 15)) == (60, 59)
+    # The line is the candy limit of the GCCA storage manual, and the rule says so.
+    assert weather.DEFAULT_THRESHOLD == 65 and "Global Cold Chain Alliance" in weather.rule()["text"]
+    # The rule's dew point is the lowest 0.1 °C reading that counts: 5.6 °C gives 65%, 5.5 64%.
+    assert weather.rule()["dewC"] == 5.6 and (weather.inside_rh(5.6), weather.inside_rh(5.5)) == (65, 64)
+    # At another setting, the same rule (15 °C: 8.4 °C), which then says it is a setting.
+    assert weather.rule(inside_c=15)["dewC"] == 8.4 and (weather.inside_rh(8.4, 15), weather.inside_rh(8.3, 15)) == (65, 64)
+    assert weather.rule(70)["source"] == "70% is your setting."
+
+
+def test_outdoor_air_mixes_in_hour_by_hour():
+    """The inside air follows the outdoor air as one well-mixed room refreshed 1.5 times an
+    hour does: a damp hour outdoors after dry ones is less damp inside, a long damp run reaches
+    the outdoor value, and a gap of two hours mixes for two."""
+    dry, wet = -5.0, 12.0
+    rows = [{"time": f"2026-12-14T0{h}:00", "dewC": d} for h, d in enumerate([dry, dry, wet, wet, wet, wet, dry])]
+    got = [r["inRH"] for r in weather.indoors(rows)]
+    assert got[:2] == [30, 30] and got[2] < 100 and got[2] > 70 and got[5] == 100 and got[6] < got[5]
+    keep = __import__("math").exp(-weather.AIR_CHANGES)
+    assert round(keep, 3) == 0.223          # each hour 78% of the way to the outdoor air
+    gap = weather.indoors([{"time": "2026-12-14T00:00", "dewC": dry}, {"time": "2026-12-14T02:00", "dewC": wet}])
+    assert gap[1]["inRH"] > got[2]
+    assert weather.indoors([{"time": "2026-12-14T00:00", "dewC": None}])[0]["inRH"] is None
     assert weather.inside_rh(None) is None
 
 
@@ -132,18 +149,18 @@ def test_outdoor_high_hours_are_counted_and_explained(weather_payload):
 def test_why_52_hours_at_85_raise_one_issue(weather_payload):
     """The judge's question, answered from the recorded week (the same 156 hours SQL reads
     from SC_Data.WeatherReading): 52 hours at 85% or more
-    outdoors; 24 of them lie in the one damp spell (30 hours, at its own dates from Mon 14 Dec
-    00:00), which is an issue; the other 28 are cold air at 36 to 58% once at the 12 °C set
-    point, under the 60% line, so the rule raises nothing for them. The damp card says so."""
+    outdoors; 19 of them lie in the one damp spell (25 hours, at its own dates from Mon 14 Dec
+    03:00), which is an issue; the other 33 are cold air at 36 to 64% once inside at the 12 °C
+    set point, under the 65% line, so the rule raises nothing for them. The damp card says so."""
     rows = weather.readings(weather_payload)
     s = weather.summary(rows)
     o = s["outdoor"]
-    assert (len(rows), o["hours"], o["dampInside"], o["dryInside"]) == (156, 52, 24, [36, 58])
+    assert (len(rows), o["hours"], o["dampInside"], o["dryInside"]) == (156, 52, 19, [36, 64])
     sp = s["spells"]
-    assert len(sp) == 1 and sp[0]["hours"] == 30 and sp[0]["peak"] == 94
+    assert len(sp) == 1 and sp[0]["hours"] == 25 and sp[0]["peak"] == 94
     line = weather.rule_line(s)
-    assert line == ("Rule: 60% humidity or more inside for 3 hours in a row. 28 of 52 hours at 85% or more outdoors are "
-                    "cold air, 36 to 58% inside: no issue.")
+    assert line == ("Rule: 65% humidity or more inside for 3 hours in a row. 33 of 52 hours at 85% or more outdoors are "
+                    "cold air, 36 to 64% inside: no issue.")
 
 
 def test_outdoor_watch_is_off_by_default_damp_alert_is_not(weather_payload):
@@ -376,7 +393,7 @@ def test_no_damp_spell_is_said_not_left_out(weather_payload):
     assert weather.no_damp_note(weather.summary(rows)) is None
     dry = weather.summary([dict(r, inRH=min(r["inRH"], 55)) for r in rows])
     note = weather.no_damp_note(dry)
-    assert note == "No damp air forecast for the next 7 days: inside, the air stays at about 55% or less, under the 60% line."
+    assert note == "No damp air forecast for the next 7 days: inside, the air stays at about 55% or less, under the 65% line."
     assert weather.no_damp_note(weather.summary([])).startswith("No weather forecast yet")
     assert weather.no_damp_note({"error": "no table"}).startswith("No weather forecast yet")
 

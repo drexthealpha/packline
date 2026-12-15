@@ -65,6 +65,9 @@ type Props<T> = {
   caption: string
   /** The search box is the screen's main action (UX law U5 R9). */
   primarySearch?: boolean
+  /** A heading row above each run of rows in one group (the order says why), while no column
+   * header sorts the table another way. */
+  groupOf?: (row: T) => string | undefined
 }
 
 export function DataTable<T>({
@@ -82,6 +85,7 @@ export function DataTable<T>({
   emptyText = "Nothing matches.",
   caption,
   primarySearch,
+  groupOf,
 }: Props<T>) {
   // Callers pass filters as a new array on every render. Held by value here: a new
   // identity each render made the table reset its page on every render, and pressing Back
@@ -168,9 +172,16 @@ export function DataTable<T>({
           </TableHeader>
           <TableBody>
             {rows.length ? (
-              rows.map((row) => (
+              rows.map((row, i) => (
+                <React.Fragment key={row.id}>
+                {groupOf && !sorting.length && groupOf(row.original) && groupOf(row.original) !== (i ? groupOf(rows[i - 1].original) : undefined) && (
+                  <TableRow data-group-row className="bg-muted/50 hover:bg-muted/50">
+                    <TableCell colSpan={table.getVisibleLeafColumns().length} data-label="" className="font-medium whitespace-normal">
+                      {groupOf(row.original)}
+                    </TableCell>
+                  </TableRow>
+                )}
                 <TableRow
-                  key={row.id}
                   className={cn(onRowClick && "cursor-pointer")}
                   onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                   onKeyDown={
@@ -189,6 +200,7 @@ export function DataTable<T>({
                     </TableCell>
                   ))}
                 </TableRow>
+                </React.Fragment>
               ))
             ) : (
               <TableRow>

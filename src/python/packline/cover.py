@@ -130,7 +130,10 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
                      oddsBasis=o["basis"], oddsRows=o["rows"])
         if steps:
             arrivals.append((r["quantity"], steps))
-            used.append(dict(u, expected=steps[0][0].isoformat(), chance=pct(steps[0][1])))
+            # An overdue one: the day to plan on, the first it is more likely in than not, as its
+            # odds say (forecast.overdue_odds). One not due yet: its due date and that day's chance.
+            key = next((st for st in steps if st[1] >= 0.5), steps[-1]) if r.get("overdue") else steps[0]
+            used.append(dict(u, expected=key[0].isoformat(), chance=pct(key[1])))
         elif u.get("odds"):
             used.append(dict(u, expected=None, chance=0))     # overdue, not counted on: still named
     out["arrivals"] = used

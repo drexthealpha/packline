@@ -8,10 +8,12 @@ relativeHumidity.value in percent and dewpoint.value in degrees C.
 
 The rule: outdoor humidity alone says little in December. Air at 0 C and 90% holds
 little water; warmed to the chocolate room's 12 C set point it is at about 44%. What makes
-candy canes sticky is the water the air carries, its dew point. So each hour is judged by the
-humidity the outdoor air would have inside, at the coolest room's temperature: the
-chocolate room set point, a setting (default 12 C, PACKLINE_SET_POINT_C in packline.env).
-60% or more for 3 hours in a row is a damp spell (dew point about 4.4 C or more at 12 C).
+candy canes sticky is the water the air carries, its dew point. Outdoor air gets in through
+doors and gaps and mixes with the air inside (indoors(): one well-mixed room, refreshed
+AIR_CHANGES times an hour). Each hour is judged by the humidity that inside air has at the
+coolest room's temperature: the chocolate room set point, a setting (default 12 C,
+PACKLINE_SET_POINT_C in packline.env). 65% or more for 3 hours in a row is a damp spell
+(THRESHOLD_SOURCE; inside dew point about 5.6 C or more at 12 C).
 Once real zone readings with temperatures arrive (POST /zones/readings), fit.py calibrates
 each zone's temperature from them; until then the set point is used. Only warm, wet fronts
 reach it. `base` points both calls at another server that
@@ -33,10 +35,23 @@ from .common import DAMP_MORE, DAMP_STEP, ESTIMATED
 # fixtures) files its rows under: the dataset's one warehouse.
 HOME = "LOC-WARE-001"
 # The chocolate room set point (the coolest room, where damp air condenses first), and the
-# humidity inside at that temperature that starts an alert (hard candy and cookies take up
-# water above about 60%). Sam's settings; setup takes the set point from packline.env.
+# humidity inside at that temperature that starts an alert. Sam's settings; setup takes the set
+# point from packline.env. The alert line is the candy storage limit of the Global Cold Chain
+# Alliance's commodity storage manual (Candy): relative humidity "should at no time be higher
+# than 65%" (https://www.gcca.org/system/files/Candy_4_0.pdf). Callebaut's storage guide allows
+# up to 70% for chocolate; the stricter candy line is used, as the room holds both.
 WAREHOUSE_TEMP_C = 12
-DEFAULT_THRESHOLD = 60
+DEFAULT_THRESHOLD = 65
+THRESHOLD_SOURCE = "the candy limit in the Global Cold Chain Alliance's storage manual, \"at no time higher than 65%\""
+# How fast outdoor air replaces the air inside, in air changes an hour: the mean measured in
+# non-residential buildings, 1.5 an hour (US EPA, Exposure Factors Handbook 2011, chapter 19,
+# from Turk et al. 1987). The inside air follows the outdoor air as one well-mixed room does
+# (ASHRAE Handbook, Fundamentals 2017, chapter 16, the tracer-gas mass balance, Eq. 16 to 17):
+# each hour it moves 1 - exp(-1.5), about 78%, of the way to the outdoor air. A short humid
+# spell outdoors is therefore less humid inside, a long one just as humid. No dehumidifier and
+# no moisture taken up by cartons is assumed, so the estimate errs on the damp side.
+AIR_CHANGES = 1.5
+AIR_SOURCE = "a published average for commercial buildings"
 # One today on every page, Fri 11 Dec, the day the stock data stops. Recorded weather (the
 # offline mock) is replayed against the contest's week from Fri 11 Dec 07:00
 # (mock/weather_mock.py). A live forecast follows the real clock, so it is moved by whole days
@@ -156,9 +171,43 @@ def inside_rh(dew_c, inside_c=WAREHOUSE_TEMP_C):
     return min(100, round(100 * _vapour(dew_c) / _vapour(inside_c)))
 
 
+def _dew(e):
+    """Dew point (C) of air with vapour pressure e hPa: the Magnus formula (_vapour) solved for t."""
+    x = math.log(e / 6.112)
+    return 243.12 * x / (17.62 - x)
+
+
+def indoors(rows, inside_c=WAREHOUSE_TEMP_C, air_changes=AIR_CHANGES):
+    """The forecast hours (oldest first) with the inside air worked out: inDewC, the dew point
+    of the air inside once outdoor air has mixed in, and inRH, its humidity at inside_c. One
+    well-mixed room refreshed air_changes times an hour: over dt hours the water in the inside air
+    moves 1 - exp(-air_changes * dt) of the way to the outdoor air's (ASHRAE Fundamentals ch. 16,
+    the tracer-gas mass balance). The first hour starts at the outdoor air; an hour without a dew
+    point keeps the last inside air."""
+    from datetime import datetime
+    out, e_in, last = [], None, None
+    for r in rows:
+        dew = r.get("dewC")
+        if dew is not None:
+            e_out = _vapour(dew)
+            if e_in is None:
+                e_in = e_out
+            else:
+                try:
+                    dt = (datetime.fromisoformat(r["time"]) - datetime.fromisoformat(last)).total_seconds() / 3600
+                except (KeyError, TypeError, ValueError):
+                    dt = 1.0
+                e_in = e_out + (e_in - e_out) * math.exp(-air_changes * max(0.0, dt))
+            last = r.get("time")
+        d = None if e_in is None else round(_dew(e_in), 2)
+        out.append(dict(r, inDewC=d, inRH=inside_rh(d, inside_c)))
+    return out
+
+
 def readings(payload, inside_c=WAREHOUSE_TEMP_C):
     """Hourly forecast JSON -> [{"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0,
-    "dewC": -1.7, "inRH": 32, "rainPct": 0}]. rh is outdoors; inRH is that air inside."""
+    "dewC": -1.7, "inDewC": -1.7, "inRH": 39, "rainPct": 0}]. rh and dewC are outdoors; inDewC
+    and inRH are the air inside once outdoor air has mixed in (indoors)."""
     rows = []
     for p in payload["properties"]["periods"]:
         rh = (p.get("relativeHumidity") or {}).get("value")
@@ -169,10 +218,9 @@ def readings(payload, inside_c=WAREHOUSE_TEMP_C):
             temp = round((temp - 32) * 5 / 9, 1)
         dew = (p.get("dewpoint") or {}).get("value")
         dew = round(dew, 1) if dew is not None else None
-        rows.append({"time": p["startTime"][:13] + ":00", "rh": int(rh), "tempC": temp,
-                     "dewC": dew, "inRH": inside_rh(dew, inside_c),
+        rows.append({"time": p["startTime"][:13] + ":00", "rh": int(rh), "tempC": temp, "dewC": dew,
                      "rainPct": (p.get("probabilityOfPrecipitation") or {}).get("value")})
-    return rows
+    return indoors(rows, inside_c)
 
 
 def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=MIN_HOURS, since=None):
@@ -254,14 +302,16 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
     """The alert rule in the words the screens show. An hour counts when its inside humidity,
     rounded to a whole percent (inside_rh), reaches the threshold, from a dew point read to
     0.1 °C: so the dew point named is the lowest such reading that counts (7.2 °C at 60%
-    and 15 °C: 59.6% inside, shown and counted as 60%; 4.4 °C at the 12 °C set point)."""
+    and 15 °C: 59.6% inside, shown and counted as 60%; 5.6 °C at 65% and the 12 °C set
+    point). The dew point is the inside air's (indoors). source: where the line comes from."""
     v = (threshold - 0.5) / 100 * _vapour(inside_c) / 6.112
     dew = math.ceil(round(10 * 243.12 * math.log(v) / (17.62 - math.log(v)), 6)) / 10
+    source = f"{threshold}% is {THRESHOLD_SOURCE}." if threshold == DEFAULT_THRESHOLD else f"{threshold}% is your setting."
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
-            "dewC": round(dew, 1), "advice": DAMP_STEP,
-            "text": (f"Cold air dries out as it warms. So each hour counts by its humidity once inside at "
-                     f"{plain.num(inside_c, 1)} °C. {threshold}% or more for {min_hours} hours is a damp spell "
-                     f"(outdoor dew point {plain.num(dew, 1)} °C or more).")}
+            "dewC": round(dew, 1), "advice": DAMP_STEP, "source": source,
+            "text": (f"Cold air dries out as it warms. Outdoor air gets in through doors and gaps and mixes with the "
+                     f"air inside, so each hour counts by the inside air's humidity at {plain.num(inside_c, 1)} °C. "
+                     f"{threshold}% or more for {min_hours} hours is a damp spell. {source}")}
 
 
 def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD, issue=False):
@@ -351,8 +401,9 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     if dew_c is None or peak is None:
         return None
     at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the {plain.num(inside_c, 1)} °C chocolate room set point"
-    return (f"How {peak}% is worked out: the forecast's outdoor dew point, {plain.num(dew_c, 1)} °C, is the water in the air; "
-            f"that air at {at} is about {peak}% humidity. A connected sensor's readings replace this estimate.")
+    return (f"How {peak}% is worked out: the forecast's outdoor dew point, up to {plain.num(dew_c, 1)} °C, is the water in the air. "
+            f"It gets in through doors and gaps, replacing the air inside about {plain.num(AIR_CHANGES, 1)} times an hour "
+            f"({AIR_SOURCE}); at {at} that inside air is about {peak}% humidity. A connected sensor's readings replace this estimate.")
 
 
 def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
@@ -360,8 +411,14 @@ def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     if dew_c is None or peak is None:
         return []
     at = f"about {plain.num(inside_c, 1)} °C measured" if fitted else f"the {plain.num(inside_c, 1)} °C set point"
-    return [f"Estimated: outdoor dew point {plain.num(dew_c, 1)} °C at {at} gives about {peak}% inside.",
-            "A connected sensor's readings replace this estimate."]
+    return [f"Estimated: outdoor dew point up to {plain.num(dew_c, 1)} °C at {at} gives about {peak}% inside.",
+            assumption_line(),
+            f"That rate is {AIR_SOURCE}, with no dehumidifier running. A connected sensor's readings replace this estimate."]
+
+
+def assumption_line():
+    """What the estimate assumes, in one plain line (the damp card's Details)."""
+    return f"Assumes outdoor air replaces the air inside {plain.num(AIR_CHANGES, 1)} times an hour."
 
 
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):

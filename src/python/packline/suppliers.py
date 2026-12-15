@@ -119,11 +119,24 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
 CALL_STANDINGS = ("Very poor", "Poor")
 
 
-CALL_RULE = ("Call first: a supplier with an overdue shipment that a short item waits on. Then the Poor "
-             "and Very poor ones that still owe POs this week, lowest on time first.")
+CALL_RULE = ("Chase today: a supplier with an overdue shipment of an item we are short of comes first, "
+             "whatever its on-time record. Then review: the Poor and Very poor ones that still owe POs this "
+             "week, lowest on time first.")
+
+# The two reasons to call, in the order called, as the Plan's card and the Suppliers table
+# head each group (call_group).
+CALL_GROUPS = {"chase": "Chase today: overdue shipments of items we are short of",
+               "review": "Review: lowest on time first"}
 
 # The same order in a few words: the Suppliers page's subtitle.
-CALL_ORDER = "Call first: overdue shipments of short items, then the lowest on time."
+CALL_ORDER = "Chase today comes first, then review."
+
+
+def call_group(s):
+    """Which of the two reasons puts a supplier on today's call list (CALL_GROUPS), or None."""
+    if not s.get("callRank"):
+        return None
+    return "chase" if s.get("chase") else "review"
 
 
 def call_why(s):
@@ -243,7 +256,7 @@ def overdue_shipments(data, asof=SNAPSHOT):
     out = defaultdict(list)
     # Each with when it is likely in, from its supplier's own record (forecast.overdue_odds):
     # the words the plan's card 1 uses for the same shipment.
-    fc = {sid: forecast.supplier_forecast(rows) for sid, rows in forecast.records(data, asof_d).items()}
+    fc = forecast.forecasts(data, asof_d)
     for s in data["supplyShipments"]:
         late = packweek.days_overdue(packweek.shipment_due(s), _g(s, "deliveredDateTime"), asof_d)
         if not late:
@@ -325,7 +338,7 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
     open_pos = owed_pos(data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
                         data["supplyShipmentLines"], asof_d, window_days, data["products"]).get(supplier_id, [])
     # How late each PO it owes is likely to be, from its own last deliveries (forecast.py).
-    f = forecast.supplier_forecast(forecast.records(data, asof_d).get(supplier_id, []))
+    f = forecast.forecasts(data, asof_d).get(supplier_id)
     for p in open_pos:
         p["forecast"] = forecast.po_forecast(p, f, asof_d)
     out = {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),

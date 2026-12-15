@@ -7,7 +7,8 @@
 /// The warehouses are every active location of type Warehouse in SCO's location data
 /// (SC_Data.Location, see Warehouses), each with its own coordinates where the data has them.
 /// Settings (globals, so Sam can change them without a deploy):
-///   ^Packline("HumidityThreshold")  default 60 (% humidity inside the warehouse)
+///   ^Packline("HumidityThreshold")  default 65 (% humidity inside the warehouse: the candy
+///                                   limit of the Global Cold Chain Alliance's storage manual)
 ///   ^Packline("SetPointC")          the chocolate room set point, C: the coolest room, where
 ///                                   damp air settles first (Settings; default from packline.env
 ///                                   PACKLINE_SET_POINT_C, kept in ^Packline("SetPointEnv"), else 12)
@@ -53,7 +54,7 @@ ClassMethod OutdoorIssue() As %Boolean
 
 ClassMethod Threshold() As %Integer
 {
-    quit +$get(^Packline("HumidityThreshold"), 60)
+    quit +$get(^Packline("HumidityThreshold"), 65)
 }
 
 /// The chocolate room set point the damp-air rule warms the forecast air to (C).
@@ -308,15 +309,15 @@ ClassMethod Rows(loc As %String = "") As %String [ Language = python ]
     if not iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
         return "[]"
     inside = float(me.InsideC())
-    # TO_CHAR takes no quoted literal, so the "T" is put in here. inRH is worked out
-    # again from the dew point, so a new warehouse temperature counts at once.
-    rows = [{"time": r[0].replace(" ", "T"), "rh": r[1],
-             "tempC": None if r[2] is None else float(r[2]),
-             "dewC": None if r[3] is None else float(r[3]),
-             "inRH": weather.inside_rh(None if r[3] is None else float(r[3]), inside), "rainPct": r[4]}
-            for r in iris.sql.exec(
+    # TO_CHAR takes no quoted literal, so the "T" is put in here. The inside air (inDewC, inRH)
+    # is worked out again from the dew points, hour after hour (weather.indoors), so a new
+    # warehouse temperature counts at once. SQL NULL reads as "".
+    def num(v):
+        return None if v in (None, "") else float(v)
+    rows = weather.indoors([{"time": r[0].replace(" ", "T"), "rh": r[1], "tempC": num(r[2]), "dewC": num(r[3]), "rainPct": r[4]}
+                            for r in iris.sql.exec(
         "SELECT TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, temperatureC, dewPointC, rainPct "
-        "FROM SC_Data.WeatherReading WHERE locationId = ? ORDER BY readingTime", loc)]
+        "FROM SC_Data.WeatherReading WHERE locationId = ? ORDER BY readingTime", loc)], inside)
     # Each hour at the chocolate room set point, or the coolest zone's calibrated temperature.
     return json.dumps(fit.apply(rows, json.loads(me.Fits(loc)), inside))
 }
@@ -332,17 +333,39 @@ ClassMethod Source(loc As %String = "") As %String [ Language = python ]
     return (src[0][0] or "") if src else ""
 }
 
-/// Humidity inside of air with this dew point, at the inside temperature for this outdoor
-/// temperature (packline.fit.warehouse_c; the cube PacklineHumidity, on SCO's WeatherReading).
-ClassMethod InsideRH(dew As %String, outdoorC As %String = "") As %String [ Language = python ]
+/// Humidity inside for one forecast hour SCO holds, as the damp-air rules count it (Rows: the
+/// outdoor air mixed into the inside air, at the inside temperature): for the cube
+/// PacklineHumidity, on SCO's WeatherReading. Read from ^Packline("InRH", loc), which FeedRows
+/// writes from Rows just before the cubes are built; worked out from Rows if it is not there.
+ClassMethod InsideRH(loc As %String, time As %String) As %String
+{
+    if '$data(^Packline("InRH", loc)) do ..KeepInside(loc, ..Rows(loc))
+    quit $get(^Packline("InRH", loc, $translate($extract(time, 1, 16), " ", "T")))
+}
+
+/// Whether one forecast hour counts as damp inside (1 or 0), at the threshold in use.
+ClassMethod Damp(loc As %String, time As %String) As %Integer
+{
+    set rh = ..InsideRH(loc, time)
+    quit (rh '= "") && (rh >= ..Threshold())
+}
+
+/// The humidity band of one forecast hour: High at the threshold or more, else Normal.
+ClassMethod Band(loc As %String, time As %String) As %String
+{
+    quit $select(..InsideRH(loc, time) = "": "", ..Damp(loc, time): "High", 1: "Normal")
+}
+
+/// Keeps each hour's inside humidity from Rows (JSON) in ^Packline("InRH", loc, hour).
+ClassMethod KeepInside(loc As %String, rows As %String) [ Language = python ]
 {
     import iris, json
-    from packline import fit, weather
-    if dew in (None, ""):
-        return ""
-    me = iris.cls("Packline.Humidity")
-    c = fit.warehouse_c(json.loads(me.Fits()), None if outdoorC in (None, "") else float(outdoorC), float(me.InsideC()))
-    return weather.inside_rh(float(dew), c)
+    g = iris.gref("^Packline")
+    g.kill(["InRH", loc])
+    g["InRH", loc] = 1
+    for r in json.loads(rows or "[]"):
+        if r.get("inRH") is not None:
+            g["InRH", loc, r["time"][:16]] = r["inRH"]
 }
 
 /// The current hour at the warehouse on the contest's calendar, so every page has one today,
@@ -420,7 +443,9 @@ ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = pyt
     me = iris.cls("Packline.Humidity")
     kpi = me._GetParameter("KPI")
     threshold = int(me.Threshold())
-    estimate = json.loads(me.Rows(loc))
+    raw = me.Rows(loc)
+    me.KeepInside(loc, raw)          # what the cube PacklineHumidity counts (InsideRH)
+    estimate = json.loads(raw)
     sensors = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
         # The readings zone sensors sent (POST /zones/readings): a storage zone's counts for its hour.

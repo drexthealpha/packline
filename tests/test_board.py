@@ -468,8 +468,9 @@ def test_chase_names_po_and_tracking_number():
 
 def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
     """Live from the weather service, or the recorded fallback: the damp line says which,
-    with the date the recording was issued, and never calls a replay "real". A live one keeps
-    Fri 11 Dec as the page's today and says the real date beside it."""
+    with the date the weather service issued it: a real forecast for the warehouse, said to be
+    shown from Fri 11 Dec, so it never passes for today's. A live one keeps Fri 11 Dec as the
+    page's today and says the real date beside it."""
     from packline import weather
     hum = weather.summary(weather.readings(weather_payload))
     texts = {}
@@ -478,11 +479,11 @@ def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
         if source == "live":
             h.update(source="nws", realDay=weather.real_day(weather.contest_shift(date(2026, 12, 14))))
         texts[source] = next(a["text"] for a in board.monday_board(data, "2026-12-11", h)["actionItems"] if a["kind"] == "damp")
-        if source != "live":
+        if source in ("nws", None):
             assert "real" not in texts[source].lower()
     assert "(live forecast, shown as Fri 11 Dec):" in texts["nws"]
     assert "(real forecast for Mon 14 Dec, shown as Fri 11 Dec):" in texts["live"]
-    assert "(forecast recorded Thu 10 Dec, replayed from Fri 11 Dec):" in texts["mock"]
+    assert "(real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec):" in texts["mock"]
     assert "(forecast):" in texts[None]
 
 
@@ -566,10 +567,12 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     assert po["forecast"] == {"chanceLate": 60, "daysLate": 1, "arrive": "2026-12-13"} and po["requestedDeliveryDate"] == "2026-12-12"
     assert board.supplier_detail(data, "SUP-0001", "2026-12-11")["forecast"]["line"].endswith("Expect its 28 open POs on time.")
     assert f["record"] == [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]
+    # Evened out with every supplier's deliveries that were as late (forecast.pool), its own 4 of
+    # 8 in today becomes 51% by Sat 12 Dec, the first day it is more likely in than not.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
-        "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11",
-        "odds": "3 days overdue: 50% likely in today, 100% by Mon 14 Dec. Counted from the 8 of the supplier's "
-                "last 20 deliveries that were 3 days late or more."}
+        "chanceLate": 100, "daysLate": 4, "arrive": "2026-12-12",
+        "odds": "3 days overdue: 51% likely by Sat 12 Dec (could be 32 to 71%), 100% by Mon 14 Dec. Counted from the 8 "
+                "of the supplier's last 20 deliveries that were 3 days late or more, and all suppliers' deliveries that late."}
     # Later than any of its last 20: not counted on, and no day given.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 10, "arrive": None,

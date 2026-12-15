@@ -44,8 +44,10 @@ export type PlanCard = {
   brief?: string[]
   /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late
    * (forecast.overdue_odds): a small table under Details; came/of count those deliveries. */
-  oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; came: number; of: number }[] }[]
-  lines: { supplierId: string; name?: string; text: string }[]
+  oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; /** The range it could be in (10% to 90% points), none when sure. */ low?: number | null; high?: number | null; came: number; of: number }[] }[]
+  lines: { supplierId: string; name?: string; text: string; /** The reason it is called for (board.CALL_GROUPS key). */ group?: "chase" | "review" | null }[]
+  /** The supplier card's group headings (board.CALL_GROUPS). */
+  groups?: { chase: string; review: string }
   chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
   /** The supplier card's calls, in call order: member is the index of its "Call" line. */
   calls?: { supplierId: string; name: string; member: number; nextStep: string; shipment?: string }[]
@@ -55,6 +57,9 @@ export type PlanCard = {
   /** A card for something still ahead (the damp spell): its first day. Until then the card
    * cannot be ticked Done, like an alert that is pending, not firing yet. */
   startsOn?: string
+  /** A damp spell's first hour and the hour it is over (the card's precaution note). */
+  startsAt?: string
+  endsAt?: string
 }
 
 /** OTIF for the PO lines due in one week (week 0: the 7 days before today). */
@@ -79,6 +84,8 @@ export type Supplier = {
   /** Why Sam calls it today (board.CALL_RULE), or null; callRank: its place on the plan's call list. */
   callWhy?: string | null
   callRank?: number | null
+  /** Which reason puts it on the call list: "chase" (an overdue shipment of a short item) or "review" (lowest on time). */
+  callGroup?: "chase" | "review" | null
   /** OTIF by PO line (scorecard.otif): PO lines due before today, those that came on time in
    * full, and the misses (late; not in full by today). The standing comes from otifPct. */
   linesDue: number | null
@@ -204,7 +211,7 @@ export type OutdoorHigh = {
   issue?: boolean
   spells?: { start: string; end: string; hours: number; peak: number; insidePeak: number | null; issue?: string | null }[]
 }
-export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string; /** What to do, worded once on the server for every screen. */ advice?: string }
+export type DampRule = { threshold: number; insideC: number; minHours: number; dewC: number; text: string; /** What to do, worded once on the server for every screen. */ advice?: string; /** Where the alert line comes from (a published storage limit, or "your setting"). */ source?: string }
 export type Kpi = { name: string; label?: string; value?: number; raw?: number; base?: number; watching?: number; warning?: number; valueType?: string; error?: string }
 export type AlertState = { state: "Normal" | "Pending" | "Alerting" | "Recovering" | "NoData"; [k: string]: unknown }
 
@@ -245,6 +252,8 @@ export type Board = {
   callRule?: string
   /** The call order in a few words (board.CALL_ORDER): the Suppliers page's subtitle. */
   callOrder?: string
+  /** The headings of the two call groups, in the order called (board.CALL_GROUPS). */
+  callGroups?: { chase: string; review: string }
   /** The inventory sites by name (SC_Data.Location): the data has no bins or lot numbers. */
   sites?: Record<string, string>
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }

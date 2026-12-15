@@ -112,16 +112,17 @@ ClassMethod Done(uid As %String, note As %String = "") As %Status
     quit ##class(Packline.SCO).CloseIssue(uid, $extract(note, 1, 500))
 }
 
-/// The damp-air card before its day: the issue cannot close yet (SCO's KPI would raise it
-/// again while the damp spell is still ahead), so Sam's "Ready" is kept as the issue's note in
-/// SCO instead: who, when, and that the dock and stock are prepared. The issue stays open.
+/// The damp-air card before its day: Sam marks the precautions taken (dock doors shut, soft
+/// stock covered). The issue stays open while the damp spell is ahead (SCO's KPI would raise it
+/// again), so this is kept as the issue's note in SCO: who, when and what. SCO closes the issue
+/// by itself once the spell has passed.
 ClassMethod Ready(uid As %String) As %Status
 {
     &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
     quit:SQLCODE $$$ERROR($$$GeneralError, "no Packline issue "_uid)
     quit:status="closed" $$$OK
     set when = $zdatetime($ztimestamp, 3, 1)
-    quit ##class(Packline.SCO).UpdateIssue(uid, {"resolutionNote":("Ready: dock doors to stay shut and soft stock covered, noted by "_$username_" at "_when_" UTC.")})
+    quit ##class(Packline.SCO).UpdateIssue(uid, {"resolutionNote":("Precautions taken: dock doors to stay shut and soft stock covered, noted by "_$username_" at "_when_" UTC.")})
 }
 
 ClassMethod Undo(uid As %String) As %Status

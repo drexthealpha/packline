@@ -64,10 +64,14 @@ export default function SuppliersPage() {
   // Calls are for today, not in a preview.
   const preview = useAsOf()
   const toCall = preview ? undefined : b?.suppliers.filter((s) => s.callRank && !s.called).sort((a, c) => a.callRank! - c.callRank!)[0]
-  // The table in the same order as the call list: those to call today by their place on it,
-  // then the rest, lowest on time first. A column header click sorts it another way.
+  // The table in the same order as the call list: those still to call today by their place on
+  // it, under their reason's heading, then the rest, lowest on time first. A column header
+  // click sorts it another way.
   const ordered = React.useMemo(
-    () => (b?.suppliers ?? []).slice().sort((a, c) => (a.callRank ?? 99) - (c.callRank ?? 99) || (a.otifPct ?? 101) - (c.otifPct ?? 101)),
+    () => {
+      const rank = (s: Supplier) => (s.callRank && !s.called ? s.callRank : 99)
+      return (b?.suppliers ?? []).slice().sort((a, c) => rank(a) - rank(c) || (a.otifPct ?? 101) - (c.otifPct ?? 101))
+    },
     [b?.suppliers],
   )
 
@@ -83,7 +87,7 @@ export default function SuppliersPage() {
             <span className="font-medium">{row.original.name}</span>
             {row.original.callWhy && !row.original.called && (
               <span className="text-warning flex w-full items-start gap-1 text-sm" data-call-why data-user-content>
-                <PhoneOutgoing className="mt-0.5 size-4 shrink-0" aria-hidden /> Call today: {row.original.callWhy}
+                <PhoneOutgoing className="mt-0.5 size-4 shrink-0" aria-hidden /> {row.original.callGroup === "chase" ? "Chase today" : "Review"}: {row.original.callWhy}
               </span>
             )}
             {!row.original.called && !!row.original.answered && (
@@ -185,7 +189,7 @@ export default function SuppliersPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <PageHeader icon={Truck} title="Suppliers" description={b?.callOrder ?? "Call first: overdue shipments of short items, then the lowest on time."} />
+      <PageHeader icon={Truck} title="Suppliers" description={b?.callOrder ?? "Chase today comes first, then review."} />
       {toCall && (
         <NextStep
           icon={PhoneOutgoing}
@@ -239,6 +243,9 @@ export default function SuppliersPage() {
                 initialHidden={["lateDeliveries", "avgDaysLate"]}
                 columnFilters={standing === "all" ? [] : [{ id: "standing", value: standing }]}
                 onRowClick={(s) => navigate(`/suppliers/${s.supplierId}`)}
+                // A heading over each reason on the call list, so the order explains itself:
+                // chase today (an overdue shipment of a short item) before review (lowest on time).
+                groupOf={(s) => (s.callGroup && !s.called ? b.callGroups?.[s.callGroup] : b.suppliers.some((x) => x.callGroup && !x.called) ? "The rest: lowest on time first" : undefined)}
                 rowLabel={(s) => `${s.name}, open the details`}
                 emptyText="No supplier matches."
                 toolbar={

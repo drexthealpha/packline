@@ -35,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { TERMS, count, day, money0, pct, shipRef, units } from "@/lib/format"
+import { TERMS, count, day, hour, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
@@ -89,7 +89,7 @@ function useDone(b: Board | undefined, reload: () => void) {
     setBusy(c.headline)
     try {
       for (const a of items(c)) for (const uid of a.uids ?? (a.uid ? [a.uid] : [])) await readyIssue(uid)
-      toast.success("Noted in SCO: ready", { description: "The card stays on the plan until the damp air starts." })
+      toast.success("Noted in SCO: precautions taken", { description: "The card clears by itself once the damp air has passed." })
       reload()
     } catch (e) {
       toast.error("SCO did not take the note", { description: (e as Error).message })
@@ -253,6 +253,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                       <tr className="border-b">
                         <th scope="col" className="py-1 pr-4 text-left font-medium">By</th>
                         <th scope="col" className="py-1 pr-4 text-right font-medium">Chance</th>
+                        <th scope="col" className="py-1 pr-4 text-right font-medium">Could be</th>
                         <th scope="col" className="py-1 text-right font-medium">Of those {t.rows[0]?.of}, in</th>
                       </tr>
                     </thead>
@@ -261,6 +262,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                         <tr key={r.day} className="border-b last:border-0">
                           <td className="py-1 pr-4">{r.day === asof?.slice(0, 10) ? "Today" : day(r.day)}</td>
                           <td className="py-1 pr-4 text-right">{r.pct}%</td>
+                          <td className="py-1 pr-4 text-right">{r.low != null && r.high != null ? `${r.low} to ${r.high}%` : r.pct >= 100 ? "sure" : "n/a"}</td>
                           <td className="py-1 text-right">{r.came}</td>
                         </tr>
                       ))}
@@ -270,12 +272,18 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
               ))}
               {card.lines.length > 0 && (
                 <ul className="grid gap-1" aria-label="Suppliers to call, in order">
-                  {card.lines.map((l) => (
-                    <li key={l.supplierId}>
-                      <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
-                        {l.text}
-                      </Link>
-                    </li>
+                  {card.lines.map((l, i) => (
+                    <React.Fragment key={l.supplierId}>
+                      {/* The reason heads its run, as on Suppliers: chase today, then review. */}
+                      {l.group && card.groups && l.group !== card.lines[i - 1]?.group && (
+                        <li className="text-foreground mt-1 font-medium" data-call-group={l.group}>{card.groups[l.group]}</li>
+                      )}
+                      <li>
+                        <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
+                          {l.text}
+                        </Link>
+                      </li>
+                    </React.Fragment>
                   ))}
                 </ul>
               )}
@@ -319,20 +327,20 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
         </Button>
         {!preview && (
           later ? (
-            // Done waits for the day: closed now, SCO's KPI would raise the issue again, as the
-            // damp air is still ahead. What Sam can do now is say the precaution is in hand.
+            // Damp air still ahead: what Sam does now is take the precautions and say so; the
+            // card (its SCO issue) clears by itself once the damp air has passed.
             <span className="grid gap-1" data-later>
-              {note?.startsWith("Ready:") ? (
+              {note?.startsWith("Precautions taken") || note?.startsWith("Ready:") ? (
                 <Badge variant="secondary" data-status data-ready className="w-fit">
-                  <Check aria-hidden /> Ready: noted in SCO
+                  <Check aria-hidden /> Precautions taken: noted in SCO
                 </Badge>
               ) : (
-                <Button variant="outline" size="sm" className="w-fit" onClick={onReady} disabled={busy || offline} title="Keeps the card, and notes in SCO that the dock and stock are prepared">
-                  {busy ? <Spinner /> : <Check />} Ready: tell SCO
+                <Button variant="outline" size="sm" className="w-fit" onClick={onReady} disabled={busy || offline} title="Notes in SCO that the dock doors are shut and soft stock is covered">
+                  {busy ? <Spinner /> : <Check />} Precautions taken
                 </Button>
               )}
               <span className="text-muted-foreground text-sm" data-later-why>
-                Done opens {day(card.startsOn)}, when the damp air starts. Closed now, SCO would raise it again.
+                {card.startsAt ? `Do it before ${hour(card.startsAt)}. ` : ""}This card clears by itself once the damp air has passed{card.endsAt ? `, ${hour(card.endsAt)}` : ""}.
               </span>
             </span>
           ) : (

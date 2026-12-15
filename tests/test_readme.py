@@ -248,7 +248,7 @@ def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
 
 def test_walk_step_1_numbers_are_the_boards(data):
     """Step 2 of the walk: the Short on the shelf row it quotes is the board's on the contest
-    data, and the Cocoa Ridge chance it quotes is that arrival's, with its count and "rough"
+    data, and the Cocoa Ridge chance it quotes is that arrival's, with the range it could be in
     (card 3's Details, under More about this)."""
     from packline import board, plain
     b = board.monday_board(data, "2026-12-11")
@@ -256,11 +256,11 @@ def test_walk_step_1_numbers_are_the_boards(data):
     r = b["week"]["short"][0]
     assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
-    assert f'the overdue Cocoa Ridge shipment counts as "{cocoa["oddsShort"]}"' in text
-    assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)'
-    assert cocoa["oddsRows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
-    # "What the figures mean" says the same counts in words.
-    assert 'for "40% likely by Sat 12 Dec", 5 of its last 20 ran this late, and 2 of those had come by then' in text
+    assert f'the overdue Cocoa Ridge shipment alone is "{cocoa["oddsShort"]}"' in text
+    assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec (could be 40 to 84%)'
+    assert cocoa["oddsRows"][1] == {"day": "2026-12-12", "pct": 35, "low": 15, "high": 59, "came": 2, "of": 5}
+    # "What the figures mean" names the method and its held-out scores (tests/test_forecast.py).
+    assert "empirical Bayes" in text and "0.264 to 0.173" in text and "0.056 unchanged" in text
     assert f'"{r["when"]}"' in text
 
 
@@ -341,11 +341,12 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['value']} {damp['figure']['label']}"
     assert face.startswith("about ") and face.endswith("estimated at 12 °C set point")
-    assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; forecast recorded Thu 10 Dec, replayed from Fri 11 Dec.")
-               for d in damp["details"])
-    # Details open with how the estimate is worked out, and that a sensor replaces it.
-    method = "outdoor dew point 11.1 °C at the 12 °C set point gives about 94% inside"
-    assert damp["brief"] == [f"Estimated: {method}.", "A connected sensor's readings replace this estimate."]
+    assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; real National Weather Service forecast issued "
+                          "Thu 10 Dec, shown from Fri 11 Dec.") for d in damp["details"])
+    # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
+    method = "outdoor dew point up to 11.1 °C at the 12 °C set point gives about 94% inside"
+    assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
+    assert any("A connected sensor's readings replace this estimate." in d for d in damp["details"])
     assert f'Card 2 reads "{face}"; Details say how: "{method}"' in re.sub(r"\s*\n\s*", " ", README)
 
 

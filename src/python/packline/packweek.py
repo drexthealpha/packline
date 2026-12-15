@@ -298,7 +298,7 @@ def week_check(data, asof, days=7, poor=(), window=lots.SHIP_WINDOW_DAYS):
         if gap > 0:
             if sources is None:
                 sources = part_sources(data)
-                forecasts = {sid: forecast.supplier_forecast(r) for sid, r in forecast.records(data, asof_d).items()}
+                forecasts = forecast.forecasts(data, asof_d)
                 alts = {_get(b, "itemId") for b in data["BOM"]
                         if str(_get(b, "isAlternate") or "0").strip() in ("1", "YES", "Yes", "true")}
                 stock = {a: lots.available(data["productInventory"], a, asof, window) for a in alts}

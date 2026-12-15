@@ -73,7 +73,7 @@ export default function WeatherPage() {
   const preview = useAsOf()
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
-  const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 60
+  const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 65
   const rule = h?.rule ?? board.data?.humidity?.rule
   const damp = issues.data?.issues.filter((i) => i.kind === "damp") ?? []
   const openDamp = damp.filter((i) => i.status !== "closed")
@@ -174,6 +174,8 @@ export default function WeatherPage() {
           )}
           {/* How the estimate is worked out, in one line, in view: it is a model, not a reading. */}
           {h?.method && spells.length > 0 && <p className="text-muted-foreground mt-3 max-w-[75ch]" data-user-content data-method>{h.method}</p>}
+          {/* Where the alert line comes from, in view: a published storage limit, not a guess. */}
+          {rule?.source && <p className="text-muted-foreground mt-2 max-w-[65ch] max-sm:hidden" data-user-content data-rule-source>Why {threshold}%: {rule.source.replace(/^\d+% is /, "")}</p>}
           {/* Why these hours and not the other humid ones: the words, folded under the table. */}
           <details className="text-muted-foreground mt-2" data-damp-why>
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Why these hours</summary>
@@ -281,16 +283,19 @@ export default function WeatherPage() {
               {/* One "now": live or recorded, in one short line; the clock the times are in under Details. */}
               {h && (
                 <>
-                  <p className="text-muted-foreground mt-1">
-                    {h.source === "mock" ? "Recorded forecast, not live." : "Live forecast."} Now: {hour(h.now)}.
+                  <p className="text-muted-foreground mt-1" data-forecast-what>
+                    {h.source === "mock"
+                      ? `A real National Weather Service forecast, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, shown as this week.`
+                      : "Live forecast."}{" "}
+                    Now: {hour(h.now)}.
                   </p>
                   <details className="text-muted-foreground">
                     <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
                     <p data-forecast-line>
                       {h.source === "mock"
-                        ? `Forecast: recorded${h.issuedAt ? ` on ${day(h.issuedAt.slice(0, 10))}` : ""} and replayed as the contest's week; now is ${hour(h.now)}. Not live.`
+                        ? `Forecast: issued${h.issuedAt ? ` ${day(h.issuedAt.slice(0, 10))}` : ""} for the warehouse's grid point and shown as the contest's week; now is ${hour(h.now)}. Not live.`
                         : `Forecast: ${forecastFrom(h)}${h.fetchedAt ? `, fetched at ${clock(h.fetchedAt)}` : ""}; now is ${hour(h.now)}.`}{" "}
-                      Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
+                      {h.source === "mock" ? "Live, in Settings, uses today's forecast. " : ""}Times are warehouse time ({WAREHOUSE_ZONE}). Stock and orders are the contest's Fri 11 Dec.
                     </p>
                   </details>
                 </>

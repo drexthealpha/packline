@@ -1,7 +1,7 @@
 {
   "name": "WarehouseHumidityHigh",
   "label": "Damp-air spells open",
-  "description": "Damp spells inside: 3 hours at 60% or more, by sensor reading, else forecast air at the chocolate room set point, 12 C",
+  "description": "Damp spells: 3 hours at 65% or more inside, by sensor, else forecast air mixed in, at the chocolate room set point, 12 C",
   "type": "DeepSee",
   "baseObject": "InsideHumidity",
   "status": "Active",

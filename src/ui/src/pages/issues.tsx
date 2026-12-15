@@ -161,8 +161,7 @@ function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) 
   )
 }
 
-function IssueTable({ issues, onChange, readOnly }: { issues: Row[]; onChange: () => void; readOnly: boolean }) {
-  const [kind, setKind] = React.useState("all")
+function IssueTable({ issues, onChange, readOnly, kind, setKind }: { issues: Row[]; onChange: () => void; readOnly: boolean; kind: string; setKind: (k: string) => void }) {
   const columns = React.useMemo<ColumnDef<Row, unknown>[]>(
     () => [
       { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ getValue }) => <SeverityBadge severity={getValue() as number} /> },
@@ -346,6 +345,9 @@ export default function IssuesPage() {
   // For a Monday glance: this week's lots (1-7 days) and every other issue first; the later
   // expiry weeks are folded behind one button, so all of them stay one press away.
   const [later, setLater] = React.useState(false)
+  // Opens on the open issues, most urgent first; every issue, closed ones too, is one press away.
+  const [kind, setKind] = React.useState("open")
+  const openN = all.filter((i) => i.status !== "closed").length
   const folded = rows.filter((r) => r.week && r.week !== "1-7")
   const shown = later ? rows : rows.filter((r) => !folded.includes(r))
   const foldedIssues = folded.reduce((t, r) => t + (r.lots?.length ?? 1), 0)
@@ -369,18 +371,26 @@ export default function IssuesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{res.data.count}</span> {res.data.count === 1 ? "issue" : "issues"}
+              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{openN}</span> open {openN === 1 ? "issue" : "issues"}, most urgent first
             </CardTitle>
-            <CardDescription>
-              <span data-user-content>{all.filter((i) => i.status !== "closed").length}</span> open, in <span data-user-content>{rows.length}</span> rows.{" "}
+            <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span data-lot-why>
                 SCO raises one per lot (<span data-user-content>{all.filter((i) => i.kind === "kpi" || i.kind === "packFirst").length}</span>)
+                <span className="max-sm:hidden">, grouped here by expiry week</span>.
               </span>
-              <span className="max-sm:hidden">, grouped here by expiry week</span>.
+              {kind === "open" ? (
+                <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("all")} data-show-all>
+                  Show all {res.data.count}, closed too
+                </Button>
+              ) : (
+                <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("open")} data-show-open>
+                  Show the open ones only
+                </Button>
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            {all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={shown} onChange={changed} readOnly={offline || !!preview} />}
+            {all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={shown} onChange={changed} readOnly={offline || !!preview} kind={kind} setKind={setKind} />}
             {folded.length > 0 && (
               <div>
                 <Button variant="outline" size="sm" onClick={() => setLater((v) => !v)} aria-expanded={later} data-later-weeks>

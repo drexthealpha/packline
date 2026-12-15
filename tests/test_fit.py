@@ -71,15 +71,15 @@ def test_the_set_point_says_where_12_comes_from():
 
 
 def test_hours_ahead_use_the_set_point_and_a_calibration_moves_them():
-    """At the 12 °C set point the recorded Tuesday spell is 30 hours, peak 94%; at 15 °C the
-    same air is damp for 20 hours, peak 78%: the set point is what the figure rests on."""
+    """At the 12 °C set point the recorded Tuesday spell is 25 hours, peak 94%; at 15 °C the
+    same air is damp for 17 hours, peak 78%: the set point is what the figure rests on."""
     payload = json.load(open(RECORDED))
     rows = weather.to_contest(weather.readings(payload), 1)
     at_set_point = weather.spells_ahead(fit.apply(rows, {}, 12), now=weather.CONTEST_NOW)
     assert [(s["start"], s["end"], s["hours"], s["peak"], s["inC"]) for s in at_set_point] == [
-        ("2026-12-15T00:00", "2026-12-16T05:00", 30, 94, 12)]
+        ("2026-12-15T03:00", "2026-12-16T03:00", 25, 94, 12)]
     warmer = weather.spells_ahead(fit.apply(rows, {}, 15), now=weather.CONTEST_NOW)
-    assert [(s["hours"], s["peak"]) for s in warmer] == [(20, 78)]
+    assert [(s["hours"], s["peak"]) for s in warmer] == [(17, 78)]
 
 
 def test_a_spell_ends_at_the_same_hour_on_the_card_the_description_and_the_issue():
