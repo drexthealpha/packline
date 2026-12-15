@@ -4,6 +4,37 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+WALK = "## Try it: Sam's morning in 8 steps"
+
+
+def _story():
+    return README.split("## Sam's Monday morning", 1)[1].split("\n## ", 1)[0]
+
+
+def test_readme_opens_with_sams_morning_then_how_it_works():
+    """The README tells Sam's morning before any command: the story, then how it works (4 to 6
+    lines and the picture), then the install."""
+    order = [README.index(h) for h in ("## Sam's Monday morning", "## How it works", "## Install", WALK)]
+    assert order == sorted(order)
+    how = README.split("## How it works", 1)[1].split("\n## ", 1)[0]
+    assert "docs/architecture.png" in how and 4 <= len([l for l in how.splitlines() if l.startswith("- ")]) <= 6
+    assert "curl -" not in README.split(WALK, 1)[0]
+
+
+def test_story_tasks_are_the_plans_cards():
+    """The story's five tasks are the Plan's cards in order: each starts with the card's number
+    and the words on its face (the damp card's estimate said so)."""
+    cards = _routes()["board"]["cards"]
+    tasks = re.findall(r"^\d\. \*\*([^*]+)\*\*", _story(), re.M)
+    assert len(tasks) == len(cards) == 5
+    for t, c in zip(tasks, cards):
+        value, label = c["figure"]["value"], c["figure"]["label"]
+        assert t.lower().startswith(value.lower()), (t, value)
+        assert label.split(",")[0].split(" estimated")[0] in t, (t, label)
+    damp = next(t for t, c in zip(re.findall(r"^\d\. (.*)$", _story(), re.M), cards) if c["kind"] == "damp")
+    assert "(an estimate)" in damp
+    late = next(c for c in cards if c["kind"] == "late")
+    assert "the other 31 wait on Candy Canes" in _story() and late["nextStep"] == "Ship the 51 ready orders first."
 
 
 def test_tldr_first_and_short():
@@ -30,7 +61,7 @@ def test_no_test_count_to_drift():
 def test_walk_says_how_to_get_its_weather_figures():
     """The walk's figures come from a plain ./setup.sh (the recorded forecast is the default),
     and it says what --live changes. The setup default is the recorded forecast too."""
-    walk = README.split("## Try it in 5 minutes (reviewer steps)", 1)[1].split("\n1. ", 1)[0]
+    walk = README.split(WALK, 1)[1].split("\n1. ", 1)[0]
     assert "plain `./setup.sh`" in walk and "--live" in walk
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEATHER_MODE=recorded" in setup and "--live) WEATHER_MODE=live" in setup
@@ -179,16 +210,16 @@ def test_every_card_reference_is_what_the_plan_shows():
                 bad.append(f"{where}: not all High")
         if not checks:
             bad.append(f"{where}: nothing to check it against (quote the card, or name its kind in brackets)")
-    assert seen >= 5 and not bad, "\n".join(bad)
+    assert seen >= 4 and not bad, "\n".join(bad)
 
 
 def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
-    """The README defines the expiry figures once, before the walk, in the words the mark-down
-    card's Details use, and the dashboard step repeats the same numbers at one decimal."""
+    """The README defines the expiry figures once, under "What the figures mean", in the words the
+    mark-down card's Details use, and the dashboard step repeats the same numbers at one decimal."""
     routes = _routes()
     card = next(c for c in routes["board"]["cards"] if c["kind"] == "expiring")
     tiles = {t["name"]: t["value"] for t in routes["bi"]["tiles"]}
-    words = README.split("## Words used on the pages", 1)[1].split("## Try it", 1)[0]
+    words = README.split("## What the figures mean", 1)[1].split("\n## ", 1)[0]
     words = re.sub(r"\s*\n\s*", " ", words).replace("**", "")
     expired = int(routes["board"]["expiring"]["unitsExpired"])
     want = (f"expired: {expired:,} units, to pull; expire within 21 days: {tiles['UnitsLate']:,.0f} units "
@@ -202,20 +233,24 @@ def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
     # One precision: the KPI answer's value is the share to one decimal, as the pages show it.
     k = next(k for k in routes["kpis"]["kpis"] if k["name"] == "StockExpiringRate")
     assert k["value"] == tiles["PctExpiring"] == 52.6 and k["scoValue"] == 53
-    assert "53%" not in README and "Short on the shelf" in words
+    assert "53%" not in README and "Short on the shelf" in README.split(WALK, 1)[1]
 
 
 def test_walk_step_1_numbers_are_the_boards(data):
-    """Step 1 of the walk: the Short on the shelf row it quotes is the board's on the contest
-    data, and the Cocoa Ridge chance it quotes is that arrival's (card 3's Details)."""
+    """Step 2 of the walk: the Short on the shelf row it quotes is the board's on the contest
+    data, and the Cocoa Ridge chance it quotes is that arrival's, with its count and "rough"
+    (card 3's Details, under More about this)."""
     from packline import board, plain
     b = board.monday_board(data, "2026-12-11")
     text = re.sub(r"\s*\n\s*", " ", README)
     r = b["week"]["short"][0]
     assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
-    assert f'counting the overdue Cocoa Ridge shipment as "{cocoa["chance"]}% likely by Sat 12 Dec"' in text
+    assert f'the overdue Cocoa Ridge shipment counts as "{cocoa["oddsShort"]}"' in text
+    assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Sat 12 Dec (rough: 2 of 5 past late deliveries)'
     assert cocoa["oddsRows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
+    # "What the figures mean" says the same counts in words.
+    assert 'for "40% likely by Sat 12 Dec", 5 of its last 20 ran this late, and 2 of those had come by then' in text
     assert f'"{r["when"]}"' in text
 
 
@@ -303,9 +338,11 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
 
 def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
     """Sam switches the forecast in Settings; the setup flag appears only in the reviewer
-    section and the setup notes. With no damp spell the Plan says so (weather.no_damp_note)."""
-    head = README.split("## Try it in 5 minutes", 1)[0]
-    assert "--live" not in head and "Settings" in head and "No damp air forecast for the next 7 days" in head
+    steps and the setup notes, never in the story or "What data is real". With no damp spell the Plan says so (weather.no_damp_note)."""
+    head = README.split(WALK, 1)[0]
+    real = README.split("## What data is real", 1)[1].split("\n## ", 1)[0]
+    assert "--live" not in head and "--live" not in real
+    assert "Settings" in real and "No damp air forecast for the next 7 days" in real
     sheet = open(os.path.join(ROOT, "src", "ui", "src", "components", "settings-sheet.tsx")).read()
     assert "Live (updated every hour)" in sheet and "Recorded 10 Dec forecast (for the demo)" in sheet
 
