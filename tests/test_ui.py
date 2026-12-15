@@ -217,7 +217,7 @@ def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
 
 # Words a warehouse manager should never meet on a page: command-line flags, setup commands,
 # HTTP verbs, "API", and camelCase field names (removalDate, warehouseTempC).
-DEV_WORDS = re.compile(r"(?<![\w/-])--[a-z]|\./setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b")
+DEV_WORDS = re.compile(r"(?<![\w/-])--[a-z]|\b[Ss]et ?point\b|\./setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b")
 # The API's own notes for developers, never shown on a page: the KPI answer's note, the lot
 # answer's date glossary, and the raw error texts behind the plain one ("said").
 API_NOTES = {"valueIs", "dates"}

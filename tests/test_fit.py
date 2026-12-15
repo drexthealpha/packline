@@ -60,12 +60,12 @@ def test_readings_a_sensor_sent_calibrate_their_zone():
     lines = fit.lines(fits, 12)
     assert lines[0].startswith("Inside temperature calibrated on your sensor readings")
     assert lines[1].startswith("Chocolate room ") and "held-back hours; fitted on 18." in lines[1]
-    assert weather.setting_line(12, True) == "A zone without its own readings uses the 12 °C chocolate room set point."
+    assert weather.setting_line(12, True) == "A zone without its own readings uses the chocolate room's 12 °C."
 
 
 def test_the_set_point_says_where_12_comes_from():
     """12 °C is the cool end of the 12-18 °C chocolate storage range; another value says the range."""
-    assert weather.setting_line(12) == ("Inside temperature: the chocolate room set point, 12 °C, the cool end of the "
+    assert weather.setting_line(12) == ("Inside temperature: the chocolate room's 12 °C, the cool end of the "
                                         "12–18 °C chocolate storage range. Change it under Settings.")
     assert "chocolate storage guides give 12–18 °C" in weather.setting_line(15)
 
@@ -117,7 +117,7 @@ def test_every_place_names_the_set_point():
     # damp-air issue at all; with this one it raises one per spell.
     assert len(kpi) <= 120
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
-    assert f"chocolate room set point, {sp} °C" in readme and "placeholder" not in readme
+    assert f"the chocolate room's {sp} °C" in readme and "placeholder" not in readme and "set point" not in readme
     env = open(os.path.join(ROOT, "packline.env")).read()
     assert f"PACKLINE_SET_POINT_C={sp}" in env
 

@@ -42,25 +42,27 @@ export default function ItPage() {
                       <Badge variant={g.type === "error" ? "destructive" : "secondary"} data-status>
                         {g.type === "error" ? <TriangleAlert aria-hidden /> : <Gauge aria-hidden />} {g.count}x {g.type}
                       </Badge>{" "}
-                      <span className="font-medium">{g.component}</span>
-                    </span>
-                    <span>{g.said}</span>
-                    <span className="text-muted-foreground text-sm">
-                      {g.code ? `Code ${g.code}. ` : ""}
-                      {g.label}
+                      {g.said}
                     </span>
                     <span className="text-muted-foreground text-sm">
                       First logged {logged(g.first)}, last {logged(g.last)}.
                     </span>
+                    {/* The log's own words (part, code, message) are for IT: folded, so the page reads plainly. */}
+                    <details className="text-muted-foreground text-sm" data-log-text>
+                      <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Log text</summary>
+                      <span className="block">{g.component}</span>
+                      <span className="block">
+                        {g.code ? `Code ${g.code}. ` : ""}
+                        {g.label}
+                      </span>
+                    </details>
                   </li>
                 ))}
               </ul>
             )}
-            {e.production && (
-              <p className="text-muted-foreground text-sm" data-user-content>
-                Production: {e.production}. Times are when the log kept them.
-              </p>
-            )}
+            <p className="text-muted-foreground text-sm" data-user-content>
+              Times are when the log kept them.{e.production ? ` Production: ${e.production}.` : ""}
+            </p>
           </CardContent>
         </Card>
       )}

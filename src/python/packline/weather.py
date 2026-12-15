@@ -309,9 +309,9 @@ def rule(threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C, min_hours=MIN_H
     source = f"{threshold}% is {THRESHOLD_SOURCE}." if threshold == DEFAULT_THRESHOLD else f"{threshold}% is your setting."
     return {"threshold": threshold, "insideC": inside_c, "minHours": min_hours,
             "dewC": round(dew, 1), "advice": DAMP_STEP, "source": source,
-            "text": (f"Cold air dries out as it warms. Outdoor air gets in through doors and gaps and mixes with the "
-                     f"air inside, so each hour counts by the inside air's humidity at {plain.num(inside_c, 1)} °C. "
-                     f"{threshold}% or more for {min_hours} hours is a damp spell. {source}")}
+            # Short: the page shows the source of the threshold on its own line ("Why 65%").
+            "text": (f"Outdoor air gets in through doors and gaps. Each hour counts by its humidity once it is at "
+                     f"{plain.num(inside_c, 1)} °C inside. {threshold}% or more for {min_hours} hours is a damp spell.")}
 
 
 def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHOLD, issue=False):
@@ -364,8 +364,8 @@ def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     """The temperature the rule assumes, and that it is a setting (Details). Once real zone
     readings calibrate a zone (fit.py), the set point is only what the other zones keep."""
     if fitted:
-        return f"A zone without its own readings uses the {plain.num(inside_c, 1)} °C chocolate room set point."
-    return f"Inside temperature: the chocolate room set point, {plain.num(inside_c, 1)} °C, {set_point_source(inside_c)}. Change it under Settings."
+        return f"A zone without its own readings uses the chocolate room's {plain.num(inside_c, 1)} °C."
+    return f"Inside temperature: the chocolate room's {plain.num(inside_c, 1)} °C, {set_point_source(inside_c)}. Change it under Settings."
 
 
 # Where the 12 °C default comes from: chocolate storage guidance gives 12 to 18 °C (Callebaut's
@@ -400,18 +400,17 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     (inside_rh: Magnus formula, WMO constants)."""
     if dew_c is None or peak is None:
         return None
-    at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the {plain.num(inside_c, 1)} °C chocolate room set point"
-    return (f"How {peak}% is worked out: the forecast's outdoor dew point, up to {plain.num(dew_c, 1)} °C, is the water in the air. "
-            f"It gets in through doors and gaps, replacing the air inside about {plain.num(AIR_CHANGES, 1)} times an hour "
-            f"({AIR_SOURCE}); at {at} that inside air is about {peak}% humidity. A reading from your handheld meter or a sensor replaces this estimate.")
+    at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
+    return (f"How {peak}% is worked out: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) gets in through doors and gaps; "
+            f"at {at} it is about {peak}% humidity. A meter or sensor reading replaces this estimate.")
 
 
 def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     """method_line in two short sentences, for what the damp card's Details opens with."""
     if dew_c is None or peak is None:
         return []
-    at = f"about {plain.num(inside_c, 1)} °C measured" if fitted else f"the {plain.num(inside_c, 1)} °C set point"
-    return [f"Estimated: outdoor dew point up to {plain.num(dew_c, 1)} °C at {at} gives about {peak}% inside.",
+    at = f"about {plain.num(inside_c, 1)} °C, as measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
+    return [f"Estimated: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) reaches about {peak}% at {at}.",
             assumption_line(),
             f"That rate is {AIR_SOURCE}, with no dehumidifier running. A reading from your handheld meter or a sensor replaces this estimate."]
 
@@ -424,7 +423,7 @@ def assumption_line():
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     """How a modelled inside humidity is labelled wherever it is shown: from the forecast, at
     the set point (or at the temperature real readings calibrated)."""
-    at = f"at about {plain.num(inside_c, 1)} °C (calibrated)" if fitted else f"at the {plain.num(inside_c, 1)} °C set point"
+    at = f"at about {plain.num(inside_c, 1)} °C (calibrated)" if fitted else f"at the chocolate room's {plain.num(inside_c, 1)} °C"
     return f"{ESTIMATED} {at}"
 
 

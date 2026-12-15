@@ -337,8 +337,9 @@ def card_figure(card, ctx):
         at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
         # Ten words at most on a face (screen check S6): the day is on the Done button and in
         # the headline; "from forecast" in the Details line (estimate_words).
-        at_words = f"at about {plain.num(at, 1)} °C" if fit.get("fitted") else f"at {plain.num(at, 1)} °C set point"
-        return {"value": f"about {sp['peak']}%", "label": f"humidity inside, estimated {at_words}"}
+        label = (f"humidity inside, estimated at about {plain.num(at, 1)} °C" if fit.get("fitted")
+                 else f"humidity inside the {plain.num(at, 1)} °C chocolate room, estimated")
+        return {"value": f"about {sp['peak']}%", "label": label}
     if k == "short":
         r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
         if r:

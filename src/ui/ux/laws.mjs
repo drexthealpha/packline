@@ -45,7 +45,7 @@ const PURPOSE = {
 
 // U2 R19: no command-line or developer words on a page Sam sees (flags, setup commands, HTTP
 // verbs, "API", camelCase field names): the same pattern as tests/test_ui.py's DEV_WORDS.
-const DEV_WORDS = /(?<![\w/-])--[a-z]|\.\/setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b/
+const DEV_WORDS = /(?<![\w/-])--[a-z]|\b[Ss]et ?point\b|\.\/setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b/
 // U2 R6: hype words; U2 R4: filler openers.
 const HYPE = /\b(revolutionary|world-class|best-in-class|cutting-edge|seamless|game-chang\w*|trillion|kardashev|vision(ary)?|amazing|powerful|blazing)\b/i
 const FILLER = /^(welcome|introducing|the|our|we)\b/i

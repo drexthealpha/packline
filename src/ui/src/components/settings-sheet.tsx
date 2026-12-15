@@ -14,12 +14,12 @@ import { refreshAll, saveSettings, setAsOf, useApi, type Settings } from "@/lib/
 import { TODAY, day } from "@/lib/format"
 
 /** The settings, stored in IRIS (^Packline): which forecast is used (live or the recorded
- * one), the chocolate room set point, the humidity inside that counts as damp, whether
+ * one), the chocolate room temperature, the humidity inside that counts as damp, whether
  * outdoor 85%+ spells raise a watch issue, and the ship rule (task 2's 21-day boundary,
  * which the organisers have not settled).
  * The API checks each value (400 on a bad one, and then nothing is changed). */
 /** The API names its fields; Sam reads the labels on this sheet. */
-const LABELS: Record<string, string> = { setPointC: "Chocolate room set point", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take", forecast: "Weather forecast" }
+const LABELS: Record<string, string> = { setPointC: "Chocolate room temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take", forecast: "Weather forecast" }
 // An error names the setting as the sheet does, and drops the example the API adds for developers.
 const inLabels = (msg: string) => msg.replace(/; send JSON like .*$/, "").replace(/\b(setPointC|humidityThreshold|outdoorIssue|day21Ships|basketNearDated|forecast)\b/g, (k) => LABELS[k])
 
@@ -108,10 +108,10 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="set-temp">Chocolate room set point (°C)</Label>
+              <Label htmlFor="set-temp">Chocolate room temperature (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. Default 12 °C, the cool end of the 12–18 °C chocolate storage range (Callebaut storage guide). The forecast air is judged at this temperature.
+                0 to 30. Default 12 °C, the cool end of the range for storing chocolate. Packline works out the humidity inside at this temperature.
               </p>
             </div>
             <div className="grid gap-2">
@@ -145,7 +145,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                 </SelectContent>
               </Select>
               <p id="set-day21-help" className="text-muted-foreground text-sm">
-                The task skips lots expiring within 3 weeks; the organisers have not said if day 21 counts. Every lot count follows this.
+                Stores take lots with over 21 days left. Choose how a lot with exactly 21 days counts.
               </p>
             </div>
             <div className="grid gap-2">
@@ -160,7 +160,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                 </SelectContent>
               </Select>
               <p id="set-basket-help" className="text-muted-foreground text-sm">
-                Baskets go to stores too. The data has no shorter rule for them, so this is off unless you choose it.
+                Baskets go to stores too, so by default they take the same lots.
               </p>
             </div>
             {failed && (

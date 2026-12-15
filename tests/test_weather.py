@@ -16,7 +16,7 @@ def test_inside_humidity_from_the_dew_point():
     assert weather.inside_rh(12) == 100          # dew point at the set point
     assert weather.inside_rh(-1.7) == 39         # 0 C air at 89% outside is dry inside
     # The line is the candy limit of the GCCA storage manual, and the rule says so.
-    assert weather.DEFAULT_THRESHOLD == 65 and "Global Cold Chain Alliance" in weather.rule()["text"]
+    assert weather.DEFAULT_THRESHOLD == 65 and "Global Cold Chain Alliance" in weather.rule()["source"]
     # The rule's dew point is the lowest 0.1 °C reading that counts: 5.6 °C gives 65%, 5.5 64%.
     assert weather.rule()["dewC"] == 5.6 and (weather.inside_rh(5.6), weather.inside_rh(5.5)) == (65, 64)
     # At another setting, the same rule (15 °C: 8.4 °C), which then says it is a setting.
