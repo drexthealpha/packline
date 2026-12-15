@@ -150,10 +150,10 @@ export function AppSidebar() {
           {!offline && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <a href={BI_DASHBOARD} target="_blank" rel="noopener">
+                <a href={BI_DASHBOARD}>
                   <Monitor aria-hidden />
                   <span>
-                    IRIS BI dashboard<span className="md:hidden"> (desktop view)</span>
+                    Warehouse dashboard<span className="md:hidden"> (desktop view)</span>
                   </span>
                 </a>
               </SidebarMenuButton>

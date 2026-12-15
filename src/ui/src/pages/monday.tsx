@@ -150,7 +150,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
   const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
-    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind}>
+    <Card className={cn("gap-3 py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind} data-headline={card.headline}>
       <CardHeader className="px-4">
         {/* On a phone the sentence runs under the icon, across the whole card. */}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:items-start">
@@ -395,10 +395,10 @@ function BiTiles() {
     // From 640 px up, as the dashboard itself (a desktop view); a phone has the SCO KPIs above.
     <div className="grid gap-2 max-sm:hidden" data-bi-tiles>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{data.caption}, as on the IRIS BI dashboard</h3>
+        <h3 className="font-semibold">{data.caption}, as on the warehouse dashboard (IRIS BI)</h3>
         {/* On a phone the link is in the menu, marked as a desktop view. */}
-        <a href={BI_DASHBOARD} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
-          <Monitor className="size-5" aria-hidden /> Open the dashboard
+        <a href={BI_DASHBOARD} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
+          <Monitor className="size-5" aria-hidden /> Warehouse dashboard
         </a>
       </div>
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-x-4 gap-y-3 rounded-xl border p-4" data-user-content>

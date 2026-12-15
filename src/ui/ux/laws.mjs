@@ -450,9 +450,10 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //   S3 the tab title names the screen ("No such page" for an unknown address)
 //   S4 a form showing an error shows no result from an earlier, valid entry
 //   S5 every plan card shows its "Next:" step and who acts, phones included
-//   S6 a plan card's face is one number and 9 words or fewer, and its next step 20 words or
-//      fewer, the rest under Details (closed); an issue row shows a title of 12 words or
-//      fewer, the rest under Details (review of 15 Dec 2026: "the text is dense")
+//   S6 a plan card's face is one number and 9 words or fewer, its next step 15 words or
+//      fewer and its sentence (the first line under Details) 10 or fewer, the rest under
+//      Details (closed); an issue row shows a title of 12 words or fewer, the rest under
+//      Details (reviews of 15 Dec 2026: "the text is dense", "long for a glance")
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
@@ -466,7 +467,10 @@ async function screenChecks(page, where, state) {
       if (!f) out.dense.push("a plan card with no [data-figure] face")
       else if (words(t) > 10 || (t.match(/\d[\d,.]*%?/g) ?? []).length < 1) out.dense.push(`card face "${t.slice(0, 60)}": want one number and 9 words or fewer`)
       const n = card.querySelector("[data-next-step]")
-      if (n && words(n.textContent) > 21) out.dense.push(`next step of ${words(n.textContent) - 1} words: "${n.textContent.trim().slice(0, 50)}"`)
+      if (n && words(n.textContent) > 16) out.dense.push(`next step of ${words(n.textContent) - 1} words: "${n.textContent.trim().slice(0, 50)}"`)
+      // The first line under Details (the card's sentence) is short too, open or closed.
+      const h = card.querySelector("[data-card-headline]")?.textContent ?? card.getAttribute("data-headline") ?? ""
+      if (words(h) > 10) out.dense.push(`card sentence of ${words(h)} words: "${h.trim().slice(0, 50)}"`)
       // Below the face only the next step and the closed Details are visible text.
       const loose = [...card.querySelectorAll("p")].filter((p) => U.visible(p) && !p.closest("[data-figure], [data-next-step], details"))
       for (const p of loose) out.dense.push(`card text outside Details: "${p.textContent.trim().slice(0, 50)}"`)
