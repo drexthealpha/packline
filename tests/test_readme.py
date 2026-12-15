@@ -35,7 +35,7 @@ def test_story_is_one_morning_with_few_real_numbers():
     damp = cards["damp"]
     from datetime import date
     assert date.fromisoformat(damp["startsOn"]).strftime("%A") == "Tuesday" and "Damp air from Tuesday" in story
-    assert f"{damp['figure']['value']} humidity inside" in story and damp["figure"]["label"].startswith("humidity inside, estimated")
+    assert f"{damp['figure']['value']} humidity inside" in story and damp["figure"]["label"].startswith("humidity inside")
     assert f"**{cards['late']['figure']['value']} store orders are late.**" in story
     first = cards["suppliers"]["lines"][0]
     assert first["name"] == "Cocoa Ridge Chocolatiers" and "Candy Canes" in first["text"] and "overdue" in first["text"]
@@ -142,14 +142,17 @@ def test_sign_in_user_comes_from_packline_env():
     assert '"packline.env"' in open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
 
 
-def test_issue_count_on_day_one_is_current():
-    """The README's count of SCO issues on day one, and of those SCO's own KPIs raised, is
-    what the screen fixtures hold (test_ui keeps those equal to the rules on the contest data)."""
+def test_issue_words_stay_true_after_the_reviewer_acts():
+    """Step 3 quotes no count that changes as the reviewer acts (a Done, a reading): the link is
+    "Show all ..., closed too", and "most are SCO's own (one per expiring lot)" holds on day one
+    (the screen fixtures) and still holds after the walk's few added issues."""
     import json
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
-    total, lots = map(int, re.search(r"Of the (\d+) issues, (\d+) are SCO's own", README).groups())
-    assert total == issues["count"]
-    assert lots == sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst", "damp"))
+    step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
+    assert "**Show all ..., closed too**" in step and not re.search(r"Show all \d", step)
+    assert "Most are SCO's own (one per expiring lot); the rest are plan tasks." in step
+    own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst", "damp"))
+    assert own > (issues["count"] + 10) / 2
 
 
 def _routes():
@@ -333,19 +336,19 @@ def test_task_3_expected_result_is_what_the_check_answers():
     assert reply["dampIssuesOpen"] == sum(1 for i in routes["issues"]["issues"] if i["kind"] == "damp" and i["status"] == "open")
 
 
-ESTIMATE = "estimated from forecast at the 12 °C set point"
+ESTIMATE = "estimated from forecast at the chocolate room's 12 °C"
 
 
-def test_damp_card_face_is_quoted_as_an_estimate_at_the_set_point():
-    """Card 2's figure is a model of the forecast at the chocolate room set point, not a
+def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
+    """Card 2's figure is a model of the forecast at the chocolate room's temperature, not a
     reading: the plan shows it as one, and the README quotes that face exactly."""
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['value']} {damp['figure']['label']}"
-    assert face.startswith("about ") and face.endswith("estimated at 12 °C set point")
+    assert face.startswith("about ") and face.endswith("humidity inside the 12 °C chocolate room, estimated")
     assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; real National Weather Service forecast issued "
                           "Thu 10 Dec, shown from Fri 11 Dec.") for d in damp["details"])
     # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
-    method = "outdoor dew point up to 11.1 °C at the 12 °C set point gives about 94% inside"
+    method = "outdoor air (dew point up to 11.1 °C) reaches about 94% at the chocolate room's 12 °C"
     assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
     assert any("A reading from your handheld meter or a sensor replaces this estimate." in d for d in damp["details"])
     # The walk quotes the face's figure; the method section quotes how it is worked out.
