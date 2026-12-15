@@ -146,15 +146,20 @@ if [ "$IPM" = 1 ]; then
   echo "IPM: the client in %SYS if missing (the SCO image's own, else $IPM_VERSION from $IPM_HOST), mapped to every namespace; then zpm load of module.xml"
   # Then a new journal file, and a wait until IRIS has compressed the install's (45 MB to 10),
   # so it is not on disk in full while Packline loads (the peak disk use, see Setup.NewJournal).
-  isc %SYS <<OS | tee "$LOG"
+  # The image's installer (IPM 0.10.5) logs that it cannot replace the image's own record of IPM
+  # 0.10.7, yet leaves a working client: what counts is that %IPM.Main is then compiled. Its
+  # long log goes to the log file only; the IPM lines are printed.
+  isc %SYS <<OS > "$LOG"
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") && ##class(%File).Exists("$IPM_LOCAL") { write "IPM: loading the client the SCO image ships ($IPM_LOCAL), no download", ! set sc = \$system.OBJ.Load("$IPM_LOCAL", "ck-d") }
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { write "IPM: fetching $IPM_VERSION from https://$IPM_HOST", ! set r = ##class(%Net.HttpRequest).%New(), r.Server = "$IPM_HOST", r.Https = 1, r.SSLConfiguration = "ISC.FeatureTracker.SSL.Config", r.Timeout = 20 if \$system.Status.IsOK(r.Get("/packages/zpm/$IPM_VERSION/installer")) && (r.HttpResponse.StatusCode = 200) { do \$system.OBJ.LoadStream(r.HttpResponse.Data, "ck-d") } }
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") { write !, "IPM FAILED", ! halt }
+write "IPM: client ready in %SYS", !
 zpm "enable -map -globally"
 set old = ##class(%SYS.Journal.System).GetCurrentFileName() do ##class(%SYS.Journal.System).RollToNextFile()
 if ##class(%File).GetFileSize(old) > 5000000 { for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 } }
 halt
 OS
+  grep -E "^IPM: " "$LOG" || true
   grep -q "^IPM FAILED" "$LOG" && fail "no IPM client: the SCO image's installer did not load and https://$IPM_HOST could not be reached from the container." "Allow HTTPS to $IPM_HOST from Docker, or run ./setup.sh without --ipm (the same install, without IPM)."
   isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherBase") = "$WEATHER"
