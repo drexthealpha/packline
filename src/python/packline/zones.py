@@ -96,10 +96,10 @@ def estimate_check(rows, estimate):
     guess = round(sum(e for _, e in pairs) / len(pairs))
     gap = max(abs(m - e) for m, e in pairs)
     how = ("matched them on average" if read == guess
-           else f"ran {abs(read - guess)} points {'low' if guess < read else 'high'}")
+           else f"ran {plain.count(abs(read - guess), 'point')} {'low' if guess < read else 'high'}")
     return {"hours": len(pairs), "read": read, "estimate": guess, "largestGap": gap,
             "text": (f"Estimate check, {plain.count(len(pairs), 'hour')} with a reading: your readings averaged "
-                     f"{read}%, the estimate {guess}%. The estimate {how} (largest gap {gap} points).")}
+                     f"{read}%, the estimate {guess}%. The estimate {how} (largest gap {plain.count(gap, 'point')}).")}
 
 
 def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None, estimate=None):
