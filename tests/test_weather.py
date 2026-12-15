@@ -398,9 +398,27 @@ def test_no_damp_spell_is_said_not_left_out(weather_payload):
     assert weather.no_damp_note({"error": "no table"}).startswith("No weather forecast yet")
 
 
-def test_inside_humidity_agrees_with_published_dew_point_values():
-    """inside_rh (Magnus formula, WMO constants) gives the relative humidity that published
-    meteorology test values give for air of a dew point at a temperature: dew point 15 °C is
-    72.9% at 20 °C and 40.2% at 30 °C. The damp card's 94% is dew point 11.1 °C at 12 °C."""
-    assert weather.inside_rh(15, 20) == 73 and weather.inside_rh(15, 30) == 40
+# Saturation vapour pressure of pure water, kPa, from the CRC Handbook of Chemistry and
+# Physics, 84th edition (2004), "Vapor pressure of water", as tabled by LibreTexts Chemistry:
+# https://chem.libretexts.org/Ancillary_Materials/Reference/Reference_Tables/Solvents/S3%3A_Vapor_Pressure_of_Water
+# (read 15 Dec 2026). A measured table, not the Magnus formula the code uses.
+CRC_KPA = {10: 1.2281, 15: 1.7056, 20: 2.3388, 30: 4.2455}
+
+
+def test_inside_humidity_formula_agrees_with_the_published_steam_table():
+    """The "about 94%" on the damp card is the humidity of air whose dew point is 11.1 °C once
+    it is at the 12 °C set point: water vapour pressure at the dew point over that at the air's
+    temperature (inside_rh, Magnus formula). Checked against the CRC Handbook table above:
+    each vapour pressure is within 0.3% of the table, and the humidity the table gives for each
+    pair of its temperatures (10 °C dew point at 15 °C: 72.0%; 15 °C at 30 °C: 40.2%) is
+    within 0.1 point of the formula's, and the same once rounded. 11.1 °C and 12 °C lie between
+    the table's 10 and 15 °C, where the formula agrees to 0.05 point, so 94% is the right
+    figure for that air. What no table can check is the estimate's assumption, that the air
+    inside carries the outdoor air's moisture: a meter reading replaces it (Weather page)."""
+    for t, kpa in CRC_KPA.items():
+        assert abs(weather._vapour(t) / 10 / kpa - 1) < 0.003, t
+    for dew, t in [(10, 15), (10, 20), (15, 20), (15, 30), (10, 30)]:
+        table = 100 * CRC_KPA[dew] / CRC_KPA[t]
+        assert abs(100 * weather._vapour(dew) / weather._vapour(t) - table) < 0.1, (dew, t)
+        assert weather.inside_rh(dew, t) == round(table), (dew, t)
     assert weather.inside_rh(11.1, 12) == 94
