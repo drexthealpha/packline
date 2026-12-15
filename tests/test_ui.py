@@ -164,3 +164,29 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
             assert w[name][1] == at, name
             at += w[name][2]
         assert at == rows
+
+
+def test_bi_charts_carry_overrides_the_viewer_applies():
+    """IRIS BI looks a pivot widget's chart override up by the widget's subtypeClass (the Zen
+    chart class: lineChart, barChart for a column chart), so a widget without it shows the
+    stock chart: legend on, default colours. Each chart names its class three times alike,
+    hides the legend (legendPos none and the legend override) and uses Packline's colours;
+    each table and score row has its own style override."""
+    import re
+    xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
+    charts = re.findall(r'<widget name="(\w+)" type="pivot" subtype="(\w+)" subtypeClass="(\w*)".*?</widget>', xml, re.S)
+    widgets = {m.group(1): m.group(0) for m in re.finditer(r'<widget name="(\w+)".*?</widget>', xml, re.S)}
+    seen = 0
+    for name, subtype, cls in charts:
+        body = widgets[name]
+        if subtype == "pivot":
+            assert "_type:'pivotTable'" in body, name
+            continue
+        seen += 1
+        assert cls == {"columnChart": "barChart"}.get(subtype, subtype), name
+        assert f'<override name="{cls}">' in body and f"_type:'{cls}'" in body, name
+        assert '<property name="legendPos">none</property>' in body, name
+        assert "{hidden:true,_type:'chartLegend'}" in body, name
+        assert re.search(r"seriesColorsOverride:'#(1f744f|c66c00)'", body), name
+    assert (seen, len(charts)) == (2, 4)
+    assert xml.count("_type:'scoreCard'") == 2
