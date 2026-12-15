@@ -546,7 +546,7 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
     } else {
         set text = $get(content)
     }
-    set example = "; send JSON like {""setPointC"": 12, ""humidityThreshold"": 60, ""outdoorIssue"": true, ""day21Ships"": false, ""forecast"": ""recorded""}"
+    set example = "; send JSON like {""setPointC"": 12, ""humidityThreshold"": 65, ""outdoorIssue"": true, ""day21Ships"": false, ""forecast"": ""recorded""}"
     quit:$zconvert($zstrip($piece(type, ";"), "<>W"), "L")'="application/json" "the body must be JSON (Content-Type: application/json)"_example
     try {
         set obj = ##class(%DynamicAbstractObject).%FromJSON(text)

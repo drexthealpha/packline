@@ -176,8 +176,10 @@ try {
       await p.locator("[data-card-kind=damp] [data-card-more] > summary").first().click({ timeout: 8000 }).catch(() => {})
       await p.locator("[data-card-kind=damp] [data-card-more] p").first().waitFor({ timeout: 3000 }).catch(() => {})
       const damp = (await p.locator("[data-card-kind=damp] [data-card-details]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
-      // A replay is never called "real"; live says "real" only for the forecast's own date.
-      const ok = line.test(text) && card.test(damp) && (source === "nws" || !/\breal\b/i.test(text + plan))
+      // A replay says "real" only of the forecast itself, with the day it was issued (so it never
+      // passes for today's); live says "real" only for the forecast's own date.
+      const replayWords = (t) => t.replace(/real (National Weather Service )?forecast,? issued (Thu )?10 Dec/gi, "")
+      const ok = line.test(text) && card.test(damp) && (source === "nws" || !/\breal\b/i.test(replayWords(text + plan)))
       console.log(`${ok ? "PASS" : "FAIL"}  ${name} forecast said plainly: ${text.slice(0, 80)} | ${damp.slice(0, 80)}`)
       if (!ok) failed++
       await p.close()
@@ -200,7 +202,7 @@ try {
       await r.fulfill({ response: res, json: j })
     })
     await p.goto(`${base}#/weather`)
-    await p.getByText(/Damp air: 60% or more/).first().waitFor({ timeout: 8000 })
+    await p.getByText(/Damp air: 65% or more/).first().waitFor({ timeout: 8000 })
     await p.getByRole("button", { name: "Settings", exact: true }).click()
     await p.getByLabel(/^Damp from/).fill("70")
     await p.getByRole("button", { name: "Save" }).click()
