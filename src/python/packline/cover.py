@@ -126,7 +126,8 @@ def plan(row, supply, forecasts, sources, sup_names, asof, by, bom=(), stock=Non
         if r.get("overdue") and f:
             # The words the supplier's sheet shows for the same arrival (forecast.overdue_odds).
             o = forecast.overdue_odds(f, r["daysOverdue"], asof)
-            u.update(daysOverdue=r["daysOverdue"], odds=o["text"], oddsShort=o["short"])
+            u.update(daysOverdue=r["daysOverdue"], odds=o["text"], oddsShort=o["short"],
+                     oddsBasis=o["basis"], oddsRows=o["rows"])
         if steps:
             arrivals.append((r["quantity"], steps))
             used.append(dict(u, expected=steps[0][0].isoformat(), chance=pct(steps[0][1])))
@@ -201,6 +202,20 @@ def basis(p):
         po = f" (PO {a['poId'][:8]})" if a.get("poId") else ""
         out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}{po}, "
                    f"{plain.count(a['daysOverdue'], 'day')} overdue: {a.get('oddsShort') or a['odds']}")
+    return out
+
+
+def odds_tables(p):
+    """The overdue arrivals' chances by day, as small tables for the card's Details (the
+    card's line says only the first day): [{"label", "basis", "rows"}], rows as
+    forecast.overdue_odds gives them. The counts are the supplier's past deliveries."""
+    from . import plain
+    out = []
+    for a in [a for a in p.get("arrivals") or () if a.get("oddsRows")][:2]:
+        po = f" (PO {a['poId'][:8]})" if a.get("poId") else ""
+        out.append({"label": f"{plain.num(a['quantity'])} from {a['supplier']}{po}, "
+                             f"{plain.count(a['daysOverdue'], 'day')} overdue",
+                    "basis": a["oddsBasis"], "rows": a["oddsRows"]})
     return out
 
 

@@ -283,11 +283,16 @@ def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
             f"(default {plain.num(WAREHOUSE_TEMP_C, 1)} °C).")
 
 
-def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
-    """Which hours the damp-air rule reads from where, in one plain line (card and README)."""
+FEED_WORDS = {"sample": "sample data, not measured", "mixed": "your readings, else sample data",
+              "yours": "your readings"}
+
+
+def basis_line(inside_c=WAREHOUSE_TEMP_C, fitted=False, feed="sample"):
+    """Which hours the damp-air rule reads from where, in one plain line (card and README).
+    feed: where the zone readings come from (zones.feed_state): only "yours" drops "sample"."""
     warm = f"about {plain.num(inside_c, 1)} °C, fitted" if fitted else f"{plain.num(inside_c, 1)} °C"
     return (f"Hours ahead: forecast air warmed to {warm}. Past hours: a zone's sensor reading "
-            f"where it has one (sample data).")
+            f"where it has one ({FEED_WORDS.get(feed, FEED_WORDS['sample'])}).")
 
 
 def summary(rows, threshold=DEFAULT_THRESHOLD, since=None, inside_c=WAREHOUSE_TEMP_C, outdoor_issue=False):
@@ -421,8 +426,12 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     if zone:
         when = plain.span(start, plain.hour_after(end)) if start and end else "last week"
         goods = stored or "stock"
+        # Generated readings (zones.is_sample) are said to be sample data, never a reading.
+        sample = "sample" in (spell.get("source") or "")
+        read = (f"The {zone.lower()} sample sensor data (generated, not measured) shows" if sample
+                else f"The {zone.lower()} sensor read")
         return {
-            "rootCause": (f"The {zone.lower()} sensor read up to {peak}% humidity {when}, at or over the "
+            "rootCause": (f"{read} up to {peak}% humidity {when}, at or over the "
                           f"{threshold}% damp line for {plain.count(spell.get('hours') or 0, 'hour')} in a row."),
             "impact": f"The {goods} stored there may have taken on damp: sticky or soft goods, damp cartons.",
             "recommendation": f"Option 1: check the {goods} cases put away there that day.",

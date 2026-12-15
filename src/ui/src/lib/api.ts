@@ -39,6 +39,9 @@ export type PlanCard = {
   /** The mark-down card's rule in plain words, with its size under the other basket setting. */
   rule?: string
   details: string[]
+  /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late
+   * (forecast.overdue_odds): a small table under Details; came/of count those deliveries. */
+  oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; came: number; of: number }[] }[]
   lines: { supplierId: string; name?: string; text: string }[]
   chaseLines?: { supplierId: string; name: string; count: number; oldest?: number; text: string }[]
   /** The supplier card's calls, in call order: member is the index of its "Call" line. */

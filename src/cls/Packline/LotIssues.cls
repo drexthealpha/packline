@@ -84,7 +84,7 @@ ClassMethod Describe(force As %Boolean = 0, Output worded As %Integer) As %Statu
         set todo = ##class(%DynamicArray).%FromJSON(..Words(force))
         set it = todo.%GetIterator()
         while it.%GetNext(, .w) {
-            $$$ThrowOnError(##class(Packline.SCO).UpdateIssue(w.uid, {"description":(w.description), "issueData":(w.issueData)}))
+            $$$ThrowOnError(##class(Packline.SCO).UpdateIssue(w.uid, {"description":(w.description), "issueData":(w.issueData), "severity":(w.severity)}))
             set worded = worded + 1
         }
     } catch ex {
@@ -93,7 +93,9 @@ ClassMethod Describe(force As %Boolean = 0, Output worded As %Integer) As %Statu
     quit sc
 }
 
-/// The words for the lot issues Describe updates: [{"uid", "description", "issueData"}].
+/// The words for the lot issues Describe updates: [{"uid", "description", "issueData",
+/// "severity"}]: the new ones, and any whose severity no longer fits its days left (a lot
+/// that reached its last 7 days becomes High; packline.lots.lot_severity).
 ClassMethod Words(force As %Boolean = 0) As %String [ Language = python ]
 {
     import iris, json
@@ -102,16 +104,17 @@ ClassMethod Words(force As %Boolean = 0) As %String [ Language = python ]
     window = int(iris.cls("Packline.Lots").Window())
     kpis = list(lots.LOT_KPIS)
     out = []
-    q = ("SELECT i.uid, i.triggerObjectId, i.issueData, p.uid, p.productId, p.quantity, p.expirationDate,"
+    q = ("SELECT i.uid, i.triggerObjectId, i.issueData, i.severity, p.uid, p.productId, p.quantity, p.expirationDate,"
          " p.siteLocationId, d.name FROM SC_Data.Issue i JOIN SC_Data.ProductInventory p ON p.uid = i.impactedObjectId"
          " LEFT JOIN SC_Data.Product d ON d.uid = p.productId"
          " WHERE i.triggerType = 'KPI' AND i.triggerObjectId IN (?, ?) AND i.status <> 'closed'")
-    for uid, kpi, data, lot_id, item, qty, exp, site, name in iris.sql.exec(q, *kpis):
-        if not force and '"wordedBy"' in (data or ""):     # SCO leaves issueData empty
-            continue
+    for uid, kpi, data, sev, lot_id, item, qty, exp, site, name in iris.sql.exec(q, *kpis):
         lot = lots.lot_view({"uid": lot_id, "ProductId": item, "Quantity": qty, "expirationDate": exp,
                              "siteLocationId": site}, asof, window)
         if not lot["expirationDate"]:
+            continue
+        # SCO leaves issueData empty; a worded issue is worded again only for its severity.
+        if not force and '"wordedBy"' in (data or "") and str(sev) == str(lots.lot_severity(kpi, lot)):
             continue
         out.append(dict(lots.kpi_issue(kpi, lot, name, window), uid=uid))
     return json.dumps(out)

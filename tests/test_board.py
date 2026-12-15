@@ -345,6 +345,13 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     assert words[0]["description"] == ("Mark down 2,190 Cranberry Granola Bars (6 ct): 1 day left (expires Sat 12 Dec), "
                                        "can't reach stores in time. SCO record " + md[0]["lotId"][:8] + ".")
     assert all(len(w["issueData"]) <= 512 and json.loads(w["issueData"])["owner"] == "Sam" for w in words)
+    # Only this week's mark-downs (7 days or fewer left: the card's 17 lots, 21,721 units) are
+    # High; the other 37 are Low, so SCO's issue list does not cry wolf 54 times.
+    high = [l for l, w in zip(md, words) if w["severity"] == 1]
+    assert len(high) == 17 and sum(l["quantity"] for l in high) == 21721
+    assert {w["severity"] for w in words} == {1, 3}
+    pack = [lots.kpi_issue("StockPackFirst", l, None) for l in lots.reached_alert(data["productInventory"], "2026-12-11")]
+    assert pack and {w["severity"] for w in pack} == {3}
     texts += [w["description"] for w in words]
     for t in texts:
         assert len(t) <= 128 and not re.search(r"\d{4}-\d\d-\d\d|RH|%\+|(?<![\w,])(?<![A-Z][a-z]{2} )\d{4,}(?![\w])", t), t
@@ -547,12 +554,12 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     assert f["record"] == [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 3, "arrive": "2026-12-11",
-        "odds": "3 days overdue. Of its last 20 deliveries, 8 were 3 days late or more; going by when those 8 came "
-                "in, it is 50% likely in today (4 of 8), 87% by Sun 13 Dec (7 of 8), 100% by Mon 14 Dec (8 of 8)."}
+        "odds": "3 days overdue: 50% likely in today, 100% by Mon 14 Dec. Counted from the 8 of the supplier's "
+                "last 20 deliveries that were 3 days late or more."}
     # Later than any of its last 20: not counted on, and no day given.
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-01", "daysOverdue": 10}, f, "2026-12-11") == {
         "chanceLate": 100, "daysLate": 10, "arrive": None,
-        "odds": "10 days overdue, and none of its last 20 deliveries was that late, so it is not counted on."}
+        "odds": "10 days overdue, and none of the supplier's last 20 deliveries was that late, so it is not counted on."}
     assert forecast.supplier_forecast([("2026-12-01", 0)] * 4) is None
 
 

@@ -140,8 +140,8 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert f'"{r["when"]}"' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
     assert f"the overdue Cocoa Ridge shipment is {cocoa['chance']}% likely by Saturday" in text
-    assert cocoa["expected"] == "2026-12-12" and "(2 of 5)" in cocoa["odds"]
-    assert any(d.startswith("- 440 from Cocoa Ridge") and f"{cocoa['chance']}% by Sat 12 Dec" in d for d in late["details"])
+    assert cocoa["expected"] == "2026-12-12" and cocoa["oddsRows"][0] == {"day": "2026-12-12", "pct": 40, "came": 2, "of": 5}
+    assert any(d.startswith("- 440 from Cocoa Ridge") and f"{cocoa['chance']}% likely by Sat 12 Dec" in d for d in late["details"])
 
 
 def test_setup_turns_journalling_back_on():

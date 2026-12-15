@@ -97,10 +97,11 @@ ClassMethod WordLotIssues() As %Status
     set sc = ##class(Packline.LotIssues).Describe()
     set all = 0, worded = 0
     for kpi = "StockExpiringRate", "StockPackFirst" {
-        &sql(SELECT COUNT(*), SUM(CASE WHEN issueData LIKE '%"wordedBy"%' THEN 1 ELSE 0 END) INTO :open, :done
+        &sql(SELECT COUNT(*), SUM(CASE WHEN issueData LIKE '%"wordedBy"%' THEN 1 ELSE 0 END), SUM(CASE WHEN severity = 1 THEN 1 ELSE 0 END)
+             INTO :open, :done, :high
              FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
         set all = all + $get(open), worded = worded + $get(done)
-        write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first", 1: " that can't reach stores in time"), !
+        write "  ", kpi, ": ", +$get(open), " open issue(s), one per lot", $select(kpi = "StockPackFirst": " to pick first (low severity)", 1: " that can't reach stores in time; "_(+$get(high))_" high severity (7 days or fewer left: mark down this week), the rest low"), !
     }
     write "  ", worded, " of these ", all, " say their own item, units, expiry and next step", !
     // Every lot in a KPI's band has its issue (open, or closed by Sam): else the install is wrong.

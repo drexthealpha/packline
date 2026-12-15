@@ -28,12 +28,15 @@ Method Forecast(start As %String)
 }
 
 /// A zone sensor reading for the test location (SCO's custom object ZoneReading).
-Method Sensor(zone As %String, time As %String, rh As %Integer)
+/// sent: as a real sensor sends it (POST /zones/readings marks it in ^Packline("ZoneFeed"));
+/// 0: as the generated sample is, which no text may call measured.
+Method Sensor(zone As %String, time As %String, rh As %Integer, sent As %Boolean = 1)
 {
     set loc = ..#LOC, uid = loc_"-S-"_zone_"-"_$translate(time, "-: ")
     &sql(INSERT OR UPDATE INTO SC_Data.ZoneReading (uid, zoneId, zoneName, locationId, readingTime, relativeHumidity, temperatureC)
          VALUES (:uid, :zone, :zone, :loc, :time, :rh, 15))
     do $$$AssertEquals(SQLCODE, 0, "sensor "_uid)
+    if sent { set ^Packline("ZoneFeed", uid) = "test" } else { kill ^Packline("ZoneFeed", uid) }
 }
 
 /// The open issues SCO's KPI raised on the test location's records.
@@ -108,6 +111,22 @@ Method TestSensorReadingBeatsEstimate()
     set data = {}.%FromJSON($list(l(1), 3))
     do $$$AssertEquals(data.source, "sensor")
     do $$$AssertEquals(data.zoneId, "CANDY")
+    set uid = $list(l(1), 1)
+    &sql(SELECT description INTO :desc FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertTrue($extract(desc, 1, 28) = "Damp air measured in the can", desc)
+
+    // The same hours from the sample (not sent by a sensor): the issue says sample, not measured.
+    do ..Clean()
+    for h = 2:1:4 { do ..Sensor("CANDY", "2030-01-07 0"_h_":00:00", 66, 0) }
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(r.raised, 1, "three damp sample hours: one issue")
+    do $$$AssertEquals(..Open(.l), 1)
+    set data = {}.%FromJSON($list(l(1), 3)), uid = $list(l(1), 1)
+    do $$$AssertEquals(data.source, "sample sensor")
+    &sql(SELECT description, severity INTO :desc, :sev FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertTrue($extract(desc, 1, 33) = "Sample sensor data, not measured:", desc)
+    do $$$AssertTrue(desc '[ "measured in", desc)
+    do $$$AssertEquals(sev, 3, "a sample spell is low severity")
 }
 
 /// The contest week's own zone readings: the candy-aisle damp spell of Wed 9 Dec, 10:00 to
@@ -122,9 +141,11 @@ Method TestCandyAisleSpellOf9Dec()
     do $$$AssertEquals(st, "open", "open until the floor has checked the candy")
     set data = {}.%FromJSON(raw)
     // The window as the description says it: the hour the spell is over ("until"), not its last hour.
-    do $$$AssertEquals(data.start_"/"_data.until_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T15:00/65/sensor")
+    do $$$AssertEquals(data.start_"/"_data.until_"/"_data.peak_"/"_data.source, "2026-12-09T10:00/2026-12-09T15:00/65/sample sensor")
     do $$$AssertTrue(desc [ "10:00-15:00", desc)
     do $$$AssertTrue(desc [ "candy aisle", desc)
+    // The contest week's readings are generated: the issue says so, and never "measured".
+    do $$$AssertTrue($extract(desc, 1, 33) = "Sample sensor data, not measured:", desc)
     // The plan's damp-air card says which hours come from where, and lists the measured spell.
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
     set it = b.cards.%GetIterator()
@@ -133,10 +154,10 @@ Method TestCandyAisleSpellOf9Dec()
     quit:'$isobject(card)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "(sample data)", all)
+    do $$$AssertTrue(all [ "(sample data, not measured)", all)
     do $$$AssertTrue(all [ "Inside temperature fitted on sample sensor data", all)
     do $$$AssertTrue(all [ "on 6 held-back hours; fitted on 19.", all)
-    do $$$AssertTrue(all [ "Measured: Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
+    do $$$AssertTrue(all [ "Sample sensor (not measured): Candy aisle damp Wed 9 Dec, 10:00-15:00, up to 65%", all)
 }
 
 /// The warehouses come from SCO's location data, each with its own coordinates: the contest
@@ -184,6 +205,7 @@ Method Clean()
     &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)
     &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUMO-LOC-TEST-HUM-')
     kill ^Packline("DampKey", loc), ^Packline("Fit", loc)
+    set k = like for { set k = $order(^Packline("ZoneFeed", k)) quit:k=""  quit:$extract(k, 1, $length(like))'=like  kill ^Packline("ZoneFeed", k) }
 }
 
 /// Each storage zone's inside temperature is fitted from the warehouse's own sensor readings

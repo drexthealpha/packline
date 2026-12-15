@@ -144,7 +144,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
   const k = KIND[card.kind]
   const ck = CARD_KPI[card.kind]
   const kpi = ck && kpis?.find((x) => x.name === ck.name)
-  const more = !!card.figure || !!card.rule || card.details.length > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
+  const more = !!card.figure || !!card.rule || card.details.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
   // The details are drawn only while open, so a closed card holds no hidden links.
   const [open, setOpen] = React.useState(false)
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
@@ -211,6 +211,32 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, kpis, link,
                   </ul>
                 ),
               )}
+              {card.oddsTables?.map((t) => (
+                // An overdue arrival's chance by day: the last column counts the supplier's past
+                // deliveries that ran as late, not open orders (the caption and basis say so).
+                <div key={t.label} className="grid gap-1" data-odds-table>
+                  <Table aria-label={`${t.label}: chance it is in, by day`} className="w-auto">
+                    <caption className="text-foreground mb-1 text-left">{t.label}: chance it is in, by day</caption>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>By</TableHead>
+                        <TableHead className="text-right">Chance</TableHead>
+                        <TableHead className="text-right">Past late deliveries in by then</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {t.rows.map((r) => (
+                        <TableRow key={r.day}>
+                          <TableCell>{r.day === asof?.slice(0, 10) ? "Today" : day(r.day)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{r.pct}%</TableCell>
+                          <TableCell className="text-right tabular-nums">{r.came} of {r.of}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <p>{t.basis}</p>
+                </div>
+              ))}
               {card.lines.length > 0 && (
                 <ul className="grid gap-1" aria-label="Suppliers to call, in order">
                   {card.lines.map((l) => (

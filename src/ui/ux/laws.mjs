@@ -453,7 +453,8 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //   S6 a plan card's face is one number and 9 words or fewer, its next step 15 words or
 //      fewer and its sentence (the first line under Details) 10 or fewer, the rest under
 //      Details (closed); an issue row shows a title of 12 words or fewer, the rest under
-//      Details (reviews of 15 Dec 2026: "the text is dense", "long for a glance")
+//      Details (reviews of 15 Dec 2026: "the text is dense", "long for a glance"); no line
+//      under a card's Details lists three chances or more (a chance by day is a table)
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
@@ -518,7 +519,22 @@ async function screenChecks(page, where, state) {
   check("S3", "The tab title names the screen", where, d.title === want ? [] : [`"${d.title}", want "${want}"`])
   check("S4", "A form with an error shows no earlier result", where, d.stale)
   check("S5", "Every plan card shows its next step and who acts", where, d.next)
-  check("S6", "Plan cards: one number and a short line; issue rows: a short title; the rest under Details", where, d.dense)
+  // ... and under each card's Details no line lists three chances or more: a chance by day is
+  // a small table (review of 15 Dec 2026: "40% likely by Sat 12 Dec (2 of 5), 60% by ...").
+  // The Details open here one tap each, as Sam opens them, and close again.
+  const shut = await page.locator("[data-action-card] details[data-card-details]:not([open]) > summary").all()
+  for (const s of shut) await s.click({ timeout: 1000 }).catch(() => {})
+  if (shut.length) await page.waitForTimeout(150)
+  const many = await page.evaluate(() => {
+    const out = []
+    for (const el of document.querySelectorAll("[data-action-card] [data-card-details] :is(p, li)")) {
+      const t = el.textContent ?? ""
+      if ((t.match(/\d+%/g) ?? []).length >= 3) out.push(`Details line with ${(t.match(/\d+%/g) ?? []).length} chances: "${t.trim().slice(0, 60)}"`)
+    }
+    return out
+  })
+  for (const s of shut) await s.click({ timeout: 1000 }).catch(() => {})
+  check("S6", "Plan cards: one number and a short line; issue rows: a short title; the rest under Details", where, [...d.dense, ...many])
 }
 
 // U5 R9, U3 R6, R8, R10, U4 R1, U2 rule list 14: the screen's main action.

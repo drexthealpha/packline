@@ -105,3 +105,13 @@ def test_every_place_names_the_temperature_the_fit_computes():
     assert len(kpi) <= 120
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     assert f"chocolate room {cool} °C" in readme
+
+
+def test_issue_kpi_descriptions_fit_scos_issue_field():
+    """SCO copies an issue KPI's description into each issue it raises (128 characters); a
+    longer one made SCO CE raise no issue at all for that KPI, without an error. Every issue
+    KPI's description stays within it (the damp-air one well within, above)."""
+    for name in os.listdir(os.path.join(ROOT, "kpi")):
+        k = json.load(open(os.path.join(ROOT, "kpi", name)))
+        if k.get("issueKpi"):
+            assert len(k["description"]) <= 128, (k["name"], len(k["description"]))

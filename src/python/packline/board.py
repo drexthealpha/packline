@@ -167,6 +167,8 @@ def plan_cards(items, ctx):
             # What the "likely in" chance counts, overdue arrivals with their own odds (cover.basis).
             told = card["details"][:1]
             basis = [x for x in ctx.get("coverBasis", ()) if x and told and x["name"] in told[0]]
+            # The overdue arrivals' chances by day: a small table under Details, not a list of %s.
+            card["oddsTables"] = [t for x in basis for t in x.get("tables") or ()]
             card["details"] = wait + told + [t for x in basis for t in (x["text"] or [])] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
                                                  "committed ship date with units still to ship (list on Orders)."]
         elif k == "pull":
@@ -331,12 +333,18 @@ def calls_logged(b):
 
 def measured_lines(humidity):
     """The damp spells the zone sensors measured, one line each, with what to check: each is
-    its own SCO issue, raised by the KPI WarehouseHumidityHigh like the forecast's."""
-    from .zones import ZONES
+    its own SCO issue, raised by the KPI WarehouseHumidityHigh like the forecast's.
+    A spell from the generated sample readings says so, never "Measured" (zones.is_sample)."""
+    from .zones import ZONES, is_sample
     stored = {z[0]: z[2] for z in ZONES}
-    return [f"Measured: {m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to "
-            f"{m['peak']}%: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue)."
-            for m in (humidity or {}).get("measured") or () if m.get("state") == "open"]
+    out = []
+    for m in (humidity or {}).get("measured") or ():
+        if m.get("state") != "open":
+            continue
+        when = f"{m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to {m['peak']}%"
+        out.append(f"Sample sensor (not measured): {when}; its own low-severity SCO issue." if is_sample(m) else
+                   f"Measured: {when}: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue).")
+    return out
 
 
 def forecast_words(humidity):
@@ -520,7 +528,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                                       "expiringText": expiring_text(expiring, week)[0],
                                       "suppliers": by_name, "chase": chase_card, "by": by, "asof": asof,
                                       "short": week["atRisk"], "overdue": overdue,
-                                      "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"])}
+                                      "coverBasis": [{"name": r["name"], "text": cover.basis(r["coverPlan"]),
+                                                      "tables": cover.odds_tables(r["coverPlan"])}
                                                      for r in week["atRisk"] if r.get("coverPlan")]})
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call},
                             sum(1 for o in late["orders"] if any(p["productId"] == r["productId"] for p in o.get("short") or ())))

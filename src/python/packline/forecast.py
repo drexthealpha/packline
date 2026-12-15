@@ -89,34 +89,40 @@ def overdue_odds(f, days_overdue, asof):
     supplier's own record (f: supplier_forecast). The plain rule: look at its last deliveries
     that were at least that late; the chance it is in by a day is the share of them that had
     come by as many days late. None of them that late: it is not counted on.
-    {"steps": [(day, chance)], "atLeast": how many were that late, "text"}, or None without
-    a forecast. The same words on the plan's cards and on the supplier's sheet."""
+    The counts are past deliveries of this supplier, never open orders: "5" is how many of its
+    last 20 deliveries ran this late, "2" how many of those 5 had come by that day.
+    {"steps": [(day, chance)], "atLeast", "short" (the first day, one line for a card),
+    "text" (one sentence: the plan's Details and the supplier's sheet), "basis" (what the
+    counts are), "rows" ([{"day", "pct", "came", "of"}], the small table under Details)},
+    or None without a forecast."""
     if not f or "record" not in f:
         return None
     n = max(1, int(days_overdue or 0))
     asof = to_date(asof)
+    last = plain.count(f["deliveries"], "delivery")
     later = [d for d in f["record"] if d >= n]
     if not later:
-        return {"steps": [], "atLeast": 0, "short": "not counted on",
-                "text": (f"{plain.count(n, 'day')} overdue, and none of its last "
-                         f"{plain.count(f['deliveries'], 'delivery')} was that late, so it is not counted on.")}
+        return {"steps": [], "atLeast": 0, "short": "not counted on", "rows": [], "basis": None,
+                "text": (f"{plain.count(n, 'day')} overdue, and none of the supplier's last {last} "
+                         f"was that late, so it is not counted on.")}
     steps = []
     for d in sorted(set(later)):
         steps.append((asof + timedelta(days=d - n), sum(1 for x in later if x <= d) / len(later)))
-    # Said as a share of the deliveries that ran this late, with the count behind each share,
-    # so it does not read as "5 of 20".
-    said, total = [], len(later)
-    for i, (day, c) in enumerate(steps if len(steps) <= 3 else steps[:2] + steps[-1:]):
-        when = "in today" if day == asof else f"by {plain.day(day)}"
-        said.append(f"{int(100 * c + 1e-9)}%{' likely' if i == 0 else ''} {when} "
-                    f"({round(c * total)} of {total})")
-    ran = f"{total} were" if total > 1 else "1 was"
-    short = ", ".join(f"{int(100 * c + 1e-9)}% {'today' if day == asof else 'by ' + plain.day(day)}"
-                      for day, c in (steps if len(steps) <= 3 else steps[:2] + steps[-1:]))
-    return {"steps": steps, "atLeast": len(later), "short": short,
-            "text": (f"{plain.count(n, 'day')} overdue. Of its last {plain.count(f['deliveries'], 'delivery')}, "
-                     f"{ran} {plain.count(n, 'day')} late or more; going by when "
-                     f"{f'those {total}' if total > 1 else 'it'} came in, it is {', '.join(said)}.")}
+    total = len(later)
+
+    def when(day):
+        return "in today" if day == asof else f"by {plain.day(day)}"
+
+    first, end = steps[0], steps[-1]
+    said = f"{int(100 * first[1] + 1e-9)}% likely {when(first[0])}"
+    if len(steps) > 1:
+        said += f", {int(100 * end[1] + 1e-9)}% {when(end[0])}"
+    them = f"the {total} of the supplier's last {last} that were" if total > 1 else f"the 1 of the supplier's last {last} that was"
+    basis = f"Counted from {them} {plain.count(n, 'day')} late or more."
+    return {"steps": steps, "atLeast": total, "short": f"{int(100 * first[1] + 1e-9)}% likely {when(first[0])}",
+            "basis": basis, "text": f"{plain.count(n, 'day')} overdue: {said}. {basis}",
+            "rows": [{"day": day.isoformat(), "pct": int(100 * c + 1e-9), "came": round(c * total), "of": total}
+                     for day, c in steps]}
 
 
 def po_forecast(po, f, asof):

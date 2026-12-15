@@ -183,7 +183,7 @@ export default function WeatherPage() {
               </CardAction>
               <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? `open: ${aheadN} for spells ahead, ${sensedN} for past sensor spells` : "open"}</CardContent>
+            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? `open: ${aheadN} for spells ahead, ${sensedN} for past ${zones.data?.feed?.state === "yours" ? "sensor" : "sample sensor"} spells` : "open"}</CardContent>
           </Card>
           {!offline && (
             // Inside humidity rests on the zone sensors: sample data until real readings come.
@@ -261,7 +261,7 @@ export default function WeatherPage() {
           {(h?.basis ?? board.data?.humidity?.basis) && <CardDescription data-user-content data-basis>{h?.basis ?? board.data?.humidity?.basis}</CardDescription>}
           {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
             <CardDescription key={m.key} data-user-content data-measured>
-              Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
+              {m.source.includes("sample") ? "Sample sensor (not measured)" : "Measured"}: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
             </CardDescription>
           ))}
           {(h?.outdoor ?? board.data?.humidity?.outdoor) && <CardDescription data-user-content>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</CardDescription>}

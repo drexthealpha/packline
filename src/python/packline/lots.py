@@ -284,7 +284,21 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
     data = {"owner": owner, "nextStep": step, "raisedBy": f"SCO KPI {kpi}", "wordedBy": "Packline",
             "productId": lot["productId"], "quantity": lot["quantity"],
             "expirationDate": lot["expirationDate"], "lastShipDate": lot["lastShipDate"]}
-    return {"description": sco_description("", f"{text} {rec}"), "issueData": json.dumps(data)}
+    return {"description": sco_description("", f"{text} {rec}"), "issueData": json.dumps(data),
+            "severity": lot_severity(kpi, lot)}
+
+
+MARK_DOWN_NOW_DAYS = 7      # a mark-down lot with this many days left or fewer: act this week
+
+
+def lot_severity(kpi, lot):
+    """The severity of one lot issue, set through SCO's issue API (SCO's KPI definition has one
+    defaultIssueSeverity for all its issues, and keeps a severity set on an issue later): a
+    lot to mark down with 7 days or fewer left is High (1), what Sam acts on this week; the
+    other lots too late for stores are Low (3), as are the lots to pick first."""
+    if LOT_KPIS[kpi] != "packFirst" and (lot.get("daysLeft") or 0) <= MARK_DOWN_NOW_DAYS:
+        return 1
+    return 3
 
 
 def issue_text(lot, name=None):
