@@ -57,6 +57,11 @@ def records(data, asof, lookback=LOOKBACK):
             for sid, rows in out.items()}
 
 
+# A chance counted from fewer past cases than this is marked "rough" wherever it is shown:
+# 2 of 5 is a real count, but a small one.
+ROUGH_BELOW = 8
+
+
 def supplier_forecast(rows):
     """{"deliveries", "late", "chanceLate" (%), "daysWhenLate", "text"} from records(), or None."""
     if len(rows) < MIN_DELIVERIES:
@@ -118,8 +123,13 @@ def overdue_odds(f, days_overdue, asof):
     if len(steps) > 1:
         said += f", {int(100 * end[1] + 1e-9)}% {when(end[0])}"
     them = f"the {total} of the supplier's last {last} that were" if total > 1 else f"the 1 of the supplier's last {last} that was"
-    basis = f"Counted from {them} {plain.count(n, 'day')} late or more."
-    return {"steps": steps, "atLeast": total, "short": f"{int(100 * first[1] + 1e-9)}% likely {when(first[0])}",
+    rough = total < ROUGH_BELOW
+    basis = f"Counted from {them} {plain.count(n, 'day')} late or more." + (
+        f" Fewer than {ROUGH_BELOW} cases, so it is a rough guess." if rough else "")
+    # The count behind the first day's chance, said beside it wherever the chance is shown.
+    sample = f"{round(first[1] * total)} of {total} past late deliveries"
+    short = f"{int(100 * first[1] + 1e-9)}% likely {when(first[0])} ({'rough: ' if rough else ''}{sample})"
+    return {"steps": steps, "atLeast": total, "short": short, "rough": rough,
             "basis": basis, "text": f"{plain.count(n, 'day')} overdue: {said}. {basis}",
             "rows": [{"day": day.isoformat(), "pct": int(100 * c + 1e-9), "came": round(c * total), "of": total}
                      for day, c in steps]}
