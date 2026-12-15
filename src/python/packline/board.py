@@ -193,7 +193,8 @@ def plan_cards(items, ctx):
                 "Each lot is its own SCO issue, listed on Issues in mark-down order, soonest expiry first."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
-            card["headline"] = f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))}."
+            # Short (screen check S6: 10 words); the span to the hour is on the face and under Details.
+            card["headline"] = f"Damp air from {plain.day(sp['start'])} {sp['start'][11:16]} for {plain.count(sp['hours'], 'hour')}."
             card["startsOn"] = sp["start"][:10]     # not Done before its day (the page)
             # One plain sentence on the face, so the hours of high outdoor humidity outside the
             # spell read as the rule working, not as a missed alert; the rule, its counts and

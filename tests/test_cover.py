@@ -1,7 +1,9 @@
 from packline import board, cover
 
-F = {"A": {"chanceLate": 60, "daysWhenLate": 3.2}, "B": {"chanceLate": 15, "daysWhenLate": 4.3},
-     "C": {"chanceLate": 0, "daysWhenLate": 0.0}}
+# Each supplier's last 20 deliveries, days late (forecast.supplier_forecast's "record").
+F = {"A": {"chanceLate": 60, "daysWhenLate": 3.2, "record": [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]},
+     "B": {"chanceLate": 15, "daysWhenLate": 4.3, "record": [0] * 17 + [3, 4, 6]},
+     "C": {"chanceLate": 0, "daysWhenLate": 0.0, "record": [0] * 20}}
 
 
 def _row(gap):
@@ -15,8 +17,18 @@ def test_two_arrivals_due_today():
               {"kind": "shipment", "shipmentId": "s2", "poId": "p2", "supplierId": "B", "date": "2026-12-11", "quantity": 210, "overdue": False}]
     p = cover.plan(_row(104), supply, F, {}, {}, "2026-12-11", "2026-12-18")
     assert (p["inBy"], p["chance"], p["order"], p["countOn"]) == ("2026-12-11", 91, 0, 104)
-    # Each is in for sure once its usual days late have passed: B by 15 Dec.
+    # Each is in for sure once its latest delivery's days late have passed: both by 17 Dec.
     assert p["chanceByEnd"] == 100
+
+
+def test_an_arrival_counts_as_its_suppliers_lateness_record():
+    """Not due yet, an arrival is in by its date + k days as often as its supplier's last 20
+    deliveries were k days late or less: A's 20 were 8 on time, 3 a day late, 1 two days late,
+    4 three days late, 3 five and 1 six, so one due Mon 14 Dec is 40% likely that day, 55% a
+    day later, 60% two days later and 100% six days later."""
+    got = [(d.isoformat(), c) for d, c in cover.arrival_chances({"date": "2026-12-14"}, F["A"], cover.to_date("2026-12-11"))]
+    assert got == [("2026-12-14", 0.4), ("2026-12-15", 0.55), ("2026-12-16", 0.6), ("2026-12-17", 0.8),
+                   ("2026-12-19", 0.95), ("2026-12-20", 1.0)]
 
 
 def test_order_what_cannot_be_counted_on():
@@ -58,7 +70,7 @@ def test_an_overdue_arrival_lowers_the_chance():
     assert (a["chance"], a["daysOverdue"]) == (40, 2)
     assert a["odds"] == ("2 days overdue. Of its last 20 deliveries, 5 were 2 days late or more; going by when those "
                          "5 came in, it is 40% likely in today (2 of 5), 60% by Sun 13 Dec (3 of 5), 100% by Tue 15 Dec (5 of 5).")
-    assert cover.basis(p) == ["That 100% counts each arrival as often as its supplier is on time:",
+    assert cover.basis(p) == ["That 100% counts each arrival by how late its supplier's last 20 deliveries were:",
                               "- 150 from Zed (PO p1), 2 days overdue: 40% today, 60% by Sun 13 Dec, 100% by Tue 15 Dec"]
 
 
@@ -88,7 +100,7 @@ def test_candy_canes_on_real_data(data):
     assert late["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
     assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec."
     assert late["details"][2:6] == [
-        "That 94% counts each arrival as often as its supplier is on time:",
+        "That 94% counts each arrival by how late its supplier's last 20 deliveries were:",
         "- 210 from Harvest Hollow Nut Co., due today",
         "- 430 from Golden Oven Bakery, due Sat 12 Dec",
         "- 440 from Cocoa Ridge Chocolatiers (PO 2f68421d), 1 day overdue: 40% by Sat 12 Dec, 60% by Mon 14 Dec, 100% by Wed 16 Dec"]

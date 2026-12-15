@@ -161,8 +161,9 @@ Method TestMarkDownSummaryMatchesSQL()
     // Dec), counted again here; the share of all stock is the second line under Details.
     set wunits = wk(0), wlots = wn(0)
     do $$$AssertEquals(wunits_"/"_wlots, "21721/17", "21,721 units in 17 lots with 1 to 7 days left")
-    // Both numbers as one picture: the units that can't reach stores in time, then this week's.
-    do $$$AssertEquals(card.headline, $fnumber(units, ",", 0)_" units can't reach stores in time; mark down the "_$fnumber(wunits, ",", 0)_" that expire this week.")
+    // The face: this week's units to mark down; the first line under Details: the units that can't reach stores in time.
+    do $$$AssertEquals(card.figure.value, $fnumber(wunits, ",", 0), "the face: this week's units")
+    do $$$AssertEquals(card.headline, $fnumber(units, ",", 0)_" units can't reach stores in time.")
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
     // Under the headline, its cause in one sentence: the stock's own dates, from the same SQL share.
@@ -276,8 +277,9 @@ Method TestLateOrdersHeldUp()
 
 /// The Candy Canes recommendation (cover.plan) on SQL's own numbers: the arrivals of PART001
 /// due by Fri 18 Dec (shipments on their way and PO balances, by the PO date or a date from a
-/// call), each counted with its supplier's lateness forecast, give the same chance that the
-/// 104 short are in on the plan's day. An overdue one is never certain: N days overdue, it is
+/// call), each counted with its supplier's lateness record, give the same chance that the
+/// 104 short are in on the plan's day. One not due yet is in by day d as often as the
+/// supplier's last 20 deliveries were (d - due) days late or less. An overdue one is never certain: N days overdue, it is
 /// in by day d as often as the supplier's last 20 deliveries that were N or more days late
 /// had come by N + (d - today) days late.
 Method TestCoverPlanMatchesSQL()
@@ -312,7 +314,12 @@ Method TestCoverPlanMatchesSQL()
             while ri.%GetNext(, .x) { if x >= over { set all = all + 1 set:(x - over)<=(day - asof) inby = inby + 1 } }
             set c = $select(all: inby / all, 1: 0)
         }
-        else { set c = $select(day < due: 0, day < (due + days): 1 - late, 1: 1) }
+        else {
+            // Not due yet: in by day d as often as the supplier's last 20 were (d - due) days late or less.
+            set all = 0, inby = 0, ri = ##class(%DynamicArray).%FromJSON(rec).%GetIterator()
+            while ri.%GetNext(, .x) { set all = all + 1 set:x<=(day - due) inby = inby + 1 }
+            set c = $select(all: inby / all, 1: 0)
+        }
         continue:'c
         kill new set got = ""
         for { set got = $order(dist(got), 1, w) quit:got=""  set new(got) = $get(new(got)) + (w * (1 - c)), to = $select(got + q > gap: gap, 1: got + q), new(to) = $get(new(to)) + (w * c) }

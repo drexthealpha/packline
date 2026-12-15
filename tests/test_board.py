@@ -232,7 +232,7 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # to do and who does it; the share the rule catches is second, as context.
     w = m["weeks"][0]
     assert (w["days"], w["units"], w["lots"], w["value"]) == ("1-7", 21721, 17, 100981.0)
-    assert card["headline"] == "64,569 units can't reach stores in time; mark down the 21,721 that expire this week."
+    assert card["headline"] == "64,569 units can't reach stores in time."
     assert card["owner"] == "Sam"
     assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
     # Why the whole is so large, one plain sentence on the face: the stock's own dates (95% of
@@ -531,8 +531,8 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
 
 def test_lateness_forecast_from_each_suppliers_own_record(data):
     """forecast.py on the contest data: Golden Oven's last 20 deliveries (by 11 Dec) had 12
-    late, by 3.2 days on average, so a PO due later is 60% likely late, expected 2 days late
-    (0.6 x 3.2); North Pole's had none, so its POs are expected on time. An overdue PO is never
+    late, by 3.2 days on average: 8 on time and 3 a day late, so a PO due later is 60% likely
+    late and 55% likely in a day after its date, the day it is expected; North Pole's had none, so its POs are expected on time. An overdue PO is never
     in for sure: 3 days overdue, it counts as often as Golden Oven's 8 deliveries that were 3
     or more days late got in (late by 3, 3, 3, 3, 5, 5, 5, 6): 4 of 8 that day, 7 by 5 days
     late, all 8 by 6, so it is expected on the first day it is 50% likely."""
@@ -540,9 +540,9 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
     d = board.supplier_detail(data, "SUP-0002", "2026-12-11")
     f = d["forecast"]
     assert (f["deliveries"], f["late"], f["chanceLate"], f["daysWhenLate"]) == (20, 12, 60, 3.2)
-    assert f["line"] == "Last 20 deliveries: 12 late (60%), by 3.2 days on average. Expect its 30 open POs about 2 days late."
+    assert f["line"] == "Last 20 deliveries: 12 late (60%), by 3.2 days on average. Expect its 30 open POs about 1 day late."
     po = d["openPOs"][0]
-    assert po["forecast"] == {"chanceLate": 60, "daysLate": 2, "arrive": "2026-12-14"} and po["requestedDeliveryDate"] == "2026-12-12"
+    assert po["forecast"] == {"chanceLate": 60, "daysLate": 1, "arrive": "2026-12-13"} and po["requestedDeliveryDate"] == "2026-12-12"
     assert board.supplier_detail(data, "SUP-0001", "2026-12-11")["forecast"]["line"].endswith("Expect its 28 open POs on time.")
     assert f["record"] == [0] * 8 + [1, 1, 1, 2, 3, 3, 3, 3, 5, 5, 5, 6]
     assert forecast.po_forecast({"requestedDeliveryDate": "2026-12-08", "daysOverdue": 3}, f, "2026-12-11") == {
@@ -590,8 +590,8 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
     assert off["details"][1].startswith("The 64,569 units are 52.6% of stock: lots with too few days left for the 21-day rule.")
     assert on["details"][1].startswith("The 59,586 units are 48.5% of stock: lots with too few days left for the 21-day rule.")
-    assert off["headline"] == "64,569 units can't reach stores in time; mark down the 21,721 that expire this week."
-    assert on["headline"] == "59,586 units fit no store or basket; mark down the 21,721 that expire this week."
+    assert off["headline"] == "64,569 units can't reach stores in time."
+    assert on["headline"] == "59,586 units fit no store or basket."
     assert off["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
     assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
     assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "

@@ -4,9 +4,9 @@ Small decision maths, every step one Sam could redo:
   1 substitute  a BOM row marked as an alternate for the part, with stock that can ship
                 (none in the contest data: every BOM row is a primary part)
   2 when        each arrival due by the end of the week counts as its supplier's own record says
-                (forecast.supplier_forecast: late in X% of its last 20 deliveries, by D days
-                on average). An arrival due on day d is in by d with chance 1 - X%, and by d + D
-                for sure. One already N days overdue is never sure (forecast.overdue_odds): of
+                (forecast.due_odds): an arrival due on day d is in by d + k as often as the
+                supplier's last 20 deliveries were k days late or less. One already N days
+                overdue is never sure (forecast.overdue_odds): of
                 the supplier's last 20 deliveries, take those N or more days late; it is in by
                 N + k days late as often as they were, and not counted on if none was that late.
                 A date the supplier gave on a call (saved in SCO) replaces the PO or carrier date.
@@ -42,15 +42,10 @@ def arrival_chances(r, f, asof):
     due = to_date(r["date"])
     if not f or not due:
         return []
-    late_by = max(1, forecast._whole(f["daysWhenLate"]))
     if r.get("overdue"):
         # Never certain: as often as the supplier's own deliveries that were this late got in.
         return list(forecast.overdue_odds(f, r.get("daysOverdue"), asof)["steps"])
-    on_time = 1 - f["chanceLate"] / 100
-    steps = [(max(asof, due), on_time)]
-    if on_time < 1:
-        steps.append((max(asof, due + timedelta(days=late_by)), 1.0))
-    return steps
+    return forecast.due_odds(f, due, asof)
 
 
 def pct(p):
@@ -196,7 +191,7 @@ def basis(p):
     late = [a for a in p["arrivals"] if a.get("odds")]
     if not due and not late:
         return None
-    out = [f"That {p['chance']}% counts each arrival as often as its supplier is on time:"]
+    out = [f"That {p['chance']}% counts each arrival by how late its supplier's last 20 deliveries were:"]
     for a in due[:3]:
         out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}, due "
                    f"{'today' if a['date'] == p['today'] else plain.day(a['date'])}")

@@ -168,15 +168,14 @@ def markdown_reach(expiring):
 
 
 def markdown_headline(expiring):
-    """The mark-down card's face, both numbers as one picture: '64,569 units can't reach stores
-    in time; mark down the 21,721 that expire this week.' (this week: the lots with 7 days or
-    fewer left). With no lot expiring this week: '64,569 units (52.6% of stock) can't reach
-    stores in time.'"""
+    """The mark-down card's first line under Details, short: '64,569 units can't reach stores
+    in time.' The card's face already says how many to mark down this week (the lots with 7
+    days or fewer left). With no lot expiring this week: '64,569 units (52.6% of stock) can't
+    reach stores in time.'"""
     m = expiring.get("summary") or {}
-    w = this_week(m)
-    if w:
+    if this_week(m):
         units, words = markdown_reach(expiring)
-        return f"{plain.num(units)} units {words}; mark down the {plain.num(w['units'])} that expire this week."
+        return f"{plain.num(units)} units {words}."
     return markdown_share(expiring)
 
 
