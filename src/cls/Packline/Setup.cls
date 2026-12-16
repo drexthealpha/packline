@@ -390,8 +390,12 @@ ClassMethod WebApps(ns As %String) As %Status
     }
     // Users with PacklineUser (sam) also get APPROLE here: Packline's SQL rights, which they
     // do not have outside its web applications (Users).
+    // Both roles must exist before an application names them; Users gives them their rights.
     if '##class(Security.Roles).Exists(..#APPROLE) {
         $$$QuitOnError(##class(Security.Roles).Create(..#APPROLE, "Packline's SQL rights, inside its web applications only"))
+    }
+    if '##class(Security.Roles).Exists("PacklineUser") {
+        $$$QuitOnError(##class(Security.Roles).Create("PacklineUser", "Uses Packline (/packline) and views its BI dashboard; no SQL rights of its own", ..#USERRESOURCES))
     }
     set props("MatchRoles") = ":PacklineSignIn,PacklineUser:"_..#APPROLE
     set props("Recurse") = 1
