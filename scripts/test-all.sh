@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Every Packline test in one go, stopping at the first failure:
 #   1 pytest (the rules on the CSV files; no Docker)
+#   1b with FULL=1 only: ./setup.sh again on the running install, leaving no new production
+#     error, warning or failed message (scripts/production-errors.sh mark, then check)
 #   2 the ObjectScript tests in the running SCO container (./setup.sh first)
 #   3 the screen checks (quick: one phone size and 1280; FULL=1 for every size) and
 #     check:build, when src/ui has its packages
@@ -48,6 +50,16 @@ fi
 echo "== 1 pytest"
 ./setup.sh --data-only >/dev/null
 python3 -m pytest -q tests
+
+# With FULL=1: ./setup.sh again on the running install, as reviewers do (panel 52 reran it 16 s
+# after the first): it must leave no new production error, warning or failed message.
+if [ "${FULL:-0}" = 1 ] && docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+  echo "== 1b ./setup.sh again on the running install"
+  ./scripts/production-errors.sh mark
+  rc=0; out=$(./setup.sh 2>&1) || rc=$?
+  [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "setup rerun FAILED"; exit 1; }
+  ./scripts/production-errors.sh check
+fi
 
 echo "== 2 ObjectScript tests in SCO"
 if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then

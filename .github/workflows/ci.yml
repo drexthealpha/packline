@@ -16,6 +16,11 @@ jobs:
         run: df -h /
       - name: Install (./setup.sh, as in the README)
         run: ./setup.sh
+      - name: Setup again at once, as reviewers do, leaving no new production error, warning or failed message
+        run: |
+          ./scripts/production-errors.sh mark
+          ./setup.sh
+          ./scripts/production-errors.sh check
       - name: Python tests
         run: |
           python3 -m pip install --quiet pytest

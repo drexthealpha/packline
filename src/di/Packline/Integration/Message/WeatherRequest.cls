@@ -20,4 +20,37 @@ Property rainPct As %String;
 
 Property source As %String;
 
+Storage Default
+{
+<Data name="WeatherRequestDefaultData">
+<Subscript>"WeatherRequest"</Subscript>
+<Value name="1">
+<Value>uid</Value>
+</Value>
+<Value name="2">
+<Value>locationId</Value>
+</Value>
+<Value name="3">
+<Value>readingTime</Value>
+</Value>
+<Value name="4">
+<Value>relativeHumidity</Value>
+</Value>
+<Value name="5">
+<Value>temperatureC</Value>
+</Value>
+<Value name="6">
+<Value>dewPointC</Value>
+</Value>
+<Value name="7">
+<Value>rainPct</Value>
+</Value>
+<Value name="8">
+<Value>source</Value>
+</Value>
+</Data>
+<DefaultData>WeatherRequestDefaultData</DefaultData>
+<Type>%Storage.Persistent</Type>
+}
+
 }

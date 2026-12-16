@@ -19,4 +19,28 @@ Property shiftDays As %Integer [ InitialExpression = 0 ];
 /// forecast's day shift changed at midnight, or the source was switched).
 Property replace As %Boolean [ InitialExpression = 0 ];
 
+Storage Default
+{
+<Data name="ForecastRequestDefaultData">
+<Subscript>"ForecastRequest"</Subscript>
+<Value name="1">
+<Value>locationId</Value>
+</Value>
+<Value name="2">
+<Value>latitude</Value>
+</Value>
+<Value name="3">
+<Value>longitude</Value>
+</Value>
+<Value name="4">
+<Value>shiftDays</Value>
+</Value>
+<Value name="5">
+<Value>replace</Value>
+</Value>
+</Data>
+<DefaultData>ForecastRequestDefaultData</DefaultData>
+<Type>%Storage.Persistent</Type>
+}
+
 }

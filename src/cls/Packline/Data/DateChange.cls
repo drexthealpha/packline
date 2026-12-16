@@ -50,4 +50,49 @@ ClassMethod Latest(uid As %String) As %String
     quit $select(SQLCODE: "", 1: id)
 }
 
+Storage Default
+{
+<Data name="DateChangeDefaultData">
+<Value name="1">
+<Value>%%CLASSNAME</Value>
+</Value>
+<Value name="2">
+<Value>supplierId</Value>
+</Value>
+<Value name="3">
+<Value>objectName</Value>
+</Value>
+<Value name="4">
+<Value>recordUid</Value>
+</Value>
+<Value name="5">
+<Value>field</Value>
+</Value>
+<Value name="6">
+<Value>oldValue</Value>
+</Value>
+<Value name="7">
+<Value>newValue</Value>
+</Value>
+<Value name="8">
+<Value>changedBy</Value>
+</Value>
+<Value name="9">
+<Value>changedAt</Value>
+</Value>
+<Value name="10">
+<Value>undoneBy</Value>
+</Value>
+<Value name="11">
+<Value>undoneAt</Value>
+</Value>
+</Data>
+<DataLocation>^Packline.Data.DateChangeD</DataLocation>
+<DefaultData>DateChangeDefaultData</DefaultData>
+<IdLocation>^Packline.Data.DateChangeD</IdLocation>
+<IndexLocation>^Packline.Data.DateChangeI</IndexLocation>
+<StreamLocation>^Packline.Data.DateChangeS</StreamLocation>
+<Type>%Storage.Persistent</Type>
+}
+
 }

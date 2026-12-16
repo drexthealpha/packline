@@ -232,7 +232,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     // Its DTL compiles only once its source message and its target, SC.Data.WeatherReading,
     // exist: loaded from src/di, one class after the other in that order.
     for part = "Message/WeatherRequest", "Message/ForecastRequest", "Message/ForecastPayload", "Message/ForecastLoaded", "Message/ForecastChoice", "BO/WeatherOperation", "BS/WeatherService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
-        $$$QuitOnError($system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "ck-d"))
+        $$$QuitOnError($system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "cku-d"))
     }
     // The live forecast is https: a TLS client configuration for the operation's HTTP adapter.
     $$$QuitOnError(##class(Packline.WeatherIntegration).MakeTLS())
@@ -244,7 +244,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     // production setting; the Settings panel changes it later.
     $$$QuitOnError(##class(Packline.WeatherIntegration).UseForecast($select($get(^Packline("WeatherAtSetup")) = "live": "live", 1: "recorded")))
     kill ^Packline("WeatherAtSetup"), ^Packline("WeatherBase")
-    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
+    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "cku-d"))
     do ..NewJournal()
     // The custom object a zone sensor's readings go into (POST /zones/readings), loaded with
     // Packline's own dataset: generated sample readings (sample-data/, docs/DATASET.md), shown
@@ -259,7 +259,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
     $$$QuitOnError(##class(Packline.Humidity).Define())
     // The cube compiles only once its source class exists, so it is loaded here (src/cube).
-    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/DampAir.cls", "ck-d"))
+    $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/DampAir.cls", "cku-d"))
     $$$QuitOnError(..GrantCubes())
     do ..NewJournal()
     for cube = "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
@@ -305,6 +305,24 @@ ClassMethod HoldScoTasks() As %Status
         set ^|ns|Packline("HeldScoTask", rs.ID) = $zdatetime($horolog, 3)
         set t = ##class(%SYS.Task).%OpenId(rs.ID)
         for i = 1:1:300 { quit:t.RunningJobNumber=""  hang 0.2 do t.%Reload() }
+    }
+    quit $$$OK
+}
+
+/// Before a rerun of setup loads Packline's classes again (setup.sh compiles only the classes
+/// that changed, so a plain rerun recompiles none): SCO's scheduled tasks are held, as on a
+/// first install (its minute task queues the issue analyses that run Packline's SOPs), and an
+/// analysis already running is let finish (at most 30 s), so a class that did change is not
+/// replaced under a running SOP ("CLASS DOES NOT EXIST ... Packline.ExpiringLotSOP.Thread1").
+/// The tasks are released at the end of setup (ReleaseScoTasks).
+ClassMethod Settle() As %Status
+{
+    $$$QuitOnError(..HoldScoTasks())
+    set end = $zh + 30
+    for {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('in progress', 'running custom bp')")
+        quit:'(rs.%Next() && rs.n)||($zh > end)
+        hang 1
     }
     quit $$$OK
 }
@@ -593,7 +611,7 @@ ClassMethod Readings(appDir As %String) As %Status
     write "SCO Data Integration pipeline Readings (CSV file source or Weather page -> message -> DTL -> ZoneReading) into the production; folder ", dir, !
     set sc = $$$OK
     for part = "Message/ReadingRequest", "BS/ReadingsService", "BS/ReadingsFileService", "DTL/ReadingTransformation", "BP/ReadingProcess" {
-        set sc = $system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "ck-d")
+        set sc = $system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "cku-d")
         quit:$$$ISERR(sc)
     }
     quit:$$$ISERR(sc) sc
@@ -619,7 +637,9 @@ ClassMethod AddService(className As %String, interval As %Integer = "", poolSize
     }
     if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) {
         quit:'prod.Items.GetAt(i).Enabled $$$OK
-        $$$QuitOnError(##class(Ens.Director).EnableConfigItem(className, 0, 1))
+        // Time for a job busy with its work to end it (10 s, the default, logged "failed to stop").
+        $$$QuitOnError(##class(Ens.Director).EnableConfigItem(className, 0, 0))
+        $$$QuitOnError(##class(Ens.Director).UpdateProduction(150))
         quit ##class(Ens.Director).EnableConfigItem(className, 1, 1)
     }
     set item = ##class(Ens.Config.Item).%New()

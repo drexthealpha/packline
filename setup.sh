@@ -332,15 +332,20 @@ OS
   grep -q "^IPM FAILED" "$LOG" && fail "no IPM client: the SCO image's installer did not load and https://$IPM_HOST could not be reached from the container." "Allow HTTPS to $IPM_HOST from Docker, or run ./setup.sh without --ipm (the same install, without IPM)."
   isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherAtSetup") = "$WEATHER_MODE", ^Packline("AsOf") = "$ASOF"
+if ##class(%Dictionary.CompiledMethod).%ExistsId("Packline.Setup||Settle") { write "Rerun: SCO's tasks held while IPM loads Packline", ! do ##class(Packline.Setup).Settle() }
 zpm "load /opt/packline -v"
 halt
 OS
   grep -Eq 'Activate.{0,12}SUCCESS' "$LOG" || fail "IPM did not install Packline." "Read the lines above; or run ./setup.sh without --ipm."
 else
 HELD=1
+# A rerun (Packline installed already) compiles only the classes that changed ("u"), so a
+# plain rerun replaces no class under a running job; Packline.Setup.Settle first holds SCO's
+# tasks and lets a running issue analysis finish, for a class that did change.
 isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherAtSetup") = "$WEATHER_MODE", ^Packline("AsOf") = "$ASOF"
-set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "ck", , 1)
+if ##class(%Dictionary.CompiledMethod).%ExistsId("Packline.Setup||Settle") { write "Rerun: SCO's tasks held; only changed classes are compiled", ! set sc = ##class(Packline.Setup).Settle() if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) } }
+set sc = \$system.OBJ.LoadDir("/opt/packline/src/cls", "cku", , 1)
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) set t = \$system.Status.GetErrorText(sc), c = "" if \$locate(t, "class 'Packline[\w.]+", , , c) { set c = \$piece(c, "'", 2) } elseif \$locate(t, "Packline(\.\w+)+", , , c) {} write !, "COMPILE FAILED: ", \$piece(c, ".cls"), ! halt }
 set sc = ##class(Packline.Setup).Run("/external/packline-data", "/opt/packline/")
 if \$system.Status.IsError(sc) { do \$system.Status.DisplayError(sc) write !, "SETUP FAILED: ", \$system.Status.GetErrorText(sc), ! }

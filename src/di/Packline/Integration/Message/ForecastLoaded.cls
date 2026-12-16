@@ -22,4 +22,31 @@ Property fetchError As %String(MAXLEN = 2000);
 /// Set when the forecast was fetched but not every hour reached SC_Data.WeatherReading.
 Property loadError As %String(MAXLEN = 2000);
 
+Storage Default
+{
+<Data name="ForecastLoadedDefaultData">
+<Subscript>"ForecastLoaded"</Subscript>
+<Value name="1">
+<Value>hours</Value>
+</Value>
+<Value name="2">
+<Value>loaded</Value>
+</Value>
+<Value name="3">
+<Value>issued</Value>
+</Value>
+<Value name="4">
+<Value>source</Value>
+</Value>
+<Value name="5">
+<Value>fetchError</Value>
+</Value>
+<Value name="6">
+<Value>loadError</Value>
+</Value>
+</Data>
+<DefaultData>ForecastLoadedDefaultData</DefaultData>
+<Type>%Storage.Persistent</Type>
+}
+
 }

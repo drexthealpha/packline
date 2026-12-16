@@ -126,3 +126,30 @@ def test_dashboard_axis_titles_fit_their_charts():
     titles = re.findall(r"yAxisList:\[\{[^\]]*?title:'([^']*)'", dash)
     assert titles and all(len(t) <= 12 for t in titles), titles
     assert 'title="Peak humidity inside: measured, then estimated (shaded: damp)"' in dash
+
+
+def test_setup_rerun_replaces_no_class_under_a_running_job():
+    """Judges rerun ./setup.sh (panel 52, 16 s after the first). A rerun recompiled every class,
+    some under a running SOP ("CLASS DOES NOT EXIST ... Packline.ExpiringLotSOP.Thread1") or a
+    running service (a "recompiled" warning). Now setup compiles only changed classes ("u"),
+    each persistent class carries its storage in the source (else the compiler's storage made
+    it differ on every load, so it was always recompiled), SCO's tasks are held first
+    (Setup.Settle), and CI and FULL=1 test-all rerun setup and check for new production errors."""
+    setup = _read("setup.sh")
+    assert '$system.OBJ.LoadDir("/opt/packline/src/cls", "cku", , 1)' in setup
+    assert setup.index("Packline.Setup).Settle()") < setup.index('LoadDir("/opt/packline/src/cls"')
+    cls = _read("src", "cls", "Packline", "Setup.cls")
+    assert '"ck-d")' not in cls and cls.count('"cku-d")') >= 4 and "ClassMethod Settle()" in cls
+    persistent = re.compile(r"^Class [\w.]+ Extends \(?[^\n]*(%Persistent|Ens\.Request|Ens\.Response|Ens\.BusinessProcessBPL)|ClassType = persistent", re.M)
+    for d in ("cls", "di"):
+        for dp, _, fs in os.walk(os.path.join(ROOT, "src", d)):
+            for f in fs:
+                if f.endswith(".cls"):
+                    s = open(os.path.join(dp, f), encoding="utf-8").read()
+                    if persistent.search(s):
+                        assert re.search(r"^Storage \w+", s, re.M), f
+    ci = _read(".github", "workflows", "ci.yml")
+    i = ci.index("run: ./setup.sh\n")
+    assert "./setup.sh\n          ./scripts/production-errors.sh check" in ci[i:i + 400]
+    assert "== 1b ./setup.sh again" in _read("scripts", "test-all.sh")
+    assert "IsError = 1" in _read("scripts", "production-errors.sh") and "failed production messages" in _read("scripts", "test-iris.sh")
