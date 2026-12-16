@@ -81,10 +81,25 @@ if [ "$MODE" = "--start" ]; then
   command -v docker >/dev/null || fail "Docker is not installed." "Install Docker first."
   [ -n "$(docker compose --profile offline ps -a -q sco 2>/dev/null)" ] ||
     fail "there is no stopped Packline here to start." "Run ./setup.sh to install it."
+  # After an unclean stop (a crash, a power cut, docker kill) IRIS replays its journal. If it
+  # cannot, it stops in single-user mode and the container exits: said here in plain words,
+  # with the containers stopped, instead of a bare "dependency failed to start".
+  start_failed() {
+    local why
+    why=$(docker compose --profile offline logs --no-log-prefix --tail 80 sco 2>/dev/null | tr -d '\r')
+    docker compose --profile offline stop >/dev/null 2>&1 || true
+    if grep -q "single user mode" <<<"$why"; then
+      echo; grep -E "Failed to open journal|errors during journal" <<<"$why" | sed 's/^[^]]*] /  IRIS: /' | head -2
+      fail "IRIS could not finish its recovery after an unclean stop (a crash, a power cut or docker kill), so it did not open the data. The containers are stopped." \
+        "Install again: ./setup.sh --reset, then ./setup.sh (about 2 minutes). This deletes Packline's data: logged calls, closed issues and settings. IRIS's log: docker compose logs sco"
+    fi
+    fail "SCO did not start." "Look at: docker compose logs sco. To install again: ./setup.sh --reset, then ./setup.sh (this deletes Packline's data)."
+  }
   say "Starting Packline's containers with their data"
-  docker compose --profile offline start
+  docker compose --profile offline start || start_failed
   printf 'waiting for IRIS'
   for i in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Status}}' "$(docker compose ps -a -q sco)")" = exited ] && { echo; start_failed; }
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q sco)")" = healthy ] &&
       curl -s -o /dev/null -w '%{http_code}' -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$BASE/packline/issues" | grep -q 200 && break
     printf '.'; sleep 5
@@ -373,12 +388,13 @@ fi
 release
 
 # A new journal file, and a wait until IRIS has compressed the one the KPIs and issues filled
-# (some 16 MB to 1). Then the install's earlier journal files go: no transaction is open
-# now, and only the last two files are kept, so the disk use stays near the IRIS data alone.
+# (some 16 MB to 1). Then only the journal files IRIS says it no longer needs for crash
+# recovery go (Packline.Setup.PurgeJournals: IRIS's own PurgeAll), so a killed container
+# starts again with its data (scripts/test-restart.sh).
 isc %SYS >/dev/null <<'OS'
 set old = ##class(%SYS.Journal.System).GetCurrentFileName() do ##class(%SYS.Journal.System).RollToNextFile()
 if ##class(%File).GetFileSize(old) > 5000000 { for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 } }
-set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*") while rs.%Next() { if old ]] $piece(rs.Name, "z") { do ##class(%SYS.Journal.File).PurgeOne(rs.Name, $horolog) } }
+do ##class(%SYS.Journal.File).PurgeAll()
 halt
 OS
 

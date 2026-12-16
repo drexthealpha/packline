@@ -304,8 +304,7 @@ ClassMethod ReleaseScoTasks() As %Status
 /// (WeatherReading, ZoneReading) compiles classes, which IRIS journals even in an
 /// unjournaled database (inside transactions), some 20 to 30 MB each: a new file after each
 /// step, compressed (about 10 to 1) before the next step writes, keeps the peak disk use of
-/// setup, and of --ipm, lower than one file growing past 40 MB. The install's older journal
-/// files go too (Packline's steps run outside transactions; the last two files are kept).
+/// setup, and of --ipm, lower than one file growing past 40 MB. Then PurgeJournals.
 ClassMethod NewJournal()
 {
     set old = ##class(%SYS.Journal.System).GetCurrentFileName()
@@ -313,10 +312,18 @@ ClassMethod NewJournal()
     if ##class(%File).GetFileSize(old) > 5000000 {
         for i = 1:1:60 { quit:'##class(%File).Exists(old)  hang 0.5 }
     }
-    set rs = ##class(%File).FileSetFunc(##class(%File).GetDirectory(old), "2*")
-    while rs.%Next() {
-        if old ]] $piece(rs.Name, "z") do ##class(%SYS.Journal.File).PurgeOne(rs.Name, $horolog)
-    }
+    do ..PurgeJournals()
+}
+
+/// Deletes only the journal files IRIS no longer needs: PurgeAll keeps every file that crash
+/// recovery or a transaction rollback still needs (%SYS.Journal.File's RequiredForRecovery and
+/// RequiredForRollback). Earlier releases deleted all but the last two files by name
+/// (PurgeOne, which checks nothing); after an unclean stop IRIS then missed a file it needed
+/// for its rollback and stayed in single-user mode. What PurgeAll keeps now goes later, by
+/// IRIS's own daily purge (2 days, the image's journal settings), which follows the same rule.
+ClassMethod PurgeJournals() As %Status
+{
+    quit ##class(%SYS.Journal.File).PurgeAll()
 }
 
 /// Fetches the forecast inside IRIS and raises damp-air issues. On failure it prints a
@@ -354,6 +361,15 @@ Parameter BIAPP = "/csp/packline-bi";
 /// application still checks its own resource and roles.
 Parameter GROUP = "Packline";
 
+/// And one session (COOKIEPATH): the browser sends the same session cookie to both, so a
+/// signed-in browser holds 1 of SCO Community Edition's 8 web connections, not 2 (one per
+/// application). IRIS's own portal does the same: /csp/sys and its /csp/sys/mgr, /op, /sec
+/// and /exp share the cookie path /csp/sys/. The two names share only "/"; the cookie's name
+/// comes from its path, and no other application on this IRIS uses "/". The session keeps
+/// the idle timeout of the application it began in (900 s), and any request to either
+/// application keeps it alive.
+Parameter COOKIEPATH = "/";
+
 /// /packline for the API and screen; /csp/packline-bi for the IRIS BI dashboard; IRIS BI switched on for the namespace's own web
 /// application, which the SCO image ships with BI off (its pages answer 403 otherwise).
 ClassMethod WebApps(ns As %String) As %Status
@@ -372,7 +388,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("MatchRoles") = ":PacklineSignIn"
     set props("Recurse") = 1
     set props("Description") = "Packline REST API and screen"
-    set props("GroupById") = ..#GROUP
+    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
     if ##class(Security.Applications).Exists("/packline") {
         $$$QuitOnError(##class(Security.Applications).Modify("/packline", .props))
     } else {
@@ -386,7 +402,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("AutheEnabled") = 32, props("Resource") = "%DeepSee_Portal", props("DeepSeeEnabled") = 1
     set props("CSPZENEnabled") = 1, props("CSRFToken") = 1, props("Recurse") = 1, props("ServeFiles") = 1
     set props("Path") = $system.Util.InstallDirectory()_"csp/"_ns_"/"
-    set props("GroupById") = ..#GROUP
+    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
     if ##class(Security.Applications).Exists(..#BIAPP) {
         $$$QuitOnError(##class(Security.Applications).Modify(..#BIAPP, .props))
     } else {

@@ -70,6 +70,7 @@ Method TestOneSignInOpensTheBIDashboard()
     set $namespace = "%SYS"
     do ##class(Security.Applications).Get("/packline", .a), ##class(Security.Applications).Get("/csp/packline-bi", .b)
     do $$$AssertTrue((a("GroupById") '= "") && (a("GroupById") = b("GroupById")), "the two web applications share a group")
+    do $$$AssertEquals(a("CookiePath")_" "_b("CookiePath"), "/ /", "and one session cookie: a browser holds 1 web connection, not 2")
     set $namespace = "SC"
     set dash = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
     set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80), http.Timeout = 30

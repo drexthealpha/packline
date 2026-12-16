@@ -33,10 +33,11 @@ OS
 }
 
 # Web connections: SCO Community Edition serves at most 8 at once (its licence key), and
-# every signed-in browser holds 2 (Packline's page and the IRIS BI dashboard) until it signs
-# out or sits idle for 15 minutes. The tests need 3 of their own (this terminal, then a
-# sign-in and its dashboard through the web gateway), so a run that starts with too few
-# free waits for them instead of failing with HTTP 503. Prints "<in use> <limit>".
+# every signed-in browser holds 1 (Packline's page and the IRIS BI dashboard share one
+# session, Packline.Setup COOKIEPATH) until it signs out or sits idle for 15 minutes. The
+# tests need up to 3 of their own (this terminal, then sign-ins through the web gateway), so
+# a run that starts with too few free waits for them, at most 16 minutes (a browser's idle
+# timeout, and a minute more), instead of failing with HTTP 503. Prints "<in use> <limit>".
 connections() {
   docker compose exec -T sco iris session IRIS -U %SYS <<'OS' 2>&1 | tr -d '\r' | grep -E '^conn |LICENSE LIMIT' || true
 write "conn ", $System.License.InstanceConnections(), " ", $System.License.KeyEnforcedUnits(), !
@@ -61,8 +62,8 @@ while :; do
   [ $((limit - used)) -ge 3 ] && break
   if [ "$waited" = 0 ]; then
     echo "Waiting for web connections: $used of the $limit that SCO Community Edition allows are in use."
-    echo "Each signed-in browser tab holds 2 until it signs out or is idle for 15 minutes."
-    echo "Sign out of Packline in open tabs to go on now."
+    echo "Each signed-in browser holds 1 until it signs out or is idle for 15 minutes."
+    echo "Waiting at most 16 minutes. Sign out of Packline in your browser to go on now."
   fi
   [ "$waited" -ge 960 ] && { echo "ObjectScript tests not run: still $used of $limit web connections in use after 16 minutes" >&2; exit 1; }
   sleep 20; waited=$((waited + 20))

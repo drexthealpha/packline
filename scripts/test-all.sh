@@ -5,6 +5,8 @@
 #   3 the screen checks (quick: one phone size and 1280; FULL=1 for every size) and
 #     check:build, when src/ui has its packages
 #     (cd src/ui && npm ci, about 260 MB; npx playwright install --only-shell chromium, about 290 MB)
+#   4 with FULL=1 only: the crash check (scripts/test-restart.sh: a logged call survives
+#     docker kill and ./setup.sh --start)
 # A part that cannot run here is reported as skipped, with what it needs.
 #   --quick  a smoke run in about a minute: pytest, one API call per page on the running
 #            stack (each must answer 200 with JSON), and check:build
@@ -54,5 +56,13 @@ if [ -d src/ui/node_modules ]; then
   (cd src/ui && npm run --silent "$ux" && npm run --silent check:build)
 else
   echo "skipped: no src/ui/node_modules (cd src/ui && npm ci, about 260 MB; then npx playwright install --only-shell chromium, about 290 MB)"
+fi
+if [ "${FULL:-0}" = 1 ]; then
+  echo "== 4 crash check: docker kill, then ./setup.sh --start"
+  if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    ./scripts/test-restart.sh
+  else
+    echo "skipped: SCO is not running (./setup.sh starts it)"
+  fi
 fi
 echo "== all tests passed"
