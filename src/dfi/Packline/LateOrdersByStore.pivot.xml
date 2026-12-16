@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Export generator="Cache">
 <Document name="Packline-LateOrdersByStore.pivot.DFI">
-<pivot xmlns="http://www.intersystems.com/deepsee/library" name="LateOrdersByStore" folderName="Packline" title="Late store orders by store (cube PacklineStoreOrders, the cube of SCO's KPI LateStoreOrders)" cubeName="PacklineStoreOrders" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="90">
-  <rowLevel spec="[store].[H1].[name].Members" text="Store" orderEnabled="true" orderExpression="[Measures].[%COUNT]" orderDirection="BDESC"/>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="LateOrdersByStore" folderName="Packline" title="Late store orders: the 5 stores with the most (cube PacklineStoreOrders, the cube of SCO's KPI LateStoreOrders)" cubeName="PacklineStoreOrders" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="90">
+  <rowLevel spec="TOPCOUNT([store].[H1].[name].Members,5,[Measures].[%COUNT])" text="Store"/>
   <columnLevel spec="%LABEL([Measures].[%COUNT],&quot;Late orders&quot;,&quot;#&quot;)" text="Late orders"/>
   <columnLevel spec="%LABEL([Measures].[value],&quot;Order value $&quot;,&quot;#,#&quot;)" text="Order value $"/>
   <filter spec="[shipping].[H1].[status].&amp;[Late]" text="Late"/>

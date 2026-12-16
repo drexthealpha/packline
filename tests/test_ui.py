@@ -155,7 +155,7 @@ def test_supplier_card_and_menu_share_one_call_count(data):
 
 def test_bi_dashboard_sizes_the_score_rows_to_their_content():
     """The IRIS BI dashboard's score cards take only the rows their one line of numbers needs:
-    3 of 24 grid rows for Stock today (it holds Back to Packline too), 2 for the call-first card
+    4 of 24 grid rows for Stock today (it holds Back to Packline too), 3 for the call-first card
     and the revenue totals, so the four tables (suppliers, revenue, stock by days left, late
     orders by store: the last three on SCO's KPI cubes) get the rows they need and the charts
     the rest; every column of widgets fills the grid exactly."""
@@ -166,8 +166,8 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
          for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 24
-    assert all(span == (3 if name == "Today" else 2) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
-    assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (7, 6, 5, 7)
+    assert all(span == (4 if name == "Today" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
+    assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (8, 7, 5, 5)
     for col in (("Today", "Suppliers", "Stock", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "LateOrders", "DampHours")):
         at = 0
         for name in col:

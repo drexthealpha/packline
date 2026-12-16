@@ -61,7 +61,7 @@ Figures from a plain `./setup.sh`, not `--live`.
    ![Call](docs/call.png)
 5. **See the date in SCO**: the last two commands in **For reviewers who prefer commands**, just below.
 6. **Pick stock.** **Lots** opens on Gingerbread Cookies, next lot 4 Jan.
-   - **Pick plan** for 150: three lots, skipping one with 21 days left. For 500, **Order the 350 short** places an SCO purchase order.
+   - **Pick plan** for 150: three lots, skipping one with 21 days left. For 500, **Order the 267 short** places an SCO purchase order.
 7. **Check the weather.** **Weather** shows the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 58, **Save the reading**: **Readings inside** marks it "your meter reading".
 
