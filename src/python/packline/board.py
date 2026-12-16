@@ -251,6 +251,15 @@ def plan_cards(items, ctx):
             # Real readings come first: what was measured, then how far off the estimate runs.
             if fr:
                 card["details"] = readings_lines(ctx["humidity"]) + card["details"]
+            # When to act, said once for the page (the line under Precautions taken): before the
+            # spell starts, or now when a zone already reads damp (zones.act_now, as the SCO
+            # issue and the Weather page say it).
+            now = act_now(fr, damp_threshold(ctx["humidity"]))
+            ends = f" Clears by itself after {plain.at(card['endsAt'])}."
+            card["when"] = (now["when"] if now else f"Do it before {plain.at(sp['start'])}.") + ends
+            if now:
+                card["nextStep"] = now["step"]
+                card["actNow"] = True
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -487,13 +496,23 @@ def readings_lines(humidity):
     return [x for x in out if x]
 
 
+def damp_threshold(humidity):
+    """The damp line (%): Sam's setting, as the humidity answer's rule carries it."""
+    from .weather import DEFAULT_THRESHOLD
+    return humidity.get("threshold") or (humidity.get("rule") or {}).get("threshold") or DEFAULT_THRESHOLD
+
+
+def act_now(fr, threshold):
+    from .zones import act_now as zones_act_now
+    return zones_act_now(fr, threshold)
+
+
 def _damp_level(humidity):
     """The damp card's severity: a reading at the threshold or over makes it high, otherwise the
     forecast's estimate rates it (zones.damp_level, the same rule as the SCO issue)."""
     from .zones import damp_level
-    from .weather import DEFAULT_THRESHOLD
     return damp_level(humidity["spells"][0]["peak"], humidity.get("fromReadings"),
-                      humidity.get("threshold") or DEFAULT_THRESHOLD, bool(humidity.get("dehumidifier")))
+                      damp_threshold(humidity), bool(humidity.get("dehumidifier")))
 
 
 def forecast_words(humidity):

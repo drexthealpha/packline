@@ -568,6 +568,17 @@ def issue_of(spell, issues):
 WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this during the spell
 
 
+def sop_recommendation(spell):
+    """The forecast issue's recommendation: seal the dock before the spell starts, or now when
+    a zone's reading already is at the damp line or over (issueData "measured", now: true,
+    written by zones.spell_issue from zones.act_now, as the card and the Weather page say it)."""
+    m = spell.get("measured") or {}
+    if m.get("now"):
+        return f"Option 1 now: seal the dock. The {str(m.get('zone', 'zone')).lower()} read {m.get('rh')}% at {plain.at(m['time'])}."
+    start = spell.get("start")
+    return f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock."
+
+
 def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD, zone=None, stored=None, exposed=None):
     """The damp-air issue's SOP (SCO issue analysis, Packline.DampAirSOP): why the air is
     damp, what it puts at risk, what to do, and three options. spell: the issue's window
@@ -606,7 +617,7 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
         "impact": (exposed + " Open dock doors bring the air straight in.") if exposed else (
                    "Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
                    "damp; open dock doors bring the air straight in."),
-        "recommendation": f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock.",
+        "recommendation": sop_recommendation(spell),
         "options": [
             {"n": "1", "name": "Seal the dock", "recommended": 1, "feasibility": 9, "hours": 1,
              "description": f"{DAMP_STEP} {DAMP_MORE}"},

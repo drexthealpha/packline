@@ -585,13 +585,53 @@ def test_readings_beat_the_estimate(data, weather_payload):
     assert card["brief"] == card["details"][:2]
     assert card["severity"] == 1, "72% measured is over the 65% threshold: high, whatever the dehumidifier setting"
     issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr, dehumidifier=True)
-    assert issue["description"].startswith("Candy aisle 72% measured.") and len(issue["description"]) <= 128
+    assert issue["description"].startswith("Candy aisle 72% measured Fri 11 Dec, 10:00: damp now.") and len(issue["description"]) <= 128
     assert f"estimated {sp['peak']}%." in issue["description"] and "100%" not in issue["description"]
     data_ = json.loads(issue["issueData"])
     assert issue["severity"] == 1 and data_["measured"]["rh"] == 72 and "correctedPeak" not in data_
     # Fewer than 3 hours with both: the reading leads, no gap line.
     one = zones.from_readings(rows[:1], est)
     assert one["zones"][0]["gap"] is None and zones.gap_text(one["zones"][0]) is None
+
+
+def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
+    """Panel 54: with "Measured 72% in the candy aisle" on its face, the damp card still said
+    "Do it before Tue 15 Dec, 03:00", the forecast spell's start. A reading at the damp line or
+    over is damp now: the card's step and its deadline line say now, and so do the SCO issue,
+    its SOP's recommendation and the Weather page's line (all from zones.act_now). A reading
+    under the line leaves the forecast spell's start as the deadline."""
+    from packline import weather, zones
+    hum = weather.summary(weather.readings(weather_payload))
+    sp = hum["spells"][0]
+    start = plain.at(sp["start"])
+    est = [{"time": f"2026-12-11T{h:02d}:00", "inRH": 42} for h in range(7, 12)]
+    def card_for(rh):
+        rows = [{"zoneId": "CANDY", "readingTime": f"2026-12-11 {h:02d}:00", "relativeHumidity": rh, "source": "sensor"} for h in (8, 9, 10)]
+        fr = zones.from_readings(rows, est)
+        b = board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr))
+        return fr, next(c for c in b["cards"] if c["kind"] == "damp")
+    # Forecast only: before the spell.
+    plain_card = next(c for c in board.monday_board(data, "2026-12-11", hum)["cards"] if c["kind"] == "damp")
+    assert plain_card["when"].startswith(f"Do it before {start}.") and not plain_card.get("actNow")
+    # 72% measured: now, everywhere.
+    fr, card = card_for(72)
+    now = zones.act_now(fr, weather.DEFAULT_THRESHOLD)
+    assert card["figure"]["qualifier"] == "Measured" and card.get("actNow") is True
+    assert card["nextStep"] == now["step"] and card["nextStep"].startswith("Now: ")
+    assert card["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 10:00")
+    assert "before" not in card["when"] and start not in card["when"]
+    issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)
+    d = json.loads(issue["issueData"])
+    assert d["nextStep"].startswith("Now: ") and not d["nextStep"].startswith("Before")
+    assert "damp now" in issue["description"] and len(issue["issueData"]) <= 512
+    assert weather.sop_recommendation(d).startswith("Option 1 now: seal the dock.")
+    assert now["text"].startswith("Damp now: the candy aisle read 72%")
+    # 58% measured (under 65%): the reading leads the face, the deadline stays the spell's start.
+    fr, card = card_for(58)
+    assert zones.act_now(fr, weather.DEFAULT_THRESHOLD) is None and not card.get("actNow")
+    assert card["figure"]["qualifier"] == "Measured" and card["when"].startswith(f"Do it before {start}.")
+    d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
+    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option 1 before {start}")
 
 
 def test_severity_rests_on_measured_values_against_the_threshold():

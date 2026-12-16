@@ -48,6 +48,26 @@ ClassMethod Stop(uid As %String) As %Integer
     quit n
 }
 
+/// Keeps a damp-air SOP's recommendation in step with its issue once readings change when to
+/// act (packline.weather.sop_recommendation: "now" when a zone already reads damp, else
+/// "before" the spell). Only a run waiting for Sam's choice is touched, and only that line:
+/// the run is not restarted, so no second task reaches Sam.
+ClassMethod Recommend(uid As %String) As %Status
+{
+    &sql(SELECT ID, issueData INTO :issueId, :data FROM SC_Data.Issue WHERE uid = :uid)
+    quit:SQLCODE $$$OK
+    set p = ..#PROCESS
+    &sql(SELECT TOP 1 ID INTO :id FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId AND processName = :p ORDER BY runSequence DESC)
+    quit:SQLCODE $$$OK
+    set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(id)
+    quit:'$isobject(a) $$$OK
+    quit:(a.status '= a.#STATUSWORKFLOW)||(a.recommendation = "") $$$OK
+    set want = ##class(%DynamicObject).%FromJSON(..Text(data)).recommendation
+    quit:want=a.recommendation $$$OK
+    set a.recommendation = want
+    quit a.%Save()
+}
+
 /// Starts the SOP when the issue has no analysis by it yet.
 ClassMethod StartIfNone(uid As %String, process As %String = {..#PROCESS}) As %Status
 {

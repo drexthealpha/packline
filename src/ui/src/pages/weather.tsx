@@ -147,9 +147,14 @@ export default function WeatherPage() {
           }
         >
           {/* A real reading leads, said as measured; the forecast's spell follows. */}
-          {h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}
+          {/* A zone reading damp now: act now; the forecast's spell comes after (as the Plan card says). */}
+          {h?.actNow ? (
+            <span className="block" data-user-content data-measured-first data-act-now>{h.actNow.text}</span>
+          ) : h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}
           {spells[0]
-            ? <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}</>
+            ? h?.actNow
+              ? <>More damp air forecast <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>.</>
+              : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}</>
             : "No damp spell in the forecast."}
         </NextStep>
       )}

@@ -64,6 +64,10 @@ export type PlanCard = {
   /** A damp spell's first hour and the hour it is over (the card's precaution note). */
   startsAt?: string
   endsAt?: string
+  /** Damp card: when to act, said by the server (before the spell, or now when a zone reads damp). */
+  when?: string
+  /** Damp card: a zone already reads at the damp line or over, so the precautions are for now. */
+  actNow?: boolean
 }
 
 /** OTIF for the PO lines due in one week (week 0: the 7 days before today). */
@@ -356,6 +360,8 @@ export type Humidity = {
   method?: string | null
   /** Real readings, shown first: null before any came in. */
   fromReadings?: FromReadings | null
+  /** A zone reading at the damp line or over: act now (zones.act_now). */
+  actNow?: { zoneId: string; zone: string; rh: number; time: string; step: string; when: string; text: string } | null
 }
 
 export type MeasuredSpell = { key: string; zoneId: string; zoneName: string; start: string; end: string; hours: number; peak: number; source: string; state: string; issue?: string | null }

@@ -609,6 +609,11 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
             if not status.IsOK(sc):
                 raise RuntimeError(status.GetErrorText(sc))
             raised, updated = raised + new, updated + (not new)
+            if sop and not new and not moved:
+                # Readings changed when to act: the waiting SOP's recommendation follows.
+                sc = wf.Recommend(uid)
+                if not status.IsOK(sc):
+                    raise RuntimeError(status.GetErrorText(sc))
         if sop:
             sc = wf.Start(uid) if new or moved else wf.StartIfNone(uid)
             if not status.IsOK(sc):
@@ -787,6 +792,8 @@ ClassMethod Json() As %String [ Language = python ]
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
                        "spells": spells, "measured": measured, "fromReadings": readings,
+                       # A zone reading damp now: act now, not before the spell (zones.act_now).
+                       "actNow": zones.act_now(readings, t),
                        # How the first spell's estimate is worked out, in one line (the Weather page).
                        "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None})
 }
