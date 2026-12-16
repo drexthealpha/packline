@@ -12,7 +12,7 @@ PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
 [ -f packline.env ] && . ./packline.env
 BASE=http://localhost:${PACKLINE_WEB_PORT:-52773}
 PO=9c2e279b-358d-4d10-88ce-0f309e8a6ee4 DATE=2026-12-17
-docker compose ps --status running 2>/dev/null | grep -q sco || { echo "SCO is not running: ./setup.sh first" >&2; exit 1; }
+docker compose ps --status running 2>/dev/null | grep sco >/dev/null || { echo "SCO is not running: ./setup.sh first" >&2; exit 1; }
 
 sql() {
   docker compose exec -T sco iris session IRIS -U SC <<OS | tr -d '\r' | grep '^got ' | cut -d' ' -f2-
