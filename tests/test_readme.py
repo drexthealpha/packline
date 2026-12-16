@@ -163,7 +163,8 @@ def _routes():
 def _card_text(c):
     """Everything a card shows: its face (number and words), headline, next step, rule,
     Details lines and the arrival-chance tables' labels."""
-    parts = [f"{c['figure']['value']} {c['figure']['label']}" if c.get("figure") else "", c["headline"],
+    face = " ".join(x for x in (c["figure"].get("qualifier"), c["figure"]["value"], c["figure"]["label"]) if x) if c.get("figure") else ""
+    parts = [face, c["headline"],
              c["nextStep"], c.get("rule") or "", *c["details"]]
     parts += [t["label"] + ". " + t["basis"] for t in c.get("oddsTables") or ()]
     parts += [line["text"] for line in c.get("lines") or ()]
@@ -343,8 +344,8 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     """Card 2's figure is a model of the forecast at the chocolate room's temperature, not a
     reading: the plan shows it as one, and the README quotes that face exactly."""
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
-    face = f"{damp['figure']['value']} {damp['figure']['label']}"
-    assert face.startswith("about ") and face.endswith("humidity inside the 12 °C chocolate room, estimated")
+    face = f"{damp['figure']['qualifier']} {damp['figure']['value']} {damp['figure']['label']}"
+    assert face == "Estimated 94% humidity inside the 12 °C chocolate room"
     assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; real National Weather Service forecast issued "
                           "Thu 10 Dec, shown from Fri 11 Dec.") for d in damp["details"])
     # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
@@ -352,15 +353,15 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
     assert any("A reading from your handheld meter or a sensor replaces this estimate." in d for d in damp["details"])
     # The walk quotes the face's figure; the method section quotes how it is worked out.
-    assert f'Card 2 reads "{damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
-    part = README.split("## How the numbers are worked out", 1)[1].split("\n## ", 1)[0]
+    assert f'Card 2 reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
+    part = README.split("<summary>How the numbers are worked out</summary>", 1)[1].split("</details>", 1)[0]
     assert f"Card 2's Details: \"{method}\"" in re.sub(r"\s*\n\s*", " ", part)
 
 
 def test_no_statistics_words_before_the_method_section():
     """A reviewer reads the README's first parts without knowing the code: the statistics
     words, and "set point", wait for the method section ("How the numbers are worked out")."""
-    head = README.split("## How the numbers are worked out", 1)[0].lower()
+    head = README.split("<summary>How the numbers are worked out</summary>", 1)[0].lower()
     for word in ("brier", "beta-binomial", "empirical bayes", "set point", "magnus"):
         assert word not in head, word
 
