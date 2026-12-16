@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs the ObjectScript unit tests in tests/iris inside the running SCO container.
-# With the TestCoverage package installed in namespace SC, the run also records line
-# coverage of the Packline classes; without it, the plain %UnitTest manager runs.
+# The tests run under Packline.TestManager, which reads only log lines written while each test ran.
 # The result page's link is printed as localhost (the port the gateway publishes), not
 # the container's own address, which the host cannot open. A new journal file at the end
 # lets IRIS compress the one the tests filled, so repeated runs keep the disk use small.
@@ -101,7 +100,7 @@ docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | sed -E "s#https?:
 set ^UnitTestRoot = "/opt/packline/tests/iris"
 do $system.OBJ.Load("/opt/packline/src/cls/Packline/TestManager.cls", "ck-d")
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) AS m FROM SC_Core_Data_Internal.IssueAnalysis"), firstRun = $select(rs.%Next(): +rs.m, 1: 0)
-if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherIntegration","Packline.Today","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(Packline.TestManager).RunTest(, "/nodelete") }
+do ##class(Packline.TestManager).RunTest(, "/nodelete")
 hang 5 do ##class(Packline.Test.Case).SettleWorkflows(firstRun)
 do ##class(%SYS.Journal.System).RollToNextFile()
 halt
