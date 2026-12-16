@@ -135,7 +135,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                 </SelectContent>
               </Select>
               <p id="set-dehum-help" className="text-muted-foreground text-sm">
-                Yes: a damp spell that only the forecast shows is less urgent, and the plan asks you to check with your meter first. A meter reading always counts over the forecast.
+                Yes: a damp spell that only the forecast shows is less urgent. The plan asks you to check with your meter first. A meter reading always counts over the forecast.
               </p>
             </div>
             <div className="grid gap-2">

@@ -280,7 +280,7 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
     item = name or lot["productId"]      # the item id is in issueData and on the issue's object
     if LOT_KPIS[kpi] == "packFirst":
         last = plain.day(lot["lastShipDate"])
-        text = f"Pack first: {qty} {item}, expires {exp}; ships to stores until {last}."
+        text = f"Ship first: {qty} {item}, expires {exp}; send to stores by {last}."
         owner = "Pickers"
         step = (f"Pick these {qty} units first for store orders until {last}. SCO closes this issue "
                 f"when the lot is used up or can no longer ship.")

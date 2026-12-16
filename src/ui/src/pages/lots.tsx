@@ -64,23 +64,15 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
             {/* Stores take a lot only while it has more than the rule's days left, so this is
                 weeks before it expires: said under the date. */}
-            <Fact icon={Hourglass} label="Ships to stores until" value={<>{day(lot.lastShipDate)}<span className="text-muted-foreground block text-sm font-normal">the last day with over {b.shipRule.windowDays} days left</span></>} />
+            <Fact icon={Hourglass} label="Last day for stores" value={<>{day(lot.lastShipDate)}<span className="text-muted-foreground block text-sm font-normal">stores want over {b.shipRule.windowDays} days left</span></>} />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />
               <span className="text-muted-foreground flex items-center gap-1">
                 <MapPin className="size-5" aria-hidden /> {b.sites?.[lot.location] ?? lot.location}
               </span>
-              {lot.state === "alert" && <span>Expires within 30 days.</span>}
             </div>
             {/* How to find the case and why lots are skipped: under Skipped when there are any. */}
-            {!(data && data.skipped.length > 0) && (
-              <>
-                <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>
-                <div className="col-span-full">
-                  <ShipRule b={b} />
-                </div>
-              </>
-            )}
+            {!(data && data.skipped.length > 0) && <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>}
           </div>
         ) : (
           <Alert variant="destructive">
@@ -152,9 +144,12 @@ type PlanForm = z.infer<typeof planSchema>
 /** Task 2's 21-day boundary in one line: the reading every count uses, and where to change it. */
 function ShipRule({ b }: { b: Board }) {
   return (
-    <p className="text-muted-foreground max-w-[75ch]" data-ship-rule data-user-content>
-      {b.shipRule.text} Settings can change this.
-    </p>
+    <details className="text-muted-foreground" data-ship-rule>
+      <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">The store rule</summary>
+      <p className="max-w-[75ch] pb-2" data-user-content>
+        {b.shipRule.text} Settings can change this.
+      </p>
+    </details>
   )
 }
 
@@ -291,6 +286,8 @@ const BAND_COLOR: Record<string, string> = {
   "mark down": "var(--chart-3)",
   "pack first": "var(--chart-2)",
 }
+/** A band's name as Sam reads it: "pack first" is the lots to ship first. */
+const BAND_LABEL: Record<string, string> = { "pack first": "ship first" }
 const bandConfig = { units: { label: "Units", color: "var(--chart-1)" } } satisfies ChartConfig
 
 function BandsChart({ b }: { b: Board }) {
@@ -302,7 +299,7 @@ function BandsChart({ b }: { b: Board }) {
         <ChartContainer config={bandConfig} className="aspect-auto h-80 w-full">
           <BarChart data={b.expiring.bands} layout="vertical" margin={{ left: 0, right: 56, top: 4 }} accessibilityLayer title="Units on hand by days to expiry, bar chart">
             <CartesianGrid horizontal={false} />
-            <YAxis dataKey="band" type="category" tickLine={false} axisLine={false} width={120} interval={0} />
+            <YAxis dataKey="band" type="category" tickLine={false} axisLine={false} width={120} interval={0} tickFormatter={(v: string) => BAND_LABEL[v] ?? v} />
             <XAxis type="number" hide />
             <ChartTooltip content={<ChartTooltipContent />} />
             <Bar dataKey="units" radius={4}>
@@ -408,7 +405,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
   return (
     <section data-ships aria-labelledby="ships" className="grid gap-2">
       <h3 id="ships" className="flex items-center gap-2 font-medium">
-        <CalendarClock className="size-5" aria-hidden /> Last ship day
+        <CalendarClock className="size-5" aria-hidden /> Send to stores
       </h3>
       {due.length === 0 ? (
         <p className="text-muted-foreground" data-user-content>Every next lot ships after {day(addDays(b.asof, SHIP_DAYS))}.</p>
@@ -418,7 +415,7 @@ function LastDayToShip({ b, onPick }: { b: Board; onPick: (id: string) => void }
             <li key={p.productId}>
               <Button variant="link" className="h-auto min-h-12 px-0 text-left whitespace-normal" onClick={() => onPick(p.productId)}>
                 <span className="grid">
-                  <span>{p.name}: ships until {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}</span>
+                  <span>{p.name}: send to stores by {to(p.lot!.lastShipDate!) === 0 && !preview ? "today" : day(p.lot!.lastShipDate)}</span>
                   <span className="text-muted-foreground">{units(p.lot!.quantity)} units expiring {day(p.lot!.expirationDate)}</span>
                 </span>
               </Button>

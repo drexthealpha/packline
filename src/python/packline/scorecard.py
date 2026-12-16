@@ -25,7 +25,7 @@ STANDINGS = [
     (80, "Watch", "Chase open POs due within 7 days."),
     (90, "Reliable", "No action."),
 ]
-RULE = ("OTIF: PO lines due before today that arrived in full by the PO's requested date, as a share of all "
+RULE = ("On time in full: PO lines due before today that arrived in full by the PO's requested date, as a share of all "
         "lines due. Under 60% Very poor, 60 to 80 Poor (red), 80 to 90 Watch (amber), 90 or more Reliable (green).")
 # The date a line is judged by. "requested" (the default, SCO's KPI SupplierOTIF): the PO's requested
 # delivery date. "committed": the date the supplier committed to, the earliest committed arrival of

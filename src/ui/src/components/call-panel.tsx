@@ -18,7 +18,7 @@ type OpenPO = SupplierDetail["openPOs"][number]
  * on the way but already late. */
 function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: SupplierDetail): string[] {
   const lines = [
-    `OTIF ${pct(s.otifPct)}: ${s.linesOtif ?? 0} of ${count(s.linesDue ?? 0, "PO line")} due came on time in full; ${count(s.lateDeliveries, "late delivery", "late deliveries")}, ${num1(s.avgDaysLate)} days late on average.`,
+    `On time in full: ${pct(s.otifPct)}, ${s.linesOtif ?? 0} of ${count(s.linesDue ?? 0, "PO line")} due came on time in full; ${count(s.lateDeliveries, "late delivery", "late deliveries")}, ${num1(s.avgDaysLate)} days late on average.`,
   ]
   // Everything it still owes by the end of the week, part-shipped balances too (board.owed_pos).
   const n = due?.length ?? s.openPOsDueSoon

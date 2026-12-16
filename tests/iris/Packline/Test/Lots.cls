@@ -140,13 +140,13 @@ Method TestLotIssuesComeFromKpisWithTheirOwnWords()
         do $$$AssertTrue(texts > (n / 2), kpi_": "_texts_" different texts for "_n_" issues")
     }
     &sql(SELECT TOP 1 description, issueData INTO :d, :x FROM SC_Data.Issue WHERE triggerObjectId = 'StockPackFirst' AND status <> 'closed')
-    do $$$AssertTrue(d [ "Pack first: ", d)
+    do $$$AssertTrue(d [ "Ship first: ", d)
     set data = ##class(%DynamicObject).%FromJSON(x)
     do $$$AssertEquals(data.owner, "Pickers")
     do $$$AssertTrue(data.productId '= "" && (data.quantity > 0) && (data.expirationDate '= ""), "the lot is in issueData")
     // SCO's KPI task keeps the words on its next run.
     do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
-    &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND status <> 'closed' AND NOT (description %STARTSWITH 'Pack first: '))
+    &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND status <> 'closed' AND NOT (description %STARTSWITH 'Ship first: '))
     do $$$AssertEquals(same, 0, "SCO's next KPI run keeps the words")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI'")
     while rs.%Next() {

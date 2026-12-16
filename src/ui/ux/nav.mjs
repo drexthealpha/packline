@@ -194,7 +194,7 @@ try {
     await p.route(/\/packline\/settings$/, async (r) => {
       if (r.request().method() !== "POST") return r.continue()
       saved = true
-      await r.fulfill({ json: { setPointC: 12, humidityThreshold: 70, outdoorIssue: false, day21Ships: false, basketNearDated: false, forecast: "recorded", issues: {} } })
+      await r.fulfill({ json: { setPointC: 12, humidityThreshold: 70, dehumidifier: false, outdoorIssue: false, day21Ships: false, basketNearDated: false, forecast: "recorded", issues: {} } })
     })
     await p.route(/\/packline\/humidity$/, async (r) => {
       const res = await r.fetch()
@@ -205,7 +205,7 @@ try {
     await p.goto(`${base}#/weather`)
     await p.getByText(/Damp air: 65% or more/).first().waitFor({ timeout: 8000 })
     await p.getByRole("button", { name: "Settings", exact: true }).click()
-    await p.getByLabel(/^Damp from/).fill("70")
+    await p.getByLabel(/^Air counts as damp from/).fill("70")
     await p.getByRole("button", { name: "Save" }).click()
     const ok = await p.getByText(/Damp air: 70% or more/).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
     console.log(`${ok ? "PASS" : "FAIL"}  after Save in Settings the open Weather page shows 70% without a reload`)
@@ -272,7 +272,7 @@ try {
   for (const width of [1280, 360]) {
     const p = await browser.newPage({ viewport: { width, height: width > 800 ? 900 : 780 } })
     await p.goto(`${base}#/weather`)
-    await p.locator(".recharts-area").first().waitFor({ timeout: 8000 })
+    await p.getByRole("table", { name: "Damp spells" }).waitFor({ timeout: 8000 })
     await p.getByText("Type in a meter reading").click()
     const form = p.locator("[data-reading-form]")
     await form.getByRole("combobox", { name: "Zone" }).click()

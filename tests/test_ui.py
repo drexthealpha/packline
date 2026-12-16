@@ -207,7 +207,7 @@ def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():
     assert 'rowTotals="false" columnTotals="false"' in xml
     assert '<filter spec="[due].[H1].[flag].&amp;[Yes]"' in xml
     cols = re.findall(r'<columnLevel spec="[^"]*" text="([^"]+)"', xml)
-    assert cols == ["On time in full", "Missed", "Total", "OTIF %"]
+    assert cols == ["On time in full", "Missed", "Total", "% on time in full"]
     assert "[Measures].[otifPct]" in xml and "[supplier].[All supplier]" in xml
     # Worst supplier first: the rows sorted by OTIF %, lowest at the top.
     assert 'orderEnabled="true" orderExpression="[Measures].[otifPct]" orderDirection="BASC"' in xml

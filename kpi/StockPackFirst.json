@@ -1,6 +1,6 @@
 {
   "name": "StockPackFirst",
-  "label": "Stock to pack first",
+  "label": "Stock to ship first (30 days or less left)",
   "description": "Units on hand within 30 days of expiry that can still ship to stores, as a share of units on hand",
   "type": "DeepSee",
   "baseObject": "ProductInventory",

@@ -13,7 +13,7 @@ XData KPI [ XMLNamespace = "http://www.intersystems.com/deepsee/kpi" ]
 <property name="PctExpired" displayName="% stock expired" format="#.#"/>
 <property name="LateStoreOrders" displayName="Late store orders" format="#"/>
 <property name="PartsShort" displayName="Parts short this week" format="#"/>
-<property name="WorstOTIF" displayName="Worst on time so far, OTIF %" format="#.#"/>
+<property name="WorstOTIF" displayName="Worst on time in full so far %" format="#.#"/>
 <property name="WorstSupplier" displayName="Worst on time so far"/>
 <property name="CallFirst" displayName="Call first"/>
 <property name="Revenue" displayName="Revenue booked" format="$#,#"/>

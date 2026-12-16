@@ -5,6 +5,7 @@ import { Area, ComposedChart, CartesianGrid, Line, ReferenceArea, ReferenceLine,
 import { toast } from "sonner"
 
 import { AlertStateBadge, SeverityBadge } from "@/components/badges"
+import { Fold } from "@/components/fold"
 import { NextStep } from "@/components/next-step"
 import { ReadingForm } from "@/components/reading-form"
 import { PageHeader } from "@/components/page-header"
@@ -192,24 +193,25 @@ export default function WeatherPage() {
               </TableBody>
             </Table>
           )}
-          {/* How the estimate is worked out, in one line, in view: it is a model, not a reading. */}
-          {h?.method && spells.length > 0 && <p className="text-muted-foreground mt-3 max-w-[75ch]" data-user-content data-method>{h.method}</p>}
-          {/* Where the alert line comes from, in view: a published storage limit, not a guess. */}
-          {rule?.source && <p className="text-muted-foreground mt-2 max-w-[65ch] max-sm:hidden" data-user-content data-rule-source>Why {threshold}%: {rule.source.replace(/^\d+% is /, "")}</p>}
-          {/* Why these hours and not the other humid ones: the words, folded under the table. */}
-          <details className="text-muted-foreground mt-2" data-damp-why>
-            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Why these hours</summary>
-            <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
-              {rule && <p>{rule.text}</p>}
-              {(h?.basis ?? board.data?.humidity?.basis) && <p data-basis>{h?.basis ?? board.data?.humidity?.basis}</p>}
-              {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
-                <p key={m.key} data-measured>
-                  Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
-                </p>
-              ))}
-              {(h?.outdoor ?? board.data?.humidity?.outdoor) && <p>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</p>}
-            </div>
-          </details>
+          {/* How the estimate is worked out, where the 65% comes from and why only these hours:
+              all one press away, so the table and what to do stay in view. */}
+          {(h?.method || rule) && (
+            <details className="text-muted-foreground mt-2" data-damp-why>
+              <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How it is worked out</summary>
+              <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
+                {h?.method && spells.length > 0 && <p data-method>{h.method}</p>}
+                {rule?.source && <p data-rule-source>Why {threshold}%: {rule.source.replace(/^\d+% is /, "")}</p>}
+                {rule && <p>{rule.text}</p>}
+                {(h?.basis ?? board.data?.humidity?.basis) && <p data-basis>{h?.basis ?? board.data?.humidity?.basis}</p>}
+                {(h?.measured ?? board.data?.humidity?.measured ?? []).map((m) => (
+                  <p key={m.key} data-measured>
+                    Measured: {m.zoneName}, {span(m.start, hourAfter(m.end))}, up to {m.peak}%: an SCO issue raised by its KPI.
+                  </p>
+                ))}
+                {(h?.outdoor ?? board.data?.humidity?.outdoor) && <p>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</p>}
+              </div>
+            </details>
+          )}
         </CardContent>
         {!offline && (
           <CardContent className="grid gap-3 border-t pt-6">
@@ -295,83 +297,6 @@ export default function WeatherPage() {
           </CardContent>
         )}
       </Card>
-      {h && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ThermometerSun className="size-5" aria-hidden /> Hourly forecast
-            </CardTitle>
-            <CardDescription>
-              <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 12} °C</span>. Dashed: outdoors.</span>
-            </CardDescription>
-          </CardHeader>
-          {/* The chart's ticks and labels are the forecast's values: data. */}
-          <CardContent data-user-content>
-            {h.readings.length ? <ForecastChart h={h} /> : <EmptyState icon={CloudRain} title="No readings yet">Use "Check the forecast now".</EmptyState>}
-          </CardContent>
-        </Card>
-      )}
-      {(h || offline) && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
-          <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-              <CardDescription>Now at the warehouse</CardDescription>
-              <CardAction>
-                <Gauge className="text-muted-foreground size-5" aria-hidden />
-              </CardAction>
-            </CardHeader>
-            <CardContent className="px-4">
-              <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
-              {/* One "now": live or recorded, in one short line; the clock the times are in under Details. */}
-              {h && (
-                <>
-                  {/* Which forecast, in plain words: the recorded one is moved onto the contest's
-                      week, as the contest data ends Fri 11 Dec; the technical line is on For IT. */}
-                  <p className="text-muted-foreground mt-1" data-forecast-what>
-                    {h.source === "mock"
-                      ? `Recorded forecast for the warehouse, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"} and moved onto the contest week. Live, in Settings, uses today's.`
-                      : "Live forecast."}{" "}
-                    Now: {hour(h.now)}.
-                  </p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-          <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-              <CardDescription>Damp spells ahead</CardDescription>
-              <CardAction>
-                <Droplets className="text-muted-foreground size-5" aria-hidden />
-              </CardAction>
-              <CardTitle className="text-2xl">{spells.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{spells[0] ? `next ${span(spells[0].start, hourAfter(spells[0].end))}` : "none in the forecast"}</CardContent>
-          </Card>
-          <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-              <CardDescription>Issues raised in SCO</CardDescription>
-              <CardAction>
-                <TriangleAlert className="text-muted-foreground size-5" aria-hidden />
-              </CardAction>
-              <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? (sensedN ? `open: ${aheadN} for spells ahead, ${sensedN} measured by sensors` : "open, for spells ahead") : "open"}</CardContent>
-          </Card>
-          {!offline && (
-            // Zone sensors: none until one sends readings; the forecast drives the alerts meanwhile.
-            <Card className="gap-2 py-4" data-zone-feed={zones.data?.feed?.state ?? ""}>
-              <CardHeader className="px-4">
-                <CardDescription>Readings inside</CardDescription>
-                <CardAction>
-                  <Cpu className="text-muted-foreground size-5" aria-hidden />
-                </CardAction>
-                <CardTitle className="text-2xl">{feedTitle(zones.data?.feed)}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-muted-foreground px-4">{feedLine(zones.data?.feed)}</CardContent>
-            </Card>
-          )}
-        </div>
-      )}
       {!offline && (
         <Card>
           <CardHeader>
@@ -421,6 +346,90 @@ export default function WeatherPage() {
                 </TableBody>
               </Table>
             )}
+          </CardContent>
+        </Card>
+      )}
+      {(h || offline) && (
+        // The hour-by-hour chart and the forecast's summary: for a closer look, folded.
+        <Card>
+          <CardContent>
+            <Fold heading="h2" icon={<ThermometerSun className="size-5 shrink-0" aria-hidden />} title="Hour by hour">
+              <div className="grid gap-4">
+              {h && (
+                <div className="grid gap-2">
+                  <p className="text-muted-foreground">
+                    <span title={TERMS.dewPoint}>Area: inside, estimated<span className="max-sm:hidden"> at {h.rule?.insideC ?? 12} °C</span>. Dashed: outdoors.</span>
+                  </p>
+                  {/* The chart's ticks and labels are the forecast's values: data. */}
+                  <div data-user-content>
+                    {h.readings.length ? <ForecastChart h={h} /> : <EmptyState icon={CloudRain} title="No readings yet">Use "Check the forecast now".</EmptyState>}
+                  </div>
+                </div>
+              )}
+              {(h || offline) && (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
+                  <Card className="gap-2 py-4">
+                    <CardHeader className="px-4">
+                      <CardDescription>Now at the warehouse</CardDescription>
+                      <CardAction>
+                        <Gauge className="text-muted-foreground size-5" aria-hidden />
+                      </CardAction>
+                    </CardHeader>
+                    <CardContent className="px-4">
+                      <AlertStateBadge state={h?.state.state ?? board.data?.humidity?.state?.state} className="text-base" />
+                      {/* One "now": live or recorded, in one short line; the clock the times are in under Details. */}
+                      {h && (
+                        <>
+                          {/* Which forecast, in plain words: the recorded one is moved onto the contest's
+                              week, as the contest data ends Fri 11 Dec; the technical line is on For IT. */}
+                          <p className="text-muted-foreground mt-1" data-forecast-what>
+                            {h.source === "mock"
+                              ? `Recorded forecast for the warehouse, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"} and moved onto the contest week. Live, in Settings, uses today's.`
+                              : "Live forecast."}{" "}
+                            Now: {hour(h.now)}.
+                          </p>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+                  <Card className="gap-2 py-4">
+                    <CardHeader className="px-4">
+                      <CardDescription>Damp spells ahead</CardDescription>
+                      <CardAction>
+                        <Droplets className="text-muted-foreground size-5" aria-hidden />
+                      </CardAction>
+                      <CardTitle className="text-2xl">{spells.length}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="text-muted-foreground px-4">{spells[0] ? `next ${span(spells[0].start, hourAfter(spells[0].end))}` : "none in the forecast"}</CardContent>
+                  </Card>
+                  <Card className="gap-2 py-4">
+                    <CardHeader className="px-4">
+                      <CardDescription>Issues raised in SCO</CardDescription>
+                      <CardAction>
+                        <TriangleAlert className="text-muted-foreground size-5" aria-hidden />
+                      </CardAction>
+                      <CardTitle className="text-2xl">{offline ? "n/a" : issues.data ? openDamp.length : "…"}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="text-muted-foreground px-4">{issues.data && !offline ? (sensedN ? `open: ${aheadN} for spells ahead, ${sensedN} measured by sensors` : "open, for spells ahead") : "open"}</CardContent>
+                  </Card>
+                  {!offline && (
+                    // Zone sensors: none until one sends readings; the forecast drives the alerts meanwhile.
+                    <Card className="gap-2 py-4" data-zone-feed={zones.data?.feed?.state ?? ""}>
+                      <CardHeader className="px-4">
+                        <CardDescription>Readings inside</CardDescription>
+                        <CardAction>
+                          <Cpu className="text-muted-foreground size-5" aria-hidden />
+                        </CardAction>
+                        <CardTitle className="text-2xl">{feedTitle(zones.data?.feed)}</CardTitle>
+                      </CardHeader>
+                      <CardContent className="text-muted-foreground px-4">{feedLine(zones.data?.feed)}</CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+        
+              </div>
+            </Fold>
           </CardContent>
         </Card>
       )}

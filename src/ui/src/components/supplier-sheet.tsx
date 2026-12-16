@@ -15,7 +15,7 @@ import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail
 import { TODAY, count, day, money, pct, poName, setPoNames, units, weekEnd } from "@/lib/format"
 
 const weekly = {
-  otifPct: { label: "OTIF %", color: "var(--chart-1)" },
+  otifPct: { label: "On time in full %", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 function Stat({ label, value, level }: { label: string; value: React.ReactNode; level?: Level }) {
@@ -144,9 +144,9 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
         {d.late.length > 40 && <p className="text-muted-foreground mt-2">Latest 40 of {d.late.length}.</p>}
       </TabsContent>
       <TabsContent value="weeks">
-        <p className="text-muted-foreground mb-2">OTIF % of the PO lines due each week.</p>
+        <p className="text-muted-foreground mb-2">Share of the PO lines due each week that came on time in full.</p>
         <ChartContainer config={weekly} className="aspect-auto h-64 w-full">
-          <LineChart data={weeks} margin={{ left: -16, right: 8 }} accessibilityLayer title="OTIF per week due, line chart">
+          <LineChart data={weeks} margin={{ left: -16, right: 8 }} accessibilityLayer title="On time in full per week due, line chart">
             <CartesianGrid vertical={false} />
             <XAxis dataKey="label" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
             <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={48} />
@@ -187,8 +187,8 @@ export function SupplierSheet({ supplier, calling, onCall, onBack, onClose }: { 
             <ScrollArea className="min-h-0 flex-1">
               <div className="grid grid-cols-1 gap-4 p-4">
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2" data-user-content>
-                  <Stat label="OTIF, requested date" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
-                  {supplier.otifCommittedPct != null && <Stat label="OTIF, committed date" value={pct(supplier.otifCommittedPct)} />}
+                  <Stat label="On time in full, by the date asked" value={pct(supplier.otifPct)} level={onTimeLevel(supplier.otifPct)} />
+                  {supplier.otifCommittedPct != null && <Stat label="On time in full, by the date promised" value={pct(supplier.otifCommittedPct)} />}
                   <Stat label="PO lines due" value={supplier.linesDue != null ? `${supplier.linesOtif} of ${supplier.linesDue} in` : "none"} />
                   <Stat label={`Orders to ship by ${weekEnd(b?.asof ?? TODAY)}`} value={supplier.openPOsDueSoon} level={supplier.openPOsDueSoon ? "warn" : undefined} />
                 </div>

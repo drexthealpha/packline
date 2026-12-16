@@ -18,12 +18,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useAsOf, useBoard, type Supplier } from "@/lib/api"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { TERMS, TODAY, logged, money, pct, units, weekEnd } from "@/lib/format"
+import { TODAY, logged, money, pct, units, weekEnd } from "@/lib/format"
 import { NextStep } from "@/components/next-step"
 import { WrapTick } from "@/components/wrap-tick"
 
 const chartConfig = {
-  otifPct: { label: "OTIF", color: "var(--chart-1)" },
+  otifPct: { label: "On time in full", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 function OtifChart({ suppliers }: { suppliers: Supplier[] }) {
@@ -32,13 +32,13 @@ function OtifChart({ suppliers }: { suppliers: Supplier[] }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ChartColumn className="size-5" aria-hidden /> OTIF per supplier
+          <ChartColumn className="size-5" aria-hidden /> On time in full, per supplier
         </CardTitle>
         <CardDescription>PO lines due that came in full by the PO date. Dashed line: 80%.</CardDescription>
       </CardHeader>
       <CardContent data-user-content>
         <ChartContainer config={chartConfig} className="aspect-auto h-96 w-full">
-          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="OTIF per supplier, bar chart" desc="Per supplier: share of PO lines due that came on time in full, by the PO's requested date (the date overdue counts from too).">
+          <BarChart data={suppliers} layout="vertical" margin={{ left: 0, right: 12 }} accessibilityLayer title="On time in full per supplier, bar chart" desc="Per supplier: share of PO lines due that came on time in full, by the PO's requested date (the date overdue counts from too).">
             <CartesianGrid horizontal={false} />
             <YAxis dataKey="name" type="category" tickLine={false} axisLine={false} width={mobile ? 116 : 220} interval={0} tick={<WrapTick chars={mobile ? 12 : 24} />} />
             <XAxis type="number" domain={[0, 100]} ticks={[0, 50, 100]} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} />
@@ -123,11 +123,11 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "otifPct",
-        meta: { label: "OTIF" },
-        header: ({ column }) => <SortHeader column={column} title="OTIF" />,
+        meta: { label: "On time in full" },
+        header: ({ column }) => <SortHeader column={column} title="On time in full" />,
         cell: ({ row }) => (
           <div className="flex min-w-36 items-center gap-2">
-            <Progress value={row.original.otifPct ?? 0} className="h-2" aria-label={`OTIF ${pct(row.original.otifPct)}`} />
+            <Progress value={row.original.otifPct ?? 0} className="h-2" aria-label={`On time in full ${pct(row.original.otifPct)}`} />
             <Tone level={onTimeLevel(row.original.otifPct)} className="w-20 justify-end font-medium">
               {pct(row.original.otifPct)}
             </Tone>
@@ -217,15 +217,10 @@ export default function SuppliersPage() {
           <Card>
             <CardHeader>
               <CardTitle>On time in full</CardTitle>
-              {/* What OTIF and the standing words mean, where they first appear. */}
-              {/* On a phone the definition is one tap away, under "How OTIF and standings work". */}
-              <CardDescription data-legend className="max-sm:hidden">
-                {TERMS.otif}
-              </CardDescription>
-
-              {/* The standing and call rules in full, folded: the table says the result. */}
+              {/* What the share and the standing words mean (the rule starts "On time in full:")
+                  and the call order, folded: the table says the result. */}
               <details className="text-muted-foreground" data-score-rule>
-                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How OTIF and standings work</summary>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How standings work</summary>
                 <p className="max-w-[75ch]" data-user-content>
                   {b.standingRule}
                   {b.callRule ? ` ${b.callRule}` : ""}

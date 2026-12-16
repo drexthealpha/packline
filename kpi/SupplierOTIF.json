@@ -1,6 +1,6 @@
 {
   "name": "SupplierOTIF",
-  "label": "Supplier OTIF (PO lines on time in full)",
+  "label": "Supplier PO lines on time in full",
   "description": "Share of PO lines due before today that arrived in full by the PO requested delivery date, in percent to one decimal",
   "type": "DeepSee",
   "baseObject": "PurchaseOrderLine",

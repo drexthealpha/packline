@@ -55,13 +55,14 @@ export const STATES = [
       await p.getByText(/Whole units only/).waitFor()
     },
   },
-  { name: "weather", hash: "/weather", ready: (p) => p.locator(".recharts-area").first().waitFor() },
+  // The hour-by-hour chart is folded: opened here, so the chart checks still read it.
+  { name: "weather", hash: "/weather", ready: async (p) => (await p.getByRole("button", { name: /^Hour by hour/ }).click(), p.locator(".recharts-area").first().waitFor()) },
   {
     // A handheld meter reading typed in: the form filled, before it is saved.
     name: "reading-form", press: true,
     hash: "/weather",
     ready: async (p) => {
-      await p.locator(".recharts-area").first().waitFor()
+      await p.getByRole("table", { name: "Damp spells" }).waitFor()
       await p.getByText("Type in a meter reading").click()
       const form = p.locator("[data-reading-form]")
       await form.getByRole("combobox", { name: "Zone" }).click()
@@ -75,7 +76,7 @@ export const STATES = [
     name: "reading-saved", press: true,
     hash: "/weather",
     ready: async (p) => {
-      await p.locator(".recharts-area").first().waitFor()
+      await p.getByRole("table", { name: "Damp spells" }).waitFor()
       await p.getByText("Type in a meter reading").click()
       const form = p.locator("[data-reading-form]")
       await form.getByRole("combobox", { name: "Zone" }).click()
@@ -104,7 +105,7 @@ export const STATES = [
       const btn = p.getByRole("button", { name: "Settings", exact: true })
       if (!(await btn.isVisible())) await p.getByRole("button", { name: /^Menu/ }).click()
       await btn.click()
-      await p.getByLabel(/^Damp from/).waitFor()
+      await p.getByLabel(/^Air counts as damp from/).waitFor()
       await p.waitForTimeout(600) // the sheet slides in for 500 ms
     },
   },

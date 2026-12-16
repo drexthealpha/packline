@@ -37,7 +37,7 @@ def sco_view(b):
     pack = next(x["units"] for x in b["expiring"]["bands"] if x["band"] == "pack first")
     b["kpis"] = [
         # A raw KPI: SCO's value is the share to one decimal (1,989 of 2,455 lines: "81.0").
-        {"name": "SupplierOTIF", "label": "Supplier OTIF (PO lines on time in full)",
+        {"name": "SupplierOTIF", "label": "Supplier PO lines on time in full",
          "value": f"{100 * otif / due:.1f}", "raw": otif, "base": due,
          "watching": 90, "warning": 80, "valueType": "raw"},
         {"name": "LatePOLines", "label": "PO lines missed (late or not in)", "value": missed,
@@ -45,7 +45,7 @@ def sco_view(b):
         {"name": "StockExpiringRate", "label": "Stock that can't reach stores in time",
          "value": round(b["expiring"]["pctExpiring"]), "raw": b["expiring"]["unitsExpiring"],
          "base": b["expiring"]["unitsOnHand"], "watching": 10, "warning": 25, "valueType": "percentage"},
-        {"name": "StockPackFirst", "label": "Stock to pack first",
+        {"name": "StockPackFirst", "label": "Stock to ship first (30 days or less left)",
          "value": round(100 * pack / b["expiring"]["unitsOnHand"]), "raw": pack,
          "base": b["expiring"]["unitsOnHand"], "watching": 5, "warning": 15, "valueType": "percentage"},
         {"name": "LateStoreOrders", "label": "Late store orders", "value": b["lateSalesOrders"]["count"],

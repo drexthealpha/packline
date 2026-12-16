@@ -13,7 +13,7 @@
   <widget name="Calls" type="scoreCardWidget" subtype="regular" title="Suppliers: call first for an overdue item we are short of" dataSource="Packline/Warehouse.kpi" homeRowL="0" homeColL="5" colSpanL="5" rowSpanL="3" showToolbar="false" colorToolbar="#ffffff" opacityToolbar="1" backgroundColor="#ffffff" opacity="1">
     <dataProperty name="" label="Call first" width="" align="" subtype="" style="" display="value" format="" valueColumn="false" dataValue="CallFirst"/>
     <dataProperty name="" label="Worst on time so far" width="" align="" subtype="" style="" display="value" format="" valueColumn="false" dataValue="WorstSupplier"/>
-    <dataProperty name="" label="Its OTIF %" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="WorstOTIF"/>
+    <dataProperty name="" label="Its share on time in full %" width="" align="" subtype="" style="" display="value" format="#.#" valueColumn="false" dataValue="WorstOTIF"/>
     <override name="scoreCard">{backgroundStyle:'fill:#ffffff;',stripeStyle:'fill:#ffffff;',gridStyle:'stroke:#e3e8e3;',columnHeaderStyle:'fill:#4b5a50;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;font-weight:600;',valueLabelStyle:'fill:#156141;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;font-weight:700;',_type:'scoreCard'}</override>
   </widget>
   <widget name="Suppliers" type="pivot" subtype="pivot" subtypeClass="" title="Suppliers: PO lines on time in full" dataSource="Packline/SupplierOnTime.pivot" homeRowL="3" homeColL="0" colSpanL="5" rowSpanL="8" showToolbar="true" colorToolbar="#ffffff" opacityToolbar="1" backgroundColor="#ffffff" opacity="1">

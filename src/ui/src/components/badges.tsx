@@ -82,7 +82,7 @@ export function Tone({ level, children, className }: { level?: Level; children: 
 export function LotStateBadge({ state, reason }: { state: Lot["state"]; reason?: string }) {
   const map = {
     good: [CircleCheck, tone.ok, "Can ship"],
-    alert: [Hourglass, tone.warn, "Pack first"],
+    alert: [Hourglass, tone.warn, "Ship first: 30 days or less left"],
     remove: [ShieldAlert, tone.bad, "Cannot ship"],
     expired: [OctagonX, tone.bad, "Expired"],
     empty: [CircleOff, tone.muted, "No stock"],

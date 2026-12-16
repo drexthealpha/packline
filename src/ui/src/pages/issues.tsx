@@ -20,7 +20,7 @@ const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Plan task", icon: CalendarCheck },
   damp: { label: "Damp air", icon: Droplets },
   outdoor: { label: "Outdoor humidity", icon: CloudFog },
-  packFirst: { label: "Pack first", icon: Hourglass },
+  packFirst: { label: "Ship first (30 days or less left)", icon: Hourglass },
   call: { label: "Call", icon: PhoneCall },
   kpi: { label: "Too late for stores", icon: BarChart3 },
   upload: { label: "Weather upload", icon: TriangleAlert },
@@ -58,7 +58,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
     const units = list.reduce((t, i) => t + (i.quantity ?? 0), 0)
     const total = list.every((i) => value(i) == null) ? null : list.reduce((t, i) => t + (value(i) ?? 0), 0)
     const open = list.filter((i) => i.status !== "closed")
-    const what = kind === "kpi" ? "to mark down" : "to pack first"
+    const what = kind === "kpi" ? "to mark down" : "to ship first"
     // The days its lots really have left (pack first stops at 30), not the whole 7-day bucket.
     const left = list.map((i) => daysTo(i.expirationDate!, TODAY))
     const [lo, hi] = [Math.max(Math.min(...left), Number(week.split("-")[0])), Math.min(Math.max(...left), Number(week.split("-")[1]))]
@@ -330,8 +330,6 @@ export default function IssuesPage() {
   const isLot = (i: Issue) => i.kind === "kpi" || i.kind === "packFirst"
   const open_ = all.filter((i) => i.status !== "closed")
   const todayN = open_.filter((i) => !isLot(i)).length
-  const lotN = open_.filter(isLot).length
-  const lotWeekN = open_.filter((i) => isLot(i) && i.expirationDate && daysTo(i.expirationDate, TODAY) <= 7).length
   const names = React.useMemo<Names>(
     () => ({
       supplier: Object.fromEntries((board.data?.suppliers ?? []).map((x) => [x.supplierId, x.name])),
@@ -365,9 +363,8 @@ export default function IssuesPage() {
               <ListFilter className="size-5" aria-hidden /> <span data-user-content>{todayN}</span> {todayN === 1 ? "issue needs" : "issues need"} you today
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-x-2">
-              <span data-lot-why>
-                Also <span data-user-content>{count(lotN, "lot issue")}</span>, one per expiring lot (<span data-user-content>{lotWeekN}</span> this week), grouped by week.
-              </span>
+              {/* SCO's one issue per expiring lot is grouped by expiry week below, not counted here. */}
+              <span data-lot-why>Expiring lots are grouped by week below.</span>
               {kind === "open" ? (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("all")} data-show-all>
                   Show all {res.data.count}, closed too
