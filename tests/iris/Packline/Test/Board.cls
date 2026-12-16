@@ -351,7 +351,7 @@ Method TestShortPickNamesThePO()
     do $$$AssertEquals(out.shortfall, 767)
     do $$$AssertTrue($isobject(out.arrivals) && (out.arrivals.%Size() > 0), "arrivals to chase")
     if $isobject(out.arrivals) && out.arrivals.%Size() {
-        do $$$AssertEquals(out.arrivals.%Get(0).ref, "PO 88f3e10f (FedEx 4cd3e766)", "the first, by PO and carrier (two due Fri 11 Dec, by shipment id)")
+        do $$$AssertEquals(out.arrivals.%Get(0).ref, "2 Dec PO ($360) by FedEx", "the first, by its PO's day and value and its carrier (two FedEx shipments of 2 Dec POs due Fri 11 Dec, told apart by value)")
     }
 }
 
