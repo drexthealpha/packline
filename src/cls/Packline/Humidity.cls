@@ -151,6 +151,27 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
     return out
 }
 
+/// What the real readings say (packline.zones.from_readings): each storage zone's last and
+/// highest reading, and how far the forecast estimate runs from them over the hours both have.
+/// "null" with no real reading (the generated samples never count). Every damp-air figure shows
+/// these first: the plan's card, the SCO issue, the Weather page and the dashboard.
+ClassMethod FromReadings(loc As %String = "") As %String [ Language = python ]
+{
+    import iris, json
+    from packline import zones
+    me = iris.cls("Packline.Humidity")
+    loc = loc or me.Home()
+    if not iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        return "null"
+    rows = []
+    for r in iris.sql.exec("SELECT zoneId, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, source "
+                           "FROM SC_Data.ZoneReading WHERE locationId = ? AND (source IS NULL OR source <> 'sample')", loc):
+        rows.append({"zoneId": r[0], "readingTime": r[1], "relativeHumidity": r[2], "source": r[3] or "sensor"})
+    if not rows:
+        return "null"
+    return json.dumps(zones.from_readings(rows, json.loads(me.Rows(loc))))
+}
+
 /// The inside temperature sentences name: the coolest calibrated zone's value, else the
 /// chocolate room set point (packline.fit.typical_c).
 ClassMethod TempC(loc As %String = "") As %Numeric [ Language = python ]
@@ -362,10 +383,13 @@ ClassMethod InsideRH(loc As %String, time As %String) As %String
     quit $get(^Packline("InRH", loc, $translate($extract(time, 1, 16), " ", "T")))
 }
 
-/// Whether one forecast hour counts as damp inside (1 or 0), at the threshold in use.
+/// Whether one forecast hour counts as damp inside (1 or 0), at the threshold in use: by the
+/// readings where a storage zone has one that hour, else by the estimate.
 ClassMethod Damp(loc As %String, time As %String) As %Integer
 {
     set rh = ..InsideRH(loc, time)
+    // A real reading counts for its zone's hour (KeepInside, HourRH), the estimate elsewhere.
+    set rh = $get(^Packline("HourRH", loc, $translate($extract(time, 1, 16), " ", "T")), rh)
     quit (rh '= "") && (rh >= ..Threshold())
 }
 
@@ -375,16 +399,44 @@ ClassMethod Band(loc As %String, time As %String) As %String
     quit $select(..InsideRH(loc, time) = "": "", ..Damp(loc, time): "High", 1: "Normal")
 }
 
-/// Keeps each hour's inside humidity from Rows (JSON) in ^Packline("InRH", loc, hour).
+/// Keeps each hour's inside humidity for the dashboard's cube (PacklineHumidity):
+///   ^Packline("InRH", loc, hour)    the forecast estimate (Rows, JSON)
+///   ^Packline("ReadRH", loc, hour)  the highest real reading in a storage zone that hour
+///   ^Packline("HourRH", loc, hour)  what the damp-hour count reads: per storage zone its reading
+///                                   where it has one, else the estimate, the highest of them
+///                                   (as the damp-air issues count, packline.zones.damp_keys)
 ClassMethod KeepInside(loc As %String, rows As %String) [ Language = python ]
 {
     import iris, json
+    from packline import zones
     g = iris.gref("^Packline")
-    g.kill(["InRH", loc])
+    for k in ("InRH", "ReadRH", "HourRH"):
+        g.kill([k, loc])
     g["InRH", loc] = 1
+    est = {}
     for r in json.loads(rows or "[]"):
         if r.get("inRH") is not None:
+            est[r["time"][:16]] = r["inRH"]
             g["InRH", loc, r["time"][:16]] = r["inRH"]
+    read = {}
+    if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        keep = {z[0] for z in zones.STORAGE}
+        for zid, t, rh in iris.sql.exec("SELECT zoneId, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity "
+                                        "FROM SC_Data.ZoneReading WHERE locationId = ? AND (source IS NULL OR source <> 'sample')", loc):
+            if zid in keep and rh not in (None, ""):
+                read.setdefault(t.replace(" ", "T")[:13] + ":00", {})[zid] = int(rh)
+    for t, by in read.items():
+        g["ReadRH", loc, t] = max(by.values())
+    for t, e in est.items():
+        by = read.get(t, {})
+        g["HourRH", loc, t] = max(by.get(z[0], e) for z in zones.STORAGE)
+}
+
+/// The highest real reading in a storage zone for one hour, or "" (the dashboard's measured line).
+ClassMethod MeasuredRH(loc As %String, time As %String) As %String
+{
+    if '$data(^Packline("InRH", loc)) do ..KeepInside(loc, ..Rows(loc))
+    quit $get(^Packline("ReadRH", loc, $translate($extract(time, 1, 16), " ", "T")))
 }
 
 /// The current hour at the warehouse on the contest's calendar, so every page has one today,
@@ -525,6 +577,7 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
     inside = float(me.TempC(loc))
     dehumidifier = bool(me.Dehumidifier())
     spells = {s["key"]: s for s in json.loads(iris.gref("^Packline")["DampKey", loc] or "[]")}
+    readings = json.loads(me.FromReadings(loc))      # real readings lead the forecast issue's words
     wf = iris.cls("Packline.Workflow")
     # The SOP runs for the warehouses' issues; the unit test's location (whose issues the
     # test deletes again) gets none, so SCO's queue never meets an issue that is gone.
@@ -536,7 +589,7 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
         s = spells.get(obj)
         if s is None:
             continue
-        w = zones.spell_issue(s, inside, threshold, dehumidifier)
+        w = zones.spell_issue(s, inside, threshold, dehumidifier, readings)
         try:
             old = json.loads(data or "{}")
         except ValueError:
@@ -714,6 +767,11 @@ ClassMethod Json() As %String [ Language = python ]
     g = iris.gref("^Packline")
     # Whether a zone sensor has sent readings: the basis line says so.
     feed = json.loads(iris.cls("Packline.Zones").Json()).get("feed", {}).get("state", "none")
+    readings = json.loads(me.FromReadings(loc))
+    for s in spells:      # the peak once real readings correct it (zones.corrected_peak)
+        fixed, z = zones.corrected_peak(s["peak"], readings)
+        if z:
+            s["correctedPeak"], s["correctedZone"] = fixed, z["name"]
     return json.dumps({"location": loc, "threshold": t, "now": now,
                        "uploadError": g["WeatherUploadError", loc] or None,
                        "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside, fitted, feed),
@@ -723,7 +781,7 @@ ClassMethod Json() As %String [ Language = python ]
                        "realDay": weather.real_day(g["WeatherShift"]) if source == "nws" else None,
                        "outdoor": outdoor,
                        "state": alerts.state_at(rows, now, t), "readings": rows,
-                       "spells": spells, "measured": measured,
+                       "spells": spells, "measured": measured, "fromReadings": readings,
                        # How the first spell's estimate is worked out, in one line (the Weather page).
                        "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None})
 }

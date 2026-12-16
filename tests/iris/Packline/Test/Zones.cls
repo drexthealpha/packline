@@ -108,6 +108,57 @@ Method TestEstimateCheckedAgainstAReading()
     kill ^Packline("ZoneFeed", uid), ^Packline("Fit")
 }
 
+/// Readings beat the estimate (panel 52): once real readings come in for a zone, the plan's
+/// damp-air card leads with the measured figure, says how far the estimate ran from them,
+/// rates the card by them, and the Weather answer corrects the spell's peak; readings with
+/// temperatures also calibrate the zone (packline.fit), and the card's estimate says so.
+/// Sixteen hours in the chocolate room on Sat 12 Dec (the walk uses none of them), sent as a
+/// sensor sends them, deleted again after.
+Method TestDampCardUsesReadings()
+{
+    set zone = "CHOC", body = []
+    &sql(SELECT COUNT(*) INTO :had FROM SC_Data.ZoneReading WHERE zoneId = 'CHOC' AND readingTime >= '2026-12-12 00:00:00' AND readingTime <= '2026-12-12 15:00:00' AND (source IS NULL OR source <> 'sample'))
+    if had do $$$LogMessage("the chocolate room has readings on 12 Dec already: left as they are") quit
+    for h = 0:1:15 { do body.%Push({"zone":(zone), "time":("2026-12-12 "_$translate($justify(h, 2), " ", "0")_":00"), "humidity":99, "temperatureC":(13 + (h # 4 * 0.5))}) }
+    try {
+        set before = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json())
+        set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", body.%ToJSON(), .status, , "application/json")
+        do $$$AssertEquals(status, 201, "16 readings sent")
+        set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), card = ""
+        set it = b.cards.%GetIterator()
+        while it.%GetNext(, .c) { set:c.kind="damp" card = c }
+        do $$$AssertTrue($isobject(card), "a damp-air card")
+        if $isobject(card) {
+            do $$$AssertEquals(card.figure.qualifier_" "_card.figure.value_" "_card.figure.label, "Measured 99% in the chocolate room", "the face is the reading")
+            do $$$AssertTrue($extract(card.details.%Get(0), 1, 27) = "Measured: chocolate room 99", "Details opens with it: "_card.details.%Get(0))
+            set all = "", d = card.details.%GetIterator()
+            while d.%GetNext(, .x) { set all = all_x_" | " }
+            do $$$AssertTrue(all [ "Your chocolate room readings ran ", "the estimate checked against them: "_all)
+            do $$$AssertTrue(all [ "(calibrated)", "the estimate uses the zone's calibrated temperature: "_all)
+            do $$$AssertEquals(card.severity, 1, "rated by the reading: high")
+            do $$$AssertTrue((card.brief.%Size() > 0) && ($extract(card.brief.%Get(0), 1, 9) = "Measured:"), "the brief starts with the reading")
+        }
+        set h = ##class(Packline.Test.API).Call("GET", "/humidity", "", .status)
+        do $$$AssertEquals($select($isobject(h.fromReadings): h.fromReadings.top, 1: ""), zone, "the Weather answer leads with the zone")
+        if $isobject(h.spells) && h.spells.%Size() {
+            set sp = h.spells.%Get(0)
+            do $$$AssertTrue(sp.correctedPeak >= sp.peak, "the spell's peak corrected by the readings: "_sp.correctedPeak_" from "_sp.peak)
+        }
+        do $$$AssertTrue(h.fit.fitted, "the chocolate room is calibrated on the readings")
+    } catch ex {
+        do $$$AssertTrue(0, ex.DisplayString())
+    }
+    for h = 0:1:15 {
+        set uid = zone_"-20261212"_$translate($justify(h, 2), " ", "0")
+        &sql(DELETE FROM SC_Data.ZoneReading WHERE uid = :uid)
+        kill ^Packline("ZoneFeed", uid)
+    }
+    kill ^Packline("Fit")
+    set after = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), was = "", now = ""
+    for x = before, after { set it = x.cards.%GetIterator() while it.%GetNext(, .c) { if c.kind = "damp" { if x = before { set was = c.figure.qualifier } else { set now = c.figure.qualifier } } } }
+    do $$$AssertEquals(now, was, "the card as it was once the readings are gone")
+}
+
 /// The README's own-dataset step, exactly as a reviewer runs it: as Packline's own sign-in
 /// (sam, Basic auth through the web gateway, as curl -u), three damp readings in one zone,
 /// then POST /humidity/check: 200 with "issuesRaised": 1, and SCO runs the damp-air SOP on the

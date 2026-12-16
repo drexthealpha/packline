@@ -244,9 +244,13 @@ def plan_cards(items, ctx):
             card["details"] = method_brief(sp.get("dewC"), sp.get("inC", setting), sp.get("peak"), fit.get("fitted")) + card["details"]
             # The room has a dehumidifier or air conditioning (Sam's setting): the estimate is
             # likely too damp, so the first step is a meter reading, and Details says why.
-            if ctx["humidity"].get("dehumidifier"):
+            fr = ctx["humidity"].get("fromReadings")
+            if ctx["humidity"].get("dehumidifier") and not fr:
                 card["nextStep"] = DEHUMIDIFIER_STEP
                 card["details"] = list(DEHUMIDIFIER_NOTE) + card["details"]
+            # Real readings come first: what was measured, then how far off the estimate runs.
+            if fr:
+                card["details"] = readings_lines(ctx["humidity"]) + card["details"]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -296,7 +300,7 @@ def card_more(card, ctx=None):
     elif k == "damp":
         # The spell to the hour, why the estimate may be high, the rule, the setting and the
         # forecast it comes from; why the other humid hours raise nothing is on Weather.
-        out = [card["headline"], first("Damp air reaches"), first("Estimated: "), first("No dehumidifier assumed"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
+        out = [card["headline"], first("Forecast peak"), first("Damp air reaches"), first("Estimated: "), first("No dehumidifier assumed"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
     elif k == "suppliers":
         # The call list itself follows (lines); how to log a call is in the Call window.
         out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
@@ -323,7 +327,7 @@ def card_brief(card):
     elif k == "damp":
         # With a dehumidifier: why the estimate is likely high and the meter reading to type
         # in. Else how the estimate is worked out (weather.method_brief), else the spell's peak.
-        est = ([x for x in d if x in DEHUMIDIFIER_NOTE] or
+        est = ([x for x in d if is_reading_line(x)] or [x for x in d if x in DEHUMIDIFIER_NOTE] or
                [x for x in d if x.startswith("Estimated: ") or x.startswith("Assumes ")])
         peak = next((x for x in d if x.startswith("Up to about ")), "")
         out = est or [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
@@ -354,6 +358,11 @@ def card_figure(card, ctx):
         units, words = markdown_reach(ctx["expiring"])
         return {"value": plain.num(units), "label": f"units {words}"}
     if k == "damp":
+        # A real reading leads: the measured figure, never mixed with the estimate.
+        from .zones import top_zone
+        z = top_zone(ctx["humidity"].get("fromReadings"))
+        if z:
+            return {"qualifier": "Measured", "value": f"{z['last']['rh']}%", "label": f"in the {z['name'].lower()}"}
         # A modelled figure (forecast air brought indoors), never shown as a measurement.
         sp, fit = ctx["humidity"]["spells"][0], ctx["humidity"].get("fit") or {}
         at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
@@ -453,6 +462,34 @@ def measured_lines(humidity):
         when = f"{m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to {m['peak']}%"
         out.append(f"Measured: {when}: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue).")
     return out
+
+
+def is_reading_line(x):
+    """A line readings_lines wrote (the measured figure, or the estimate checked against it)."""
+    return x.startswith("Measured: ") or (x.startswith("Your ") and " readings " in x)
+
+
+def readings_lines(humidity):
+    """What the damp card's Details opens with once real readings exist (zones.from_readings):
+    the measured figure, then how far off the estimate runs there and the spell's peak with
+    it, each said as a reading or an estimate."""
+    from .zones import corrected_peak, gap_text, top_zone
+    fr = humidity.get("fromReadings")
+    z = top_zone(fr)
+    if not z:
+        return []
+    sp = (humidity.get("spells") or [{}])[0]
+    out = [f"Measured: {z['name'].lower()} {z['last']['rh']}% at {plain.at(z['last']['time'])} ({z['last']['from']})."]
+    if sp.get("peak") is not None:
+        fixed, fz = corrected_peak(sp["peak"], fr)
+        out.append(gap_text(fz, sp["peak"], fixed) if fz else
+                   f"Forecast peak {sp['peak']}%, estimated: no zone has 3 hours of readings to check it yet.")
+    return [x for x in out if x]
+
+
+def _decision_peak(humidity):
+    from .zones import decision_peak
+    return decision_peak(humidity["spells"][0]["peak"], humidity.get("fromReadings"))
 
 
 def forecast_words(humidity):
@@ -624,7 +661,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              # A mark-down at SCO's warning level is a manager's decision: high.
                              else 1 if k == "expiring" and expiring["summary"]["severe"]
                              # A damp spell: the severity its SCO issue has (one rule, issues.damp_severity).
-                             else damp_severity(humidity["spells"][0]["peak"], bool(humidity.get("dehumidifier"))) if k == "damp"
+                             # Real readings first: the corrected peak, or the reading when higher (zones.decision_peak).
+                             else damp_severity(_decision_peak(humidity), bool(humidity.get("dehumidifier")) and not humidity.get("fromReadings")) if k == "damp"
                              else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]

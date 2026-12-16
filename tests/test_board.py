@@ -561,6 +561,35 @@ def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
     assert zones.spell_issue(measured, dehumidifier=True)["severity"] == zones.spell_issue(measured)["severity"] == 1
 
 
+def test_readings_beat_the_estimate(data, weather_payload):
+    """Panel 52: three real readings of 72% in the candy aisle, where the estimate said about
+    42%. The card's face is the reading ("Measured"), Details opens with it and with how far
+    the estimate ran from it, the spell's peak moves by that gap (at most 100%), the card and
+    the SCO issue are rated by it, and the issue's words lead with the reading. The generated
+    samples never count."""
+    from packline import weather, zones
+    hum = weather.summary(weather.readings(weather_payload))
+    sp = hum["spells"][0]
+    est = [{"time": f"2026-12-11T{h:02d}:00", "inRH": 42} for h in range(7, 12)]
+    rows = [{"zoneId": "CANDY", "readingTime": f"2026-12-11 {h:02d}:00", "relativeHumidity": 72, "source": "sensor"} for h in (8, 9, 10)]
+    assert zones.from_readings([dict(r, source="sample") for r in rows], est) is None
+    fr = zones.from_readings(rows, est)
+    assert (fr["top"], fr["measured"], fr["zones"][0]["gap"]) == ("CANDY", 72, 30)
+    assert zones.corrected_peak(sp["peak"], fr)[0] == min(100, sp["peak"] + 30)
+    card = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, dehumidifier=True))["cards"] if c["kind"] == "damp")
+    assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
+    assert card["details"][0] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
+    assert card["details"][1].startswith("Your candy aisle readings ran 30 points above the estimate")
+    assert card["brief"] == card["details"][:2]
+    assert card["severity"] == 1, "rated by the corrected peak, the dehumidifier setting no longer lowers it"
+    issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr, dehumidifier=True)
+    assert issue["description"].startswith("Candy aisle 72% measured.") and len(issue["description"]) <= 128
+    assert issue["severity"] == 1 and json.loads(issue["issueData"])["measured"]["rh"] == 72
+    # Fewer than 3 hours with both: the reading leads, the estimate stays as it is.
+    one = zones.from_readings(rows[:1], est)
+    assert one["zones"][0]["gap"] is None and zones.corrected_peak(sp["peak"], one) == (sp["peak"], None)
+
+
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     """The plan page shows cards, not every line: what Sam acts on today first, each with a
     one-sentence headline, an owner and one next step, the rest behind a click. The calls and

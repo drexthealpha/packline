@@ -141,6 +141,92 @@ def estimate_check(rows, estimate):
             "text": f"Estimate check, {plain.count(len(pairs), 'hour')}: your readings {read}%, the estimate {guess}%, {how}."}
 
 
+# ------------------------------------------------- readings first, the estimate second
+# Once real readings exist for a storage zone, every place that shows the damp-air figure (the
+# plan's card, the SCO issue, the Weather page, the dashboard) shows the measured figure first,
+# and the decision uses it. Where 3 or more hours have both a reading and an estimate, the
+# readings also say how far off the estimate runs in that zone (the gap, in points), and the
+# zone's estimate for the hours ahead moves by that gap (0 to 100%). The estimate still knows
+# when the damp air comes; the readings say how damp it gets in that zone.
+MIN_PAIRED = 3
+
+
+def _hour_key(t):
+    return str(t)[:13].replace(" ", "T")
+
+
+def from_readings(rows, estimate=None):
+    """What the real readings say, per storage zone: the last reading and the highest (measured),
+    and, with MIN_PAIRED hours that also have an estimate, the gap (readings minus estimate, in
+    points, averaged). rows: SC_Data.ZoneReading rows; estimate: {"time", "inRH"} hours.
+    None without real readings in a storage zone (a fresh install: the samples never count)."""
+    keep = {z[0] for z in STORAGE}
+    rows = [r for r in rows or () if not is_sample(r) and r.get("zoneId") in keep
+            and r.get("relativeHumidity") not in (None, "")]
+    if not rows:
+        return None
+    est = {_hour_key(e["time"]): e["inRH"] for e in estimate or () if e.get("inRH") is not None}
+    names = {z[0]: z[1] for z in ZONES}
+    out = []
+    for zid in [z[0] for z in STORAGE]:
+        rs = sorted((r for r in rows if r["zoneId"] == zid), key=lambda r: str(r["readingTime"]))
+        if not rs:
+            continue
+        last = rs[-1]
+        pairs = [(int(r["relativeHumidity"]), est[k]) for r in rs if (k := _hour_key(r["readingTime"])) in est]
+        gap = (round(sum(m for m, _ in pairs) / len(pairs) - sum(e for _, e in pairs) / len(pairs))
+               if len(pairs) >= MIN_PAIRED else None)
+        how = last.get("source") or "sensor"
+        out.append({"zoneId": zid, "name": names.get(zid, zid), "readings": len(rs),
+                    "last": {"time": _hour_key(last["readingTime"]) + ":00", "rh": int(last["relativeHumidity"]),
+                             "from": SOURCE_WORDS.get(how, how)},
+                    "peak": max(int(r["relativeHumidity"]) for r in rs), "paired": len(pairs), "gap": gap})
+    top = max(out, key=lambda z: (z["last"]["rh"], -out.index(z)))
+    return {"zones": out, "top": top["zoneId"], "measured": top["last"]["rh"], "text": measured_text(top)}
+
+
+def measured_text(z):
+    """"Candy aisle: 72% measured Fri 11 Dec, 10:00 (sensor)."."""
+    return f"{z['name']}: {z['last']['rh']}% measured {plain.at(z['last']['time'])} ({z['last']['from']})."
+
+
+def top_zone(fr):
+    """The zone whose figure leads (the dampest last reading), or None."""
+    return next((z for z in (fr or {}).get("zones", ()) if z["zoneId"] == fr.get("top")), None)
+
+
+def corrected_peak(peak, fr):
+    """A forecast spell's peak once the readings correct it: each storage zone with a gap reads
+    peak + gap (0 to 100%), a zone without one keeps the estimate. Returns (peak, zone): the
+    highest of them and the zone it is in, or (peak, None) when no zone has a gap."""
+    fixed = [(max(0, min(100, peak + z["gap"])), z) for z in (fr or {}).get("zones", ()) if z["gap"] is not None]
+    if not fixed:
+        return peak, None
+    if len(fixed) < len(STORAGE):           # a zone without its own readings keeps the estimate
+        fixed.append((peak, None))
+    # On a tie, the zone whose reading the face shows (from_readings' top).
+    return max(fixed, key=lambda f: (f[0], f[1] is not None and f[1]["zoneId"] == fr.get("top")))
+
+
+def gap_text(z, peak, fixed):
+    """The correction in one plain sentence: "Your candy aisle readings ran 30 points above the
+    estimate, so it may reach 100% there.". None without a gap."""
+    if not z or z.get("gap") is None:
+        return None
+    if z["gap"] == 0:
+        return f"Your {z['name'].lower()} readings match the estimate."
+    way = "above" if z["gap"] > 0 else "below"
+    return (f"Your {z['name'].lower()} readings ran {plain.count(abs(z['gap']), 'point')} {way} the estimate, "
+            f"so expect about {fixed}% there, not {peak}%.")
+
+
+def decision_peak(peak, fr):
+    """The figure the severity and the plan's order use: the corrected peak of the spell ahead,
+    or the measured reading when that is higher (the zone is damp now)."""
+    fixed, _ = corrected_peak(peak, fr)
+    return max(fixed, (fr or {}).get("measured") or 0)
+
+
 SAMPLE = "sample"       # ZoneReading.source of Packline's generated sample readings (samples.py)
 
 
@@ -355,7 +441,7 @@ def _runs(series, threshold, min_hours):
     return runs
 
 
-def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD, dehumidifier=False):
+def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD, dehumidifier=False, readings=None):
     """The words of the issue SCO's damp-air KPI raised for one spell: {"description",
     "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
     the stock stored in that zone (only readings a real sensor sent make one). dehumidifier
@@ -366,11 +452,18 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
     stored = {z[0]: z[2] for z in ZONES}
     estimate = spell["zoneId"] == ESTIMATE
+    z = top_zone(readings) if estimate else None
+    if z:
+        # Real readings lead: the measured figure, then the forecast's, corrected where they can.
+        fixed, fz = corrected_peak(spell["peak"], readings)
+        text = (f"{z['name']} {z['last']['rh']}% measured. Damp air {when}: estimated {spell['peak']}%"
+                + (f", about {fixed}% by your readings." if fz else "."))
     if estimate:
-        text = weather.issue_text(spell, threshold, inside_c)
+        if not z:
+            text = weather.issue_text(spell, threshold, inside_c)
         owner = "Warehouse floor"
         step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
-        if dehumidifier:
+        if dehumidifier and not z:
             step = f"Before {plain.at(spell['start'])}: {DEHUMIDIFIER_STEP} If it reads {threshold}% or more: {DAMP_STEP}"
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
@@ -381,7 +474,15 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    return {"description": sco_description("", text), "severity": damp_severity(spell["peak"], dehumidifier and estimate),
+    peak = spell["peak"]
+    if z:
+        data["measured"] = {"zone": z["name"], "rh": z["last"]["rh"], "time": z["last"]["time"]}
+        fixed, fz = corrected_peak(spell["peak"], readings)
+        if fz:
+            data["correctedPeak"] = fixed
+        peak = decision_peak(spell["peak"], readings)
+    return {"description": sco_description("", text),
+            "severity": damp_severity(peak, dehumidifier and estimate and not z),
             "issueData": json.dumps(data)}
 
 

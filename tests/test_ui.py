@@ -195,6 +195,11 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         seen += 1
         assert cls == {"columnChart": "barChart"}.get(subtype, subtype), name
         assert f'<override name="{cls}">' in body and f"_type:'{cls}'" in body, name
+        if name == "Humidity":
+            # Two lines, measured (real readings) first, then the estimate: the legend names them.
+            assert '<property name="legendPos">top</property>' in body and "legendVisible:'true'" in body, name
+            assert "seriesColorsOverride:'#c66c00,#1f744f'" in body, name
+            continue
         assert '<property name="legendPos">none</property>' in body, name
         assert "{hidden:true,_type:'chartLegend'}" in body, name
         assert re.search(r"seriesColorsOverride:'#(1f744f|c66c00)'", body), name

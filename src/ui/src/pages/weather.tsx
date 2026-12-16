@@ -79,6 +79,8 @@ export default function WeatherPage() {
   const preview = useAsOf()
   const h = hum.data
   const spells = h?.spells ?? board.data?.humidity?.spells ?? []
+  // Real readings moved the estimate for some zone: the table shows that peak before the estimate.
+  const fixedAny = spells.some((s) => s.correctedPeak != null)
   const threshold = h?.threshold ?? board.data?.humidity?.threshold ?? 65
   const rule = h?.rule ?? board.data?.humidity?.rule
   const damp = issues.data?.issues.filter((i) => i.kind === "damp") ?? []
@@ -145,6 +147,8 @@ export default function WeatherPage() {
             </Button>
           }
         >
+          {/* A real reading leads, said as measured; the forecast's spell follows. */}
+          {h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}
           {spells[0]
             ? <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}</>
             : "No damp spell in the forecast."}
@@ -200,6 +204,7 @@ export default function WeatherPage() {
                   <TableHead>From</TableHead>
                   <TableHead>Until</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
+                  {fixedAny && <TableHead className="text-right">With your readings</TableHead>}
                   <TableHead className="text-right">Peak, estimate</TableHead>
                 </TableRow>
               </TableHeader>
@@ -209,6 +214,7 @@ export default function WeatherPage() {
                     <TableCell>{hour(s.start)}</TableCell>
                     <TableCell>{hour(hourAfter(s.end))}</TableCell>
                     <TableCell className="text-right">{s.hours}</TableCell>
+                    {fixedAny && <TableCell className="text-right" data-corrected>{s.correctedPeak != null ? `${s.correctedPeak}%, ${s.correctedZone?.toLowerCase()}` : "–"}</TableCell>}
                     <TableCell className="text-right">
                       {s.peak >= 80 ? (
                         <Badge variant="destructive" data-status>

@@ -41,6 +41,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         h = json.loads(hum.Json())
         humidity["basis"], humidity["measured"] = h.get("basis"), h.get("measured") or []
         humidity["fit"] = h.get("fit")         # each zone's fitted inside temperature (packline.fit)
+        humidity["fromReadings"] = h.get("fromReadings")   # real readings first (zones.from_readings)
         humidity["source"] = hum.Source() or None           # "nws" live, "mock" recorded
         g = iris.gref("^Packline")
         humidity["fetchedAt"] = g["WeatherFetched"] or None  # UTC, when Packline fetched it
