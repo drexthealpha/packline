@@ -11,7 +11,7 @@ most urgent first. Run it with `./setup.sh` (Docker, about 2 minutes).
 At 7:00 on Friday 11 December, Sam opens Packline.
 
 - **21,721 units to mark down this week.** He marks them down.
-- **Damp air from Tuesday, an estimated 94% humidity inside.** He has the dock doors kept shut and candy covered.
+- **Damp air from Tuesday, an estimated 94% humidity inside.** He has the dock doors shut and candy covered.
 - **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
 The judges ask about a Monday; here it is Friday, where the task's data stops, as the organiser allows.
@@ -23,13 +23,13 @@ The judges ask about a Monday; here it is Friday, where the task's data stops, a
 - **Weather in:** an interoperability pipeline in SCO's production (HTTP business operation, BPL, DTL) writes an SCO custom object.
 - **Issues:** IRIS BI cubes feed 8 SCO Business KPIs; three raise SCO issues (lots, damp air). BPL processes add next steps to those and to supplier calls.
 - **Inside air:** estimated from the forecast until a meter or sensor reading replaces it.
-- **Write-back:** Embedded Python rules order the tasks; the pages close SCO issues and write call dates back.
+- **Write-back:** Embedded Python rules order the tasks; pages close SCO issues, write call dates back.
 
 ## Install
 
 - **x86-64 (amd64)**: Linux, Intel Mac, Windows (WSL2). **arm64: untested** (Docker emulates the amd64 image; Embedded Python was not checked on SCO's arm64 image).
 - Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
-- Disk: 4.3 GB of images plus 1 GB free. On a fresh clone setup peaks at 917 MB and 753 MB stays installed; setup checks first.
+- Disk: 4.3 GB of images plus 1 GB free. On a fresh clone setup peaks at 918 MB and 751 MB stays installed (mostly SCO's own first start); setup checks first.
 - Ports 52773 and 1972, the latter for this computer only (setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`).
 
 ```bash
@@ -39,7 +39,7 @@ cd packline
 ```
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo`.
-SCO admin: `superuser`, password in `.admin-password` (setup replaces the image's `SYS`).
+SCO admin: `superuser`, password in `.admin-password` (not the image's `SYS`).
 
 ## Try it: Sam's morning in 8 steps
 
@@ -172,7 +172,7 @@ Optional, the screens (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx 
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | IPM Package Deployment | Not claimed: no package is published | |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), marked Community Opportunity (see above). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
+| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772), marked Community Opportunity. `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | | |
 | First Article on Developer Community | | |

@@ -220,7 +220,8 @@ export default function WeatherPage() {
             </h3>
             {zones.error && <ErrorState error={zones.error} onRetry={zones.reload} title="Could not load the zone readings" />}
             {!zones.data && !zones.error && <TableSkeleton rows={4} what="the zone readings" />}
-            {zones.data && zones.data.zones.length === 0 && <EmptyState icon={Warehouse} title="No readings yet" />}
+            {/* No real reading: the sample readings below take the space (labelled as samples), else the empty state. */}
+            {zones.data && zones.data.zones.length === 0 && !zones.data.sample && <EmptyState icon={Warehouse} title="No readings yet" />}
             {zones.data && zones.data.zones.length > 0 && (
               <Table aria-label="Humidity readings by zone" data-user-content>
                 <TableHeader>
