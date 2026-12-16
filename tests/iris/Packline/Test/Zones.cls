@@ -120,6 +120,10 @@ Method TestDampCardUsesReadings()
     &sql(SELECT COUNT(*) INTO :had FROM SC_Data.ZoneReading WHERE zoneId = 'CHOC' AND readingTime >= '2026-12-12 00:00:00' AND readingTime <= '2026-12-12 15:00:00' AND (source IS NULL OR source <> 'sample'))
     if had do $$$LogMessage("the chocolate room has readings on 12 Dec already: left as they are") quit
     for h = 0:1:15 { do body.%Push({"zone":(zone), "time":("2026-12-12 "_$translate($justify(h, 2), " ", "0")_":00"), "humidity":99, "temperatureC":(13 + (h # 4 * 0.5))}) }
+    // While the test's readings are in, no damp-air check may run (the hourly service would
+    // raise an SCO issue for them): it holds the check's own lock (Packline.Humidity Check).
+    lock +^Packline("Check"):120
+    if '$test { do $$$AssertFailure("a damp-air check held its lock for 2 minutes") quit }
     try {
         set before = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json())
         set out = ##class(Packline.Test.API).Call("POST", "/zones/readings", body.%ToJSON(), .status, , "application/json")
@@ -154,6 +158,7 @@ Method TestDampCardUsesReadings()
         kill ^Packline("ZoneFeed", uid)
     }
     kill ^Packline("Fit")
+    lock -^Packline("Check")
     set after = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json()), was = "", now = ""
     for x = before, after { set it = x.cards.%GetIterator() while it.%GetNext(, .c) { if c.kind = "damp" { if x = before { set was = c.figure.qualifier } else { set now = c.figure.qualifier } } } }
     do $$$AssertEquals(now, was, "the card as it was once the readings are gone")

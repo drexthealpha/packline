@@ -190,6 +190,10 @@ ClassMethod TempC(loc As %String = "") As %Numeric [ Language = python ]
 ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject, Output stage As %String) As %Status
 {
     set raised = 0, sc = $$$OK, changes = {"raised":0, "updated":0, "closed":0}, stage = ""
+    // One check at a time (the hourly service, Check the forecast now, a settings save): two at
+    // once could raise the same spell twice. A test that adds readings for a moment holds it too.
+    lock +^Packline("Check"):120
+    if '$test { set stage = "issues" quit $$$ERROR($$$GeneralError, "another damp-air check is still running") }
     try {
         // Every warehouse in SCO's location data: its forecast into SCO (where the data has its
         // coordinates), then its damp-air issues from the hours SCO holds.
@@ -211,6 +215,7 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject, O
     } catch ex {
         set sc = ex.AsStatus()
     }
+    lock -^Packline("Check")
     quit sc
 }
 
@@ -228,12 +233,15 @@ ClassMethod Reply(changes As %String) As %String [ Language = python ]
 ClassMethod Recheck(Output changes As %DynamicObject) As %Status
 {
     set sc = $$$OK, changes = {"raised":0, "updated":0, "closed":0}
+    lock +^Packline("Check"):120
+    if '$test { quit $$$ERROR($$$GeneralError, "another damp-air check is still running") }
     try {
         set it = ##class(%DynamicArray).%FromJSON(..Warehouses()).%GetIterator()
         while it.%GetNext(, .w) { do ..Fits(w.id, 1), ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id))) }
     } catch ex {
         set sc = ex.AsStatus()
     }
+    lock -^Packline("Check")
     quit sc
 }
 

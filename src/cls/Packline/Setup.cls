@@ -605,6 +605,9 @@ ClassMethod Readings(appDir As %String) As %Status
 /// Adds a business service or process to the active production through the Ens.Config object API
 /// and applies it with UpdateProduction; a second production would stop SCO's own one.
 /// interval: a business service's CallInterval; "" for a business process.
+/// On a rerun of setup the item is there already: its job is restarted, so it runs the code setup
+/// just compiled (a running job keeps the Python modules it loaded, and the hourly check then
+/// failed with the old ones).
 ClassMethod AddService(className As %String, interval As %Integer = "", poolSize As %Integer = 1) As %Status
 {
     set prodName = ##class(Ens.Director).GetActiveProductionName()
@@ -614,7 +617,11 @@ ClassMethod AddService(className As %String, interval As %Integer = "", poolSize
     for i=1:1:prod.Items.Count() {
         if prod.Items.GetAt(i).Name = className quit
     }
-    if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) quit $$$OK
+    if (prod.Items.Count() > 0) && (prod.Items.GetAt(i).Name = className) {
+        quit:'prod.Items.GetAt(i).Enabled $$$OK
+        $$$QuitOnError(##class(Ens.Director).EnableConfigItem(className, 0, 1))
+        quit ##class(Ens.Director).EnableConfigItem(className, 1, 1)
+    }
     set item = ##class(Ens.Config.Item).%New()
     set item.Name = className, item.ClassName = className, item.Enabled = 1, item.PoolSize = poolSize
     if interval '= "" {
