@@ -120,7 +120,7 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 |---|---|
 | SCO rounded the 81.0% KPI up to 82%. | `SupplierOTIF` is a plain-number KPI, one decimal. |
 | One damp spell raised an issue per hour. | The cube marks only its first hour. |
-| SCO's Data Integration wizard (SCO Workbench) has no web source. | Weather: the wizard's four parts (`src/di`) and an HTTP business operation; Readings: its file source. `scripts/sco-data-integration.sh` lists both. |
+| SCO's Data Integration wizard has no web source. | Weather: the wizard's four parts (`src/di`) and an HTTP business operation; Readings: its file source. `scripts/sco-data-integration.sh` lists both. |
 
 ## Own dataset and Community Idea
 

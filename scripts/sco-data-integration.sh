@@ -4,8 +4,8 @@
 # 1. What SCO Community Edition 2026.1-1.7.3 itself offers for loading data: every route of
 #    SCO's REST applications (their own OpenAPI specs) and every SC.* class that loads data. On
 #    this image the only loading route is POST /bulkupload (CSV files); the image has no SCO web
-#    pages (/csp/sc is empty), so the Data Integration wizard is not in it: it is part of SCO
-#    Workbench, which generates a pipeline of four parts in SCO's production (request message,
+#    pages (/csp/sc is empty), so the Data Integration wizard is not in it. That wizard
+#    generates a pipeline of four parts in SCO's production (request message,
 #    business service with a file, FTP, SQL or S3 source, DTL field mapping, BPL process that
 #    saves the SCO object). It has no web source.
 # 2. Packline's two Data Integration pipelines, as they run in SCO's production (src/di):
