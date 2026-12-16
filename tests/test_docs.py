@@ -92,3 +92,18 @@ def test_bi_dashboard_has_a_way_back_and_the_apps_name():
         assert "Warehouse dashboard" in src, page
     readme = _read("README.md")
     assert "**Warehouse dashboard**" in readme and "**Back to Packline**" in readme
+
+
+def test_dashboard_opens_in_packlines_quiet_viewer():
+    """Leaving IRIS's dashboard viewer logged one console error per pivot: each pivot's unload
+    handler asks the server to drop its last result, the browser refuses the request while the
+    page is being left, and Zen reports the failed HyperEvent in a blocked alert. Packline opens
+    the dashboard in Packline.BI.Viewer, IRIS's viewer with one change: a server-call error
+    while the page is being left is dropped; at any other time it is shown as before."""
+    cls = _read("src/cls/Packline/BI/Viewer.cls")
+    assert "Extends %DeepSee.UserPortal.DashboardViewer" in cls
+    assert "packlineLeaving = true" in cls and "invokeSuper('onServerMethodError', arguments)" in cls
+    api = _read("src/ui/src/lib/api.ts")
+    assert 'BI_DASHBOARD = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard' in api
+    for f in ("README.md", "setup.sh", "tests/iris/Packline/Test/SignIn.cls"):
+        assert "DashboardViewer.zen" not in _read(f), f

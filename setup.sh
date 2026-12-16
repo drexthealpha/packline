@@ -417,7 +417,7 @@ fi
 if [ -f packline.env ]; then FROM="from packline.env"; else FROM="setup.sh's defaults: no packline.env here"; fi
 echo "Packline:        $BASE/packline/        (user $PACKLINE_USER, password $PACKLINE_PASSWORD, $FROM)"
 echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline/lots/next?item=PART004'"
-echo "Dashboard:       $BASE/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
+echo "Dashboard:       $BASE/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
 echo "                 (IRIS BI, view only; signed in on Packline's page, no second sign-in)"
 echo "SCO portal:      $BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=SC"
 echo "                 (SCO's admin pages: user ${USER_PW%%:*}, password ${USER_PW#*:})"

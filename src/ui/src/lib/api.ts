@@ -611,7 +611,7 @@ export function useBoard(): Resource<Board> {
  * IRIS's own portal bar (EMBED): its "Back to Packline" button, top left, returns to the Plan,
  * as the browser's Back does. Not framed inside Packline's pages: its chart frames log
  * Chromium's "unload is not allowed" errors in the page's console. */
-export const BI_DASHBOARD = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
+export const BI_DASHBOARD = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
 
 // ---------------------------------------------------------------- lines ticked this visit
 // Shared by the Monday page and the menu, so the "Monday" count drops as lines are ticked

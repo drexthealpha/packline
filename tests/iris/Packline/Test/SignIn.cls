@@ -49,7 +49,7 @@ Method TestUserThroughTheGateway()
 Method TestUserOpensTheBIDashboard()
 {
     do ..Env(.user, .pw)
-    set path = "/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+    set path = "/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard"
     set title = ..Page("/csp/packline-bi"_path, user, pw, .code)
     // A dashboard page is a web session of its own: at Community Edition's connection limit
     // IRIS answers 503, and the check is skipped (Packline.Test.Case AllConnectionsInUse).
@@ -79,7 +79,7 @@ Method TestOneSignInOpensTheBIDashboard()
     do $$$AssertTrue((a("GroupById") '= "") && (a("GroupById") = b("GroupById")), "the two web applications share a group")
     do $$$AssertEquals(a("CookiePath")_" "_b("CookiePath"), "/ /", "and one session cookie: a browser holds 1 web connection, not 2")
     set $namespace = "SC"
-    set dash = "/csp/packline-bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
+    set dash = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard"
     set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80), http.Timeout = 30
     do http.Get("/packline/")
     set http.ContentType = "application/json"

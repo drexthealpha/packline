@@ -1,0 +1,34 @@
+/// The IRIS BI dashboard viewer as Packline opens it: IRIS's own viewer, unchanged, but quiet
+/// about the server calls it makes while the page is being left. On leaving, each pivot of the
+/// viewer asks the server to drop its last result (%DeepSee.Component.pivotTable
+/// onunloadHandler, DeleteLastResult); the browser refuses requests at that moment, and Zen
+/// then reports "Http object request failed, unable to process HyperEvent" for each, in an
+/// alert the browser blocks and logs as a console error. While the page is being left such an
+/// error is dropped; at any other time it is shown as before (onServerMethodError).
+Class Packline.BI.Viewer Extends %DeepSee.UserPortal.DashboardViewer
+{
+
+/// Zen's page runs its unload handlers from window.onbeforeunload: the page notes first that it
+/// is being left, then runs Zen's handler as before.
+ClientMethod onloadHandler() [ Language = javascript ]
+{
+	var ret = this.invokeSuper('onloadHandler', arguments);
+	var page = this, zenLeave = window.onbeforeunload;
+	if (typeof zenLeave == 'function') {
+		window.onbeforeunload = function () {
+			page.packlineLeaving = true;
+			// The page stays when leaving is cancelled: errors count again shortly after.
+			window.setTimeout(function () { page.packlineLeaving = false; }, 3000);
+			return zenLeave.apply(this, arguments);
+		};
+	}
+	return ret;
+}
+
+ClientMethod onServerMethodError(err, errObject) [ Language = javascript ]
+{
+	if (this.packlineLeaving) return true;
+	return this.invokeSuper('onServerMethodError', arguments);
+}
+
+}
