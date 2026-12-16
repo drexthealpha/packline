@@ -157,8 +157,9 @@ def zone_for(product):
 
 def make_lots(inventory, products):
     """lot-locations.csv's rows from the contest's productInventory.csv and products.csv (as
-    downloaded): each lot's number, "<product>-<expiry as YYMMDD>-<n>", and its place,
-    "<zone>-<bin>", bins numbered per zone in product, then expiry order."""
+    downloaded): each lot's number, "L<expiry as YYMMDD>-<product number, 2 digits><n>" (no
+    record code on the pages), and its place, "<zone>-<bin>", bins numbered per zone in
+    product, then expiry order."""
     prod = {p["ID"]: p for p in products}
     rows = sorted(inventory, key=lambda r: (r["ProductId"], r["ExpirationDate"], r["id"]))
     seen, bins, out = {}, {}, []
@@ -168,7 +169,8 @@ def make_lots(inventory, products):
         seen[key] = seen.get(key, 0) + 1
         bins[zone] = bins.get(zone, 0) + 1
         exp = r["ExpirationDate"][2:10].replace("-", "")
-        out.append({"lotUid": r["id"], "productId": r["ProductId"], "lotNumber": f"{r['ProductId']}-{exp}-{seen[key]}",
+        pnum = int("".join(ch for ch in r["ProductId"] if ch.isdigit()) or 0)
+        out.append({"lotUid": r["id"], "productId": r["ProductId"], "lotNumber": f"L{exp}-{pnum:02d}{seen[key]}",
                     "locationNumber": f"{zone}-{bins[zone]:02d}"})
     return out
 

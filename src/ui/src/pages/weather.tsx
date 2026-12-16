@@ -271,7 +271,7 @@ export default function WeatherPage() {
               // Packline's own dataset: generated sample readings, shown apart and labelled; they raise nothing.
               <details className="text-muted-foreground" data-sample-readings>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
-                  Sample readings ({zones.data.sample.rows} generated)
+                  Sample readings <span data-user-content>({zones.data.sample.rows})</span>
                 </summary>
                 <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
                   <p className="text-foreground font-medium" data-sample-label>{zones.data.sample.label}</p>

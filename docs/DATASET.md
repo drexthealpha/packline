@@ -6,7 +6,7 @@ whose `lotNumber` and `locationNumber` the contest leaves empty), the warehouse'
 generated hourly humidity readings for 3 zones over the forecast week (setup loads them into SCO's
 custom object `ZoneReading`). Sam sees them on the **Lots** page (each lot's bin), in card 2's
 Details (which zone the damp air reaches, and how many lots are stored there) and on **Weather**
-(**Sample readings (468 generated)**).
+(**Sample readings (468)**).
 
 **All of it is generated sample data, not a real site's records or sensors.** It is made by a
 documented method from the contest data, a real weather forecast and published storage figures,
@@ -39,7 +39,7 @@ temperatures at which any type of candy must or must not be held."
   cookie aisle, and a product named "Chocolate ..." (the chocolate-covered pretzels) to the chocolate
   room; everything else (nuts, snacks, cocoa mix, packaging) to the dry goods aisle;
 - bin: `<zone>-<n>`, numbered within each zone in product, then expiry order (`CHOC-01` ...);
-- lot number: `<product>-<expiry as YYMMDD>-<n>` (`PART004-270104-1`).
+- lot number: `L<expiry as YYMMDD>-<product number><n>` (`L270104-041` for Gingerbread Cookies, PART004).
 
 **zone-readings.csv.** For each hour of the National Weather Service hourly forecast for the
 warehouse's coordinates (from the contest's `locations.csv`), issued Thu 10 Dec 2026
