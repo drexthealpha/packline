@@ -22,6 +22,12 @@ call() {   # method path [json body]
 
 echo "== README walk"
 call GET  board                                                                   # 1, 2
+# Sam's morning: "He marks them down", Done on card 1, which closes SCO's issue for each lot.
+for uid in $(curl -s -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$B/board" |
+             python3 -c 'import json,sys; print(" ".join(u for a in json.load(sys.stdin)["actionItems"] if a["kind"] == "expiring" for u in a.get("uids") or []))'); do
+  call POST "issues/$uid/done" '{"note":""}' >/dev/null
+done
+echo "ok   Done on card 1 (the mark-down)"
 call POST issues/DO-2026-12-11-pull/done '{"note":""}'                           # 3
 call GET  issues
 call POST suppliers/SUP-0005/call '{"note":"","answers":[{"ref":"9c2e279b","date":"2026-12-17"}]}'   # 4

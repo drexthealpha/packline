@@ -134,22 +134,24 @@ Method TestLotIssuesComeFromKpisWithTheirOwnWords()
         set band = $case(kpi, "StockPackFirst":"PackFirst", :"TooLate")
         set lots = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT quantity, expirationDate FROM SC_Data.ProductInventory WHERE quantity > 0")
         while rs.%Next() { set:##class(Packline.Cube.Util).ExpiryBand(rs.expirationDate, rs.quantity)=band lots = lots + 1 }
-        &sql(SELECT COUNT(*), COUNT(DISTINCT description) INTO :n, :texts FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed')
+        // Each lot's issue, open or closed by Sam (Done on the plan, as the README walk does):
+        // the same rule as LotIssues.Missing, so the test holds whatever the reviewer ticked off.
+        &sql(SELECT COUNT(DISTINCT impactedObjectId), COUNT(DISTINCT description) INTO :n, :texts FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND (status <> 'closed' OR ISNULL(resolutionType, '') <> 'noLongerValid'))
         do $$$AssertTrue(lots > 0, kpi_": "_lots_" lots in band "_band)
-        do $$$AssertEquals(n, lots, kpi_": one open issue per lot")
+        do $$$AssertEquals(n, lots, kpi_": one issue per lot")
         &sql(SELECT description INTO :generic FROM SC_Core_Analytics_KPI.KpiDefinition WHERE name = :kpi)
-        &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND status <> 'closed' AND description = :generic)
+        &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = :kpi AND (status <> 'closed' OR ISNULL(resolutionType, '') <> 'noLongerValid') AND description = :generic)
         do $$$AssertEquals(same, 0, kpi_": no issue keeps the KPI's general text")
         do $$$AssertTrue(texts > (n / 2), kpi_": "_texts_" different texts for "_n_" issues")
     }
-    &sql(SELECT TOP 1 description, issueData INTO :d, :x FROM SC_Data.Issue WHERE triggerObjectId = 'StockPackFirst' AND status <> 'closed')
+    &sql(SELECT TOP 1 description, issueData INTO :d, :x FROM SC_Data.Issue WHERE triggerObjectId = 'StockPackFirst' AND (status <> 'closed' OR ISNULL(resolutionType, '') <> 'noLongerValid'))
     do $$$AssertTrue(d [ "Ship first: ", d)
     set data = ##class(%DynamicObject).%FromJSON(x)
     do $$$AssertEquals(data.owner, "Pickers")
     do $$$AssertTrue(data.productId '= "" && (data.quantity > 0) && (data.expirationDate '= ""), "the lot is in issueData")
     // SCO's KPI task keeps the words on its next run.
     do $$$AssertStatusOK(##class(Packline.LotIssues).RunKpiTask())
-    &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND status <> 'closed' AND NOT (description %STARTSWITH 'Ship first: '))
+    &sql(SELECT COUNT(*) INTO :same FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = 'StockPackFirst' AND (status <> 'closed' OR ISNULL(resolutionType, '') <> 'noLongerValid') AND NOT (description %STARTSWITH 'Ship first: '))
     do $$$AssertEquals(same, 0, "SCO's next KPI run keeps the words")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT %EXACT(triggerObjectId) AS kpi FROM SC_Data.Issue WHERE triggerType = 'KPI'")
     while rs.%Next() {
