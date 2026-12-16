@@ -8,6 +8,13 @@ most urgent first. Run `./setup.sh` (Docker: about 3 minutes, after SCO's 4.3 GB
 
 ![The plan page](docs/monday.png)
 
+## Before you start
+
+- **Today is Fri 11 Dec**, when the contest data ends. **See Mon 14 Dec**, under the Plan's cards, shows Monday.
+- **The walk changes the data.** `./setup.sh --reset`, then `./setup.sh`, restores it.
+- **Words:** **Plan task**: a card on the Plan; Done closes its SCO issues. **Choose** (on **Issues**):
+  picks a response; SCO records it. **Readings inside**: from a sensor or meter in the warehouse.
+
 ## Sam's morning
 
 At 7:00 on Friday 11 December, Sam opens Packline.
@@ -16,28 +23,26 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **Damp air from Tuesday, an estimated 94% humidity inside.** He has the dock doors shut and candy covered.
 - **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
-Friday is Packline's today: the data ends then. **See Mon 14 Dec**, below the Plan's cards, shows Monday.
-
 ## How it works
 
 ![Architecture](docs/architecture.png)
 
-- **Data in:** two SCO Data Integration pipelines: **Weather** (the forecast) and **Readings** (sensor files, meter readings).
-- **Issues:** 8 SCO KPIs measure the data; three raise SCO issues, each with three options.
-- **Changes go back into SCO:** closed issues, new dates (with Undo), purchase orders.
-- **Sam decides in SCO:** Done, or **Choose** on **Issues**, records his choice on the SCO issue.
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: message, business service, DTL, and BPL saving the SCO object.
+- **Issues:** of 8 SCO KPIs, three raise SCO issues, each with three options.
+- **Changes go back into SCO:** closed issues, new dates (undoable), purchase orders.
+- **Sam decides in SCO:** Done or **Choose** closes the SCO issue.
 
 ## Install
 
 - Linux, Intel Mac or Windows (WSL2) on x86-64.
 - Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
 - Disk: the 4.3 GB image plus 1 GB free (setup peaks at 918 MB, 751 MB stays installed); setup checks first.
-- Ports 52773 and 1972, local only (`PACKLINE_WEB_BIND=0.0.0.0` opens 52773 to your network); setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`.
+- Ports 52773 and 1972, local only (`PACKLINE_WEB_BIND=0.0.0.0` opens 52773 to the network); setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
 cd packline
-./setup.sh          # first run: the 4.3 GB download (5 to 20 minutes), then about 3 minutes
+./setup.sh          # first run: 4.3 GB download, then about 3 minutes
 ```
 
 Open **http://localhost:52773/packline/**, sign in as `sam`, password `packline-demo`.
@@ -46,7 +51,6 @@ SCO admin: `superuser`, password in `.admin-password`.
 ## Try it: Sam's morning in 8 steps
 
 Figures are from a plain `./setup.sh`, not `--live`.
-**The walk changes the data.** To get the starting figures back, run `./setup.sh --reset`, then `./setup.sh`.
 
 1. **Read the plan.** Cards 1 and 2 are High (mark-down, damp air).
    - Card 2 reads "Estimated 94% humidity inside".
@@ -54,11 +58,11 @@ Figures are from a plain `./setup.sh`, not `--live`.
    - "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec".
    - The **Short on the shelf** table reads "104 short now" and "4,530 on the way" for Candy Canes.
 3. **Tap Done on card 4** (pull expired stock), then open **Issues** under **More**.
-   - Tap **Show all**. The pull task now shows Closed.
+   - Tap **Show all**: the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are plan tasks.
 4. **Call a supplier.** On **Suppliers**, tap **Call** for Prairie Crunch Snacks.
-   - Open **10 more orders**, give the 5 Dec PO ($450) a new date and press **Log the call**. The panel reads "1 of 14 open orders answered".
-   - Tap **Call** again and press **All others on time**, then **Log the call**. The panel then reads "14 of 14 open orders answered".
+   - Open **10 more orders**, give the 5 Dec PO ($450) a new date and press **Log the call**: "1 of 14 open orders answered".
+   - **Call** again, **All others on time**, **Log the call**: "14 of 14 open orders answered".
 
    ![Call](docs/call.png)
 5. **See the date in SCO** with the last two commands below.
@@ -96,15 +100,15 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec that came in full by the requested date.
 - **Humidity inside**: estimated from the forecast, about 94% on Tuesday at the chocolate room's 12 °C (Callebaut: 12 to 18 °C),
-  over candy's 65% (Global Cold Chain Alliance), with no dehumidifier assumed.
-- **Your readings come first:** once a zone has readings, every page shows the measured figure first and rates the warning by it.
+  over candy's 65% (Global Cold Chain Alliance), no dehumidifier assumed.
+- **Readings come first:** a zone's reading shows first; 65% or more is High. They never change the forecast's figure.
 
 ## What data is real
 
 - **Weather**: the contest data ends Fri 11 Dec, so a real National Weather Service forecast
   issued 10 Dec for the warehouse is moved onto the contest week. Live uses today's forecast:
-  **Use today's live forecast** on **Weather**, or the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
-- **Readings inside, lot numbers, bins**: generated samples, labelled as samples; they never count.
+  a switch on **Weather**, or the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
+- **Sample readings inside, lot numbers, bins**: generated, labelled samples; they never count.
 
 ## The four tasks
 
@@ -121,18 +125,18 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 |---|---|
 | SCO rounded the 81.0% KPI up to 82%. | `SupplierOTIF` is a plain-number KPI, one decimal. |
 | One damp spell raised an issue per hour. | The cube marks only its first hour. |
-| SCO's Data Integration wizard cannot read from the web. | The wizard's own parts (`src/di`), plus a step that fetches the forecast. `scripts/sco-data-integration.sh` lists both pipelines. |
+| SCO's Data Integration has no web source (database, FTP, cloud storage, file). | An HTTP business operation in the Weather pipeline fetches the forecast (`src/di`, `scripts/sco-data-integration.sh`). |
 
 ## Own dataset and Community Idea
 
-**Own dataset**: readings you send can raise a zone's issue:
+**Own dataset**: send readings to raise a zone's issue:
 
 ```bash
 curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T09:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T10:00","humidity":72}]'
 curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # issuesRaised 1
 ```
 
-or as a sensor file (listed under **Sensor files** on **Weather**):
+or as a file (under **Sensor files** on **Weather**):
 
 ```bash
 printf 'zone,time,humidity\nCOOKIE,2026-12-11 08:00,72\nCOOKIE,2026-12-11 09:00,72\nCOOKIE,2026-12-11 10:00,72\n' > readings.csv
@@ -148,7 +152,7 @@ older forecast: Sam presses **Check the forecast now** (counts on **For IT**).
 
 Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep the data (even after `docker kill`); `--reset` deletes it.
 
-`--today` uses the server's date; `--ipm` installs by IPM (`zpm "packline test -only"` tests it). Built pages (`src/web`) are committed: no Node.js needed.
+`--today` uses the server's date; `--ipm` installs by IPM. Built pages (`src/web`) are committed, so no Node.js.
 
 ## Tests
 
@@ -158,7 +162,7 @@ python3 -m pip install pytest
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-The tests pass before or after the walk, put your data back and leave no new production error (`scripts/production-errors.sh`). Open browsers never block them (`iris session -B`).
+They pass before or after the walk, restore your data, add no production error and ignore open browsers (`iris session -B`).
 
 Optional screen checks (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `./scripts/test-all.sh`.
 
