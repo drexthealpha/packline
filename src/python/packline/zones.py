@@ -74,6 +74,45 @@ def readings_from(body, location=LOCATION):
     return rows, None
 
 
+CSV_EXAMPLE = "zone,time,humidity,temperatureC\nCANDY,2026-12-11 08:00,72,15.0"
+
+
+def readings_from_csv(text, location=LOCATION):
+    """A CSV file of readings, as a sensor logger or a meter log exports it, for the file
+    source of SCO's Data Integration pipeline Readings (Packline.Integration.BS.ReadingsFileService):
+    a header row naming the columns (zone, time, humidity; temperatureC and source if there),
+    then one reading per row. Returns (rows, None) as readings_from does, or (None, reason);
+    a file with one bad row loads nothing, so a half-read file never counts."""
+    import csv
+    import io
+    lines = [l for l in (text or "").lstrip("﻿").splitlines() if l.strip()]
+    if len(lines) < 2:
+        return None, "the file needs a header row and at least one reading, e.g. " + CSV_EXAMPLE.replace("\n", " / ")
+    reader = csv.DictReader(io.StringIO("\n".join(lines)))
+    head = {(h or "").strip().lower(): h for h in reader.fieldnames or ()}
+    missing = [c for c in ("zone", "time", "humidity") if c not in head]
+    if missing:
+        return None, "the header row has no " + ", ".join(missing) + " column, e.g. " + CSV_EXAMPLE.splitlines()[0]
+    col = lambda r, name: (r.get(head[name]) or "").strip() if name in head else ""
+    items = []
+    for n, r in enumerate(reader, 2):
+        try:
+            rh = float(col(r, "humidity"))
+            tc = col(r, "temperaturec")
+            tc = float(tc) if tc else None
+        except ValueError:
+            return None, f"row {n}: humidity and temperatureC must be numbers"
+        items.append({"zone": col(r, "zone"), "time": col(r, "time"), "humidity": rh, "temperatureC": tc,
+                      "source": col(r, "source") or "sensor"})
+    import re
+    rows, err = readings_from(items, location)
+    if rows:
+        return rows, None
+    # "reading 2: ..." is the file's row 3 (the header is row 1); a one-row file says "row 2".
+    m = re.match(r"reading (\d+): ", err or "")
+    return None, (f"row {int(m.group(1)) + 1}: " + err[m.end():]) if m else ("row 2: " + (err or ""))
+
+
 NO_SENSORS = "No readings yet. Damp-air alerts use the forecast estimate."
 
 

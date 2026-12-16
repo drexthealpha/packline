@@ -254,6 +254,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     if $$$ISERR(sc) write "  not defined: ", $system.Status.GetErrorText(sc), !
     if $$$ISOK(sc) write "  ", ##class(Packline.Zones).LoadSamples(appDir), " sample readings loaded (sample-data/zone-readings.csv)", !
     write "  ", ##class(Packline.Zones).LoadLots(appDir), " lots given their lot number and place in SC_Data.ProductInventory (sample-data/lot-locations.csv)", !
+    if $$$ISOK(sc) $$$QuitOnError(..Readings(appDir))
     do ..NewJournal()
     write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
     $$$QuitOnError(##class(Packline.Humidity).Define())
@@ -576,6 +577,29 @@ ClassMethod ItemSetting(item As %String, target As %String, name As %String, val
     $$$QuitOnError(it.%Save())
     $$$QuitOnError(prod.SaveToClass(it))
     quit ##class(Ens.Director).UpdateProduction()
+}
+
+/// SCO's Data Integration pipeline Readings into the production (src/di): request message,
+/// business process and DTL onto the custom object ZoneReading, an adapterless business
+/// service for the readings typed in on the Weather page or sent to POST /zones/readings, and
+/// a file source that polls the readings folder for CSV files every 5 seconds. The folder is
+/// /external/readings-in in the Docker setup (SCO's durable volume), else readings-in under
+/// the manager directory (an IPM install), with loaded/ for the files it has read.
+ClassMethod Readings(appDir As %String) As %Status
+{
+    set dir = $select(##class(%File).DirectoryExists("/external"): "/external/readings-in/", 1: ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"readings-in"))
+    do ##class(%File).CreateDirectoryChain(dir_"loaded")
+    set ^Packline("ReadingsDir") = dir
+    write "SCO Data Integration pipeline Readings (CSV file source or Weather page -> message -> DTL -> ZoneReading) into the production; folder ", dir, !
+    set sc = $$$OK
+    for part = "Message/ReadingRequest", "BS/ReadingsService", "BS/ReadingsFileService", "DTL/ReadingTransformation", "BP/ReadingProcess" {
+        set sc = $system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "ck-d")
+        quit:$$$ISERR(sc)
+    }
+    quit:$$$ISERR(sc) sc
+    $$$QuitOnError(..AddService("Packline.Integration.BP.ReadingProcess"))
+    $$$QuitOnError(..AddService("Packline.Integration.BS.ReadingsService", , 0))
+    quit ..AddService("Packline.Integration.BS.ReadingsFileService", 5)
 }
 
 /// Adds a business service or process to the active production through the Ens.Config object API

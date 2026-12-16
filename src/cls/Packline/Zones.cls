@@ -35,9 +35,9 @@ ClassMethod Define() As %Status
 }
 
 /// Readings (POST /packline/zones/readings) from a real sensor, or typed in on the Weather page
-/// from a handheld meter (source "meter"), written into SC_Data.ZoneReading the same way:
-/// checked by zones.readings_from; a reading for a zone and hour that is there already
-/// replaces it. Returns JSON {"saved", "replaced", "uids"},
+/// from a handheld meter (source "meter"), checked by zones.readings_from, then written into
+/// SC_Data.ZoneReading by SCO's Data Integration pipeline Readings (Pipeline): a reading for a
+/// zone and hour that is there already replaces it. Returns JSON {"saved", "replaced", "uids"},
 /// or {"error"} with nothing written.
 ClassMethod Save(body As %String) As %String [ Language = python ]
 {
@@ -54,31 +54,53 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
         sc = iris.cls("Packline.Zones").Define()
         if not iris.cls("%SYSTEM.Status").IsOK(sc):
             return json.dumps({"error": iris.cls("%SYSTEM.Status").GetErrorText(sc)})
-    cols = ("zoneId", "zoneName", "locationId", "readingTime", "relativeHumidity", "temperatureC")
-    # How each reading was taken (a sensor, or a handheld meter typed in on the Weather page):
-    # kept where the object has the column (an install from before it had none).
-    if iris.cls("%Dictionary.CompiledProperty")._ExistsId("SC.Data.ZoneReading||source"):
-        cols += ("source",)
-    replaced = 0
-    for r in rows:
-        # A value left out (temperatureC) is SQL NULL, written in the statement, not passed.
-        given = [c for c in cols if r[c] is not None]
-        vals = [r[c] for c in given]
-        if list(iris.sql.exec("SELECT ID FROM SC_Data.ZoneReading WHERE uid = ?", r["uid"])):
-            sets = [c + (" = ?" if c in given else " = NULL") for c in cols]
-            iris.sql.exec("UPDATE SC_Data.ZoneReading SET " + ", ".join(sets) + " WHERE uid = ?", *vals, r["uid"])
-            replaced += 1
-        else:
-            # SCO stamps recordCreatedTime and lastUpdatedTime itself.
-            iris.sql.exec("INSERT INTO SC_Data.ZoneReading (uid, " + ", ".join(given) + ") VALUES (?, "
-                          + ", ".join("?" for _ in given) + ")", r["uid"], *vals)
-    # When each hour was sent (the Weather page says when the last one came).
-    feed = iris.gref("^Packline")
-    for r in rows:
-        feed.set(["ZoneFeed", r["uid"]], str(iris.cls("%Library.UTC").NowLocal())[:16])
-    # Real readings arrived: the calibration (Packline.Humidity.Fits) is worked out again.
-    feed.kill(["Fit"])
+    # Through SCO's Data Integration pipeline Readings (src/di): message, DTL, business process.
+    replaced = sum(1 for r in rows if list(iris.sql.exec("SELECT ID FROM SC_Data.ZoneReading WHERE uid = ?", r["uid"])))
+    out = json.loads(iris.cls("Packline.Zones").Pipeline(json.dumps(rows)))
+    if out.get("error"):
+        return json.dumps({"error": out["error"]})
+    iris.cls("Packline.Zones").Fed(json.dumps(out["uids"]))
     return json.dumps({"saved": len(rows), "replaced": replaced, "uids": [r["uid"] for r in rows]})
+}
+
+/// Sends checked readings (a JSON list of ZoneReading rows) through SCO's Data Integration
+/// pipeline Readings, by its adapterless business service in the production, and returns its
+/// answer: JSON {"saved", "uids", "error"}.
+ClassMethod Pipeline(rowsJson As %String) As %String
+{
+    set sc = ##class(Ens.Director).CreateBusinessService("Packline.Integration.BS.ReadingsService", .svc)
+    quit:$$$ISERR(sc) {"error":("SCO's Data Integration pipeline Readings is not running in the production: "_$system.Status.GetErrorText(sc))}.%ToJSON()
+    set sc = svc.ProcessInput(##class(Ens.StringContainer).%New(rowsJson), .out)
+    kill svc
+    quit:$$$ISERR(sc) {"error":($system.Status.GetErrorText(sc))}.%ToJSON()
+    quit $select($isobject($get(out)): out.StringValue, 1: {"error":"SCO's Data Integration pipeline Readings gave no answer"}.%ToJSON())
+}
+
+/// A CSV file of readings (the pipeline's file source), checked: JSON {"rows"} or {"error"}.
+ClassMethod FromCsv(text As %String) As %String [ Language = python ]
+{
+    import iris, json
+    from packline import zones
+    rows, err = zones.readings_from_csv(text, iris.cls("Packline.Humidity").Home() or zones.LOCATION)
+    return json.dumps({"rows": rows or [], "error": err or ""})
+}
+
+/// Readings that came in (their uids, JSON): when each hour was sent, for the Weather page's
+/// "last" line; and the calibration (Packline.Humidity.Fits) is worked out again.
+ClassMethod Fed(uidsJson As %String) [ Language = python ]
+{
+    import iris, json
+    feed = iris.gref("^Packline")
+    now = str(iris.cls("%Library.UTC").NowLocal())[:16]
+    for uid in json.loads(uidsJson or "[]"):
+        feed.set(["ZoneFeed", uid], now)
+    feed.kill(["Fit"])
+}
+
+/// The readings folder the pipeline's file source polls (setup makes it).
+ClassMethod Folder() As %String
+{
+    quit $get(^Packline("ReadingsDir"))
 }
 
 /// Packline's own dataset into SC_Data.ZoneReading: the generated sample readings
@@ -159,7 +181,14 @@ ClassMethod Json() As %String [ Language = python ]
             last = max(last or "", feed.get(["ZoneFeed", key]) or "")
     # The forecast estimate for the same hours, to check it against the readings.
     estimate = json.loads(me.Rows(loc)) if rows else []
-    return json.dumps(zones.summary(rows, threshold, last=last, estimate=estimate, dehumidifier=bool(me.Dehumidifier())))
+    out = zones.summary(rows, threshold, last=last, estimate=estimate, dehumidifier=bool(me.Dehumidifier()))
+    # The file source of SCO's Data Integration pipeline Readings: its folder and its last file.
+    try:
+        lastfile = json.loads(feed.get(["ReadingsFile"]) or "null")
+    except ValueError:
+        lastfile = None
+    out["files"] = {"folder": feed.get(["ReadingsDir"]) or "", "last": lastfile}
+    return json.dumps(out)
 }
 
 }

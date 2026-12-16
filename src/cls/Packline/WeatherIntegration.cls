@@ -1,6 +1,10 @@
 /// The forecast into SCO's own data model through an SCO Data Integration pipeline that runs
 /// in SCO's interoperability production, from the HTTP fetch to the saved record (src/di,
-/// package Packline.Integration):
+/// package Packline.Integration). It has the four parts SCO Workbench's Data Integration wizard
+/// generates (request message, business service, DTL field mapping, BPL process that saves the
+/// SCO object); the wizard's sources are file, FTP/SFTP, SQL and S3, with no web source, so a
+/// business operation with the standard HTTP outbound adapter does the fetch. The zone readings
+/// use the wizard's own file source (pipeline Readings, Packline.Integration.BS.ReadingsFileService).
 ///   business service  Packline.Integration.BS.WeatherService: the entry point, one request
 ///                     per warehouse (Load calls it)
 ///   business operation Packline.Integration.BO.WeatherOperation: fetches the hourly forecast

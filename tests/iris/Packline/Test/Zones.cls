@@ -175,4 +175,51 @@ Method TestReadmeOwnDatasetStepAsSam()
     do ##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0)
 }
 
+/// The file source of SCO's Data Integration pipeline Readings: a CSV put in the readings folder
+/// is loaded into SC_Data.ZoneReading within seconds, by the production's file business service,
+/// message, DTL and business process; the file moves to loaded/. A file with a bad row loads
+/// nothing and says which row. A test zone, deleted again.
+Method TestReadingsFileSource()
+{
+    set dir = ##class(Packline.Zones).Folder()
+    do $$$AssertTrue(dir '= "" && ##class(%File).DirectoryExists(dir), "setup made the readings folder "_dir)
+    quit:dir=""
+    set was = $get(^Packline("ReadingsFile"))
+    for name = "unit-test-good", "unit-test-bad" {
+        set f = ##class(%Stream.FileCharacter).%New()
+        set f.Filename = dir_name_".tmp"
+        do f.WriteLine("zone,time,humidity,temperatureC")
+        do f.WriteLine("TESTZONE,2026-12-11 08:00,66,15.2")
+        do f.WriteLine("TESTZONE,2026-12-11 09:00,"_$select(name [ "bad": "wet", 1: "67"))
+        do f.%Save()
+        kill f
+        // Renamed when whole, so the service never reads half a file.
+        do ##class(%File).Rename(dir_name_".tmp", dir_name_".csv")
+        set end = $zh + 30, out = ""
+        for { set out = $get(^Packline("ReadingsFile")) quit:(out '= was)&&(out [ name)  quit:($zh > end)  hang 1 }
+        set was = out
+        do $$$AssertTrue(out [ name, "the file was read: "_out)
+        set r = ##class(%DynamicObject).%FromJSON($select(out = "": "{}", 1: out))
+        if name [ "bad" {
+            do $$$AssertEquals(r.saved, 0, "a bad row loads nothing")
+            do $$$AssertTrue(r.error [ "row 3", r.error)
+        } else {
+            do $$$AssertEquals(r.saved_"/"_r.error, "2/", "both readings saved")
+        }
+        do $$$AssertNotTrue(##class(%File).Exists(dir_name_".csv"), "moved to loaded/")
+    }
+    &sql(SELECT relativeHumidity, temperatureC, source INTO :rh, :tc, :src FROM SC_Data.ZoneReading WHERE uid = 'TESTZONE-2026121108')
+    do $$$AssertEquals(rh_"/"_tc_"/"_src, "66/15.2/sensor", "the first row, by the DTL onto ZoneReading")
+    // Put back.
+    &sql(DELETE FROM SC_Data.ZoneReading WHERE zoneId = 'TESTZONE')
+    for h = "08", "09" { kill ^Packline("ZoneFeed", "TESTZONE-20261211"_h) }
+    set rs = ##class(%ResultSet).%New("%File:FileSet")
+    do rs.Execute(dir_"loaded/", "unit-test-*")
+    while rs.Next() { do ##class(%File).Delete(rs.Get("Name")) }
+    // The bad file's line in the production's event log is the test's own (scripts/test-iris.sh
+    // compares the log's errors before and after).
+    do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM Ens_Util.Log WHERE Text LIKE '%unit-test-bad%'")
+    kill ^Packline("ReadingsFile"), ^Packline("Fit")
+}
+
 }

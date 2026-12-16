@@ -1,5 +1,6 @@
-/// SCO Data Integration pipeline "Weather", request message: one row of the forecast CSV
-/// (Packline.WeatherIntegration writes it), one property per source column.
+/// SCO Data Integration pipeline "Weather", request message: one hour of the forecast (the
+/// business service makes one per hour of the business operation's answer), one property per
+/// source field.
 Class Packline.Integration.Message.WeatherRequest Extends Ens.Request
 {
 

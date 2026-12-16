@@ -180,3 +180,21 @@ def test_the_reading_form_offers_the_zones_the_server_names():
     listed = re.findall(r'\{ id: "(\w+)", name: "([^"]+)" \}', src)
     assert listed == [(z[0], z[1]) for z in zones.ZONES if z[0] != "DOCK"] + [("DOCK", "Receiving dock")]
     assert 'source: "meter"' in src and '"zones/readings"' in src
+
+
+def test_a_csv_file_of_readings_is_checked_like_the_sensor_route():
+    """The file source of SCO's Data Integration pipeline Readings (a CSV put in the readings
+    folder) reads its rows here, by the header's names in any order, and checks each as POST
+    /zones/readings does. One bad row loads nothing, and the reason names the row."""
+    rows, err = zones.readings_from_csv("﻿Time, Zone ,humidity\n2026-12-11 08:00,CANDY,72\n\n2026-12-11 09:20,candy,71.6\n")
+    assert err is None and [r["uid"] for r in rows] == ["CANDY-2026121108", "CANDY-2026121109"]
+    assert rows[1]["relativeHumidity"] == 72 and rows[0]["source"] == "sensor" and rows[0]["temperatureC"] is None
+    rows, err = zones.readings_from_csv(zones.CSV_EXAMPLE + "\nCHOC,2026-12-11 08:00,80,12.5,meter")
+    assert err is None and rows[0]["temperatureC"] == 15.0
+    for bad, why in (("zone,time\nCANDY,2026-12-11 08:00", "no humidity column"),
+                     ("zone,time,humidity\nCANDY,11 Dec,60", "row 2: time must be"),
+                     ("zone,time,humidity", "a header row and at least one reading"),
+                     ("zone,time,humidity\nCANDY,2026-12-11 08:00,72\nCANDY,2026-12-11 09:00,wet", "row 3: humidity"),
+                     ("zone,time,humidity\nCANDY,2026-12-11 08:00,72\nCANDY,2026-12-11 09:00,140", "row 3: humidity must be")):
+        rows, err = zones.readings_from_csv(bad)
+        assert rows is None and why in err, err
