@@ -9,7 +9,9 @@
 #     the reviewer commands, the own-dataset examples), then pytest and the ObjectScript tests
 #     again: they must pass on a reviewer's data too. This changes the data as the walk does;
 #     ./setup.sh --reset, then ./setup.sh, gives the starting figures back.
-#   5 with FULL=1 only, last: the crash check (scripts/test-restart.sh: a logged call survives
+#   5 with FULL=1 only: ./setup.sh --stop, ./setup.sh --start, then the ObjectScript tests again
+#     (they must pass after a restart too)
+#   6 with FULL=1 only: the crash check (scripts/test-restart.sh: a logged call survives
 #     docker kill and ./setup.sh --start)
 # A part that cannot run here is reported as skipped, with what it needs.
 #   --quick  a smoke run in about a minute: pytest, one API call per page on the running
@@ -72,9 +74,16 @@ if [ "${FULL:-0}" = 1 ]; then
   else
     echo "skipped: SCO is not running (./setup.sh starts it)"
   fi
-  # Last, as it restarts IRIS: after a restart IRIS's own test manager reports the startup
-  # notice of an expired certificate in messages.log as a fatal error in every test.
-  echo "== 5 crash check: docker kill, then ./setup.sh --start"
+  echo "== 5 ./setup.sh --stop, ./setup.sh --start, then the ObjectScript tests again"
+  if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    ./setup.sh --stop >/dev/null && ./setup.sh --start >/dev/null
+    rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
+    echo "$out" | grep -E "^(All PASSED|Live data untouched|.*FAILED)" || true
+    [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED after a restart"; exit 1; }
+  else
+    echo "skipped: SCO is not running (./setup.sh starts it)"
+  fi
+  echo "== 6 crash check: docker kill, then ./setup.sh --start"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
     ./scripts/test-restart.sh
   else

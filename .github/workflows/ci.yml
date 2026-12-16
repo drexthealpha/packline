@@ -30,6 +30,11 @@ jobs:
         run: |
           python3 -m pytest -q tests
           ./scripts/test-iris.sh
+      - name: Stop, start, then the ObjectScript tests again
+        run: |
+          ./setup.sh --stop
+          ./setup.sh --start
+          ./scripts/test-iris.sh
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200 sco

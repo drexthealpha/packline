@@ -14,6 +14,10 @@
 # A workflow run SCO starts late for an issue a test has already deleted is the tests' own and
 # is removed at the end (Packline.Test.Case SettleWorkflows); runs of live issues are not.
 #
+# Packline.TestManager runs them: IRIS's own manager, except that a test fails for a "fatal"
+# line written to messages.log while it ran, not for one already there (IRIS logs two at every
+# start, about an expired certificate, so after ./setup.sh --stop/--start every test failed).
+#
 # Exits 0 only when the manager reports "All PASSED" and the live data is as it was.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -72,8 +76,9 @@ docker compose cp tests/iris sco:/opt/packline/tests/iris >/dev/null
 docker compose exec -T -u root sco chmod -R a+rX /opt/packline/tests
 docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | sed -E "s#https?://[0-9.]+:[0-9]+/#http://localhost:${PACKLINE_WEB_PORT:-52773}/#g" | tee "$LOG"
 set ^UnitTestRoot = "/opt/packline/tests/iris"
+do $system.OBJ.Load("/opt/packline/src/cls/Packline/TestManager.cls", "ck-d")
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT MAX(ID) AS m FROM SC_Core_Data_Internal.IssueAnalysis"), firstRun = $select(rs.%Next(): +rs.m, 1: 0)
-if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherIntegration","Packline.Today","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(%UnitTest.Manager).RunTest(, "/nodelete") }
+if ##class(%Dictionary.CompiledClass).%ExistsId("TestCoverage.Manager") { set p("CoverageClasses") = $listbuild("Packline.Lots","Packline.API","Packline.Loader","Packline.Humidity","Packline.Actions","Packline.SCO","Packline.Workflow","Packline.WeatherIntegration","Packline.Today","Packline.Zones","Packline.ProductionErrors") do ##class(TestCoverage.Manager).RunTest(, "/nodelete", .p) } else { do ##class(Packline.TestManager).RunTest(, "/nodelete") }
 hang 5 do ##class(Packline.Test.Case).SettleWorkflows(firstRun)
 do ##class(%SYS.Journal.System).RollToNextFile()
 halt

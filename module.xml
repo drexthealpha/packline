@@ -20,7 +20,9 @@
            hourly service and the eight Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
       <!-- The ObjectScript tests, so the package proves its own install:
            zpm "packline test -only" (IPM's test phase alone, no reinstall). -->
-      <UnitTest Name="/tests/iris/" Package="Packline.Test" Phase="test"/>
+      <!-- Run by Packline.TestManager (src/cls): a test fails only for a severity-3 line written
+           to messages.log while it ran, not for IRIS's startup lines after a restart. -->
+      <UnitTest Name="/tests/iris/" Package="Packline.Test" Phase="test" ManagerClass="Packline.TestManager"/>
       <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">
         <Arg>${root}</Arg>
       </Invoke>
