@@ -18,6 +18,9 @@
       <FileCopy Name="src/di/" Target="{$mgrDir}packline-di/"/>
       <!-- Data, web application (/packline, serving src/web), cubes, issues, dashboard,
            hourly service and the eight Business KPIs: Packline.Setup.Ipm, as setup.sh does. -->
+      <!-- The ObjectScript tests, so the package proves its own install:
+           zpm "packline test -only" (IPM's test phase alone, no reinstall). -->
+      <UnitTest Name="/tests/iris/" Package="Packline.Test" Phase="test"/>
       <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">
         <Arg>${root}</Arg>
       </Invoke>

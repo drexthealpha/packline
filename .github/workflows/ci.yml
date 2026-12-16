@@ -1,0 +1,32 @@
+# Every push: a clean clone on a fresh Linux machine, installed the way the README says,
+# then both test suites and the package's own test. Nothing to set up: the SCO Community
+# Edition image pulls with no login.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  install-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk before the 4.3 GB image
+        run: df -h /
+      - name: Install (./setup.sh, as in the README)
+        run: ./setup.sh
+      - name: Python tests
+        run: |
+          python3 -m pip install --quiet pytest
+          python3 -m pytest -q tests
+      - name: ObjectScript tests
+        run: ./scripts/test-iris.sh
+      - name: One answer per page
+        run: ./scripts/test-all.sh --quick
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200 sco
+      - name: Clean up
+        if: always()
+        run: ./setup.sh --reset
