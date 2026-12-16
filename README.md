@@ -32,7 +32,7 @@ Friday is Packline's today: the data ends then. **See Mon 14 Dec**, below the Pl
 - Linux, Intel Mac or Windows (WSL2) on x86-64.
 - Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
 - Disk: the 4.3 GB image plus 1 GB free (setup peaks at 918 MB, 751 MB stays installed); setup checks first.
-- Ports 52773 and 1972 (local only); setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`.
+- Ports 52773 and 1972, local only (`PACKLINE_WEB_BIND=0.0.0.0` opens 52773 to your network); setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`.
 
 ```bash
 git clone https://github.com/drexthealpha/packline.git
@@ -58,7 +58,7 @@ Figures are from a plain `./setup.sh`, not `--live`.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are plan tasks.
 4. **Call a supplier.** On **Suppliers**, tap **Call** for Prairie Crunch Snacks.
    - Open **10 more orders**, give the 5 Dec PO ($450) a new date and press **Log the call**. The panel reads "1 of 14 open orders answered".
-   - Tap **Call** again and press **All others on time**. Nothing is saved until you press **Log the call**. The panel then reads "14 of 14 open orders answered".
+   - Tap **Call** again and press **All others on time**, then **Log the call**. The panel then reads "14 of 14 open orders answered".
 
    ![Call](docs/call.png)
 5. **See the date in SCO** with the last two commands below.

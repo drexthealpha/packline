@@ -3,8 +3,10 @@
 # volumes of this project: ./setup.sh copies Packline's files from this folder into them, so
 # the clone can be moved or deleted while Packline runs; ./setup.sh --reset deletes them.
 # Host ports: PACKLINE_WEB_PORT (default 52773, the pages and REST API) and
-# PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver, open to this computer only), e.g.
+# PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver). Both are open to this computer
+# only (127.0.0.1), since the demo sign-in is public. e.g.
 #   PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh
+# To open the web port to your network on purpose: PACKLINE_WEB_BIND=0.0.0.0 ./setup.sh
 services:
   sco:
     image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
@@ -37,7 +39,8 @@ services:
       sco:
         condition: service_healthy
     ports:
-      - "${PACKLINE_WEB_PORT:-52773}:80"
+      # This computer only, unless PACKLINE_WEB_BIND says otherwise (see the top of this file).
+      - "${PACKLINE_WEB_BIND:-127.0.0.1}:${PACKLINE_WEB_PORT:-52773}:80"
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-shared/durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf

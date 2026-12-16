@@ -284,9 +284,13 @@ def test_ports_can_be_overridden_with_todays_defaults():
     """PACKLINE_WEB_PORT and PACKLINE_SUPERSERVER_PORT move the two host ports; left unset they
     are 52773 and 1972, as before. setup.sh checks and prints the same ports."""
     compose = open(os.path.join(ROOT, "docker-compose.yml")).read()
-    assert '"${PACKLINE_WEB_PORT:-52773}:80"' in compose
-    # The superserver is open to this computer only (nothing documented needs it from elsewhere).
+    # Both ports are open to this computer only (the demo sign-in is public); the web port opens
+    # to a network only when PACKLINE_WEB_BIND asks for it. The README says "local only".
+    assert '"${PACKLINE_WEB_BIND:-127.0.0.1}:${PACKLINE_WEB_PORT:-52773}:80"' in compose
     assert '"127.0.0.1:${PACKLINE_SUPERSERVER_PORT:-1972}:1972"' in compose
+    published = re.findall(r'^\s*- "([^"]+:\d+)"\s*$', compose, re.M)
+    assert published and all(p.startswith(("127.0.0.1:", "${PACKLINE_WEB_BIND:-127.0.0.1}:")) for p in published), published
+    assert "local only" in README and "PACKLINE_WEB_BIND=0.0.0.0" in README
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEB_PORT=${PACKLINE_WEB_PORT:-52773}" in setup and "SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}" in setup
     assert "BASE=http://localhost:$WEB_PORT" in setup and "PACKLINE_WEB_PORT" in README
