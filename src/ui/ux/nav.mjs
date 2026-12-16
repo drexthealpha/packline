@@ -204,6 +204,8 @@ try {
     })
     await p.goto(`${base}#/weather`)
     await p.getByText(/Damp air: 65% or more/).first().waitFor({ timeout: 8000 })
+    // Settings sits under the menu's "More".
+    if (!(await p.getByRole("button", { name: "Settings", exact: true }).isVisible())) await p.getByRole("button", { name: "More", exact: true }).click()
     await p.getByRole("button", { name: "Settings", exact: true }).click()
     await p.getByLabel(/^Air counts as damp from/).fill("70")
     await p.getByRole("button", { name: "Save" }).click()

@@ -133,7 +133,9 @@ export const STATES = [
     hash: "/",
     ready: async (p) => {
       const btn = p.getByRole("button", { name: "Settings", exact: true })
-      if (!(await btn.isVisible())) await p.getByRole("button", { name: /^Menu/ }).click()
+      if (!(await btn.isVisible()) && !(await p.getByRole("button", { name: "More", exact: true }).isVisible())) await p.getByRole("button", { name: /^Menu/ }).click()
+      // Settings sits under the menu's "More".
+      if (!(await btn.isVisible())) await p.getByRole("button", { name: "More", exact: true }).click()
       await btn.click()
       await p.getByLabel(/^Air counts as damp from/).waitFor()
       await p.waitForTimeout(600) // the sheet slides in for 500 ms

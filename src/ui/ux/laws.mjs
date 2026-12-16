@@ -44,30 +44,30 @@ const PURPOSE = {
 }
 
 // C: each screen's word budget: every visible word as the state opens, the data included, at
-// any test width (the widest shows the most). Set from the screens of 16 Dec 2026 with a small
-// margin; a screen that grows past its budget fails the check, so new features must fit.
+// any test width (the widest shows the most). Set from the screens of 16 Dec 2026 (Issues, Settings and For IT under the menu's
+// "More") with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
 const WORD_BUDGET = {
-  "call-sheet": 500,
-  "call-toast": 390,
-  "command-menu": 40,
-  "issues": 900,
-  "it": 270,
-  "it-checked": 370,
-  "lots": 230,
-  "monday": 370,
-  "monday-preview": 440,
-  "not-found": 70,
-  "orders": 380,
-  "pick-plan": 350,
-  "pick-plan-invalid": 220,
-  "pick-plan-then-invalid": 220,
+  "call-sheet": 460,
+  "call-toast": 360,
+  "command-menu": 20,
+  "issues": 840,
+  "it": 260,
+  "it-checked": 350,
+  "lots": 220,
+  "monday": 340,
+  "monday-preview": 410,
+  "not-found": 60,
+  "orders": 350,
+  "pick-plan": 320,
+  "pick-plan-invalid": 210,
+  "pick-plan-then-invalid": 210,
   "reading-form": 430,
   "reading-saved": 430,
-  "settings-sheet": 280,
-  "supplier-sheet": 780,
-  "suppliers": 370,
-  "weather": 490,
-  "what-if": 470,
+  "settings-sheet": 260,
+  "supplier-sheet": 730,
+  "suppliers": 340,
+  "weather": 480,
+  "what-if": 430,
 }
 
 // U2 R19: no command-line or developer words on a page Sam sees (flags, setup commands, HTTP
@@ -1092,7 +1092,7 @@ export const NOT_APPLICABLE = [
   ["U2 R13", "No consent, price or safety text on any screen."],
   ["U2 R17, U3 R14, U5 R19 (RTL and CJK runs), U7 R3, R4, R5, R7 (other languages), R8, R9, R10, R16, R17, R18, R19, R31, R32, R33, U7-N1", "Packline ships one language, English, for one warehouse's staff; lang, dir and English plural rules are checked."],
   ["U3 R1a (3 controls on the first screen)", "Written for a screen built around one input; Packline's screens are work screens reached from a fixed header and menu, and the main action is checked instead (U5 R9, U3 R10)."],
-  ["U3 R2 for the side menu", "The six-page menu is a fixed list Sam sees on every screen, not a list to hold in mind; lists inside the screens and dialogs are checked."],
+  ["U3 R2 for the side menu", "The five-page menu is a fixed list Sam sees on every screen, not a list to hold in mind; lists inside the screens and dialogs are checked."],
   ["U3 R11, R12, U6 R1 to R3 (starters, multi-step flows)", "No free-text main input and no flow of several steps."],
   ["U4 R5, R9, R13, R14", "No sign-up, no payment, no reviews, ratings, seals or user counts."],
   ["U5 R21 (confirm destructive actions)", "Packline deletes nothing; logging a call, ticking a line and closing issues on the Issues page all offer Undo."],

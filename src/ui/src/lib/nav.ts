@@ -1,15 +1,21 @@
 import type { LucideIcon } from "lucide-react"
 import { CalendarCheck, CloudRain, Package, ShoppingCart, TriangleAlert, Truck, Wrench } from "lucide-react"
 
-/** Every page, in the order Sam works through them on Monday. */
-export const PAGES: { path: string; title: string; icon: LucideIcon; question: string }[] = [
+/** Every page, in the order Sam works through them on Monday. The menu shows the first five;
+ * Issues (what Packline raised in SCO) sits under the menu's quieter "More", with Settings and
+ * For IT, so Sam's menu holds only the pages he works from. */
+export const PAGES: { path: string; title: string; icon: LucideIcon; question: string; more?: true }[] = [
   { path: "/", title: "Plan", icon: CalendarCheck, question: "What do I do first?" },
   { path: "/suppliers", title: "Suppliers", icon: Truck, question: "Whom do I call?" },
   { path: "/lots", title: "Lots", icon: Package, question: "Which lot do I pack, what do I pull?" },
   { path: "/weather", title: "Weather", icon: CloudRain, question: "When does damp air come?" },
   { path: "/orders", title: "Orders", icon: ShoppingCart, question: "Which store orders are late?" },
-  { path: "/issues", title: "Issues", icon: TriangleAlert, question: "What did Packline raise in SCO?" },
+  { path: "/issues", title: "Issues", icon: TriangleAlert, question: "What did Packline raise in SCO?", more: true },
 ]
+
+/** The pages in the menu itself, and those under its "More". */
+export const MAIN_PAGES = PAGES.filter((p) => !p.more)
+export const MORE_PAGES = PAGES.filter((p) => p.more)
 
 /** The page for IT, kept off Sam's pages: what the hourly weather check logged, by kind, and
  * the forecast feed's technical details. Linked at the foot of the menu, with no number key. */

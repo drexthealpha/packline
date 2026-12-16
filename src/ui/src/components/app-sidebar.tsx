@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CalendarDays, LogOut, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
+import { CalendarDays, ChevronDown, ChevronUp, LogOut, Monitor, RefreshCw, Settings, Warehouse } from "lucide-react"
 import { toast } from "sonner"
 import { NavLink, useLocation, useNavigate } from "react-router"
 
@@ -21,7 +21,7 @@ import {
 import { SettingsSheet } from "@/components/settings-sheet"
 import { Button } from "@/components/ui/button"
 import { BI_DASHBOARD, callsLeft, lineDone, offline, setAsOf, signOut, useAsOf, useBoard, useTicks } from "@/lib/api"
-import { IT_PAGE, PAGES, knownPath, pageFor } from "@/lib/nav"
+import { IT_PAGE, MAIN_PAGES, MORE_PAGES, knownPath, pageFor } from "@/lib/nav"
 import { TODAY, day } from "@/lib/format"
 
 /** A count beside a page name when that page has something waiting. */
@@ -75,6 +75,10 @@ export function AppSidebar() {
   const { setOpenMobile } = useSidebar()
   const [settings, setSettings] = React.useState(false)
   const preview = useAsOf()
+  // "More": Issues, Settings and For IT, folded at the foot of the menu; open on those pages.
+  const onMore = pathname === IT_PAGE.path || MORE_PAGES.some((p) => pathname.startsWith(p.path))
+  const [more, setMore] = React.useState(onMore)
+  React.useEffect(() => { if (onMore) setMore(true) }, [onMore])
   // #/settings typed or bookmarked: the plan, with the Settings panel open over it.
   const navigate = useNavigate()
   React.useEffect(() => {
@@ -110,7 +114,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Pages</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {PAGES.map((p) => (
+              {MAIN_PAGES.map((p) => (
                 <SidebarMenuItem key={p.path}>
                   <SidebarMenuButton asChild isActive={knownPath(pathname) && current.path === p.path} tooltip={`${p.title}: ${p.question}`}>
                     <NavLink to={p.path} onClick={() => setOpenMobile(false)} aria-label={counts[p.path] ? `${p.title}, ${counts[p.path]} waiting` : p.title}>
@@ -150,14 +154,6 @@ export function AppSidebar() {
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
-          {!offline && !preview && (
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => (setOpenMobile(false), setSettings(true))}>
-                <Settings aria-hidden />
-                <span>Settings</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
           {!offline && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
@@ -171,15 +167,44 @@ export function AppSidebar() {
             </SidebarMenuItem>
           )}
           {!offline && (
-            // What IT needs when the weather check fails: off Sam's pages, at the foot of the menu.
+            // Issues, Settings and What IT needs when the weather check fails: folded under one
+            // quiet "More", off Sam's pages.
             <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={pathname === IT_PAGE.path}>
-                <NavLink to={IT_PAGE.path} onClick={() => setOpenMobile(false)}>
-                  <IT_PAGE.icon aria-hidden />
-                  <span>{IT_PAGE.title}</span>
-                </NavLink>
+              <SidebarMenuButton onClick={() => setMore((m) => !m)} aria-expanded={more} className="text-muted-foreground">
+                {more ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+                <span>More</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+          )}
+          {!offline && more && (
+            <>
+              {MORE_PAGES.map((p) => (
+                <SidebarMenuItem key={p.path}>
+                  <SidebarMenuButton asChild isActive={pathname.startsWith(p.path)}>
+                    <NavLink to={p.path} onClick={() => setOpenMobile(false)}>
+                      <p.icon aria-hidden />
+                      <span>{p.title}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+              {!preview && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton onClick={() => (setOpenMobile(false), setSettings(true))}>
+                    <Settings aria-hidden />
+                    <span>Settings</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname === IT_PAGE.path}>
+                  <NavLink to={IT_PAGE.path} onClick={() => setOpenMobile(false)}>
+                    <IT_PAGE.icon aria-hidden />
+                    <span>{IT_PAGE.title}</span>
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </>
           )}
           {!offline && (
             <SidebarMenuItem>

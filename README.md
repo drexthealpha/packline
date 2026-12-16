@@ -53,8 +53,8 @@ Figures are from a plain `./setup.sh`, not `--live`.
 2. **Open card 3's Details** (late store orders).
    - "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec".
    - The **Short on the shelf** table reads "104 short now" and "4,530 on the way" for Candy Canes.
-3. **Tap Done on card 4** (pull expired stock), then open **Issues**.
-   - Tap **Show all** (it lists closed issues too). The pull task now shows Closed.
+3. **Tap Done on card 4** (pull expired stock), then open **Issues** under **More**.
+   - Tap **Show all** (closed issues too). The pull task now shows Closed.
    - Most are SCO's own (one per expiring lot); the rest are plan tasks.
 4. **Call a supplier.** On **Suppliers**, tap **Call** for Prairie Crunch Snacks.
    - Open **10 more orders**, give the 5 Dec PO ($450) a new date and press **Log the call**. The panel reads "1 of 14 open orders answered".
