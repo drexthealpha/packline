@@ -641,7 +641,7 @@ def check_reply(changes):
              "issuesClosed": int(changes.get("closed") or 0), "watchRaised": int(out.get("raised") or 0),
              "dampIssuesOpen": int(changes.get("open") or 0)}
     did = [f"{plain.count(reply['issuesRaised'], 'new damp-air issue')} raised" if reply["issuesRaised"] else "",
-           f"{plain.count(reply['issuesUpdated'], 'issue')} moved to new hours" if reply["issuesUpdated"] else "",
+           f"{plain.count(reply['issuesUpdated'], 'issue')} updated" if reply["issuesUpdated"] else "",
            f"{plain.count(reply['issuesClosed'], 'issue')} closed" if reply["issuesClosed"] else "",
            f"{plain.count(reply['watchRaised'], 'outdoor watch issue')} raised" if reply["watchRaised"] else ""]
     did = [d for d in did if d]

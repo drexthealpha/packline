@@ -147,7 +147,7 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "Due this week", className: "text-right whitespace-normal" },
+        meta: { label: "Due this week", className: "text-right whitespace-nowrap" },
         header: ({ column }) => <SortHeader column={column} title="Due this week" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (

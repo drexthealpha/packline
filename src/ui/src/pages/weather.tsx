@@ -94,7 +94,7 @@ export default function WeatherPage() {
     try {
       const r = await api<{ issuesRaised: number; issuesUpdated?: number; issuesClosed?: number; watchRaised?: number; dampIssuesOpen?: number; summary?: string }>("humidity/check", { method: "POST" })
       const moved = [
-        r.issuesUpdated ? `${count(r.issuesUpdated, "issue")} moved to the new hours` : "",
+        r.issuesUpdated ? `${count(r.issuesUpdated, "issue")} updated` : "",
         r.issuesClosed ? `${count(r.issuesClosed, "issue")} closed: spell passed or gone` : "",
         r.watchRaised ? `${count(r.watchRaised, "outdoor-humidity watch issue")} raised (low severity)` : "",
       ].filter(Boolean)

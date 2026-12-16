@@ -382,6 +382,8 @@ def test_check_reply_says_what_zeros_mean():
                                       "damp spell (one issue each, raised by setup or an earlier check)."}
     moved = weather.check_reply({"raised": 1, "updated": 0, "closed": 1, "open": 1})
     assert moved["summary"] == "Forecast fetched: 1 new damp-air issue raised; 1 issue closed. 1 damp-air issue open in SCO."
+    # An issue reworded (a reading changed its words) is "updated": its spell may not have moved.
+    assert weather.check_reply({"updated": 1, "open": 1})["summary"] == "Forecast fetched: 1 issue updated. 1 damp-air issue open in SCO."
     assert weather.check_reply({})["summary"] == "Forecast fetched: no damp spell, so no damp-air issue is open."
 
 
