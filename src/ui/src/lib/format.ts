@@ -155,9 +155,9 @@ export function spellPlace(id: string): string | null {
   return `${ZONE_NAMES[zone] ?? zone}, ${day(`${y}-${mo}-${d}`)} ${h}:00`
 }
 
-/** The data has no lot numbers, and SCO's record ids mean nothing on the floor: the floor
+/** A lot with no sample lot number (SCO's record ids mean nothing on the floor): the floor
  * finds the case by item, expiry date, quantity and site. */
-export const NO_LOT_NUMBERS = "The data has no lot numbers: find the case by item, expiry date and quantity."
+export const NO_LOT_NUMBERS = "Find the case by item, expiry date and quantity."
 /** Lot numbers and bins shown are Packline's sample data: the contest data has none. */
 export const SAMPLE_PLACES = "Lot numbers and bins are Packline's sample data."
 

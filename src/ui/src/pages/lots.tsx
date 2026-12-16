@@ -43,7 +43,7 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { api, lineDone, offline, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
+import { api, cancelOrder, lineDone, offline, placeOrder, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
 import { NO_LOT_NUMBERS, SAMPLE_PLACES, count, day, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
@@ -235,6 +235,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                     ))}
                   </ul>
                 )}
+                <OrderTheRest item={plan.item} qty={plan.shortfall} />
               </AlertDescription>
             </Alert>
           ) : (
@@ -246,7 +247,9 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
           )}
           {plan.plan.length > 0 && (
             <p data-find-lots>
-              Find each lot of {name} by its expiry date and the quantity on hand (the data has no lot numbers).
+              {plan.plan.every((k) => k.find?.startsWith("lot "))
+                ? `Find each lot of ${name} by its lot number and bin. ${SAMPLE_PLACES}`
+                : `Find each lot of ${name} by its expiry date and the quantity on hand.`}
             </p>
           )}
           {/* Its own scroll box: text at 200% scrolls the table, never the page. */}
@@ -558,3 +561,43 @@ export default function LotsPage() {
   )
 }
 
+
+/** "Order the rest": a real purchase order in SCO for the units still short, from the supplier
+ * most reliable for this item (POST orders); the toast can cancel it again (DELETE orders/uid). */
+function OrderTheRest({ item, qty }: { item: string; qty: number }) {
+  const [busy, setBusy] = React.useState(false)
+  const [placed, setPlaced] = React.useState<string | null>(null)
+  if (offline || preview()) return null
+  const order = async () => {
+    setBusy(true)
+    try {
+      const po = await placeOrder(item, qty)
+      setPlaced(`Ordered from ${po.supplier}, due ${day(po.requestedDeliveryDate)}.`)
+      toast.success(`Order placed in SCO: ${units(po.quantity)} units`, {
+        description: `${po.supplier}, due ${day(po.requestedDeliveryDate)}, $${Math.round(po.value).toLocaleString("en-US")}.`,
+        action: {
+          label: "Cancel order",
+          onClick: () =>
+            void cancelOrder(po.uid).then(
+              () => (setPlaced(null), toast.success("Order cancelled in SCO")),
+              (e: Error) => toast.error("SCO did not cancel it", { description: e.message }),
+            ),
+        },
+        duration: 10000,
+      })
+    } catch (e) {
+      toast.error("SCO did not take the order", { description: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return placed ? (
+    <p className="text-foreground mt-2 font-medium" data-order-placed>{placed}</p>
+  ) : (
+    <Button variant="outline" className="text-foreground mt-2 min-h-12" disabled={busy} onClick={() => void order()} data-order-rest>
+      {busy ? <Spinner /> : <ListOrdered aria-hidden />} Order the {units(qty)} short
+    </Button>
+  )
+}
+
+const preview = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("asof")

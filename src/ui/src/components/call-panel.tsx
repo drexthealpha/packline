@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowLeft, ClipboardCopy, FileText, PhoneCall, Truck } from "lucide-react"
+import { ArrowLeft, CircleCheck, ClipboardCopy, FileText, PhoneCall, Truck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,7 @@ import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/compon
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { logCall, offline, reopenIssue, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
+import { logCall, offline, reopenIssue, undoDate, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
 import { TODAY, count, day, logged, money, num1, pct, poName, shipRef, units, weekEnd } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
@@ -111,14 +111,32 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       reload()
       onLogged()
       const progress = r.asked ? `${r.answered} of ${count(r.asked, "order")} answered.` : ""
+      // New dates written into SCO can be put back: each change stays on record, marked undone.
+      const dates = r.savedInSco?.changeIds ?? []
+      const undoDates = dates.length
+        ? {
+            label: dates.length > 1 ? "Undo the dates" : "Undo the date",
+            onClick: () =>
+              void (async () => {
+                try {
+                  for (const id of [...dates].reverse()) await undoDate(id)
+                  reload()
+                  toast.success(dates.length > 1 ? "Dates put back in SCO" : "Date put back in SCO", { description: `${supplier.name}. The call stays logged.` })
+                } catch (e) {
+                  toast.error("SCO did not take the date back", { description: (e as Error).message })
+                }
+              })(),
+          }
+        : undefined
       if (r.status === "open") {
         toast.success("Call logged in SCO; the call stays open", {
           description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? " Saved in SCO." : ""}`,
+          action: undoDates,
         })
       } else {
         toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", {
           description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? " Saved in SCO." : ""}`,
-          action: { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
+          action: undoDates ?? { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
         })
       }
     } catch (e) {
@@ -197,8 +215,14 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
                 </details>
               )}
               <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
-                Rest on time as planned
+                {rest ? <CircleCheck aria-hidden /> : null} Rest on time as planned
               </Button>
+              {/* An answer is kept only with the call: said as soon as one is chosen. */}
+              {(rest || given.length > 0) && (
+                <p className="text-muted-foreground text-sm" role="status" data-not-saved>
+                  Not saved yet: press Log the call.
+                </p>
+              )}
             </fieldset>
           )}
           {!offline && (

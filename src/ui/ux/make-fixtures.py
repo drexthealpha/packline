@@ -16,11 +16,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, fit, lots, plain, remap, samples, weather, zones, errstats  # noqa: E402
+from packline import alerts, board, csvdata, fit, lots, packweek, plain, remap, samples, weather, zones, errstats  # noqa: E402
 
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
 ASOF = "2026-12-11"
+MONDAY = "2026-12-14"
 NOW = weather.CONTEST_NOW
 OUT = os.path.join(HERE, "fixtures")
 
@@ -208,6 +209,36 @@ def main():
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
                  "tiles": [dict({"name": n, "label": l, "format": f, "value": v},
                                 **({"who": b["suppliers"][0]["name"]} if n == "WorstOTIF" else {})) for n, l, f, v in tiles]}
+    # The Monday preview (Plan, "See Monday"): GET /board?asof=2026-12-14, Friday's data aged
+    # three days; Packline.Board leaves SCO out of another day (no KPIs, no issue statuses).
+    monday = board.monday_board(data, MONDAY, json.loads(json.dumps(hum)))
+    monday["kpis"], monday["today"] = None, ASOF
+    out[f"board?asof={MONDAY}"] = monday
+    # The what-if on Orders (Packline.Board.WhatIfJson): the arrivals to choose from, and the
+    # answer for the one a delay breaks (one and two days late) and for one it does not.
+    choices = packweek.whatif_choices(data, ASOF)
+    out["week/whatif"] = {"asof": ASOF, "choices": choices}
+    hit = next(c for c in choices if c["breaksAfter"])
+    calm = next(c for c in choices if c["breaksAfter"] is None)
+    for c, n in ((hit, 1), (hit, 2), (calm, 1)):
+        out[f"week/whatif?arrival={c['id']}&days={n}"] = packweek.whatif(data, ASOF, c["id"], n)
+    # "Check everything" on For IT (Packline.Check.Json), as a fresh install answers it.
+    sup = b["suppliers"]
+    due, otif = sum(x["linesDue"] for x in sup), sum(x["linesOtif"] for x in sup)
+    gb = out["lots/next?item=PART004&qty=150&minDays=21"]
+    skipped = [x for x in gb["skipped"] if x.get("reason") != "no stock"]
+    spells = len(hum["spells"])
+    out["check"] = {"today": ASOF, "passed": 4, "of": 4, "checks": [
+        {"task": 1, "title": "Supplier on time", "ok": True,
+         "said": f"SCO's on-time figure is {100 * otif / due:.1f}%: {plain.num(otif)} of {plain.num(due)} order lines came on time and in full."},
+        {"task": 2, "title": "Next lot to ship", "ok": True,
+         "said": f"Next Gingerbread Cookies lot: {plain.day(gb['lot']['expirationDate'])}, {gb['lot']['daysLeft']} days left. "
+                 f"{len(skipped)} lots with 21 days or fewer were skipped."},
+        {"task": 3, "title": "Damp air alerts", "ok": True,
+         "said": f"{plain.num(len(rows))} forecast hours came in. Damp spells ahead: {spells}, with an open SCO issue: {spells}."},
+        {"task": 4, "title": "Warehouse dashboard", "ok": True,
+         "said": f"The dashboard is there. Its {plain.num(b['expiring']['unitsExpiring'])} units too late for stores and "
+                 f"{plain.num(b['lateSalesOrders']['count'])} late orders match SCO."}]}
     out["settings"] = {"setPointC": weather.WAREHOUSE_TEMP_C, "humidityThreshold": t, "outdoorIssue": False,
                        "day21Ships": False, "basketNearDated": False, "forecast": "recorded"}   # GET and POST /settings
 

@@ -110,7 +110,7 @@ function NavProgress() {
   )
 }
 
-/** Another day picked in the menu: a read-only preview of its numbers, said first on every page. */
+/** Another day (the Plan's Monday button): a read-only view of today's data on that day, said first on every page. */
 function PreviewBanner() {
   const d = useAsOf()
   if (!d) return null
@@ -118,7 +118,7 @@ function PreviewBanner() {
     <div role="status" data-preview={d} className="border-warning/40 bg-warning/15 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2">
       <CalendarDays className="size-5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 basis-64">
-        <span className="font-medium">Preview of {day(d)},</span> assuming nothing arrives or ships after today, {day(TODAY)}. Actions and SCO issues are for today.
+        <span className="font-medium">{day(d)}, on {day(TODAY)}&apos;s data.</span> Nothing after {day(TODAY)} is known. Read only: Done and calls stay with today.
       </span>
       <Button variant="outline" onClick={() => setAsOf(null)}>
         Back to today

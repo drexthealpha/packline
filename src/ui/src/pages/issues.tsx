@@ -74,7 +74,7 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       objectId: `${span} days`,
       nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
       note: "",
-      // Each as the floor finds it: item, units, expiry (no lot numbers in the data; the SCO record is on Lots).
+      // Each as the floor finds it: item, units, expiry (the lot's sample number and bin are on Lots).
       lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
       units,
       value: total,
@@ -142,6 +142,29 @@ function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) 
   return (
     <Button size="sm" variant="outline" className="m-1" disabled={busy} onClick={(e) => (e.stopPropagation(), void go())} aria-label={`${closed ? "Open again" : "Close"}: ${issue.description}`}>
       {busy ? <Spinner /> : closed ? <Undo2 aria-hidden /> : <Check aria-hidden />} <span>{closed ? "Open again" : issue.lots ? `Close ${issue.lots.filter((i) => i.status !== "closed").length}` : "Close"}</span>
+    </Button>
+  )
+}
+
+/** Sam's choice on an issue whose SOP waits for one: sent to SCO, which completes the SOP's
+ * workflow task with it and records it; the issue then closes. */
+function ChooseOption({ uid, n, name, onChange }: { uid: string; n: string; name: string; onChange: () => void }) {
+  const [busy, setBusy] = React.useState(false)
+  const choose = async () => {
+    setBusy(true)
+    try {
+      await closeIssue(uid, "", n)
+      toast.success(`Option ${n} chosen: ${name}`, { description: "Recorded in SCO; the issue is closed." })
+      onChange()
+    } catch (e) {
+      toast.error("SCO did not take the choice", { description: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button size="sm" variant="outline" className="m-1 min-h-12" disabled={busy} onClick={() => void choose()} aria-label={`Choose option ${n}: ${name}`}>
+      {busy ? <Spinner /> : <Check aria-hidden />} Choose
     </Button>
   )
 }
@@ -216,6 +239,8 @@ function IssueTable({ issues, onChange, readOnly, kind, setKind, names }: { issu
                       <li key={o.n}>
                         <span className="text-foreground font-medium">{o.name}</span>
                         {o.recommended ? " (recommended)" : ""}: {o.description}
+                        {row.original.workflow?.chosen === o.n && <span className="text-foreground"> Chosen.</span>}
+                        {row.original.workflow?.waiting && !readOnly && <ChooseOption uid={row.original.uid} n={o.n} name={o.name} onChange={onChange} />}
                       </li>
                     ))}
                   </ol>

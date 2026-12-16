@@ -34,12 +34,19 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
-import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { TERMS, count, day, hour, money0, pct, shipRef, units } from "@/lib/format"
+import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, setAsOf, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
+import { TERMS, TODAY, count, day, hour, money0, pct, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** The contest data's last day, Fri 11 Dec 2026, which the organiser said may be treated as today. */
 const CONTEST_DAY = "2026-12-11"
+
+/** The Monday after a day (the judges ask about a Monday; the data stops on Friday 11 Dec). */
+function mondayAfter(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + (((8 - d.getUTCDay()) % 7) || 7))
+  return d.toISOString().slice(0, 10)
+}
 
 const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; link: (ref: string | null) => string; go: string }> = {
   short: { icon: PackageX, label: "Short on the shelf", tone: "text-destructive bg-destructive/10", link: (r) => `/lots/${r}`, go: "Open the item" },
@@ -657,7 +664,7 @@ export default function MondayPage() {
         description={
           b ? (
             // Which date it is, first at every width: the contest's today, 11 Dec, as the
-            // organiser allowed, or a preview of the day picked in the menu.
+            // organiser allowed, or a preview of Monday (the button below).
             <>
               <span className="text-foreground font-medium" data-asof-line>
                 {preview ? "Preview of " : ""}
@@ -707,6 +714,12 @@ export default function MondayPage() {
               <p className="text-muted-foreground flex items-start gap-2" data-damp-note data-user-content>
                 <Droplets className="mt-0.5 size-5 shrink-0" aria-hidden /> {b.dampNote}
               </p>
+            )}
+            {/* One control: Monday's view of Friday's data, read only (the banner says so). */}
+            {!preview && !offline && (
+              <Button variant="outline" className="min-h-12 justify-self-start" onClick={() => setAsOf(mondayAfter(TODAY))} data-monday-preview>
+                <CalendarCheck aria-hidden /> See {day(mondayAfter(TODAY))}
+              </Button>
             )}
             {/* A gap this week's arrivals cover is a row of "Short on the shelf" below, with
                 its date and the late delivery to chase: not repeated here as a line of its own. */}

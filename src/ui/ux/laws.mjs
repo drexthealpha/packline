@@ -43,6 +43,33 @@ const PURPOSE = {
   "No such page": "This page does not exist",
 }
 
+// C: each screen's word budget: every visible word as the state opens, the data included, at
+// any test width (the widest shows the most). Set from the screens of 16 Dec 2026 with a small
+// margin; a screen that grows past its budget fails the check, so new features must fit.
+const WORD_BUDGET = {
+  "call-sheet": 500,
+  "call-toast": 390,
+  "command-menu": 40,
+  "issues": 900,
+  "it": 270,
+  "it-checked": 370,
+  "lots": 230,
+  "monday": 370,
+  "monday-preview": 440,
+  "not-found": 70,
+  "orders": 380,
+  "pick-plan": 350,
+  "pick-plan-invalid": 220,
+  "pick-plan-then-invalid": 220,
+  "reading-form": 430,
+  "reading-saved": 430,
+  "settings-sheet": 280,
+  "supplier-sheet": 780,
+  "suppliers": 370,
+  "weather": 490,
+  "what-if": 470,
+}
+
 // U2 R19: no command-line or developer words on a page Sam sees (flags, setup commands, HTTP
 // verbs, "API", camelCase field names): the same pattern as tests/test_ui.py's DEV_WORDS.
 const DEV_WORDS = /(?<![\w/-])--[a-z]|\b[Ss]et ?point\b|\.\/setup|setup\.sh|packline\.env|\bcurl\b|\b(?:GET|POST|API)\b|\b[a-z]+[A-Z][A-Za-z]*\b/
@@ -304,6 +331,8 @@ async function pageChecks(page, where, vp, theme, state = {}) {
       const own = U.texts().filter(({ el }) => !U.inData(el) && !el.closest("[role=dialog] [data-user-content]"))
       const wc = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,%$-]*/gu) ?? []).length
       out.words = own.reduce((n, { t }) => n + wc(t), 0)
+      // The page's whole visible text, its data included: held to the screen's word budget.
+      out.allWords = U.texts().reduce((n, { t }) => n + wc(t), 0)
       out.wordsFirst = own.filter(({ el }) => el.getBoundingClientRect().top < window.innerHeight && el.getBoundingClientRect().bottom > 0).reduce((n, { t }) => n + wc(t), 0)
       out.wordsBelow = own.filter(({ el }) => el.getBoundingClientRect().top + scrollY >= window.innerHeight).reduce((n, { t }) => n + wc(t), 0)
       // U2 R9: sentences of 20 words at most, 15 on average (Packline's own sentences).
@@ -427,6 +456,12 @@ async function pageChecks(page, where, vp, theme, state = {}) {
   check("U2 R5", "Headings of 8 words or fewer", where, data.longHeadings)
   check("U2 R9", "Sentences: 20 words at most, 15 on average", where,
     [...data.longSentences, ...(data.avgSentence > 15 ? [`average ${data.avgSentence.toFixed(1)} words`] : [])])
+  // C: a hard word budget for every screen and state Sam sees (WORD_BUDGET), on all of its
+  // visible text, the data too: a page that grows past it fails, so a new feature must fit.
+  const budget = WORD_BUDGET[state.name]
+  if (process.env.WORDS) console.log(`words ${state.name} ${vp.width}: ${data.allWords}`)
+  check("C", "Every screen within its word budget, its data included", where,
+    budget == null ? [`no word budget for the state "${state.name}" (add it to WORD_BUDGET)`] : data.allWords > budget ? [`${data.allWords} words, budget ${budget}`] : [])
   // Screen-level reading checks run on the screens themselves, not with a dialog on top.
   if (!data.overlay) {
   // U2 R8, R10, R18: Flesch-Kincaid grade 7 or lower, words of 3+ syllables under 10%.

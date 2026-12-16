@@ -14,6 +14,7 @@ import { useBoard, type LateOrder } from "@/lib/api"
 import { count, day, money, money0, units } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { WrapTick, wrappedChartHeight } from "@/components/wrap-tick"
+import { WhatIfLate } from "@/components/what-if"
 
 const revenueConfig = {
   revenue: { label: "Booked", color: "var(--chart-1)" },
@@ -148,6 +149,7 @@ export default function OrdersPage() {
               )}
             </CardContent>
           </Card>
+          <WhatIfLate />
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

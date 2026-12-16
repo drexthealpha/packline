@@ -1,10 +1,13 @@
-import { CloudRain, Gauge, TriangleAlert, Workflow, Wrench } from "lucide-react"
+import * as React from "react"
+import { CircleCheckBig, CloudRain, Gauge, ListChecks, TriangleAlert, Workflow, Wrench } from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
 import { EmptyState, ErrorState, Loading } from "@/components/states"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { offline, useApi, type Humidity, type ProductionErrors } from "@/lib/api"
+import { api, offline, useApi, type Checks, type Humidity, type ProductionErrors } from "@/lib/api"
 import { WAREHOUSE_ZONE, clock, count, day, forecastFrom, hour, logged } from "@/lib/format"
 
 /** For IT: what the hourly weather check logged, counted by kind (InterSystems Ideas DPI-I-772,
@@ -20,6 +23,7 @@ export default function ItPage() {
     <div className="grid grid-cols-1 gap-6">
       <PageHeader icon={Wrench} title="For IT" description="When the weather check fails: what was logged, by kind, and where the forecast comes from." />
       {offline && <EmptyState icon={Wrench} title="Needs the running stack">This page reads SCO's production log.</EmptyState>}
+      {!offline && <CheckEverything />}
       {errs.error && <ErrorState error={errs.error} onRetry={errs.reload} title="Could not load the error counts" />}
       {!offline && !e && !errs.error && <Loading what="the error counts" tiles={0} cards={1} />}
       {e && (
@@ -84,5 +88,56 @@ export default function ItPage() {
         </Card>
       )}
     </div>
+  )
+}
+
+/** One click runs a check per contest task on the live install (GET check, Packline.Check):
+ * each a pass or a fail with what it found. */
+function CheckEverything() {
+  const [res, setRes] = React.useState<Checks | null>(null)
+  const [err, setErr] = React.useState<Error | null>(null)
+  const [busy, setBusy] = React.useState(false)
+  const run = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      setRes(await api<Checks>("check"))
+    } catch (e) {
+      setErr(e as Error)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card data-check-everything>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ListChecks className="size-5" aria-hidden /> Contest tasks
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <Button className="min-h-12 justify-self-start" onClick={() => void run()} disabled={busy} data-primary>
+          {busy ? <Spinner /> : <ListChecks aria-hidden />} {busy ? "Checking…" : "Check everything"}
+        </Button>
+        {err && <ErrorState error={err} onRetry={() => void run()} title="Could not run the checks" />}
+        {res && (
+          <div role="status">
+          <ul aria-label="Checks" className="grid gap-3" data-user-content>
+            {res.checks.map((c) => (
+              <li key={c.task} className="grid gap-1">
+                <span className="flex max-w-[65ch] flex-wrap items-center gap-2 font-medium">
+                  <Badge variant={c.ok ? "secondary" : "destructive"} data-status>
+                    {c.ok ? <CircleCheckBig aria-hidden /> : <TriangleAlert aria-hidden />} {c.ok ? "Pass" : "Fail"}
+                  </Badge>
+                  Task {c.task}: {c.title}
+                </span>
+                <span className="text-muted-foreground max-w-[65ch]">{c.said}</span>
+              </li>
+            ))}
+          </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

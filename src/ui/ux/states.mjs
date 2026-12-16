@@ -87,6 +87,36 @@ export const STATES = [
     },
   },
   { name: "it", hash: "/it", ready: (p) => p.getByText(/Errors by kind/).waitFor() },
+  {
+    // "Check everything": one check per contest task, each a pass or a fail in words.
+    name: "it-checked", press: true,
+    hash: "/it",
+    ready: async (p) => {
+      await p.getByRole("button", { name: "Check everything" }).click()
+      await p.getByRole("list", { name: "Checks" }).waitFor()
+    },
+  },
+  {
+    // The Plan's one control for Monday: Friday's data seen on Mon 14 Dec, read only.
+    name: "monday-preview", press: true,
+    hash: "/",
+    ready: async (p) => {
+      await p.locator("[data-monday-preview]").click()
+      await p.locator("[data-preview]").first().waitFor()
+    },
+  },
+  {
+    // The what-if: Harvest Hollow's delivery due today one day late, and the orders that fail.
+    name: "what-if", press: true,
+    hash: "/orders",
+    ready: async (p) => {
+      await p.getByRole("button", { name: /What if a delivery is late/ }).click()
+      await p.getByRole("combobox", { name: "Delivery" }).click()
+      await p.getByRole("option", { name: /Harvest Hollow Nut Co\. .* orders need it/ }).click()
+      await p.getByRole("button", { name: "Show what fails" }).click()
+      await p.locator("[data-what-if-result]").waitFor()
+    },
+  },
   { name: "orders", hash: "/orders" },
   { name: "issues", hash: "/issues", ready: (p) => p.getByText(/^Damp air Tue/).first().waitFor() },
   {

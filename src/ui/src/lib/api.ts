@@ -324,7 +324,7 @@ export type NextLot = {
   minDays: number
   lot: Lot | null
   skipped: Lot[]
-  /** find: how the floor finds the lot (item, expiry date, quantity on hand): the data has no lot numbers. */
+  /** find: how the floor finds the lot: "lot <number> in bin <bin>" (Packline's sample data), else item, expiry date, quantity on hand. */
   plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean; find?: string; lotNumber?: string; place?: string }[]
   picked?: number
   shortfall?: number
@@ -397,22 +397,39 @@ export type Issue = {
   owner?: string
   nextStep?: string
   /** For a damp-air issue: the SOP SCO ran for it (issue analysis, Packline.DampAirSOP). */
-  workflow?: { process: string; status: string; rootCause?: string; impact?: string; recommendation?: string; options: { n: string; name: string; description: string; recommended: boolean }[] } | null
+  /** waiting: the SOP's run waits for Sam's choice (its workflow task in SCO); chosen: the option SCO recorded. */
+  workflow?: { process: string; status: string; rootCause?: string; impact?: string; recommendation?: string; waiting?: boolean; chosen?: string; options: { n: string; name: string; description: string; recommended: boolean; cost?: number }[] } | null
   /** For lot issues (pack first, SCO's KPI): the lot's part, units and expiry. */
   productId?: string
   quantity?: number
   expirationDate?: string
 }
 
+/** The what-if (GET week/whatif): the deliveries due this week that can be delayed, and what a
+ * delay breaks. breaksAfter: the fewest days late that make a store order fail (null: none). */
+export type WhatIfChoices = { asof: string; choices: { id: string; kind: "shipment" | "po"; supplier: string; parts: string[]; units: number; date: string; breaksAfter: number | null }[] }
+export type WhatIf = { arrival: WhatIfChoices["choices"][number]; lateDays: number; newDate: string; failBefore: number; failAfter: number; orders: { orderId: string; customerId: string; customer: string; shipBy: string; part: string; partName: string }[] }
+
+/** "Check everything" (GET check): one pass or fail per contest task, with what it found. */
+export type Checks = { today: string; passed: number; of: number; checks: { task: number; title: string; ok: boolean; said: string }[] }
+
 // ---------------------------------------------------------------- writing back to SCO
 /** savedInSco: a new date from a call as SCO now keeps it, with the record's full id and the
  * SQL and API path that read it back with that id, ready to paste. */
-export type IssueChange = { uid: string; status: string; note: string; savedInSco?: { object: string; uid: string; field: string; value: string; sql: string; api: string }; asked?: number; answered?: number; left?: string[] }
+export type IssueChange = { uid: string; status: string; note: string; savedInSco?: { object: string; uid: string; field: string; value: string; sql: string; api: string; changeId?: string; changeIds?: number[] }; asked?: number; answered?: number; left?: string[] }
 const post = (path: string, body?: unknown) =>
   api<IssueChange>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
 
+/** "Order the rest": a real purchase order in SCO (POST orders); cancelOrder deletes one Packline placed. */
+export type PlacedOrder = { uid: string; supplierId: string; supplier: string; productId: string; quantity: number; value: number; requestedDeliveryDate: string; orderStatus: string }
+export const placeOrder = (item: string, qty: number) =>
+  api<PlacedOrder>("orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item, qty }) })
+export const cancelOrder = (uid: string) => api<{ uid: string; cancelled: boolean }>(`orders/${encodeURIComponent(uid)}`, { method: "DELETE" })
+/** Puts back the date a call wrote into SCO (the change stays on record, marked undone). */
+export const undoDate = (id: number | string) =>
+  api<{ object: string; uid: string; field: string; value: string; was: string }>(`dates/${id}/undo`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
 /** Closes a Packline issue in SCO (SCO's closeissue), with Sam's note as resolution. */
-export const closeIssue = (uid: string, note = "") => post(`issues/${encodeURIComponent(uid)}/done`, { note })
+export const closeIssue = (uid: string, note = "", option?: string) => post(`issues/${encodeURIComponent(uid)}/done`, option ? { note, option } : { note })
 /** Opens it again in SCO. */
 export const reopenIssue = (uid: string) => post(`issues/${encodeURIComponent(uid)}/undo`)
 /** An issue for a later day (the damp air): stays open, and SCO notes the precaution is in hand. */
@@ -560,7 +577,7 @@ export function useApi<T>(path: string | null): Resource<T> {
 
 // ---------------------------------------------------------------- a preview of another day
 // null: today, Fri 11 Dec (the API's default, ?asof= left out): every action, SCO issue and KPI
-// is for today. Another date picked in the menu is a read-only preview of that day's numbers,
+// is for today. Another date (the Plan's Monday button) is a read-only preview of that day's numbers,
 // kept in the address (/packline/?asof=2026-12-14#/lots), so a reload or a shared link keeps it.
 const previewDate = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== TODAY ? d : null)
 let asOf: string | null = typeof window === "undefined" || offline ? null : previewDate(new URLSearchParams(window.location.search).get("asof"))
