@@ -120,7 +120,7 @@ Built pages are committed (`src/web`): no Node.js needed.
 |---|---|
 | SCO rounds a percentage KPI up (OTIF 81.0 to 82). | `SupplierOTIF` is a raw KPI on the cube's one-decimal measure, `otifPct`. |
 | One damp spell raised an issue per hour. | The cube marks only its first hour. |
-| Task 3 asks for Data Integration; the weather is on the web. | SCO's Data Integration is IRIS interoperability (task author, kick-off webinar; SCO technical guide): a production with an HTTP business operation, BPL and DTL. |
+| The Data Integration wizard's REST API source is switched off. | SCO's Data Integration is IRIS interoperability (task author, kick-off webinar; SCO technical guide): a production with an HTTP business operation, BPL and DTL. |
 
 ## Own dataset and Community Idea
 
