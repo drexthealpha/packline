@@ -107,3 +107,11 @@ def test_dashboard_opens_in_packlines_quiet_viewer():
     assert 'BI_DASHBOARD = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard' in api
     for f in ("README.md", "setup.sh", "tests/iris/Packline/Test/SignIn.cls"):
         assert "DashboardViewer.zen" not in _read(f), f
+
+
+def test_scripts_keep_unix_line_endings():
+    """A Windows clone with autocrlf, then run from WSL2, must still get LF in setup.sh and the
+    other files the containers read: .gitattributes forces it."""
+    attrs = _read(".gitattributes")
+    for pattern in ("*.sh", "*.py", "*.cls", "*.xml", "*.csv", "*.env"):
+        assert f"{pattern} text eol=lf" in attrs, pattern

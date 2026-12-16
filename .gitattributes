@@ -1,3 +1,16 @@
 # The built pages are generated from src/ui (npm run build); pytest and npm run check:build
 # check they match the source.
 src/web/** linguist-generated=true
+# Unix line endings for everything setup and the containers run, whatever the clone's settings
+# (Git for Windows with autocrlf, then run from WSL2, would otherwise break setup.sh).
+*.sh text eol=lf
+*.py text eol=lf
+*.cls text eol=lf
+*.xml text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.env text eol=lf
+*.yml text eol=lf
+*.ini text eol=lf
+*.conf text eol=lf
+*.mjs text eol=lf
