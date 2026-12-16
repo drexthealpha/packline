@@ -26,7 +26,7 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 
 ![Architecture](docs/architecture.png)
 
-- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: message, business service, DTL, and BPL saving the SCO object.
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: business service, field mapping (DTL), process (BPL) saving the SCO object.
 - **Issues:** of 8 SCO KPIs, three raise SCO issues, each with three options.
 - **Changes go back into SCO:** closed issues, new dates (undoable), purchase orders.
 - **Rules inside IRIS:** `board.py`, `packweek.py` and `forecast.py` are Embedded Python, called by the ObjectScript classes `Packline.Board` and `Packline.Actions`.
@@ -103,8 +103,8 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 
 ## What data is real
 
-- **Weather**: the contest data ends Fri 11 Dec, so a real National Weather Service forecast
-  issued 10 Dec for the warehouse is moved onto the contest week. Live uses today's forecast:
+- **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse,
+  moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast:
   a switch on **Weather**, or the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample readings inside, lot numbers, bins**: generated, labelled samples; they never count.
 
