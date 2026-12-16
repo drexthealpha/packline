@@ -27,7 +27,7 @@ The judges ask about a Monday; here it is Friday, where the task's data stops, a
 
 ## Install
 
-- **x86-64 (amd64)**: Linux, Intel Mac, Windows (WSL2). **arm64: untested** (Docker emulates the amd64 image; Embedded Python was not checked on SCO's arm64 image).
+- **x86-64 (amd64)**: Linux, Intel Mac, Windows (WSL2). **arm64** (Apple silicon): Docker emulates the amd64 image, untested; SCO's own arm64 image has a known Python fault ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41)), so Embedded Python there is unchecked.
 - Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
 - Disk: 4.3 GB of images plus 1 GB free. On a fresh clone setup peaks at 918 MB and 751 MB stays installed (mostly SCO's own first start); setup checks first.
 - Ports 52773 and 1972, the latter for this computer only (setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`).
