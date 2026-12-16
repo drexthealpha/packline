@@ -250,3 +250,33 @@ def test_part_sources_match_a_plain_count(dataset, data):
             lead.append((d(s["DeliveryDate"]) - d(p["PlacedDate"])).days)
         got = packweek.part_sources(data)[("PART001", sup)]
         assert (got["delivered"], got["onTime"], got["leadDays"]) == (len(seen), on, sorted(lead)[len(lead) // 2])
+
+
+def test_whatif_one_late_arrival_names_the_orders_that_fail(data):
+    # Of the arrivals due this week, only Harvest Hollow's shipment due today carries Candy
+    # Canes that store orders need today: one day late, three orders miss their ship date.
+    choices = packweek.whatif_choices(data, "2026-12-11")
+    assert all("2026-12-11" <= c["date"] <= "2026-12-18" for c in choices)
+    breaks = [c for c in choices if c["breaksAfter"]]
+    assert [(c["supplier"], c["date"], c["breaksAfter"]) for c in breaks] == [("Harvest Hollow Nut Co.", "2026-12-11", 1)]
+    r = packweek.whatif(data, "2026-12-11", breaks[0]["id"], 1)
+    assert r["newDate"] == "2026-12-12" and r["failBefore"] == 0 and r["failAfter"] == 3
+    assert sorted(o["customer"] for o in r["orders"]) == ["Lakeview Supermarket", "Main Street Market", "Riverbend Pharmacy"]
+    assert {o["partName"] for o in r["orders"]} == {"Candy Canes (12 ct)"}
+
+
+def test_whatif_a_delay_stock_covers_breaks_nothing(data):
+    choices = packweek.whatif_choices(data, "2026-12-11")
+    calm = next(c for c in choices if c["breaksAfter"] is None)
+    r = packweek.whatif(data, "2026-12-11", calm["id"], 7)
+    assert r["orders"] == [] and r["failAfter"] == r["failBefore"]
+    assert packweek.whatif(data, "2026-12-11", "no-such-arrival", 1) is None
+
+
+def test_order_the_rest_goes_to_the_most_reliable_source(data):
+    """The pick plan's "Order the rest": the supplier with the best on-time record for the part,
+    its lead time and arrival, and the value at the part's PO unit cost."""
+    o = packweek.order_choice(data, "PART004", "2026-12-11", 350)
+    assert (o["supplier"], o["onTimePct"], o["deliveries"], o["leadDays"], o["arrives"]) == ("Ribbon & Box Packaging", 100.0, 27, 5, "2026-12-16")
+    assert (o["unitCost"], o["value"]) == (4.5, 1575.0)
+    assert packweek.order_choice(data, "NOPE", "2026-12-11", 1)["onTimeFor"] == "all"

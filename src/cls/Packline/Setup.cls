@@ -113,6 +113,21 @@ ClassMethod WordLotIssues() As %Status
     set p1 = ##class(Packline.Workflow).#LOTPROCESS, p2 = ##class(Packline.Workflow).#SUPPLIERPROCESS
     &sql(SELECT COUNT(DISTINCT issueId) INTO :sops FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName IN (:p1, :p2))
     write "  ", +$get(sops), " lot and late-supplier issues have their SOP in SCO's issue analysis (options to respond)", !
+    // The damp-air and supplier SOPs end waiting for Sam's choice: SCO's own task
+    // CheckIssueAnalysisStatus links each run to its workflow task (the analysis's workflowId;
+    // the issue's status becomes "workflow"). SCO runs it each minute, but its scheduled tasks
+    // are held during setup, so setup runs it itself until every run is linked: the install is
+    // settled when setup ends.
+    set p3 = ##class(Packline.Workflow).#PROCESS, end = $zh + 240, left = 0
+    for {
+        &sql(SELECT COUNT(*) INTO :left FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName IN (:p2, :p3) AND status IN ('created', 'in progress', 'running custom bp'))
+        quit:('+$get(left))||($zh > end)
+        hang 3
+        set t = ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New()
+        try { do t.OnTask() } catch { }
+    }
+    &sql(SELECT COUNT(*) INTO :waiting FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName IN (:p2, :p3) AND status = 'workflow')
+    write "  ", +$get(waiting), " damp-air and supplier issues wait for Sam's choice (an IRIS Workflow task each, linked by SCO)", $select(+$get(left): "; "_left_" still being linked", 1: ""), !
     // Every lot in a KPI's band has its issue (open, or closed by Sam): else the install is wrong.
     for kpi = "StockExpiringRate:TooLate", "StockPackFirst:PackFirst" {
         set n = ##class(Packline.LotIssues).Missing($piece(kpi, ":"), $piece(kpi, ":", 2))
@@ -205,6 +220,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..AddService("Packline.DampAirSOP"))
     $$$QuitOnError(..AddService("Packline.ExpiringLotSOP"))
     $$$QuitOnError(..AddService("Packline.LateSupplierSOP"))
+    write "Adding Sam's workflow (Packline.Sam): the damp-air and supplier SOPs wait for his choice", !
+    $$$QuitOnError(..AddWorkflow(..Env(appDir_"packline.env", "PACKLINE_USER", "sam")))
     // SCO's queue starts one issue analysis per poll, every 30 s as shipped: some 70 SOPs on day
     // one would take over half an hour. Every 3 s they are done in about four minutes.
     $$$QuitOnError(..ItemSetting(..#ANALYSISQUEUE, "Adapter", "CallInterval", 3))
@@ -505,12 +522,14 @@ ClassMethod Users(envFile As %String) As %Status
         $$$QuitOnError(##class(Security.Users).Create(user, role, pw, "Packline user", "SC", , , 0, 1, "Made by Packline's setup"))
         $$$QuitOnError(##class(Security.Users).Modify(user, .p))
     }
-    // SQL rights in SC, to the web-only role: SCO's tables (SC_Data) and Packline's own; read
+    // SQL rights in SC, to the web-only role: SCO's tables (SC_Data) and Packline's own (the
+    // audit of dates written into SCO, Packline_Data: no DELETE, its rows stay); read
     // only, the production's log and message headers (the Weather page's hourly checks). An
     // earlier install granted them to PacklineUser itself: taken back.
     set $namespace = "SC"
     for sql = "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA SC_Data TO "_app,
               "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA Packline TO "_app,
+              "GRANT SELECT, INSERT, UPDATE ON SCHEMA Packline_Data TO "_app,
               "GRANT SELECT ON Ens_Util.Log, Ens.MessageHeader TO "_app {
         set r = ##class(%SQL.Statement).%ExecDirect(, sql)
         if r.%SQLCODE < 0 quit
@@ -579,6 +598,37 @@ ClassMethod AddService(className As %String, interval As %Integer = "", poolSize
         set setting.Name = "CallInterval", setting.Target = "Adapter", setting.Value = interval
         do item.Settings.Insert(setting)
     }
+    do prod.Items.Insert(item)
+    $$$QuitOnError(prod.%Save())
+    quit ##class(Ens.Director).UpdateProduction()
+}
+
+/// The name of the production item SCO's issue workflows send Sam's task to, and of the IRIS
+/// Workflow role behind it (an EnsLib.Workflow.Operation gives each task to its role's users).
+Parameter WORKFLOW = "Packline.Sam";
+
+/// Each SOP ends by asking Sam to choose an option: an IRIS Workflow task (EnsLib.Workflow
+/// TaskRequest) sent to the production item Packline.Sam, which SCO links to the issue's
+/// analysis and SCO's completeissueworkflow completes with Sam's choice. Here: that item, the
+/// workflow role of the same name, and Packline's sign-in (sam) as a workflow user in it.
+ClassMethod AddWorkflow(user As %String = "sam") As %Status
+{
+    set role = ..#WORKFLOW
+    if '##class(EnsLib.Workflow.RoleDefinition).%ExistsId(role) {
+        set r = ##class(EnsLib.Workflow.RoleDefinition).%New(), r.Name = role, r.Description = "Sam: chooses the option on each Packline issue"
+        $$$QuitOnError(r.%Save())
+    }
+    if '##class(EnsLib.Workflow.UserDefinition).%ExistsId(user) {
+        $$$QuitOnError(##class(EnsLib.Workflow.UserDefinition).CreateUser(user, "Sam (Packline)"))
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM EnsLib_Workflow.RoleMembership WHERE RoleName = ? AND UserName = ?", role, user)
+    if 'rs.%Next() { $$$QuitOnError(##class(EnsLib.Workflow.RoleDefinition).AddUserToRole(role, user)) }
+    set prodName = ##class(Ens.Director).GetActiveProductionName()
+    quit:prodName="" $$$ERROR($$$GeneralError, "no production is running in "_$namespace)
+    set prod = ##class(Ens.Config.Production).%OpenId(prodName)
+    for i = 1:1:prod.Items.Count() { if prod.Items.GetAt(i).Name = role return $$$OK }
+    set item = ##class(Ens.Config.Item).%New()
+    set item.Name = role, item.ClassName = "EnsLib.Workflow.Operation", item.Enabled = 1, item.PoolSize = 1
     do prod.Items.Insert(item)
     $$$QuitOnError(prod.%Save())
     quit ##class(Ens.Director).UpdateProduction()

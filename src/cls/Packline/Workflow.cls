@@ -163,6 +163,7 @@ ClassMethod Fill(context As SC.Core.BP.IssueContext, kind As %String = "damp", p
         set s = context.newScenario
         set s.optionNumber = o.n, s.optionName = o.name, s.description = o.description
         set s.recommended = o.recommended, s.feasibility = o.feasibility, s.timeImpact = o.hours
+        set:o.cost'="" s.costImpact = o.cost
         set sc = context.addScenarioToAnalysis()
     }
     quit sc
@@ -220,6 +221,11 @@ ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, descr
     if kind == "lot" and data.get("productId"):
         for (name,) in iris.sql.exec("SELECT name FROM SC_Data.Product WHERE uid = ?", data["productId"]):
             data = dict(data, name=name)
+        # Its unit cost, as every page counts it: PO line value / quantity (lots.unit_costs).
+        for (value, qty) in iris.sql.exec("SELECT SUM(value), SUM(quantity) FROM SC_Data.PurchaseOrderLine "
+                                          "WHERE productId = ? AND quantity > 0 AND value IS NOT NULL", data["productId"]):
+            if qty:
+                data = dict(data, unitCost=float(value) / float(qty))
     if kind == "lot":
         asof = iris.cls("Packline.Today").Date()
         window = int(iris.cls("Packline.Lots").Window())
@@ -231,7 +237,9 @@ ClassMethod TextFor(kind As %String, uid As %String, issueData As %String, descr
 }
 
 /// The latest analysis SCO keeps for an issue, or "": {"process", "status", "rootCause",
-/// "impact", "recommendation", "options": [{"n", "name", "description", "recommended"}]}.
+/// "impact", "recommendation", "options": [{"n", "name", "description", "recommended", "cost"}],
+/// "waiting" (its run waits for Sam's choice on its IRIS Workflow task), "chosen" (the option
+/// SCO recorded, actionTaken)}.
 ClassMethod Latest(uid As %String) As %DynamicObject
 {
     &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
@@ -242,15 +250,81 @@ ClassMethod Latest(uid As %String) As %DynamicObject
     set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(id)
     quit:'$isobject(a) ""
     set out = {"process":(a.processName), "status":(a.status), "rootCause":(a.rootCauseAnalysis),
-               "impact":(a.impactAnalysis), "recommendation":(a.recommendation), "options":[]}
+               "impact":(a.impactAnalysis), "recommendation":(a.recommendation), "options":[], "chosen":(a.actionTaken)}
+    do out.%Set("waiting", (a.status = a.#STATUSWORKFLOW) && (a.workflowId '= ""), "boolean")
     for i = 1:1:a.scenarios.Count() {
         set s = a.scenarios.GetAt(i)
         continue:'$isobject(s)
         set o = {"n":(s.optionNumber), "name":(s.optionName), "description":(s.description)}
+        do:s.costImpact'="" o.%Set("cost", +s.costImpact, "number")
         do o.%Set("recommended", ''s.recommended, "boolean")
         do out.options.%Push(o)
     }
     quit out
+}
+
+/// Sam's task, the last step of each SOP (an IRIS Workflow task to Packline.Sam): its subject
+/// is the issue, its message the recommendation and the options, its actions the option
+/// numbers ("1,2,3"), one of which SCO's completeissueworkflow sends back as Sam's choice.
+ClassMethod TaskSubject(context As SC.Core.BP.IssueContext) As %String
+{
+    quit $extract("Choose an option: "_context.issue.description, 1, 255)
+}
+
+ClassMethod TaskMessage(context As SC.Core.BP.IssueContext) As %String
+{
+    set a = context.analysis, nl = $char(13, 10), msg = a.recommendation_nl
+    for i = 1:1:a.scenarios.Count() {
+        set o = a.scenarios.GetAt(i)
+        continue:'$isobject(o)
+        set msg = msg_nl_o.optionNumber_": "_o.optionName
+    }
+    quit $extract(msg, 1, 30000)
+}
+
+ClassMethod TaskActions(context As SC.Core.BP.IssueContext) As %String
+{
+    set a = context.analysis, out = ""
+    for i = 1:1:a.scenarios.Count() {
+        set o = a.scenarios.GetAt(i)
+        continue:'$isobject(o)
+        set out = out_$select(out = "": "", 1: ",")_o.optionNumber
+    }
+    quit out
+}
+
+/// The task an issue's SOP waits on, or "": {"taskId", "actions" ("1,2,3"), "recommended"
+/// (option number), "names" {"1": "Mark it down", ...}}. Waiting means SCO linked the run to its
+/// IRIS Workflow task (analysis status "workflow", its workflowId) and the task is still open.
+ClassMethod Waiting(uid As %String) As %DynamicObject
+{
+    &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
+    quit:SQLCODE ""
+    &sql(SELECT TOP 1 ID INTO :id FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId ORDER BY runSequence DESC)
+    quit:SQLCODE ""
+    set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(id)
+    quit:'$isobject(a) ""
+    quit:(a.status '= a.#STATUSWORKFLOW)||(a.workflowId = "") ""
+    set t = ##class(EnsLib.Workflow.TaskResponse).%OpenId(a.workflowId)
+    quit:'$isobject(t) ""
+    quit:t.%TaskStatus.IsComplete ""
+    set out = {"taskId":(a.workflowId), "actions":(t.%Actions), "recommended":"", "names":{}}
+    for i = 1:1:a.scenarios.Count() {
+        set s = a.scenarios.GetAt(i)
+        continue:'$isobject(s)
+        do out.names.%Set(s.optionNumber, s.optionName)
+        set:s.recommended&&(out.recommended = "") out.recommended = s.optionNumber
+    }
+    set:out.recommended="" out.recommended = $piece(out.actions, ",")
+    quit out
+}
+
+/// After Sam chose (SCO's completeissueworkflow completed the task): nothing more to do in the
+/// run; SCO records the option on the analysis and closes the issue. A task cancelled (the
+/// issue closed another way) comes back with no option.
+ClassMethod Chosen(context As SC.Core.BP.IssueContext, choice As %String) As %Status
+{
+    quit $$$OK
 }
 
 }

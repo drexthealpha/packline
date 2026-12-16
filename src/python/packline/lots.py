@@ -189,9 +189,9 @@ def date_words(window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
 def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None):
     """Task 2's answer, GET /lots/next: {"item", "asof", "minDays", "lot" (or None, then with
     "reason": no_lot_reason), "skipped" (each with its reason)} and, when qty > 0, a pick plan
-    spreading qty over the shippable lots ("plan", "picked", "shortfall"). The contest data has no lot numbers, so each pick
-    says how the floor finds it ("find": item, expiry date and quantity on hand) and "findBy"
-    says so in words. The one source of the lot rules: Packline.Lots.Next in IRIS calls it."""
+    spreading qty over the shippable lots ("plan", "picked", "shortfall"). Each pick says how
+    the floor finds it ("find": its lot number and bin from Packline's sample data, else item,
+    expiry date and quantity on hand) and "findBy" says so in words. The one source of the lot rules: Packline.Lots.Next in IRIS calls it."""
     res = next_lot(inventory, item, asof, window)
     out = {"item": item, "asof": res["asof"], "minDays": window,
            "lot": _api_lot(res["lot"]) if res["lot"] else None,
@@ -208,7 +208,7 @@ def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None
                        for k in p["picks"]]
         out["picked"] = _n(p["picked"])
         out["findBy"] = (PLACES_FROM if p["picks"] and all(k.get("place") for k in p["picks"]) else
-                         "The contest data has no lot numbers: find each lot on the floor by item, expiry date "
+                         "Find each lot on the floor by item, expiry date "
                          "and quantity on hand.")
         out["shortfall"] = _n(p["shortfall"])
     return out

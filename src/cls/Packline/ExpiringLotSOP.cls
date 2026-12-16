@@ -6,7 +6,10 @@
 /// process editor and in each run's trace: which KPI raised the issue, how many days the lot
 /// has left, and how urgent that makes it. Packline.Workflow.Fill then writes the words for
 /// the path taken (packline.sop.lot_sop: why, the risk, a recommendation, three options) into
-/// the analysis SCO keeps on the issue; the Issues page shows them under the issue.
+/// the analysis SCO keeps on the issue; the Issues page shows them under the issue. It asks
+/// Sam no question: SCO's own KPI task opens and closes these issues as lots move between
+/// bands, and the plan's mark-down card closes them many at a time, so a task waiting on each
+/// of 64 lots would only be cancelled again (the damp-air and supplier SOPs do wait for Sam).
 Class Packline.ExpiringLotSOP Extends Ens.BusinessProcessBPL
 {
 

@@ -155,20 +155,20 @@ def test_supplier_card_and_menu_share_one_call_count(data):
 
 def test_bi_dashboard_sizes_the_score_rows_to_their_content():
     """The IRIS BI dashboard's score cards take only the rows their one line of numbers needs:
-    3 of 20 grid rows for Stock today (it holds Back to Packline too), 2 for the call-first card
-    and the revenue totals, so the two tables get the rows they need (each shown whole at
-    1280 x 900 and 1400 x 900, with little empty space) and the charts the rest; every column
-    of widgets fills the grid exactly."""
+    3 of 24 grid rows for Stock today (it holds Back to Packline too), 2 for the call-first card
+    and the revenue totals, so the four tables (suppliers, revenue, stock by days left, late
+    orders by store: the last three on SCO's KPI cubes) get the rows they need and the charts
+    the rest; every column of widgets fills the grid exactly."""
     import re
     xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
     rows = int(re.search(r'gridRows="(\d+)"', xml).group(1))
     w = {m.group(1): (m.group(2), int(m.group(3)), int(m.group(4)), int(m.group(5)))
          for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
-    assert rows == 20
+    assert rows == 24
     assert all(span == (3 if name == "Today" else 2) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
-    assert (w["Suppliers"][2], w["Revenue"][2], w["Humidity"][2], w["DampHours"][2]) == (7, 6, 10, 10)
-    for col in (("Today", "Suppliers", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "DampHours")):
+    assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (7, 6, 5, 7)
+    for col in (("Today", "Suppliers", "Stock", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "LateOrders", "DampHours")):
         at = 0
         for name in col:
             assert w[name][1] == at, name
@@ -198,7 +198,13 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         assert '<property name="legendPos">none</property>' in body, name
         assert "{hidden:true,_type:'chartLegend'}" in body, name
         assert re.search(r"seriesColorsOverride:'#(1f744f|c66c00)'", body), name
-    assert (seen, len(charts)) == (2, 4)
+    assert (seen, len(charts)) == (2, 6)
+    # The tables of Task 4 read SCO's KPI cubes, not a SQL or hand-filled KPI.
+    for pivot, cube in (("SupplierOnTime", "PacklineSupplierOTIF"), ("RevenueByBasket", "PacklineRevenue"),
+                        ("StockByExpiry", "PacklineStock"), ("LateOrdersByStore", "PacklineStoreOrders")):
+        assert f'dataSource="Packline/{pivot}.pivot"' in xml
+        src = open(os.path.join(ROOT, "src", "dfi", "Packline", f"{pivot}.pivot.xml")).read()
+        assert f'cubeName="{cube}"' in src, pivot
     assert xml.count("_type:'scoreCard'") == 3
 
 
@@ -250,3 +256,16 @@ def test_page_text_has_no_command_or_field_words():
     assert not bad, "\n".join(bad[:20])
     laws = open(os.path.join(UI, "ux", "laws.mjs"), encoding="utf-8").read()
     assert "U2 R19" in laws and "DEV_WORDS" in laws
+
+
+def test_every_screen_has_a_word_budget():
+    """The screen checks hold each screen and state Sam sees to a word budget (all its visible
+    text, data included): every state they visit has one, so a new screen cannot skip it."""
+    import re
+    states = open(os.path.join(UI, "ux", "states.mjs"), encoding="utf-8").read()
+    laws = open(os.path.join(UI, "ux", "laws.mjs"), encoding="utf-8").read()
+    names = re.findall(r'^  \{ name: "([\w-]+)"|^    name: "([\w-]+)"', states, re.M)
+    names = [a or b for a, b in names]
+    budget = dict(re.findall(r'^  "([\w-]+)": (\d+),$', laws.split("const WORD_BUDGET = {", 1)[1].split("}", 1)[0], re.M))
+    assert names and set(names) <= set(budget), set(names) - set(budget)
+    assert 'check("C", "Every screen within its word budget' in laws

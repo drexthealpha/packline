@@ -6,7 +6,11 @@
 /// urgent it is. Packline.Workflow.Fill then writes the analysis for that path (root cause,
 /// impact, recommendation and the options to act on, packline.weather.damp_sop) through SCO's
 /// IssueContext. SCO's issue API returns it as the issue's latestAnalysis; the Issues page
-/// shows it.
+/// shows it. Then the run asks Sam to choose an option, as an IRIS Workflow task to the
+/// production item Packline.Sam, and waits: SCO links the task to the analysis (status
+/// "workflow"), and Sam's Done in Packline sends his choice to SCO's completeissueworkflow,
+/// which completes the task, so the run resumes and ends (Packline.Actions.Done). Closing the
+/// issue another way (SCO's closeissue, or SCO's KPI when the spell has passed) cancels the task.
 Class Packline.DampAirSOP Extends Ens.BusinessProcessBPL
 {
 
@@ -16,6 +20,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <context>
 <property name='path' type='%String' instantiate='0'/>
 <property name='zone' type='%String' instantiate='0'/>
+<property name='choice' type='%String' instantiate='0'/>
 </context>
 <sequence>
 <assign name="Issue" property="context.issueId" value="request.issueId" action="set"/>
@@ -39,6 +44,18 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 </if>
 <code name="Write the words and options for that path"><![CDATA[ $$$ThrowOnError(##class(Packline.Workflow).Fill(context, "damp", context.path)) ]]></code>
 <code name="Save"><![CDATA[ $$$ThrowOnError(context.saveWorkflowAnalysisToIssue()) ]]></code>
+<call name="Ask Sam to choose an option" target="Packline.Sam" async="1">
+<request type="EnsLib.Workflow.TaskRequest">
+<assign property="callrequest.%Subject" value="##class(Packline.Workflow).TaskSubject(context)" action="set"/>
+<assign property="callrequest.%Message" value="##class(Packline.Workflow).TaskMessage(context)" action="set"/>
+<assign property="callrequest.%Actions" value="##class(Packline.Workflow).TaskActions(context)" action="set"/>
+</request>
+<response type="EnsLib.Workflow.TaskResponse">
+<assign property="context.choice" value="callresponse.%Action" action="set"/>
+</response>
+</call>
+<sync name="Wait for Sam's choice" calls="Ask Sam to choose an option" type="all"/>
+<code name="Record Sam's choice"><![CDATA[ $$$ThrowOnError(##class(Packline.Workflow).Chosen(context, context.choice)) ]]></code>
 </sequence>
 </process>
 }

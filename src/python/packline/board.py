@@ -292,6 +292,9 @@ def card_more(card, ctx=None):
     elif k == "suppliers":
         # The call list itself follows (lines); how to log a call is in the Call window.
         out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
+        # The call list, its group headings and the KPI line sit under "More about this" too: eight items in all.
+        listed = len(card.get("lines") or ()) + len({l.get("group") for l in card.get("lines") or () if l.get("group")})
+        out = [x for x in out if x][:max(1, 7 - listed)]   # one item kept for its KPI line
     else:
         out = [card.get("rule")] + rest
     return [x for x in out if x][:MORE_LINES]

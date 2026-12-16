@@ -20,7 +20,7 @@ Parameter ALERTDAYS = 30;
 /// the plan page, the cube PacklineStock and so SCO's KPIs and their issues.
 ClassMethod Window() As %Integer
 {
-    quit $select(+$get(^Packline("Day21Ships")): 20, 1: 21)
+    quit $select(+##class(Packline.Today).Setting("Day21Ships"): 20, 1: 21)
 }
 
 /// The setting ^Packline("BasketNearDated") = 1 (Settings, POST /settings basketNearDated) lets
@@ -28,7 +28,7 @@ ClassMethod Window() As %Integer
 /// a basket takes only lots the stores would take (packline.markdown.basket_min_days).
 ClassMethod BasketNearDated() As %Boolean
 {
-    quit ''$get(^Packline("BasketNearDated"))
+    quit ''##class(Packline.Today).Setting("BasketNearDated")
 }
 
 /// After the ship rule changes: SCO's stock cube and the issues its stock KPIs raise follow

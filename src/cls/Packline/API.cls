@@ -7,6 +7,8 @@
 ///   GET  /info                               routes, snapshot date and today (Packline.Today)
 ///   GET  /lots/next?item=PART004[&asof=2026-12-11][&minDays=21][&qty=150]   task 2 (minDays: the ship rule in Settings)
 ///   GET  /board[?asof=2026-12-11]            everything on the screen, as JSON
+///   GET  /week/whatif[?arrival=<uid>&days=2] one shipment or PO comes days late: which store orders of the week then
+///                                            miss their ship date (no arrival: the arrivals to choose from)
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
 ///   POST /humidity/check                     fetch the forecast now and raise issues
 ///   GET  /zones                              zone sensor readings (none until a sensor sends some), damp spells per zone
@@ -15,13 +17,19 @@
 ///   GET  /production/errors[?days=7]         the production's errors and warnings by component and kind (Ideas DPI-I-772)
 ///   GET  /suppliers/SUP-0005[?asof=...]      one supplier: late deliveries, open POs
 ///   GET  /issues                             the SCO issues Packline raised, with status, owner, next step
-///   POST /issues/<uid>/done  {"note"}        close it in SCO (SCO's closeissue), with the note
+///   POST /issues/<uid>/done  {"note", "option"}  close it in SCO; when its SOP waits for Sam's choice, that
+///                                            choice (option, default the recommended one) goes to SCO's completeissueworkflow
 ///   POST /issues/<uid>/undo                  open it again in SCO
 ///   POST /issues/<uid>/ready                 an issue for a later day stays open; SCO notes the precaution is in hand
 ///   POST /suppliers/SUP-0005/call {"note", "ref", "date"} or {"note", "answers": [...], "rest": "onTime"}
 ///                                            log a call and its answers: the "Call" line closes once every order it asks about has one
 ///                                            in SCO; ref and date: a new date for that PO or shipment, saved in SCO
 ///                                            and read back from it (savedInSco: object, full uid, field, value)
+///   POST /dates/<changeId>/undo              put back the date a call wrote into SCO (savedInSco.changeId); the
+///                                            change stays in Packline_Data.DateChange, marked undone (who, when)
+///   POST /orders {"item", "qty"}             order the rest of a short pick: a real purchase order in SCO (201, what SCO keeps)
+///   DELETE /orders/<uid>                     cancel a purchase order Packline placed
+///   GET  /check                              "Check everything": one pass or fail per contest task, with what it found
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
@@ -56,6 +64,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/info" Method="GET" Call="Info"/>
 <Route Url="/lots/next" Method="GET" Call="NextLot"/>
 <Route Url="/board" Method="GET" Call="Board"/>
+<Route Url="/week/whatif" Method="GET" Call="WhatIf"/>
 <Route Url="/humidity" Method="GET" Call="Humidity"/>
 <Route Url="/humidity/check" Method="POST" Call="HumidityCheck"/>
 <Route Url="/zones" Method="GET" Call="Zones"/>
@@ -67,6 +76,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/issues/:uid/undo" Method="POST" Call="IssueUndo"/>
 <Route Url="/issues/:uid/ready" Method="POST" Call="IssueReady"/>
 <Route Url="/suppliers/:id/call" Method="POST" Call="SupplierCall"/>
+<Route Url="/dates/:id/undo" Method="POST" Call="DateUndo"/>
+<Route Url="/check" Method="GET" Call="Check"/>
+<Route Url="/orders" Method="POST" Call="PlaceOrder"/>
+<Route Url="/orders/:uid" Method="DELETE" Call="CancelOrder"/>
 <Route Url="/kpis" Method="GET" Call="Kpis"/>
 <Route Url="/bi" Method="GET" Call="BiTiles"/>
 <Route Url="/settings" Method="GET" Call="Settings"/>
@@ -193,7 +206,7 @@ ClassMethod Info() As %Status
     write {"app":"packline","snapshot":(..#SNAPSHOT),"today":(##class(Packline.Today).Date()),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","POST /zones/readings","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
-                     "POST /suppliers/SUP-0005/call","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
+                     "POST /suppliers/SUP-0005/call","POST /dates/<changeId>/undo","/week/whatif","POST /orders","DELETE /orders/<uid>","/check","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
     quit $$$OK
 }
 
@@ -247,6 +260,20 @@ ClassMethod Board() As %Status
     quit $$$OK
 }
 
+/// The what-if lever (Packline.Board.WhatIfJson): 400 a bad days, 404 an unknown arrival.
+ClassMethod WhatIf() As %Status
+{
+    quit:'..AsOf(.asof) $$$OK
+    set arrival = $get(%request.Data("arrival", 1))
+    set err = ##class(Packline.Lots).WholeArg("days", $get(%request.Data("days", 1)), 1, .days)
+    if (err = "") && (days > 14) set err = "days must be 14 or fewer"
+    if err '= "" do ..Fail(..#HTTP400BADREQUEST, err_", e.g. /week/whatif?arrival=<uid>&days=2") quit $$$OK
+    set out = ##class(Packline.Board).WhatIfJson(asof, arrival, days)
+    if out = "" do ..Fail(..#HTTP404NOTFOUND, "no shipment or PO "_arrival_" due this week; GET /packline/week/whatif lists them") quit $$$OK
+    write out
+    quit $$$OK
+}
+
 ClassMethod Humidity() As %Status
 {
     write ##class(Packline.Humidity).Json()
@@ -289,12 +316,20 @@ ClassMethod ProductionErrors() As %Status
 ClassMethod HumidityCheck() As %Status
 {
     quit:'..ReadBody(.body) $$$OK
-    set sc = ##class(Packline.Humidity).Check(.raised, .changes)
-    // Counted with the hourly service's own failures (GET /production/errors). The page gets
-    // a plain sentence; the raw error stays in the event log.
-    if $$$ISERR(sc) {
+    set sc = ##class(Packline.Humidity).Check(.raised, .changes, .stage)
+    // A forecast that could not be fetched is counted with the hourly service's own failures
+    // (GET /production/errors): a 502 in a plain sentence, the raw error in the event log.
+    // A fault after the forecast came in (SCO's issues, the cube) is no weather failure: a 500
+    // that says what failed, logged as a warning.
+    if $$$ISERR(sc) && (stage = "fetch") {
         do ##class(Packline.ProductionErrors).LogFetchError($system.Status.GetErrorText(sc))
         do ..Fail("502 Bad Gateway", "The weather source did not answer, so the last forecast is kept. Try again later.")
+        quit $$$OK
+    }
+    if $$$ISERR(sc) {
+        set what = $select(stage = "cube": "the humidity chart's data", 1: "SCO's damp-air issues")
+        do ##class(Packline.ProductionErrors).LogIssueWarning("The forecast is in, but "_what_" could not be updated: "_$system.Status.GetErrorText(sc))
+        do ..Fail(..#HTTP500INTERNALSERVERERROR, "The forecast is in, but "_what_" could not be updated: "_$zstrip($piece($system.Status.GetErrorText(sc), "ERROR #5001: ", *), ">", ".")_".")
         quit $$$OK
     }
     // The counts, the damp-air issues open now and one sentence: zeros right after setup
@@ -333,7 +368,7 @@ ClassMethod Issues() As %Status
         if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", "WarehouseHumidityHigh":"damp", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
-                   "trigger":(rs.triggerObjectId), "status":(rs.status), "note":(rs.resolutionNote),
+                   "trigger":(rs.triggerObjectId), "status":($select(rs.status = "closed": "closed", 1: "open")), "scoStatus":(rs.status), "note":(rs.resolutionNote),
                    "closed":(rs.closeTime), "owner":"", "nextStep":""}
         try {
             set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
@@ -362,7 +397,10 @@ ClassMethod IssueDone(uid As %String) As %Status
 {
     quit:'..ReadBody(.body) $$$OK
     quit:'..KnownIssue(uid, 1) $$$OK
-    quit ..Reply(##class(Packline.Actions).Done(uid, body.note), uid, "closed")
+    set sc = ##class(Packline.Actions).Done(uid, body.note, body.option)
+    if $$$ISERR(sc) && ($system.Status.GetErrorText(sc) [ " is not one of ") { do ..Fail(..#HTTP400BADREQUEST, $piece($system.Status.GetErrorText(sc), ": ", 2, *)) quit $$$OK }
+    if $$$ISERR(sc) && ($system.Status.GetErrorText(sc) [ "has no SOP waiting") { do ..Fail("409 Conflict", $piece($system.Status.GetErrorText(sc), ": ", 2, *)) quit $$$OK }
+    quit ..Reply(sc, uid, "closed")
 }
 
 ClassMethod IssueReady(uid As %String) As %Status
@@ -416,7 +454,7 @@ ClassMethod SupplierCall(id As %String) As %Status
         set it = ##class(%DynamicArray).%FromJSON(asks).%GetIterator()
         while it.%GetNext(, .k) { do:(done.%Get(k.ref) = "")&&'mine.%Get(k.ref) given.%Push({"ref":(k.ref), "value":"onTime"}) }
     }
-    set first = "", failed = 0, it = given.%GetIterator()
+    set first = "", failed = 0, ids = [], it = given.%GetIterator()
     while it.%GetNext(, .a) {
         continue:a.value="onTime"
         // An order the call asks about, by its full uid (a shipment by its PO, as its label reads).
@@ -431,8 +469,11 @@ ClassMethod SupplierCall(id As %String) As %Status
         }
         set a.ref = saved.uid
         set:'$isobject(first) first = saved
+        do:saved.changeId'="" ids.%Push(+saved.changeId)
     }
     quit:failed $$$OK
+    // Every date this call wrote, for the page's Undo (POST /dates/<id>/undo each).
+    set:$isobject(first) first.changeIds = ids
     set it = given.%GetIterator()
     while it.%GetNext(, .a) { do ##class(Packline.Actions).Answer(id, a.ref, a.value) }
     set said = ##class(Packline.Actions).Note(given.%ToJSON(), asks)
@@ -442,6 +483,58 @@ ClassMethod SupplierCall(id As %String) As %Status
     set sc = ##class(Packline.Actions).LogCall(id, note, .uid, .progress)
     // savedInSco: the first new date as SCO's data API now returns it, with the record's full uid.
     quit ..Reply(sc, $get(uid), $select('$isobject($get(progress)): "closed", progress.left.%Size(): "open", 1: "closed"), first, $get(progress))
+}
+
+/// Puts back the date a supplier call wrote into SCO (Packline.SCO.UndoDate): 200 with what
+/// SCO now keeps, 404 an unknown change, 409 one already put back or followed by a later date.
+ClassMethod DateUndo(id As %String) As %Status
+{
+    quit:'..ReadBody(.body) $$$OK
+    if (id '? 1.N) || '##class(Packline.Data.DateChange).%ExistsId(id) do ..Fail(..#HTTP404NOTFOUND, "no date change "_id) quit $$$OK
+    set sc = ##class(Packline.SCO).UndoDate(id, .done)
+    if $$$ISERR(sc) {
+        set text = $piece($system.Status.GetErrorText(sc), ": ", 2, *)
+        if (text [ "already") || (text [ "later date") { do ..Fail("409 Conflict", text) } else { do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the earlier date back: "_text) }
+        quit $$$OK
+    }
+    write done.%ToJSON()
+    quit $$$OK
+}
+
+/// "Order the rest" (Packline.SCO.CreatePO): 201 with the purchase order SCO now keeps, 400 a
+/// bad item or quantity.
+ClassMethod PlaceOrder() As %Status
+{
+    set text = ""
+    if $isobject(%request.Content) { do %request.Content.Rewind() while '%request.Content.AtEnd { set text = text_%request.Content.Read(32000) } }
+    try { set obj = ##class(%DynamicObject).%FromJSON(text) } catch { set obj = "" }
+    set item = $select($isobject(obj): ##class(Packline.Lots).ItemId(obj.item), 1: "")
+    if item = "" do ..Fail(..#HTTP400BADREQUEST, "send JSON like {""item"": ""PART004"", ""qty"": 350} for a known item") quit $$$OK
+    set qty = obj.qty
+    if (qty '? 1.6N) || (+qty <= 0) do ..Fail(..#HTTP400BADREQUEST, "qty must be a whole number from 1 to 999999") quit $$$OK
+    set sc = ##class(Packline.SCO).CreatePO(item, +qty, .saved)
+    if $$$ISERR(sc) do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO did not take the order: "_$piece($system.Status.GetErrorText(sc), ": ", 2, *)) quit $$$OK
+    set %response.Status = "201 Created"
+    write saved.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod CancelOrder(uid As %String) As %Status
+{
+    set sc = ##class(Packline.SCO).CancelPO(uid)
+    if $$$ISERR(sc) {
+        set t = $piece($system.Status.GetErrorText(sc), ": ", 2, *)
+        do ..Fail($select(t [ "no purchase order": ..#HTTP404NOTFOUND, t [ "not placed in Packline": "409 Conflict", 1: ..#HTTP500INTERNALSERVERERROR), t)
+        quit $$$OK
+    }
+    write {"uid":(uid), "cancelled":true}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod Check() As %Status
+{
+    write ##class(Packline.Check).Json()
+    quit $$$OK
 }
 
 ClassMethod Kpis() As %Status
@@ -636,6 +729,10 @@ ClassMethod ParseBody(content, Output body As %DynamicObject, type As %String = 
     set type = obj.%GetTypeOf("note")
     quit:'$listfind($listbuild("unassigned", "null", "string", "number"), type) "note must be text"
     set body.note = $extract($zstrip(obj.%Get("note"), "<>WC"), 1, 400)
+    // Sam's choice on an issue whose SOP waits for one: an option number (IssueDone).
+    set t = obj.%GetTypeOf("option")
+    quit:'$listfind($listbuild("unassigned", "null", "string", "number"), t) "option must be an option number, like ""1"""
+    set:(t = "string")||(t = "number") body.option = $zstrip(obj.%Get("option"), "<>WC")
     // A call's new date: which PO or shipment, and the day (checked by SupplierCall).
     for key = "ref", "date" {
         quit:'$listfind($listbuild("unassigned", "null", "string"), obj.%GetTypeOf(key))

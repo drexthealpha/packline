@@ -19,7 +19,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 LOG=$(mktemp); BEFORE=$(mktemp); AFTER=$(mktemp); trap 'rm -f "$LOG" "$BEFORE" "$AFTER"' EXIT
 
-# What a reviewer sees: each issue's state, the error counter, failed workflow runs.
+# What a reviewer sees: each issue's state, the error counter, failed workflow runs, and the
+# settings the pages follow (a test sets its own in its process only: Packline.Today.Setting).
 snapshot() {
   docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^live ' | sort
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status, resolutionType, severity, closeTime FROM SC_Data.Issue")
@@ -28,6 +29,7 @@ set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Ut
 do rs.%Next() write "live production errors and warnings ", rs.n, !
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status = 'failed'")
 do rs.%Next() write "live failed workflow runs ", rs.n, !
+for g = "AsOf", "Day21Ships", "BasketNearDated", "Dehumidifier", "OutdoorIssue", "HumidityThreshold", "SetPointC" { write "live setting ", g, " ", $get(^Packline(g)), ! }
 halt
 OS
 }

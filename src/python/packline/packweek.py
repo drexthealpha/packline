@@ -324,3 +324,154 @@ def week_check(data, asof, days=7, poor=(), window=lots.SHIP_WINDOW_DAYS):
     return {"days": days, "baskets": demand, "parts": rows,
             "short": [r for r in rows if r["gap"] > 0],
             "atRisk": [r for r in rows if r["gap"] > 0 and r["atRisk"]]}
+
+
+def _order_parts(data, asof, days):
+    """The store orders that must ship by asof + days (overdue ones too), each with the parts
+    its baskets still need (bill of materials, primary components), earliest ship date first:
+    [{"orderId", "customerId", "shipBy", "parts": {part: units}}]."""
+    asof_d = to_date(asof)
+    horizon = asof_d + timedelta(days=days)
+    sent = defaultdict(float)
+    for s in data["salesShipmentLines"]:
+        sent[_get(s, "salesOrderLineId")] += to_number(_get(s, "quantityShipped"))
+    left = defaultdict(lambda: defaultdict(float))
+    for line in data["salesOrderLines"]:
+        n = to_number(_get(line, "Quantity")) - sent[_get(line, "uid")]
+        if n > 0:
+            left[_get(line, "salesOrderId")][_get(line, "ProductId")] += n
+    out = []
+    for o in data["salesOrders"]:
+        by = ship_by(o)
+        if _get(o, "orderStatus") not in OPEN or by is None or by > horizon or not left.get(_get(o, "uid")):
+            continue
+        out.append({"orderId": _get(o, "uid"), "customerId": _get(o, "customerId"),
+                    "shipBy": by.isoformat(), "parts": explode(left[_get(o, "uid")], data["BOM"])})
+    out.sort(key=lambda o: (o["shipBy"], o["orderId"]))
+    return out
+
+
+def _failing(orders, stock, supply, asof):
+    """Which orders cannot ship on time: in ship-date order, each takes its parts from the
+    shippable stock plus what arrives by its ship date (an overdue order: by today; an
+    overdue arrival: from tomorrow); the first part that runs out makes it fail.
+    {orderId: the part it waits on}."""
+    asof_d = to_date(asof)
+    asof, tomorrow = asof_d.isoformat(), (asof_d + timedelta(days=1)).isoformat()
+    # An arrival already overdue is not on the shelf today: counted from tomorrow at best.
+    when = lambda r: max(r["date"], tomorrow) if r["date"] and r["date"] < asof else r["date"]
+    used = defaultdict(float)
+    out = {}
+    for o in orders:
+        day = max(o["shipBy"], asof)
+        short = None
+        for part, need in sorted(o["parts"].items()):
+            have = stock.get(part, 0.0) + sum(r["quantity"] for r in supply.get(part, ()) if when(r) and when(r) <= day)
+            if used[part] + need > have + 1e-9:
+                short = short or part
+            used[part] += need
+        if short:
+            out[o["orderId"]] = short
+    return out
+
+
+def _whatif_base(data, asof, days, window):
+    """What every what-if shares: the arrivals that can be delayed (due from today to the
+    week's end; an overdue one is late already), the supply by part, the week's store orders
+    with their parts, and the shippable stock of those parts."""
+    asof_s = to_date(asof).isoformat()
+    horizon = (to_date(asof) + timedelta(days=days)).isoformat()
+    supply = incoming_supply(data["purchaseOrders"], data["purchaseOrderLines"], data["supplyShipments"],
+                             data["supplyShipmentLines"], data.get("carriers", ()), asof)
+    names = {_get(p, "uid"): _get(p, "Name") for p in data["products"]}
+    sup_names = {_get(s, "uid"): _get(s, "Name") for s in data["suppliers"]}
+    choices = {}
+    for part, arrivals in supply.items():
+        for r in arrivals:
+            if not r["date"] or not asof_s <= r["date"] <= horizon:
+                continue
+            key = (r["kind"], r.get("shipmentId") if r["kind"] == "shipment" else r["poId"])
+            row = choices.setdefault(key, {"id": key[1], "kind": r["kind"], "supplier": sup_names.get(r["supplierId"], r["supplierId"]),
+                                           "parts": [], "units": 0.0, "date": r["date"]})
+            if names.get(part, part) not in row["parts"]:
+                row["parts"].append(names.get(part, part))
+            row["units"] += r["quantity"]
+    orders = _order_parts(data, asof, days)
+    parts = {p for o in orders for p in o["parts"]}
+    stock = {p: lots.available(data["productInventory"], p, asof, window) for p in parts}
+    return sorted(choices.values(), key=lambda r: (r["date"], r["supplier"], r["id"])), supply, orders, stock, names
+
+
+def _delayed(supply, choice, late_days):
+    new_date = (to_date(choice["date"]) + timedelta(days=late_days)).isoformat()
+    same = lambda r: r["kind"] == choice["kind"] and (r.get("shipmentId") if r["kind"] == "shipment" else r["poId"]) == choice["id"]
+    return new_date, {p: [dict(r, date=new_date) if same(r) else r for r in rows] for p, rows in supply.items()}
+
+
+def whatif_choices(data, asof, days=7, window=lots.SHIP_WINDOW_DAYS):
+    """The arrivals a what-if can delay: every shipment on its way and every PO still owed
+    that is due from today to the week's end, earliest first, one row each: {"id", "kind",
+    "supplier", "parts", "units", "date", "breaksAfter"}; breaksAfter: the fewest days late
+    that make a store order of the week fail, None when even a week late breaks none."""
+    choices, supply, orders, stock, _ = _whatif_base(data, asof, days, window)
+    before = _failing(orders, stock, supply, asof)
+    for c in choices:
+        c["breaksAfter"] = None
+        if set(_failing(orders, stock, _delayed(supply, c, days)[1], asof)) - set(before):
+            c["breaksAfter"] = next(n for n in range(1, days + 1)
+                                    if set(_failing(orders, stock, _delayed(supply, c, n)[1], asof)) - set(before))
+    return choices
+
+
+def whatif(data, asof, arrival, late_days, days=7, window=lots.SHIP_WINDOW_DAYS):
+    """One arrival (a shipment on its way, or a PO still owed: whatif_choices' id) comes
+    late_days later than its date: which store orders due this week then fail that would ship
+    on time otherwise. Each order takes its parts in ship-date order from the shippable stock
+    and the arrivals due by its ship date. Returns {"arrival", "lateDays", "newDate",
+    "failBefore", "failAfter", "orders": [{"orderId", "customerId", "customer", "shipBy",
+    "part", "partName"}]} (orders: the ones that fail only because of the delay), or None for
+    an unknown arrival."""
+    choices, supply, orders, stock, names = _whatif_base(data, asof, days, window)
+    choice = next((c for c in choices if c["id"] == arrival), None)
+    if choice is None:
+        return None
+    new_date, moved = _delayed(supply, choice, late_days)
+    before = _failing(orders, stock, supply, asof)
+    after = _failing(orders, stock, moved, asof)
+    customers = {_get(c, "uid"): _get(c, "Name") for c in data.get("customers", ())}
+    newly = [dict(orderId=o["orderId"], customerId=o["customerId"], customer=customers.get(o["customerId"], o["customerId"]),
+                  shipBy=o["shipBy"], part=after[o["orderId"]], partName=names.get(after[o["orderId"]], after[o["orderId"]]))
+             for o in orders if o["orderId"] in after and o["orderId"] not in before]
+    return {"arrival": choice, "lateDays": late_days, "newDate": new_date,
+            "failBefore": len(before), "failAfter": len(after), "orders": newly}
+
+
+def order_choice(data, part, asof, qty):
+    """Where to order `qty` units of a part short on the shelf (the pick plan's "Order the
+    rest"): the supplier with the best on-time share for this part over at least 5 deliveries
+    of it (ties: the shorter lead time; none so often: the best overall record), its lead time
+    (median days from PO placed to delivered), the day an order placed today should arrive,
+    and the order's value at the part's PO unit cost. None when no supplier has delivered it."""
+    from .lots import unit_costs
+    sources = part_sources(data)
+    best = None
+    for scope in (part, None):
+        for (p, sid), s in sources.items():
+            if p != scope or s["delivered"] < 5 or s["leadDays"] is None:
+                continue
+            key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
+            if best is None or key < best[0]:
+                best = (key, sid, s, scope)
+        if best:
+            break
+    if not best:
+        return None
+    _, sid, s, scope = best
+    names = {_get(x, "uid"): _get(x, "Name") for x in data["suppliers"]}
+    cost = unit_costs(data["purchaseOrderLines"]).get(part, 0.0)
+    asof = to_date(asof)
+    return {"productId": part, "quantity": int(qty), "supplierId": sid, "supplier": names.get(sid, sid),
+            "onTimePct": round(100.0 * s["onTime"] / s["delivered"], 1), "deliveries": s["delivered"],
+            "onTimeFor": "part" if scope else "all", "leadDays": s["leadDays"],
+            "arrives": (asof + timedelta(days=s["leadDays"])).isoformat(),
+            "unitCost": round(cost, 4), "value": round(cost * int(qty), 2)}

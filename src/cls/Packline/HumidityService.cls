@@ -11,7 +11,13 @@ Parameter ADAPTER = "Ens.InboundAdapter";
 
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
-    set sc = ##class(Packline.Humidity).Check(.raised, .changes)
+    set sc = ##class(Packline.Humidity).Check(.raised, .changes, .stage)
+    // Only a forecast that could not be fetched is a failed weather check (an error, counted on
+    // Weather and For IT); a fault after it, in SCO's issues, is a warning that names it.
+    if $$$ISERR(sc) && (stage '= "fetch") {
+        $$$LOGWARNING("The forecast is in, but "_$select(stage = "cube": "the humidity cube", 1: "SCO's damp-air issues")_" could not be updated: "_$system.Status.GetErrorText(sc))
+        set sc = $$$OK
+    }
     if $$$ISOK(sc), raised + changes.updated + changes.closed $$$LOGINFO("damp-spell issues raised: "_raised_", updated: "_changes.updated_", closed: "_changes.closed)
     if $$$ISOK(sc), $isobject(changes.outdoor), changes.outdoor.raised + changes.outdoor.updated + changes.outdoor.closed $$$LOGINFO("outdoor-humidity watch issues raised: "_changes.outdoor.raised_", updated: "_changes.outdoor.updated_", closed: "_changes.outdoor.closed)
     set sc4 = ##class(Packline.Actions).Reconcile(, .cleared)

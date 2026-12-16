@@ -160,4 +160,32 @@ ClassMethod SupplierJson(supplierId As %String, asof As %String = "2026-12-11") 
     return json.dumps(d)
 }
 
+/// A what-if for the week (packline.packweek.whatif): one arrival comes `days` late, and
+/// which store orders then miss their ship date. arrival "": the arrivals that can be
+/// delayed instead ({"choices": [...]}). "" for an arrival not among them.
+ClassMethod WhatIfJson(asof As %String, arrival As %String = "", days As %Integer = 1) As %String [ Language = python ]
+{
+    import json
+    import iris
+    from packline import packweek, scdata
+
+    data = scdata.load(iris)
+    window = int(iris.cls("Packline.Lots").Window())
+    if not arrival:
+        return json.dumps({"asof": asof, "choices": packweek.whatif_choices(data, asof, window=window)})
+    r = packweek.whatif(data, asof, arrival, int(days), window=window)
+    return json.dumps(r) if r else ""
+}
+
+/// Where to order qty units of an item short on the shelf (packline.packweek.order_choice), as
+/// JSON, or "" when no supplier has delivered it.
+ClassMethod OrderChoiceJson(item As %String, asof As %String, qty As %Integer) As %String [ Language = python ]
+{
+    import json
+    import iris
+    from packline import packweek, scdata
+    c = packweek.order_choice(scdata.load(iris), item, asof, int(qty))
+    return json.dumps(c) if c else ""
+}
+
 }

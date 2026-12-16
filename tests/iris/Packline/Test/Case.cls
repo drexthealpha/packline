@@ -26,7 +26,7 @@ Parameter COLUMNS = "status,resolutionNote,resolutionType,resolutionUser,closeTi
 
 Method OnBeforeOneTest(testname As %String) As %Status
 {
-    kill ^||PacklineTest
+    kill ^||PacklineTest, ^||PacklineSetting
     do ##class(Packline.Actions).Sandbox(1)
     // The answers the reviewer's calls have had (Packline.Actions.Answer): compared after.
     merge ^||PacklineTest("answers") = ^Packline("Answers")
@@ -56,6 +56,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
 
 Method OnAfterOneTest(testname As %String) As %Status
 {
+    kill ^||PacklineSetting
     do ##class(Packline.Actions).Sandbox(0)
     // The reviewer's call answers: a test keeps its own in the sandbox.
     if ..Differ() {

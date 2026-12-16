@@ -16,11 +16,19 @@ from .dates import to_date
 
 MARK_DOWN_NOW_DAYS = 7      # as lots.MARK_DOWN_NOW_DAYS: a lot this close to expiry is marked down this week
 SHIP_WINDOW_DAYS = 21       # as lots.SHIP_WINDOW_DAYS: stores take only lots with more than this many days left
+# An assumption, stated with each mark-down option: a mark-down sells the units at half their
+# cost, so it loses half the lot's value at cost (selling locally at cost loses none, donating all).
+MARK_DOWN_LOSS = 0.5
 
 
-def _option(n, name, description, recommended=0, feasibility=8, hours=1):
-    return {"n": str(n), "name": name, "description": description, "recommended": recommended,
-            "feasibility": feasibility, "hours": hours}
+def _option(n, name, description, recommended=0, feasibility=8, hours=1, cost=None):
+    """cost: what the option costs in dollars (SCO's costImpact), None when unknown."""
+    out = {"n": str(n), "name": name, "description": description, "recommended": recommended,
+           "feasibility": feasibility, "hours": hours}
+    if cost is not None:
+        out["cost"] = round(cost, 2)
+        out["description"] = f"{description} Cost: {plain.money0(cost)}."
+    return out
 
 
 def _days_left(expiry, asof):
@@ -39,6 +47,9 @@ def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS, soon
     left = _days_left(exp, asof)
     item = data.get("name") or data.get("productId") or "this item"
     when = plain.day(exp) if exp else "its expiry"
+    # The lot's value at cost (units x the item's PO unit cost, lots.unit_costs), when known.
+    value = float(data.get("quantity") or 0) * float(data["unitCost"]) if data.get("unitCost") else None
+    lose = lambda share: None if value is None else value * share
     if kind == "packFirst":
         last = plain.day(data["lastShipDate"]) if data.get("lastShipDate") else "its last ship day"
         return {
@@ -50,11 +61,11 @@ def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS, soon
             "options": [
                 _option(1, "Pick this lot first",
                         f"Pick from this lot before any newer one for store orders until {last} "
-                        f"(first expiring, first out).", 1, 9, 0),
+                        f"(first expiring, first out).", 1, 9, 0, lose(0)),
                 _option(2, "Move it to the front",
-                        "Put the cases at the front of the pick face, so pickers reach them first.", 0, 8, 1),
+                        "Put the cases at the front of the pick face, so pickers reach them first.", 0, 8, 1, lose(0)),
                 _option(3, "Save it for the next big order",
-                        f"Hold the {qty} units for the next large store order before {last}.", 0, 6, 0),
+                        f"Hold the {qty} units for the next large store order before {last}.", 0, 6, 0, lose(0)),
             ],
         }
     if soon is None:
@@ -68,11 +79,12 @@ def lot_sop(kind, data, description="", asof=None, window=SHIP_WINDOW_DAYS, soon
         "recommendation": ("Option 1 this week: mark it down." if soon
                            else f"Option 1 before {when}: mark it down, or option 2."),
         "options": [
-            _option(1, "Mark it down", f"Price the {qty} units down and sell them before {when}.", 1, 9, 1),
+            _option(1, "Mark it down", f"Price the {qty} units down and sell them before {when}, at about half their cost.", 1, 9, 1,
+                    lose(MARK_DOWN_LOSS)),
             _option(2, "Sell it locally",
-                    "Offer the units to a local shop, outlet or the staff shop, which can sell them in time.", 0, 7, 4),
+                    "Offer the units at cost to a local shop, outlet or the staff shop, which can sell them in time.", 0, 7, 4, lose(0)),
             _option(3, "Donate it",
-                    f"Give the units to a food bank before {when}, if they cannot be sold in time.", 0, 6, 4),
+                    f"Give the units to a food bank before {when}, if they cannot be sold in time.", 0, 6, 4, lose(1)),
         ],
     }
 

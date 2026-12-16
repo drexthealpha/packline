@@ -53,3 +53,13 @@ def test_the_words_follow_the_path_the_process_chose():
     assert "this week" not in sop.lot_sop("markDown", late, asof="2026-12-11", soon=False)["recommendation"]
     assert sop.supplier_sop("X", "Three overdue.", "chase")["options"][0]["name"] == "Ask for dates and tracking"
     assert sop.supplier_sop("DO-2026-12-11-chase", "Three overdue.", "call")["options"][0]["name"] == "Call and log the dates"
+
+
+def test_lot_options_carry_a_dollar_cost():
+    """Each option of a lot to mark down says what it costs, from the lot's value at cost: a
+    mark-down at about half its cost loses half, selling locally at cost none, donating all.
+    SCO keeps the number as the option's costImpact (Packline.Workflow.Fill)."""
+    s = sop.lot_sop("markDown", dict(LOT, quantity=400, unitCost=2.5), asof="2026-12-11")
+    assert [o["cost"] for o in s["options"]] == [500.0, 0.0, 1000.0]
+    assert s["options"][0]["description"].endswith("Cost: $500.") and "half their cost" in s["options"][0]["description"]
+    assert "cost" not in sop.lot_sop("markDown", LOT, asof="2026-12-11")["options"][0]

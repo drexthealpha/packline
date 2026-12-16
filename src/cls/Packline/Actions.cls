@@ -98,7 +98,12 @@ ClassMethod Body(item As %DynamicObject) As %DynamicObject [ Language = python ]
 
 /// Closes one Packline issue in SCO with Sam's note. A "Do first" line not raised yet is
 /// raised first (the board can be newer than the hourly run).
-ClassMethod Done(uid As %String, note As %String = "") As %Status
+/// Sam's Done on an issue. When the issue's SOP waits for his choice (its IRIS Workflow task,
+/// Packline.Workflow.Waiting), the choice goes to SCO's own completeissueworkflow: option (an
+/// option number; "" takes the SOP's recommended one) and the note, which SCO records on the
+/// analysis (actionTaken) and the issue (resolution); the issue is then closed with who chose.
+/// Otherwise SCO's closeissue, with the note. Either way SCO keeps who did it (resolutionUser).
+ClassMethod Done(uid As %String, note As %String = "", option As %String = "") As %Status
 {
     if '##class(Packline.Humidity).IssueExists(uid) {
         if $extract(uid, 1, $length(..Line())) '= ..Line() quit $$$ERROR($$$GeneralError, "no Packline issue "_uid)
@@ -109,7 +114,17 @@ ClassMethod Done(uid As %String, note As %String = "") As %Status
     &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE uid = :uid)
     if $get(status) = "closed" quit $$$OK          // done already: SCO allows no second close
     if note = "" set note = "Done in Packline by "_$username
-    quit ##class(Packline.SCO).CloseIssue(uid, $extract(note, 1, 500))
+    set w = ##class(Packline.Workflow).Waiting(uid)
+    if $isobject(w) {
+        if option = "" set option = w.recommended
+        if '$listfind($listfromstring(w.actions), option) quit $$$ERROR($$$GeneralError, "option "_option_" is not one of "_w.actions_" for "_uid)
+        set said = "Option "_option_$select(w.names.%Get(option) '= "": ": "_w.names.%Get(option), 1: "")_", chosen by "_$username_". "_note
+        $$$QuitOnError(##class(Packline.SCO).CompleteWorkflow(uid, option, $extract(said, 1, 500)))
+        quit ##class(Packline.SCO).UpdateIssue(uid, {"status":"closed", "resolutionUser":($username)})
+    }
+    if option '= "" quit $$$ERROR($$$GeneralError, uid_" has no SOP waiting for a choice")
+    $$$QuitOnError(##class(Packline.SCO).CloseIssue(uid, $extract(note, 1, 500)))
+    quit ##class(Packline.SCO).UpdateIssue(uid, {"resolutionUser":($username)})
 }
 
 /// The damp-air card before its day: Sam marks the precautions taken (dock doors shut, soft

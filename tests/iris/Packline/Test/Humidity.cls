@@ -101,7 +101,7 @@ Method TestSetPointReachesTheWords()
 {
     do ..Clean()
     do ..Forecast("2030-01-07 10:00:00")
-    set ^Packline("SetPointC") = 12.5      // put back by Packline.Test.Case
+    set ^||PacklineSetting("SetPointC") = 12.5      // this process only (Packline.Test.Case)
     set r = ..Raise("2030-01-07T06:00")
     do $$$AssertEquals(..Open(.l), 1, "one spell, one issue")
     if $data(l(1)) {
@@ -147,14 +147,14 @@ Method TestDehumidifierLowersOnlyTheEstimate()
 {
     do ..Clean()
     do ..Forecast("2030-01-07 10:00:00")
-    kill ^Packline("Dehumidifier")      // the default: off (put back by Packline.Test.Case)
+    set ^||PacklineSetting("Dehumidifier") = 0      // the default: off, this process only
     do ..Raise("2030-01-07T06:00")
     do $$$AssertEquals(..Open(.l), 1, "one spell, one issue")
     quit:'$data(l(1))
     set uid = $list(l(1))
     &sql(SELECT severity INTO :sev FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(sev, 1, "100% estimated inside, no dehumidifier: high")
-    set ^Packline("Dehumidifier") = 1
+    set ^||PacklineSetting("Dehumidifier") = 1
     set r = ..Raise("2030-01-07T06:00")
     do $$$AssertEquals(r.updated, 1, "the setting rewords the open issue")
     &sql(SELECT severity, issueData INTO :sev, :data FROM SC_Data.Issue WHERE uid = :uid)
@@ -294,7 +294,7 @@ Method TestOutdoorWatchIssuePerSpell()
     set like = "HUMO-"_..#LOC_"-"
     do ..Clean()
     try {
-        kill ^Packline("OutdoorIssue")      // the default: off
+        set ^||PacklineSetting("OutdoorIssue") = 0      // the default: off, this process only
         do $$$AssertNotTrue(##class(Packline.Humidity).OutdoorIssue(), "watch issues are off by default")
         do ..Forecast("2030-01-07 10:00:00")
         set r = ..Raise("2030-01-07T06:00")
@@ -303,7 +303,7 @@ Method TestOutdoorWatchIssuePerSpell()
         &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid %STARTSWITH :like)
         do $$$AssertEquals(n, 0, "no HUMO- issue in SCO")
 
-        set ^Packline("OutdoorIssue") = 1
+        set ^||PacklineSetting("OutdoorIssue") = 1
         set r = ..Raise("2030-01-07T06:00")
         do $$$AssertEquals(r.outdoor.raised, 1, "setting on: one outdoor spell, one watch issue")
         set uid = like_"2030-01-07T1000"
@@ -316,7 +316,7 @@ Method TestOutdoorWatchIssuePerSpell()
         do $$$AssertEquals(r.outdoor.raised, 0, "an hour later: no second watch issue")
         do $$$AssertEquals(r.outdoor.updated, 1, "the watch issue moves with its spell")
 
-        set ^Packline("OutdoorIssue") = 0
+        set ^||PacklineSetting("OutdoorIssue") = 0
         set r = ..Raise("2030-01-07T07:00")
         do $$$AssertEquals(r.outdoor.closed, 1, "setting off: the watch issue is closed")
         &sql(SELECT status, resolutionNote INTO :st, :note FROM SC_Data.Issue WHERE uid = :uid)
@@ -326,7 +326,6 @@ Method TestOutdoorWatchIssuePerSpell()
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus(), "outdoor watch issue")
     }
-    kill ^Packline("OutdoorIssue")
     do ..Clean()
 }
 

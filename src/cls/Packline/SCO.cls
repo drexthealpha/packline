@@ -7,6 +7,8 @@
 /// (through the web gateway, ^Packline("SCOHost"), default "webgateway"), so SCO checks that
 /// user's rights. The pages sign in once (Packline.API.SignIn) and send no password, so
 /// their requests use the in-process way below, as the signed-in user.
+/// Packline's own sign-in (sam) has SQL rights only inside Packline's web applications, so its
+/// requests always use the in-process way.
 /// Background work (the hourly weather service, setup.sh) has no user to pass on and keeps
 /// no password, so it calls the classes behind those same routes in-process (*ApiImpl, with
 /// a %request/%response pair of its own); so does a request when the gateway cannot be
@@ -31,6 +33,11 @@ ClassMethod Rest(method As %String, path As %String, body As %DynamicAbstractObj
     set auth = ..Auth()
     quit:auth="" 0
     quit:$get(^Packline("SCORest"), 1)=0 0
+    // A user whose SQL rights come from Packline's web-only role (sam: Packline.Setup.Users)
+    // has none in SCO's own REST application, where SCO answers some routes with an error of
+    // its own rather than a 403 (runissueanalysis: "Error while getting Issue object"). Such a
+    // user goes the in-process way, with the rights Packline's web application gives.
+    quit:$listfind($listfromstring($roles), ##class(Packline.Setup).#APPROLE) 0
     try {
         set req = ##class(%Net.HttpRequest).%New()
         set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80)
@@ -250,6 +257,23 @@ ClassMethod CloseOnce(uid As %String, note As %String) As %Status [ Private ]
     quit $$$OK
 }
 
+/// POST /completeissueworkflow/:uid {"selectedOption", "comment"} through SCO: the choice on the
+/// IRIS Workflow task the issue's SOP waits on. SCO completes the task with that option (the SOP
+/// run resumes and ends), records it on the analysis (actionTaken, resolution workflowAction)
+/// and puts the comment on the issue (status "workflow action triggered"). SCO waits 5 seconds
+/// for the run to resume before it answers.
+ClassMethod CompleteWorkflow(uid As %String, option As %String, comment As %String) As %Status
+{
+    set body = {"selectedOption":(option), "comment":(comment)}
+    if ..Rest("POST", "scbi/v1/completeissueworkflow/"_$zconvert(uid, "O", "URL"), body, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    set res = ##class(SC.Core.API.KPI.IssueApiImpl).CompleteWorkflow(uid, body, .code)
+    if $get(code) >= 400 quit $$$ERROR($$$GeneralError, "SCO did not take the choice for "_uid_": "_..Reason($select($isobject(res): res, 1: code)))
+    quit $$$OK
+}
+
 /// PATCH /issues/:uid through SCO.
 ClassMethod UpdateIssue(uid As %String, body As %DynamicObject) As %Status
 {
@@ -282,24 +306,12 @@ ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Outpu
         if rs.%Next() set uid = rs.uid, kind = "shipment"
     }
     quit:uid="" $$$ERROR($$$GeneralError, "no open PO or undelivered shipment "_ref_" of "_supplierId)
-    set what = kind_" "_$extract(uid, 1, 8), when = date_"T00:00:00Z"
-    if kind = "PO" {
-        set body = {"committedDeliveryDate":(when)}, path = "scdata/v1/purchaseorders/"_$zconvert(uid, "O", "URL")
-    } else {
-        set body = {"updatedEta":(when)}, path = "scdata/v1/supplyshipments/"_$zconvert(uid, "O", "URL")
-    }
-    if ..Rest("PATCH", path, body, .code, .res) {
-        set sc = ..RestStatus(code, res)
-    } else {
-        do ..InProcess()
-        new %request, %response
-        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
-        if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).UpdatePurchaseOrder(uid, body) }
-        else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).UpdateSupplyShipment(uid, body) }
-        set sc = ..Status(res)
-    }
-    quit:$$$ISERR(sc) sc
+    set what = kind_" "_$extract(uid, 1, 8)
     set field = $select(kind = "PO": "committedDeliveryDate", 1: "updatedEta")
+    // The value before the call, kept for an Undo (Packline.Data.DateChange).
+    set old = ..Record(kind, uid).%Get(field)
+    set sc = ..WriteDate(kind, uid, field, date_"T00:00:00Z")
+    quit:$$$ISERR(sc) sc
     set value = $extract(..Record(kind, uid).%Get(field), 1, 10)
     set obj = $select(kind = "PO": "PurchaseOrder", 1: "SupplyShipment")
     // With the full id, ready to paste: the SQL and SCO's own API path that read the date back.
@@ -307,6 +319,45 @@ ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Outpu
                  "sql":("SELECT uid, "_field_" FROM SC_Data."_obj_" WHERE uid = '"_uid_"'"),
                  "api":("/api/SC/scdata/v1/"_$select(kind = "PO": "purchaseorders/", 1: "supplyshipments/")_uid)}
     if value '= date quit $$$ERROR($$$GeneralError, "SCO kept the date "_value_" for that order, not "_date)
+    set saved.changeId = ##class(Packline.Data.DateChange).Note(supplierId, obj, uid, field, old, value)
+    quit $$$OK
+}
+
+/// One date field of a purchase order (kind "PO") or supply shipment, through SCO's data API
+/// (PATCH /purchaseorders/:uid, /supplyshipments/:uid), else in-process. value "" clears it.
+ClassMethod WriteDate(kind As %String, uid As %String, field As %String, value As %String) As %Status
+{
+    set body = {}
+    if value = "" { do body.%Set(field, "", "null") } else { do body.%Set(field, value) }
+    set path = "scdata/v1/"_$select(kind = "PO": "purchaseorders/", 1: "supplyshipments/")_$zconvert(uid, "O", "URL")
+    if ..Rest("PATCH", path, body, .code, .res) quit ..RestStatus(code, res)
+    do ..InProcess()
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    if kind = "PO" { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).UpdatePurchaseOrder(uid, body) }
+    else { set res = ##class(SC.Core.API.Data.SupplyShipmentApiImpl).UpdateSupplyShipment(uid, body) }
+    quit ..Status(res)
+}
+
+/// Puts back the value a supplier call replaced (Packline.Data.DateChange row id), through
+/// the same SCO data API, and marks the row undone (who, when); the row stays as the audit.
+/// Only the latest change still in force for that record can be undone. done: {object, uid,
+/// field, value (as SCO now keeps it, "" for none), was (the date taken back)}.
+ClassMethod UndoDate(id As %String, Output done As %DynamicObject) As %Status
+{
+    set done = ""
+    set r = ##class(Packline.Data.DateChange).%OpenId(id, 4)
+    quit:'$isobject(r) $$$ERROR($$$GeneralError, "no date change "_id)
+    quit:r.undoneAt'="" $$$ERROR($$$GeneralError, "that date was already put back")
+    quit:##class(Packline.Data.DateChange).Latest(r.recordUid)'=id $$$ERROR($$$GeneralError, "a later date was given for that order; undo that one first")
+    set kind = $select(r.objectName = "PurchaseOrder": "PO", 1: "shipment")
+    set sc = ..WriteDate(kind, r.recordUid, r.field, r.oldValue)
+    quit:$$$ISERR(sc) sc
+    set now = ..Record(kind, r.recordUid).%Get(r.field)
+    if $extract(now, 1, 10) '= $extract(r.oldValue, 1, 10) quit $$$ERROR($$$GeneralError, "SCO kept "_$extract(now, 1, 10)_", not the earlier "_$extract(r.oldValue, 1, 10))
+    set r.undoneBy = $username, r.undoneAt = $zdatetime($ztimestamp, 3)
+    $$$QuitOnError(r.%Save())
+    set done = {"object":(r.objectName), "uid":(r.recordUid), "field":(r.field), "value":($extract(now, 1, 10)), "was":(r.newValue)}
     quit $$$OK
 }
 
@@ -331,6 +382,85 @@ ClassMethod Record(kind As %String, uid As %String) As %DynamicObject
     if $isobject($get(ex)) throw ex
     if '$isobject(res) { try { set res = ##class(%DynamicObject).%FromJSON(res) } catch { set res = {} } }
     quit res
+}
+
+/// "Order the rest" on the pick plan: a real purchase order in SCO, through SCO's data API
+/// (POST /purchaseorders with its one line), Open, placed today, due on the day the chosen
+/// supplier's lead time gives (Packline.Board.OrderChoiceJson), at the item's PO unit cost,
+/// marked dataSource "Packline" so it can be told apart and cancelled. saved: what SCO now
+/// keeps, read back (GET /purchaseorders/:uid): {uid, supplierId, supplier, productId,
+/// quantity, value, requestedDeliveryDate, orderStatus}.
+ClassMethod CreatePO(item As %String, qty As %Integer, Output saved As %DynamicObject) As %Status
+{
+    set saved = ""
+    set today = ##class(Packline.Today).Date()
+    set json = ##class(Packline.Board).OrderChoiceJson(item, today, qty)
+    quit:json="" $$$ERROR($$$GeneralError, "no supplier has delivered "_item_" yet")
+    set c = ##class(%DynamicObject).%FromJSON(json)
+    set uid = "PL-"_$zconvert($system.Util.CreateGUID(), "L")
+    set line = {"uid":(uid_"-10"), "lineNumber":"10", "purchaseOrderId":(uid), "productId":(item), "unitOfMeasure":"Each",
+                "status":"Active", "requestedDeliveryDate":(c.arrives_"T00:00:00Z"), "shipToLocationId":"LOC-WARE-001"}
+    do line.%Set("quantity", +qty, "number"), line.%Set("value", +c.value, "number")
+    set body = {"uid":(uid), "orderStatus":"Open", "supplierId":(c.supplierId), "orderPlacedDate":(today_"T00:00:00Z"),
+                "requestedDeliveryDate":(c.arrives_"T00:00:00Z"), "shipToLocationId":"LOC-WARE-001", "orderCurrency":"USD",
+                "dataSource":"Packline", "lineItems":[(line)]}
+    do body.%Set("orderValue", +c.value, "number")
+    if ..Rest("POST", "scdata/v1/purchaseorders", body, .code, .res) {
+        set sc = ..RestStatus(code, res)
+    } else {
+        do ..InProcess()
+        new %request, %response
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        // This release prints a milestone lookup while it creates a PO: sent to the null device,
+        // so it cannot end up in Packline's own answer.
+        set io = $io, null = ##class(%Device).GetNullDevice(), res = ""
+        open null use null
+        try { set res = ##class(SC.Core.API.Data.PurchaseOrderApiImpl).CreatePurchaseOrder(body) } catch ex { }
+        use io close null
+        if $isobject($get(ex)) throw ex
+        set sc = ..Status(res)
+    }
+    quit:$$$ISERR(sc) sc
+    // SCO keeps a PO's lines as rows of their own: read back, and added when the PO came without.
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId = :uid)
+    if '+$get(n) {
+        if ..Rest("POST", "scdata/v1/purchaseorderlines", line, .code, .res) { set sc = ..RestStatus(code, res) }
+        else {
+            new %request, %response
+            set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+            set sc = ..Status(##class(SC.Core.API.Data.PurchaseOrderLineApiImpl).CreatePurchaseOrderLine(line))
+        }
+        quit:$$$ISERR(sc) sc
+    }
+    set po = ..Record("PO", uid)
+    quit:po.uid'=uid $$$ERROR($$$GeneralError, "SCO did not keep the purchase order "_uid)
+    set saved = {"uid":(uid), "supplierId":(po.supplierId), "supplier":(c.supplier), "productId":(item),
+                 "quantity":(+qty), "value":(+po.orderValue), "requestedDeliveryDate":($extract(po.requestedDeliveryDate, 1, 10)),
+                 "orderStatus":(po.orderStatus), "leadDays":(c.leadDays), "onTimePct":(c.onTimePct),
+                 "api":("/api/SC/scdata/v1/purchaseorders/"_uid)}
+    quit $$$OK
+}
+
+/// Cancels a purchase order Packline placed (dataSource "Packline"): its line and the order are
+/// deleted through SCO's data API (DELETE /purchaseorderlines/:uid, /purchaseorders/:uid).
+/// Orders from anywhere else are refused.
+ClassMethod CancelPO(uid As %String) As %Status
+{
+    &sql(SELECT dataSource INTO :src FROM SC_Data.PurchaseOrder WHERE uid = :uid)
+    quit:SQLCODE $$$ERROR($$$GeneralError, "no purchase order "_uid)
+    quit:src'="Packline" $$$ERROR($$$GeneralError, "purchase order "_uid_" was not placed in Packline")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId = ?", uid), sc = $$$OK
+    while rs.%Next() && $$$ISOK(sc) {
+        if ..Rest("DELETE", "scdata/v1/purchaseorderlines/"_$zconvert(rs.uid, "O", "URL"), , .code, .res) { set sc = ..RestStatus(code, res) continue }
+        new %request, %response
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set sc = ..Status(##class(SC.Core.API.Data.PurchaseOrderLineApiImpl).DeletePurchaseOrderLine(rs.uid))
+    }
+    quit:$$$ISERR(sc) sc
+    if ..Rest("DELETE", "scdata/v1/purchaseorders/"_$zconvert(uid, "O", "URL"), , .code, .res) quit ..RestStatus(code, res)
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    quit ..Status(##class(SC.Core.API.Data.PurchaseOrderApiImpl).DeletePurchaseOrder(uid))
 }
 
 /// Opens a closed issue again (a "Done" pressed by mistake).

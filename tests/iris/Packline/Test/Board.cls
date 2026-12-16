@@ -17,7 +17,7 @@ Method TestBoardNumbers()
 /// GET /lots/next and /info use the same today. The setting is put back after (Case).
 Method TestBoardOnTheLiveDate()
 {
-    set ^Packline("AsOf") = "clock"
+    set ^||PacklineSetting("AsOf") = "clock"      // this process only: the live pages keep their today
     set today = $zdate(+$horolog, 3)
     do $$$AssertEquals(##class(Packline.Today).Date(), today, "today is the server's date")
     set b = ##class(Packline.Test.API).Call("GET", "/board", "", .code)
@@ -30,7 +30,8 @@ Method TestBoardOnTheLiveDate()
     do $$$AssertEquals(lot.asof, today, "the lot rule counts from the same today")
     set info = ##class(Packline.Test.API).Call("GET", "/info", "", .code)
     do $$$AssertEquals(info.today, today, "/info says it")
-    set ^Packline("AsOf") = "2026-12-11"
+    kill ^||PacklineSetting("AsOf")
+    do $$$AssertEquals($get(^Packline("AsOf"), "2026-12-11"), "2026-12-11", "the live setting never moved")
     do $$$AssertEquals(##class(Packline.Today).Date(), "2026-12-11", "the default: the snapshot")
 }
 
@@ -93,7 +94,7 @@ Method TestSameFigureOnEveryScreen()
 /// BasketNearDated; by default baskets follow the stores' rule and take none (below).
 Method TestBasketsBeforeMarkDownMatchSQL()
 {
-    set ^Packline("BasketNearDated") = 1     // put back by Packline.Test.Case
+    set ^||PacklineSetting("BasketNearDated") = 1     // this process only (Packline.Test.Case)
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
     set asof = $zdateh("2026-12-11", 3), win = ##class(Packline.Lots).Window()
     // Open store orders due within 7 days: units still to ship, per basket.

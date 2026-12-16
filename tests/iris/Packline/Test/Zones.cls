@@ -108,4 +108,71 @@ Method TestEstimateCheckedAgainstAReading()
     kill ^Packline("ZoneFeed", uid), ^Packline("Fit")
 }
 
+/// The README's own-dataset step, exactly as a reviewer runs it: as Packline's own sign-in
+/// (sam, Basic auth through the web gateway, as curl -u), three damp readings in one zone,
+/// then POST /humidity/check: 200 with "issuesRaised": 1, and SCO runs the damp-air SOP on the
+/// new issue, which then waits for Sam's choice. (A sam check once answered 502: SCO's own REST
+/// application refused sam's SOP start.) Three evening hours in the candy aisle, apart from the
+/// README's morning hours (left alone if it has readings there); the readings, their
+/// records, the issue and its SOP run are deleted again, and the warehouse's hours fed again.
+Method TestReadmeOwnDatasetStepAsSam()
+{
+    set loc = "LOC-WARE-001", zone = "CANDY", hours = $lb("2026121120", "2026121121", "2026121122")
+    &sql(SELECT COUNT(*) INTO :had FROM SC_Data.ZoneReading WHERE zoneId = 'CANDY' AND readingTime >= '2026-12-11 19:00:00' AND readingTime <= '2026-12-11 23:00:00')
+    if had do $$$LogMessage("the candy aisle has readings near those hours already: left as they are") quit
+    do ##class(Packline.Test.SignIn).Env(.user, .pw)
+    set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80)
+    set http.Username = user, http.Password = pw, http.ContentType = "application/json"
+    set body = [], issues = ""
+    for h = 20:1:22 { do body.%Push({"zone":(zone), "time":("2026-12-11T"_h_":00"), "humidity":72}) }
+    try {
+        do http.EntityBody.Write(body.%ToJSON())
+        do http.Post("/packline/zones/readings")
+        do $$$AssertEquals(http.HttpResponse.StatusCode, 201, "the readings, as sam")
+        do http.EntityBody.Clear()
+        set http.ContentType = ""
+        do http.Post("/packline/humidity/check")
+        set code = http.HttpResponse.StatusCode, text = http.HttpResponse.Data.Read(32000)
+        do $$$AssertEquals(code, 200, "POST /humidity/check as sam: "_text)
+        try { set out = {}.%FromJSON(text) } catch { set out = {} }
+        do $$$AssertEquals(out.issuesRaised, 1, "issuesRaised 1, as the README says")
+        // The new issue, on the zone's first damp hour, and SCO's run of the SOP on it.
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT i.ID AS id FROM SC_Data.Issue i JOIN SC_Data.InsideHumidity h ON h.uid = i.impactedObjectId WHERE h.zoneId = ? AND h.readingTime >= '2026-12-11 20:00:00' AND h.readingTime <= '2026-12-11 22:00:00'", zone)
+        while rs.%Next() { set issues = issues_$lb(rs.id) }
+        do $$$AssertEquals($listlength(issues), 1, "one SCO issue for the zone's spell")
+        set status = "", end = $zh + 90
+        if $listlength(issues) {
+            set id = $list(issues, 1)
+            for {
+                &sql(SELECT TOP 1 status INTO :status FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :id ORDER BY ID DESC)
+                quit:(status = "workflow")||(status = "completed")||(status = "failed")||($zh > end)
+                hang 2
+                do ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
+            }
+        }
+        do $$$AssertEquals(status, "workflow", "SCO ran the damp-air SOP on it, which waits for Sam's choice")
+        do ..EndSession(http, "/packline/me")
+    } catch ex {
+        do $$$AssertTrue(0, ex.DisplayString())
+    }
+    // Put back: the readings, the warehouse's hours fed again without them, the issue and its run.
+    for i = 1:1:$listlength(hours) {
+        set uid = zone_"-"_$list(hours, i)
+        &sql(DELETE FROM SC_Data.ZoneReading WHERE uid = :uid)
+        kill ^Packline("ZoneFeed", uid)
+    }
+    for i = 1:1:$listlength(issues) {
+        set id = $list(issues, i)
+        &sql(SELECT uid INTO :iuid FROM SC_Data.Issue WHERE ID = :id)
+        // Closing it through SCO cancels the SOP's waiting task, so the run ends; then it goes.
+        do:'SQLCODE ##class(Packline.SCO).CloseIssue(iuid, "unit test")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, workflowId FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", id)
+        while rs.%Next() { do:rs.workflowId'="" ##class(EnsLib.Workflow.TaskResponse).%DeleteId(rs.workflowId) do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.ID) }
+        do ##class(SC.Data.Issue).%DeleteId(id)
+    }
+    do ##class(Packline.Humidity).Feed(loc)
+    kill ^Packline("Fit")
+    do ##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0)
+}
+
 }

@@ -20,6 +20,15 @@ ClassMethod LogFetchError(text As %String)
     do ##class(Ens.Util.Log).LogError("Packline.Humidity", "Check", text)
 }
 
+/// A fault after the forecast came in (SCO's issues), logged as a warning of the same service:
+/// not a failed weather check.
+ClassMethod LogIssueWarning(text As %String)
+{
+    new %Ensemble
+    set %Ensemble("ConfigName") = ..#SERVICE
+    do ##class(Ens.Util.Log).LogWarning("Packline.Humidity", "Check", text)
+}
+
 /// The last `days` days (UTC, as the event log keeps its times), as JSON.
 ClassMethod Json(days As %Integer = 7) As %String [ Language = python ]
 {

@@ -47,11 +47,11 @@ Method TestShipRuleSetting()
 {
     set was = $get(^Packline("Day21Ships"))
     try {
-        kill ^Packline("Day21Ships")
+        set ^||PacklineSetting("Day21Ships") = 0     // this process only: the live rule stays
         do $$$AssertEquals(##class(Packline.Lots).Window(), 21)
         do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11").lot.expirationDate, "2027-01-04")
         do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "TooLate")
-        set ^Packline("Day21Ships") = 1
+        set ^||PacklineSetting("Day21Ships") = 1
         do $$$AssertEquals(##class(Packline.Lots).Window(), 20)
         do $$$AssertEquals(##class(Packline.Lots).Next("PART004", "2026-12-11").lot.expirationDate, "2027-01-01")
         do $$$AssertEquals(##class(Packline.Cube.Util).ExpiryBand("2027-01-01", 5), "PackFirst")
@@ -61,7 +61,8 @@ Method TestShipRuleSetting()
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus())
     }
-    if was = "" { kill ^Packline("Day21Ships") } else { set ^Packline("Day21Ships") = was }
+    kill ^||PacklineSetting("Day21Ships")
+    do $$$AssertEquals($get(^Packline("Day21Ships")), was, "the live rule never moved")
 }
 
 /// A lot's lastShipDate (what the Lots page prints as "ships until") is the last day Next

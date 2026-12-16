@@ -51,7 +51,7 @@ Parameter OUTDOORKPI = "OutdoorHumidityHigh";
 
 ClassMethod OutdoorIssue() As %Boolean
 {
-    quit ''$get(^Packline("OutdoorIssue"), 0)
+    quit ''##class(Packline.Today).Setting("OutdoorIssue", 0)
 }
 
 /// Sam's setting "The chocolate room has a dehumidifier or air conditioning", default 0 (the
@@ -59,18 +59,18 @@ ClassMethod OutdoorIssue() As %Boolean
 /// asks for a meter reading first (packline.issues.damp_severity); measured spells keep theirs.
 ClassMethod Dehumidifier() As %Boolean
 {
-    quit ''$get(^Packline("Dehumidifier"), 0)
+    quit ''##class(Packline.Today).Setting("Dehumidifier", 0)
 }
 
 ClassMethod Threshold() As %Integer
 {
-    quit +$get(^Packline("HumidityThreshold"), 65)
+    quit +##class(Packline.Today).Setting("HumidityThreshold", 65)
 }
 
 /// The chocolate room set point the damp-air rule warms the forecast air to (C).
 ClassMethod InsideC() As %Numeric
 {
-    quit +$get(^Packline("SetPointC"), $get(^Packline("SetPointEnv"), 12))
+    quit +##class(Packline.Today).Setting("SetPointC", $get(^Packline("SetPointEnv"), 12))
 }
 
 /// The forecast in use: "recorded" (the forecast recorded 10 Dec, replayed) or "live".
@@ -162,24 +162,31 @@ ClassMethod TempC(loc As %String = "") As %Numeric [ Language = python ]
 }
 
 /// Fetch, store, raise. raised returns the number of new issues; changes also counts the
-/// issues updated and closed ({"raised", "updated", "closed"}).
-ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject) As %Status
+/// issues updated and closed ({"raised", "updated", "closed"}). stage says where an error
+/// came from: "fetch" (the forecast could not be fetched or stored: a failed weather check),
+/// "issues" (the forecast is in; raising, wording or starting the SOP of SCO's issues failed)
+/// or "cube" (the humidity cube's rebuild); "" when all went well.
+ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject, Output stage As %String) As %Status
 {
-    set raised = 0, sc = $$$OK, changes = {"raised":0, "updated":0, "closed":0}
+    set raised = 0, sc = $$$OK, changes = {"raised":0, "updated":0, "closed":0}, stage = ""
     try {
         // Every warehouse in SCO's location data: its forecast into SCO (where the data has its
         // coordinates), then its damp-air issues from the hours SCO holds.
         set it = ##class(%DynamicArray).%FromJSON(..Warehouses()).%GetIterator()
         while it.%GetNext(, .w) {
+            set stage = "fetch"
             do ..Fits(w.id, 1)
             do:w.lat'="" ..Ingest(w.id, w.lat, w.lon)
+            set stage = "issues"
             do ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id)))
         }
         set raised = changes.raised
         // A few hundred rows: rebuilding is quicker to reason about than syncing.
+        set stage = "cube"
         if ##class(%DeepSee.Utils).%CubeExists("PacklineHumidity") {
             $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
         }
+        set stage = ""
     } catch ex {
         set sc = ex.AsStatus()
     }

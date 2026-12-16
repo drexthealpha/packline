@@ -152,19 +152,32 @@ Method TestDampIssueGetsItsSop()
     do ..DeleteIssue(uid)
     do $$$AssertStatusOK(##class(Packline.Humidity).NewIssue(uid, "Damp air Mon 7 Jan 2030, 12:00-16:00: unit test", 2, "Location", "LOC-WARE-001", "PacklineUnitTest", "Warehouse floor", "test", "{""start"":""2030-01-07T12:00"",""end"":""2030-01-07T15:00"",""peak"":82}", "API"))
     do $$$AssertStatusOK(##class(Packline.Workflow).Start(uid))
-    // SCO's own jobs pick the analysis up and later mark it completed on their schedule:
-    // measured from 30 s to about 4 minutes, so this waits up to 6.
+    // SCO's own jobs pick the analysis up; the run then sends Sam's task and waits, and SCO's
+    // task CheckIssueAnalysisStatus links it (run here too, as SCO runs it each minute).
     for i = 1:1:180 {
         set a = ##class(Packline.Workflow).Latest(uid)
-        quit:$isobject(a)&&$listfind($lb("completed", "failed", "terminated"), a.status)
+        quit:$isobject(a)&&$listfind($lb("workflow", "completed", "failed", "terminated"), a.status)
         hang 2
+        do ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
     }
-    do $$$AssertEquals($select($isobject(a): a.status, 1: ""), "completed", "SCO ran the SOP for "_uid)
+    do $$$AssertEquals($select($isobject(a): a.status, 1: ""), "workflow", "SCO ran the SOP for "_uid_", which waits for Sam's choice")
     if $isobject(a) {
         do $$$AssertEquals(a.process, "Packline.DampAirSOP")
         do $$$AssertEquals(a.options.%Size(), 3, "three options kept on the issue")
         do $$$AssertTrue(a.rootCause [ "82%", "a root cause from the spell")
+        do $$$AssertTrue(a.waiting, "linked to its workflow task")
     }
+    // Sam's choice, as the Issues page sends it: SCO's completeissueworkflow completes the
+    // task, records the option, and the issue closes with who chose.
+    set w = ##class(Packline.Workflow).Waiting(uid)
+    do $$$AssertEquals($select($isobject(w): w.actions, 1: ""), "1,2,3", "the task offers the three options")
+    do $$$AssertStatusOK(##class(Packline.Actions).Done(uid, "unit test", "2"))
+    set a = ##class(Packline.Workflow).Latest(uid)
+    do $$$AssertEquals($select($isobject(a): a.status_" "_a.chosen, 1: ""), "completed 2", "SCO recorded option 2 and the run ended")
+    &sql(SELECT status, resolutionUser, resolutionNote INTO :st, :who, :note FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals($get(st)_" "_$get(who), "closed "_$username, "closed, with who chose")
+    do $$$AssertTrue($get(note) [ "Option 2: Warm the air", $get(note))
+    if $isobject(w) do ##class(EnsLib.Workflow.TaskResponse).%DeleteId(w.taskId)
     do ..DeleteIssue(uid)
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(n, 0, "the test's issue is gone again")

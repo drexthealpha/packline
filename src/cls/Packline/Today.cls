@@ -10,7 +10,7 @@ Parameter SNAPSHOT = "2026-12-11";
 /// Today as YYYY-MM-DD.
 ClassMethod Date() As %String
 {
-    set v = $get(^Packline("AsOf"), ..#SNAPSHOT)
+    set v = ..Setting("AsOf", ..#SNAPSHOT)
     quit:v="clock" $zdate(+$horolog, 3)
     quit $select(v = "": ..#SNAPSHOT, 1: v)
 }
@@ -18,7 +18,16 @@ ClassMethod Date() As %String
 /// 1 when today follows the server's clock (^Packline("AsOf") = "clock").
 ClassMethod Clock() As %Boolean
 {
-    quit $get(^Packline("AsOf")) = "clock"
+    quit ..Setting("AsOf") = "clock"
+}
+
+/// One of Packline's settings (^Packline(name), else default). A test sets its own value in
+/// the process-private ^||PacklineSetting(name), which only its own process reads: the live
+/// pages keep the reviewer's settings while the tests run (Packline.Test.Case).
+ClassMethod Setting(name As %String, default As %String = "") As %String
+{
+    quit:$data(^||PacklineSetting(name), v) v
+    quit $get(^Packline(name), default)
 }
 
 }
