@@ -104,6 +104,35 @@ function issueTitle(desc: string): string {
   return t
 }
 
+/** The Plan's task cards in plain words (monday.tsx's card labels). */
+const CARD_WORDS: Record<string, string> = {
+  suppliers: "supplier calls", expiring: "mark-down", late: "late orders", pull: "expired stock", damp: "damp air",
+  short: "short items", chase: "overdue shipments", call: "supplier call",
+}
+
+/** How the open rows map to the Plan's tasks, in one line: "The Plan's 5 tasks, with supplier
+ * calls as 4 rows. A week's lots are one row." Rows no Plan task stands for are
+ * counted apart. The Plan's count is its open tasks (the menu's badge), so the two agree. */
+function planLine(rows: Row[], b: Board | undefined): string | null {
+  if (!b || !rows.length) return null
+  const owner = new Map<string, number>()
+  b.cards.forEach((c, n) => c.members.forEach((m) => (b.actionItems[m]?.uids ?? []).forEach((u) => owner.set(u, n))))
+  const per = new Map<number, number>()
+  let other = 0
+  for (const r of rows) {
+    const n = [r.uid, ...(r.lots ?? []).map((i) => i.uid)].map((u) => owner.get(u)).find((x) => x != null)
+    if (n == null) other++
+    else per.set(n, (per.get(n) ?? 0) + 1)
+  }
+  if (!per.size) return null
+  const split = [...per].filter(([, k]) => k > 1).map(([n, k]) => `${CARD_WORDS[b.cards[n].kind] ?? b.cards[n].kind} as ${k} rows`)
+  return [
+    `The Plan's ${count(per.size, "task")}${split.length ? `, with ${split.join(" and ")}` : ""}.`,
+    rows.some((r) => r.lots) ? "A week's lots are one row." : "",
+    other ? `${count(other, "row")} not on the Plan.` : "",
+  ].filter(Boolean).join(" ")
+}
+
 /** Close or open one issue in SCO, from this page. */
 function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false)
@@ -350,11 +379,6 @@ export default function IssuesPage() {
   const [later, setLater] = React.useState(false)
   // Opens on the open issues, most urgent first; every issue, closed ones too, is one press away.
   const [kind, setKind] = React.useState("open")
-  // The headline counts what needs Sam today; SCO's one issue per expiring lot is counted
-  // apart (grouped by expiry week in the table).
-  const isLot = (i: Issue) => i.kind === "kpi" || i.kind === "packFirst"
-  const open_ = all.filter((i) => i.status !== "closed")
-  const todayN = open_.filter((i) => !isLot(i)).length
   const names = React.useMemo<Names>(
     () => ({
       supplier: Object.fromEntries((board.data?.suppliers ?? []).map((x) => [x.supplierId, x.name])),
@@ -365,6 +389,11 @@ export default function IssuesPage() {
   const folded = rows.filter((r) => r.week && r.week !== "1-7")
   const shown = later ? rows : rows.filter((r) => !folded.includes(r))
   const foldedIssues = folded.reduce((t, r) => t + (r.lots?.length ?? 1), 0)
+  // One count everywhere on this page: the headline, the filter's "Open (n)" and the table's
+  // rows are the same open rows (a week's lots are one row). How they map to the Plan's tasks
+  // is said under it (planLine), so the Plan's count and this one can be told apart.
+  const openRows = shown.filter((r) => r.status !== "closed")
+  const plan = planLine(openRows, board.data)
   const reload = res.reload
   const reloadBoard = board.reload
   const changed = React.useCallback(() => {
@@ -385,14 +414,14 @@ export default function IssuesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2" data-today>
-              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{todayN}</span> {todayN === 1 ? "issue needs" : "issues need"} you today
+              <ListFilter className="size-5" aria-hidden /> <span data-user-content data-open-count>{openRows.length}</span> open {openRows.length === 1 ? "row" : "rows"}
+              {later ? "" : " for today"}
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-x-2">
-              {/* SCO's one issue per expiring lot is grouped by expiry week below, not counted here. */}
-              <span data-lot-why>Expiring lots are grouped by week below.</span>
+              {plan && <span data-plan-line>{plan}</span>}
               {kind === "open" ? (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("all")} data-show-all>
-                  Show all {res.data.count}, closed too
+                  Show all, closed too
                 </Button>
               ) : (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("open")} data-show-open>

@@ -127,7 +127,11 @@ Method TestMarkDownLineClosesKpiIssues()
     while it.%GetNext(, .a) { if a.kind = "expiring" set line = a quit }
     do $$$AssertTrue($isobject(line), "today has the expiring line")
     quit:'$isobject(line)
-    do $$$AssertEquals(line.uids.%Size(), b.expiring.markdown.%Size(), "one SCO issue per lot in the mark-down order")
+    // The card names this week's lots (1 to 7 days left): Done closes their issues, no more.
+    set week = 0, m = b.expiring.markdown.%GetIterator()
+    while m.%GetNext(, .l) { set:l.week="1-7" week = week + 1 }
+    do $$$AssertTrue(week > 0, "this week has lots to mark down")
+    do $$$AssertEquals(line.uids.%Size(), week, "one SCO issue per lot the card names (this week's)")
     set u = line.uids.%GetIterator()
     while u.%GetNext(, .uid) {
         &sql(SELECT triggerType, triggerObjectId INTO :type, :kpi FROM SC_Data.Issue WHERE uid = :uid)

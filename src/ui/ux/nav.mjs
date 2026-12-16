@@ -123,6 +123,22 @@ try {
     await page.getByText(/^Damp air Tue/).first().waitFor({ timeout: 5000 }).catch(() => {})
     const rowsNow = () => page.locator("table tbody tr").count()
     const before = await rowsNow()
+    // Panel 53: the headline said 7 while the filter said "Open (8)" and 8 rows showed. One
+    // count now: the headline, the filter and the rows agree, and the line under the headline
+    // ties them to the Plan's open tasks (the menu's Plan badge).
+    const head = Number((await page.locator("[data-open-count]").textContent()) ?? -1)
+    const filter = Number(((await page.getByRole("combobox", { name: "Show issues of one kind" }).textContent()) ?? "").match(/Open \((\d+)\)/)?.[1] ?? -2)
+    const planLine = ((await page.locator("[data-plan-line]").textContent().catch(() => "")) ?? "").trim()
+    const planTasks = Number(planLine.match(/^The Plan's (\d+) tasks?/)?.[1] ?? -3)
+    const badge = Number((await page.locator('a[href="#/"] + [data-sidebar="menu-badge"], [data-sidebar="menu-badge"]').first().textContent().catch(() => "")) || -4)
+    const split = [...planLine.matchAll(/ as (\d+) rows/g)].reduce((t, m) => t + Number(m[1]) - 1, 0)
+    const lotRows = await page.locator("table tbody tr", { hasText: /lots? to mark down/ }).count()
+    if (head === filter && head === Math.min(before, 10) && planTasks === badge && planTasks + split === head)
+      console.log(`PASS  Issues counts agree: headline ${head}, filter Open (${filter}), ${before} rows; "${planLine}" (Plan badge ${badge}, ${lotRows} lot row)`)
+    else {
+      failed++
+      console.log(`FAIL  Issues counts: headline ${head}, filter Open (${filter}), ${before} rows, Plan badge ${badge}, line "${planLine}"`)
+    }
     const label = (await page.locator("[data-later-weeks]").textContent()) ?? ""
     await page.locator("[data-later-weeks]").click()
     await page.waitForTimeout(300)

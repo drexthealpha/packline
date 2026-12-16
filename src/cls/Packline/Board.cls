@@ -81,8 +81,9 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     if sco:
         status = json.loads(iris.cls("Packline.Actions").Statuses()._ToJSON())
         # The expiring line ("mark them down") stands for SCO's own mark-down issues: the ones
-        # its StockExpiringRate KPI raised for the lots the line counts.
-        lots = {l["lotId"] for l in b["expiring"]["markdown"]}
+        # its StockExpiringRate KPI raised for the lots the card names, this week's (1 to 7
+        # days left). Done closes those; the later weeks' lots stay open on Issues.
+        lots = {l["lotId"] for l in b["expiring"]["markdown"] if l.get("week") == "1-7"}
         # One per lot: its open issue, else its first (a second one SCO raised is closed by
         # Packline.LotIssues.Dedupe).
         one = {}
