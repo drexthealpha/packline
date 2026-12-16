@@ -16,7 +16,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, offline, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones, type ZoneFeed } from "@/lib/api"
+import { api, offline, refreshAll, saveSettings, useApi, useAsOf, useBoard, type Humidity, type Issue, type ProductionErrors, type Zones, type ZoneFeed } from "@/lib/api"
 import { TERMS, count, day, hour, hourAfter, logged, span } from "@/lib/format"
 
 const config = {
@@ -74,6 +74,7 @@ export default function WeatherPage() {
   const errs = useApi<ProductionErrors>(offline ? null : "production/errors")
   const [checking, setChecking] = React.useState(false)
   const [readingOpen, setReadingOpen] = React.useState(false)
+  const [switching, setSwitching] = React.useState(false)
   const wc = errs.data?.weatherCheck
   const preview = useAsOf()
   const h = hum.data
@@ -108,6 +109,23 @@ export default function WeatherPage() {
       errs.reload()
     } finally {
       setChecking(false)
+    }
+  }
+
+  // One switch between the recorded 10 Dec forecast (the default: the walkthrough's figures
+  // come from it) and today's live one; the same setting as in Settings.
+  const live = h?.source === "nws"
+  const switchForecast = async (to: "live" | "recorded") => {
+    setSwitching(true)
+    try {
+      const out = await saveSettings({ forecast: to })
+      if (out.weather?.error) toast.error("The forecast did not change", { description: out.weather.error })
+      else toast.success(to === "live" ? "Now using today's live forecast" : "Back to the recorded forecast of 10 Dec", { description: "The pages and the SCO issues follow it." })
+      refreshAll()
+    } catch (e) {
+      toast.error("The forecast did not change", { description: (e as Error).message })
+    } finally {
+      setSwitching(false)
     }
   }
 
@@ -147,6 +165,18 @@ export default function WeatherPage() {
             )}
           </span>
         </p>
+      )}
+      {!offline && !preview && h && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-forecast-switch={live ? "live" : "recorded"}>
+          <p className="text-muted-foreground max-w-[75ch]" data-user-content>
+            {live
+              ? "Today's live forecast from the National Weather Service."
+              : `Recorded forecast of ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, kept so the guide's figures hold.`}
+          </p>
+          <Button variant="outline" className="min-h-12" onClick={() => void switchForecast(live ? "recorded" : "live")} disabled={switching}>
+            {switching ? <Spinner /> : <CloudDownload aria-hidden />} {live ? "Use the recorded forecast" : "Use today's live forecast"}
+          </Button>
+        </div>
       )}
       {hum.error && <ErrorState error={hum.error} onRetry={hum.reload} title="Could not load the forecast" />}
       {!offline && !h && !hum.error && <Loading what="the forecast" tiles={3} cards={1} />}
@@ -209,6 +239,11 @@ export default function WeatherPage() {
                   </p>
                 ))}
                 {(h?.outdoor ?? board.data?.humidity?.outdoor) && <p>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</p>}
+                {h && h.readings.length > 0 && (
+                  <p data-pipeline>
+                    Into SCO: the forecast&apos;s {h.readings.length} hours come in through SCO&apos;s Data Integration pipeline Weather; readings from inside, through its pipeline Readings.
+                  </p>
+                )}
               </div>
             </details>
           )}
@@ -306,6 +341,23 @@ export default function WeatherPage() {
                   {zones.data.from && zones.data.to ? `${span(zones.data.from, hourAfter(zones.data.to))}. ` : ""}
                   {zones.data.text}
                 </p>
+              </details>
+            )}
+            {zones.data?.files?.folder && (
+              // Readings from sensors come in as files: SCO's Data Integration pipeline Readings (file source).
+              <details className="text-muted-foreground" data-readings-files>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Sensor files</summary>
+                <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
+                  <p>
+                    A sensor or logger saves a file of readings (columns zone, time, humidity) in the readings folder. SCO&apos;s Data Integration pipeline Readings loads it within seconds, and each reading counts for its hour instead of the estimate.
+                  </p>
+                  <p>Folder, for IT: {zones.data.files.folder} in the SCO container.</p>
+                  {zones.data.files.last && (
+                    <p data-readings-last className={zones.data.files.last.error ? "text-destructive" : undefined}>
+                      Last file: {zones.data.files.last.file}, {zones.data.files.last.error ? `not loaded: ${zones.data.files.last.error}` : count(zones.data.files.last.saved, "reading")} ({zones.data.files.last.at.slice(11, 16)}).
+                    </p>
+                  )}
+                </div>
               </details>
             )}
             {!preview && h && (
@@ -415,9 +467,6 @@ export default function WeatherPage() {
                           {/* Which forecast, in plain words: the recorded one is moved onto the contest's
                               week, as the contest data ends Fri 11 Dec; the technical line is on For IT. */}
                           <p className="text-muted-foreground mt-1" data-forecast-what>
-                            {h.source === "mock"
-                              ? `Recorded forecast for the warehouse, issued ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"} and moved onto the contest week. Live, in Settings, uses today's.`
-                              : "Live forecast."}{" "}
                             Now: {hour(h.now)}.
                           </p>
                         </>

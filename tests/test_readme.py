@@ -240,7 +240,7 @@ def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
             f"({tiles['PctExpiring']:.1f}% of stock), too late for stores; of those, {tiles['MarkDownWeek']:,.0f} "
             "expire within 7 days: mark them down this week")
     assert want in words
-    assert card["details"][0] == (f"Expired: {expired:,} units, to pull. Expire within 21 days: {tiles['UnitsLate']:,.0f} units "
+    assert card["figures"][0] == (f"Expired: {expired:,} units, to pull. Expire within 21 days: {tiles['UnitsLate']:,.0f} units "
                                   f"({tiles['PctExpiring']:.1f}% of stock), too late for stores. Of those, "
                                   f"{tiles['MarkDownWeek']:,.0f} expire within 7 days: mark them down this week.")
     assert card["headline"] == f"{tiles['MarkDownWeek']:,.0f} units to mark down this week."

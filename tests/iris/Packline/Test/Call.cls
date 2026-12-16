@@ -61,7 +61,7 @@ Method TestOneDateKeepsTheCallOpen()
     set line = ..Line()
     &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
     set step = {}.%FromJSON(raw).nextStep
-    do $$$AssertTrue(step [ "1 of 14 answered", step)
+    do $$$AssertTrue(step [ "1 of 14 open orders answered", step)
 }
 
 /// One call answers the rest: a new date for one shipment (named by its PO, as its label
@@ -79,7 +79,7 @@ Method TestOneCallAnswersSeveral()
     do $$$AssertTrue(r.note [ "On time as planned: 12 orders", r.note)
     set line = ..Line()
     &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
-    do $$$AssertEquals({}.%FromJSON(raw).nextStep, "14 of 14 answered: nothing left to confirm.")
+    do $$$AssertEquals({}.%FromJSON(raw).nextStep, "14 of 14 open orders answered: nothing left to confirm.")
     do $$$AssertEquals(r.savedInSco.object, "SupplyShipment", "the shipment's new arrival is in SCO")
     do $$$AssertEquals(..CallsLeft(), before - 1, "one call fewer on the plan")
 }
@@ -100,7 +100,7 @@ Method TestSecondCallRestOnTimeLeavesCurrentText()
     set line = ..Line()
     &sql(SELECT issueData INTO :raw FROM SC_Data.Issue WHERE uid = :line)
     set step = {}.%FromJSON(raw).nextStep
-    do $$$AssertEquals(step, "14 of 14 answered: nothing left to confirm.", "SCO's issue record")
+    do $$$AssertEquals(step, "14 of 14 open orders answered: nothing left to confirm.", "SCO's issue record")
     // The Issues page reads the same.
     set list = ##class(Packline.Test.API).Call("GET", "/issues", "", .code)
     set it = list.issues.%GetIterator(), row = ""
@@ -108,7 +108,7 @@ Method TestSecondCallRestOnTimeLeavesCurrentText()
     do $$$AssertTrue($isobject(row), "the line is on the Issues page")
     do $$$AssertEquals(row.status, "closed")
     do $$$AssertTrue(row.nextStep '[ "Still to confirm", row.nextStep)
-    do $$$AssertTrue(row.nextStep [ "14 of 14 answered", row.nextStep)
+    do $$$AssertTrue(row.nextStep [ "14 of 14 open orders answered", row.nextStep)
 }
 
 /// A bad answer is a 400 and nothing is logged or answered.

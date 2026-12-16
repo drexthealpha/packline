@@ -183,8 +183,10 @@ Method TestMarkDownSummaryMatchesSQL()
     do $$$AssertTrue((card.rule [ "Why so many: 95% of the stock in the contest data expires by ") && (card.rule [ ("the "_win_"-day rule catches "_$fnumber(100 * units / all, "", 1)_"% of it today.")), "the cause under the number: "_card.rule)
     // The expiry figures, each once, from the same SQL counts: expiring within the rule, its
     // share of stock, and of those, this week's mark-down.
-    do $$$AssertTrue(card.details.%Get(0) [ ("Expire within "_win_" days: "_$fnumber(units, ",", 0)_" units ("_$fnumber(100 * units / all, "", 1)_"% of stock), too late for stores. Of those, "_$fnumber(wunits, ",", 0)_" expire within 7 days: mark them down this week."), card.details.%Get(0))
-    do $$$AssertEquals(card.details.%Get(1), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
+    do $$$AssertTrue(card.figures.%Get(0) [ ("Expire within "_win_" days: "_$fnumber(units, ",", 0)_" units ("_$fnumber(100 * units / all, "", 1)_"% of stock), too late for stores. Of those, "_$fnumber(wunits, ",", 0)_" expire within 7 days: mark them down this week."), card.figures.%Get(0))
+    // Details: this week's job first (four lines at most); the full count is figures.
+    do $$$AssertTrue(card.details.%Size() <= 4, "short details")
+    do $$$AssertEquals(card.details.%Get(0), "This week: "_wlots_" lots, "_$fnumber(wunits, ",", 0)_" units with 7 days or fewer left, $"_$fnumber(wv(0), ",", 0)_" at cost.")
     set it = b.actionItems.%GetIterator()
     while it.%GetNext(, .a) { do:a.kind="expiring" $$$AssertEquals(a.severity, $select(100 * units / all >= 25: 1, 1: 2), "severity") }
 }

@@ -376,7 +376,9 @@ export type EstimateCheck = { hours: number; read: number; estimate: number; lar
 /** Packline's generated sample readings (samples.py): shown apart, they count for nothing. */
 export type SampleZone = { zoneId: string; name: string; hours: number; low: number; high: number; average: number; tempC: number | null }
 export type SampleReadings = { rows: number; from: string; to: string; zones: SampleZone[]; label: string; check: { hours: number; read: number; estimate: number; readPeak: number; estimatePeak: number; text: string } | null }
-export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed; check?: EstimateCheck | null; sample?: SampleReadings | null }
+export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed; check?: EstimateCheck | null; sample?: SampleReadings | null
+  /** The file source of SCO's Data Integration pipeline Readings: the folder it polls and its last file. */
+  files?: { folder: string; last: { file: string; at: string; saved: number; error: string } | null } }
 
 export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; said: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
 /** What the error counts mean for the damp-air warning, in Sam's words (errstats.weather_check). */

@@ -110,7 +110,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setRest(false)
       reload()
       onLogged()
-      const progress = r.asked ? `${r.answered} of ${count(r.asked, "order")} answered.` : ""
+      const progress = r.asked ? `${r.answered} of ${r.asked} open ${r.asked === 1 ? "order" : "orders"} answered.` : ""
       // New dates written into SCO can be put back: each change stays on record, marked undone.
       const dates = r.savedInSco?.changeIds ?? []
       const undoDates = dates.length
@@ -196,7 +196,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
             // the rest folded, so the answers and Log the call come before a long list.
             <fieldset className="grid gap-3" data-new-date>
               <legend className="mb-2 font-medium">
-                Answers, saved in SCO: {asks.length - open_.length} of {asks.length}.
+                Answered: {asks.length - open_.length} of {asks.length} open orders.
               </legend>
               <ul className="grid gap-3" data-user-content>
                 {asks.slice(0, FIRST).map(askRow)}
@@ -215,7 +215,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
                 </details>
               )}
               <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
-                {rest ? <CircleCheck aria-hidden /> : null} Rest on time as planned
+                {rest ? <CircleCheck aria-hidden /> : null} All others on time
               </Button>
               {/* An answer is kept only with the call: said as soon as one is chosen. */}
               {(rest || given.length > 0) && (

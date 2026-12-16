@@ -248,15 +248,27 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} of it today.")
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
-    assert card["details"][0] == (f"Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units ({plain.pct(m['pctUnits'])} of stock), "
-                                  "too late for stores. Of those, 21,721 expire within 7 days: mark them down this week.")
+    # Details: what Sam needs to act, four lines (the panel of 16 Dec found 14 too many): this
+    # week's job, the other options, the sign-off, where the lots are.
+    assert card["details"] == [
+        "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
+        "Other options: a short-dated buyer (outlet, discount grocer) for the 42,848 units with 8 days or more left; "
+        "donate the 8,392 with 3 days or fewer left if they will not sell.",
+        "That is over SCO's warning level of 25% of stock: a manager should sign off.",
+        "Each lot is its own SCO issue, on Issues, soonest expiry first."]
+    # The full count stays in the API (figures): expired, expiring within the 21-day rule, and of
+    # those, this week's mark-down; the rule, the value, the options, the later weeks.
+    f = card["figures"]
+    assert f[0] == (f"Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units ({plain.pct(m['pctUnits'])} of stock), "
+                    "too late for stores. Of those, 21,721 expire within 7 days: mark them down this week.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
-    assert card["details"][1] == "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost."
-    assert card["details"][2].startswith("Rule used: ")
-    assert card["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
-    assert any(d.startswith("Biggest lots: ") for d in card["details"])
-    assert any("warning level of 25% of stock" in d for d in card["details"])
+    assert f[1].startswith("Rule used: ")
+    assert f[2] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
+    assert any(d.startswith("Biggest lots: ") for d in f)
+    # Under "More about this", the rule's first sentence (already in the brief) is not said twice.
+    assert card["brief"][1] == "64,569 units can't reach stores in time."
+    assert card["more"][0].startswith("Why so many: ")
 
 
 def test_supplier_detail_agrees_with_the_scorecard(data):
@@ -628,8 +640,8 @@ def test_markdown_card_lists_the_options_with_their_units(data):
     units from the data: mark down this week's, a short-dated buyer for the rest, donate the
     last days', write off the expired."""
     card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
-    i = card["details"].index("Options for these lots:")
-    assert card["details"][i + 1:i + 5] == [
+    i = card["figures"].index("Options for these lots:")
+    assert card["figures"][i + 1:i + 5] == [
         "- Mark down: 21,721 units with 7 days or fewer left, sold locally this week",
         "- Short-dated buyer (outlet, discount grocer): 42,848 units with 8 days or more left",
         "- Donate: the 8,392 of them with 3 days or fewer left, if they will not sell in time",
@@ -643,16 +655,16 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     both numbers without changing a setting; each side's number is the other's headline."""
     off = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
     on = next(c for c in board.monday_board(data, "2026-12-11", basket_near_dated=True)["cards"] if c["kind"] == "expiring")
-    assert "Expire within 21 days: 64,569 units (52.6% of stock), too late for stores." in off["details"][0]
-    assert "Fit no store or basket: 59,586 units (48.5% of stock)." in on["details"][0]
+    assert "Expire within 21 days: 64,569 units (52.6% of stock), too late for stores." in off["figures"][0]
+    assert "Fit no store or basket: 59,586 units (48.5% of stock)." in on["figures"][0]
     assert off["rule"].startswith("64,569 units can't reach stores in time.")
     assert on["rule"].startswith("59,586 units fit no store or basket.")
     assert off["headline"] == on["headline"] == "21,721 units to mark down this week."
-    assert off["details"][3] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
-    assert on["details"][3] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
-    assert off["details"][2] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
+    assert off["figures"][2] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
+    assert on["figures"][2] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
+    assert off["figures"][1] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
                            "If baskets may take lots with over 14 days left: 48.5% of stock ($318,734).")
-    assert on["details"][2] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
+    assert on["figures"][1] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
                           "14 days left. If baskets follow the stores' rule: 52.6% of stock ($344,561).")
 
 
@@ -697,7 +709,7 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     assert suppliers.find_ask(asks, "nope") is None and suppliers.find_ask(asks, "") is None
     one = suppliers.call_progress(asks, {po["ref"]: "2026-12-17"})
     assert (one["asked"], one["answered"], len(one["left"])) == (14, 1, 13)
-    assert suppliers.still_to_confirm(one).startswith("1 of 14 answered. Still to confirm: 29 Nov PO ($1,230) by DHL; 4 Dec PO ($900) by FedEx; ")
+    assert suppliers.still_to_confirm(one).startswith("1 of 14 open orders answered. Still to confirm: 29 Nov PO ($1,230) by DHL; 4 Dec PO ($900) by FedEx; ")
     every = {a["ref"]: suppliers.ON_TIME for a in asks}
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
@@ -705,7 +717,7 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
 
 
 def test_the_second_call_leaves_no_stale_still_to_confirm(data):
-    """README step 4: one date, then "Rest on time as planned". After the second call every
+    """README step 4: one date, then "All others on time". After the second call every
     order has an answer, so the line's next step reads 14 of 14 and names nothing left: the
     closed issue does not keep the first call's "1 of 14 answered. Still to confirm" list."""
     from packline import suppliers
@@ -717,7 +729,7 @@ def test_the_second_call_leaves_no_stale_still_to_confirm(data):
     done = suppliers.call_progress(asks, answers)
     assert (done["answered"], done["left"]) == (14, [])
     step = suppliers.all_answered(done)
-    assert step == "14 of 14 answered: nothing left to confirm."
+    assert step == "14 of 14 open orders answered: nothing left to confirm."
     assert "Still to confirm" not in step and "1 of 14" not in step
 
 
@@ -752,7 +764,7 @@ def test_more_about_this_holds_a_few_lines_only(data):
         assert len(c["more"]) <= board.MORE_LINES, c["kind"]
         assert not set(c["more"]) & set(c["brief"]), c["kind"]
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
-    assert card["more"][0] == card["rule"] and len(card["more"]) == 4
+    assert card["rule"].endswith(card["more"][0]) and card["more"][0].startswith("Why so many: ") and len(card["more"]) == 4
     assert card["more"][1] == ("Other options: a short-dated buyer (outlet, discount grocer) for the 42,848 units with 8 days "
                                "or more left; donate the 8,392 with 3 days or fewer left if they will not sell.")
     assert card["more"][2].endswith("a manager should sign off.") and card["more"][3].startswith("Each lot is its own SCO issue")

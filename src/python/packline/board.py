@@ -205,9 +205,14 @@ def plan_cards(items, ctx):
             # The face is the headline and one step (two lines on a phone). Why the share is so
             # large, the rule it counts by and the size under the other setting are the first
             # lines under Details.
-            card["details"] = [d for d in (markdown_context(e), markdown_first_step(m), markdown_rule(e),
-                                           markdown_value_line(m), first) if d] + markdown_options(e) + markdown_details(m) + [
-                "Each lot is its own SCO issue, on Issues, soonest expiry first."]
+            # Details: only what Sam needs to act this morning (four lines at most): this week's
+            # job, the other options, the sign-off, where the lots are. The full count (the
+            # expired, the rule under the other basket setting, the value, each option, the
+            # later weeks, the biggest lots) stays in the API as figures, for Issues and Lots.
+            card["details"] = [d for d in (markdown_first_step(m), first, markdown_options_line(e),
+                                           next(iter(x for x in markdown_details(m) if x.startswith("That is over SCO's")), None),
+                                           "Each lot is its own SCO issue, on Issues, soonest expiry first.") if d]
+            card["figures"] = [d for d in (markdown_context(e), markdown_rule(e), markdown_value_line(m)) if d] + markdown_options(e) + markdown_details(m)
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             # Short (screen check S6: 10 words); the span to the hour is on the face and under Details.
@@ -284,7 +289,10 @@ def card_more(card, ctx=None):
     first = lambda prefix: next((x for x in rest if x.startswith(prefix)), None)
     if k == "expiring":
         opts = markdown_options_line(ctx["expiring"]) if ctx else None
-        out = [card.get("rule"), opts, first("That is over SCO's warning level"), first("Each lot is its own SCO issue")]
+        # The rule's first sentence is in the brief already: only its reason here.
+        rule = card.get("rule") or ""
+        said = next((b for b in brief if rule.startswith(b)), "")
+        out = [rule[len(said):].strip() or None, opts, first("That is over SCO's warning level"), first("Each lot is its own SCO issue")]
     elif k == "damp":
         # The spell to the hour, why the estimate may be high, the rule, the setting and the
         # forecast it comes from; why the other humid hours raise nothing is on Weather.

@@ -408,11 +408,11 @@ def still_to_confirm(progress):
     """The call issue's next step while answers are missing (SCO's issueData keeps 512)."""
     left = progress["left"]
     names = "; ".join(left[:4]) + (f" and {len(left) - 4} more" if len(left) > 4 else "")
-    return (f"{progress['answered']} of {progress['asked']} answered. Still to confirm: {names}. "
+    return (f"{progress['answered']} of {progress['asked']} open orders answered. Still to confirm: {names}. "
             f"Log the next call with a date or on time for each.")
 
 
 def all_answered(progress):
     """The call issue's next step once every order it asks about has an answer."""
     n = progress["asked"]
-    return f"{n} of {n} answered: nothing left to confirm."
+    return f"{n} of {n} open orders answered: nothing left to confirm."

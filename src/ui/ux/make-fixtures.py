@@ -203,7 +203,7 @@ def main():
              ("PctExpired", "% stock expired", "#.#", b["expiring"]["pctExpired"]),
              ("LateStoreOrders", "Late store orders", "#", b["lateSalesOrders"]["count"]),
              ("PartsShort", "Parts short this week", "#", len(b["week"]["short"])),
-             ("WorstOTIF", "Worst supplier OTIF %", "#.#", b["suppliers"][0]["otifPct"]),
+             ("WorstOTIF", "Worst on time in full so far %", "#.#", b["suppliers"][0]["otifPct"]),
              ("Revenue", "Revenue booked", "$#,#", b["revenue"]["total"]),
              ("RevenueShipped", "Revenue shipped", "$#,#", b["revenue"]["shipped"])]
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",

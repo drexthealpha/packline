@@ -95,14 +95,14 @@ export default function SuppliersPage() {
             )}
             {!row.original.called && !!row.original.answered && (
               <Badge variant="outline" data-status data-answered>
-                <PhoneCall aria-hidden /> {row.original.answered} of {row.original.asked} answered
+                <PhoneCall aria-hidden /> {row.original.answered} of {row.original.asked} open orders answered
               </Badge>
             )}
             {row.original.called && row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="secondary" data-status>
-                    <PhoneCall aria-hidden /> {row.original.asked && (row.original.answered ?? 0) >= row.original.asked ? `Called: all ${row.original.asked} answered` : "Called"}
+                    <PhoneCall aria-hidden /> {row.original.asked && (row.original.answered ?? 0) >= row.original.asked ? `Called: all ${row.original.asked} open orders answered` : "Called"}
                   </Badge>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -147,8 +147,8 @@ export default function SuppliersPage() {
       },
       {
         accessorKey: "openPOsDueSoon",
-        meta: { label: "Still to ship", className: "text-right whitespace-normal" },
-        header: ({ column }) => <SortHeader column={column} title="Still to ship" align="right" />,
+        meta: { label: "Due this week", className: "text-right whitespace-normal" },
+        header: ({ column }) => <SortHeader column={column} title="Due this week" align="right" />,
         cell: ({ row }) =>
           row.original.openPOsDueSoon ? (
             <Tooltip>
@@ -260,10 +260,10 @@ export default function SuppliersPage() {
                   </Select>
                 }
               />
-              {/* What the "Still to ship" column counts, next to the table: a call answers the
-                  questions, but the orders still have to come. */}
+              {/* What the "Due this week" column counts, next to the table, apart from a call's
+                  answers, which count every open order. */}
               <p className="text-muted-foreground mt-3" data-legend-ship>
-                Still to ship: orders due by {weekEnd(b.asof ?? TODAY)}.
+                Due this week: by {weekEnd(b.asof ?? TODAY)}.
               </p>
             </CardContent>
           </Card>

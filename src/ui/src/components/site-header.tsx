@@ -45,7 +45,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
   const mid = live
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
-    : "Weather: recorded"
+    : `${humidity.issuedAt ? day(humidity.issuedAt.slice(0, 10)).replace(/^\w+ /, "") : "10 Dec"} weather`
   // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
   // tooltip, and the Weather page says it in full too; under 390 px (one header row) only the Weather page does.
   return (
@@ -53,11 +53,11 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
       variant="outline"
       data-forecast={live ? "live" : "recorded"}
       className={cn(live ? "border-success/30 bg-success/10 text-success" : "border-warning/40 bg-warning/15 text-warning", "max-sm:px-1.5 max-[389px]:hidden", className)}
-      title={live ? `Live forecast from api.weather.gov, refreshed hourly: ${forecastFrom(humidity)}, so every page has one today, as for the stock and orders.` : `Weather: not live. A real National Weather Service forecast for the warehouse, issued${humidity.issuedAt ? ` ${day(humidity.issuedAt.slice(0, 10))}` : ""}, shown as this week from ${day(TODAY)}. Live, in Settings, uses today's forecast. Stock and orders are the contest data.`}
+      title={live ? `Live forecast from api.weather.gov, refreshed hourly: ${forecastFrom(humidity)}, so every page has one today, as for the stock and orders.` : `Not live: a real National Weather Service forecast for the warehouse, issued${humidity.issuedAt ? ` ${day(humidity.issuedAt.slice(0, 10))}` : ""}, shown as this week from ${day(TODAY)}. The Weather page switches to today's live forecast. Stock and orders are the contest data.`}
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       {/* The one word is the forecast's state, a value that changes with the data. */}
-      <span className="lg:hidden" data-user-content>{live ? "Live" : "Recorded"}</span>
+      <span className="lg:hidden" data-user-content>{live ? "Live" : "10 Dec"}</span>
       <span className="max-lg:hidden 2xl:hidden">{mid}</span>
       <span className="max-2xl:hidden">{text}</span>
     </Badge>
