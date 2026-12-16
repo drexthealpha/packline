@@ -204,7 +204,7 @@ export default function SuppliersPage() {
           {worst && worst.supplierId !== toCall.supplierId && (
             // The dashboard names the worst on time; this line says why the call list starts elsewhere.
             <span className="text-muted-foreground block text-sm" data-call-vs-worst>
-              Worst on time so far: <span data-user-content>{worst.name}</span>, {pct(worst.otifPct)}. Overdue short items go first.
+              Worst on time: <span data-user-content>{worst.name}</span>, {pct(worst.otifPct)}, but short items come first.
             </span>
           )}
         </NextStep>

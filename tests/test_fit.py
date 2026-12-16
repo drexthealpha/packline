@@ -64,8 +64,8 @@ def test_readings_a_sensor_sent_calibrate_their_zone():
 
 def test_the_set_point_says_where_12_comes_from():
     """12 °C is the cool end of the 12-18 °C chocolate storage range; another value says the range."""
-    assert weather.setting_line(12) == ("Inside temperature: the chocolate room's 12 °C, the cool end of the "
-                                        "12–18 °C chocolate storage range. Change it under Settings.")
+    assert weather.setting_line(12) == ("Inside temperature: 12 °C, the cool end of the "
+                                        "12–18 °C chocolate storage range. Change it in Settings.")
     assert "chocolate storage guides give 12–18 °C" in weather.setting_line(15)
 
 

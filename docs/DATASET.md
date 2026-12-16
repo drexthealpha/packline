@@ -65,7 +65,7 @@ keep one set of assumptions.
   and uids such as `SAMPLE-CHOC-2026121107`; a rerun replaces them, real readings are never touched.
 - **Card 2 and the damp-air SOP** (`samples.exposure`): the spell's peak at the chocolate room's
   temperature is carried to each zone's own temperature (the same water in the air). On the recorded
-  forecast: "Damp air reaches the chocolate room (12 °C, about 94%): 21 lots, 30,337 units", while
+  forecast: "At risk: 21 lots, 30,337 units in the chocolate room (12 °C, about 94%)", while
   the 18 °C aisles stay at 64% or less, under the 65% line. The SOP's impact on the damp-air issue in
   SCO says the same.
 - **Lots**: the next lot and each line of a pick plan show the lot's bin and number, labelled

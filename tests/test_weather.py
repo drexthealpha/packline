@@ -159,8 +159,8 @@ def test_why_52_hours_at_85_raise_one_issue(weather_payload):
     sp = s["spells"]
     assert len(sp) == 1 and sp[0]["hours"] == 25 and sp[0]["peak"] == 94
     line = weather.rule_line(s)
-    assert line == ("Rule: 65% humidity or more inside for 3 hours in a row. 33 of 52 hours at 85% or more outdoors are "
-                    "cold air, 36 to 64% inside: no issue.")
+    assert line == ("Rule: 65% humidity or more inside for 3 hours in a row. 33 of 52 humid hours outdoors stay at "
+                    "36 to 64% inside.")
 
 
 def test_outdoor_watch_is_off_by_default_damp_alert_is_not(weather_payload):

@@ -104,8 +104,8 @@ def test_expiring_card_is_one_line_with_a_value(data):
     assert card == ("64,569 units (52.6% of stock) can't reach stores in time; "
                     "mark down the 21,721 that expire by Fri 18 Dec.")
     assert len(card) <= 128 and "lot " not in card
-    assert "Baskets go to stores too, so they follow the same rule." in line["nextStep"]
-    assert "this week's 1,044 baskets use 4,983 of these units ($25,827)" in line["nextStep"]
+    assert "Baskets follow the same rule; a setting lets this week's" in line["nextStep"]
+    assert "this week's 1,044 baskets take 4,983 of these units." in line["nextStep"]
     assert b["shipRule"]["basketNearDated"] is False and b["expiring"]["baskets"]["units"] == 0
     near = board.monday_board(data, "2026-12-11", basket_near_dated=True)
     nline = [a for a in near["actionItems"] if a["kind"] == "expiring"][0]

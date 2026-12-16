@@ -295,14 +295,13 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
         last = plain.day(lot["lastShipDate"])
         text = f"Ship first: {qty} {item}, expires {exp}; send to stores by {last}."
         owner = "Pickers"
-        step = (f"Pick these {qty} units first for store orders until {last}. SCO closes this issue "
-                f"when the lot is used up or can no longer ship.")
+        step = f"Pick these {qty} units first for store orders until {last}. SCO closes this when they are gone."
     else:
         left = plain.count(lot["daysLeft"], "day")
         text = f"Mark down {qty} {item}: {left} left (expires {exp}), can't reach stores in time."
         owner = "Sam"
-        step = (f"Mark these {qty} units down or sell them locally before {exp}. Stores take only lots "
-                f"with more than {window} days left. SCO closes this issue once the lot is gone or expired.")
+        step = (f"Mark these {qty} units down or sell them locally before {exp}: stores take only lots "
+                f"with over {window} days left.")
     data = {"owner": owner, "nextStep": step, "raisedBy": f"SCO KPI {kpi}", "wordedBy": "Packline",
             "productId": lot["productId"], "quantity": lot["quantity"],
             "expirationDate": lot["expirationDate"], "lastShipDate": lot["lastShipDate"]}

@@ -244,18 +244,17 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # the units on hand expire by 27 Jan), not transit or lead times; what the number counts
     # is the second line under Details.
     assert b["expiring"]["horizon"] == "2027-01-27"
-    assert card["rule"] == ("64,569 units can't reach stores in time. Why so many: 95% of the stock in the contest data expires by Wed 27 Jan 2027; "
-                            f"the 21-day rule catches {plain.pct(m['pctUnits'])} of it today.")
+    assert card["rule"] == ("64,569 units can't reach stores in time. Why so many: 95% of all stock expires by Wed 27 Jan 2027; "
+                            f"the 21-day rule catches {plain.pct(m['pctUnits'])} today.")
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
     # Details: what Sam needs to act, four lines (the panel of 16 Dec found 14 too many): this
     # week's job, the other options, the sign-off, where the lots are.
     assert card["details"] == [
         "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
-        "Other options: a short-dated buyer (outlet, discount grocer) for the 42,848 units with 8 days or more left; "
-        "donate the 8,392 with 3 days or fewer left if they will not sell.",
-        "That is over SCO's warning level of 25% of stock: a manager should sign off.",
-        "Each lot is its own SCO issue, on Issues, soonest expiry first."]
+        "Or: an outlet takes the 42,848 units with 8 days or more left; donate the 8,392 with 3 days or fewer.",
+        "Over SCO's 25% warning level: a manager signs off.",
+        "Each lot is an SCO issue, on Issues."]
     # The full count stays in the API (figures): expired, expiring within the 21-day rule, and of
     # those, this week's mark-down; the rule, the value, the options, the later weeks.
     f = card["figures"]
@@ -794,6 +793,5 @@ def test_more_about_this_holds_a_few_lines_only(data):
         assert not set(c["more"]) & set(c["brief"]), c["kind"]
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
     assert card["rule"].endswith(card["more"][0]) and card["more"][0].startswith("Why so many: ") and len(card["more"]) == 4
-    assert card["more"][1] == ("Other options: a short-dated buyer (outlet, discount grocer) for the 42,848 units with 8 days "
-                               "or more left; donate the 8,392 with 3 days or fewer left if they will not sell.")
-    assert card["more"][2].endswith("a manager should sign off.") and card["more"][3].startswith("Each lot is its own SCO issue")
+    assert card["more"][1] == "Or: an outlet takes the 42,848 units with 8 days or more left; donate the 8,392 with 3 days or fewer."
+    assert card["more"][2].endswith("a manager signs off.") and card["more"][3].startswith("Each lot is an SCO issue")

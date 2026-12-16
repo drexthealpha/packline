@@ -346,8 +346,7 @@ def rule_line(humidity):
     dry = o.get("dryInside")
     if o.get("hours") and dry:
         n = o["hours"] - o["dampInside"]
-        out += (f" {n} of {o['hours']} hours at {o['level']}% or more outdoors are cold air, "
-                f"{dry[0]} to {dry[1]}% inside: no issue.")
+        out += f" {n} of {o['hours']} humid hours outdoors stay at {dry[0]} to {dry[1]}% inside."
     return out
 
 
@@ -365,7 +364,7 @@ def setting_line(inside_c=WAREHOUSE_TEMP_C, fitted=False):
     readings calibrate a zone (fit.py), the set point is only what the other zones keep."""
     if fitted:
         return f"A zone without its own readings uses the chocolate room's {plain.num(inside_c, 1)} °C."
-    return f"Inside temperature: the chocolate room's {plain.num(inside_c, 1)} °C, {set_point_source(inside_c)}. Change it under Settings."
+    return f"Inside temperature: {plain.num(inside_c, 1)} °C, {set_point_source(inside_c)}. Change it in Settings."
 
 
 # Where the 12 °C default comes from: chocolate storage guidance gives 12 to 18 °C (Callebaut's
@@ -410,9 +409,9 @@ def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     if dew_c is None or peak is None:
         return []
     at = f"about {plain.num(inside_c, 1)} °C, as measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
-    out = [f"Estimated: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) reaches about {peak}% at {at}.",
+    out = [f"Estimated from the forecast: about {peak}% at {at}.",
            assumption_line(),
-           "No dehumidifier assumed. A meter or sensor reading replaces this estimate: type one in on Weather."]
+           "No dehumidifier assumed. A meter reading typed in on Weather replaces it."]
     return out
 
 

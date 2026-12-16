@@ -180,7 +180,7 @@ Method TestMarkDownSummaryMatchesSQL()
     do $$$AssertTrue(card.nextStep [ ("Price these "_wlots_" lots down today"), card.nextStep)
     do $$$AssertEquals(card.owner, "Sam", "who does it")
     // Under the headline, its cause in one sentence: the stock's own dates, from the same SQL share.
-    do $$$AssertTrue((card.rule [ "Why so many: 95% of the stock in the contest data expires by ") && (card.rule [ ("the "_win_"-day rule catches "_$fnumber(100 * units / all, "", 1)_"% of it today.")), "the cause under the number: "_card.rule)
+    do $$$AssertTrue((card.rule [ "Why so many: 95% of all stock expires by ") && (card.rule [ ("the "_win_"-day rule catches "_$fnumber(100 * units / all, "", 1)_"% today.")), "the cause under the number: "_card.rule)
     // The expiry figures, each once, from the same SQL counts: expiring within the rule, its
     // share of stock, and of those, this week's mark-down.
     do $$$AssertTrue(card.figures.%Get(0) [ ("Expire within "_win_" days: "_$fnumber(units, ",", 0)_" units ("_$fnumber(100 * units / all, "", 1)_"% of stock), too late for stores. Of those, "_$fnumber(wunits, ",", 0)_" expire within 7 days: mark them down this week."), card.figures.%Get(0))

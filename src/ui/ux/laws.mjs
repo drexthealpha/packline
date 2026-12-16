@@ -44,29 +44,29 @@ const PURPOSE = {
 }
 
 // C: each screen's word budget: every visible word as the state opens, the data included, at
-// any test width (the widest shows the most). Set from the screens of 16 Dec 2026 (Issues, Settings and For IT under the menu's
-// "More") with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
+// any test width (the widest shows the most). Set from the screens of 16 Dec 2026, after the card and issue texts were
+// cut (panel 52), with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
 const WORD_BUDGET = {
-  "call-sheet": 460,
-  "call-toast": 360,
-  "command-menu": 20,
-  "issues": 840,
-  "it": 260,
-  "it-checked": 350,
-  "lots": 220,
-  "monday": 340,
-  "monday-preview": 410,
-  "not-found": 60,
+  "call-sheet": 459,
+  "call-toast": 342,
+  "command-menu": 11,
+  "issues": 838,
+  "it": 245,
+  "it-checked": 339,
+  "lots": 211,
+  "monday": 334,
+  "monday-preview": 408,
+  "not-found": 55,
   "orders": 350,
-  "pick-plan": 320,
-  "pick-plan-invalid": 210,
-  "pick-plan-then-invalid": 210,
-  "reading-form": 430,
-  "reading-saved": 430,
-  "settings-sheet": 260,
-  "supplier-sheet": 730,
-  "suppliers": 340,
-  "weather": 480,
+  "pick-plan": 318,
+  "pick-plan-invalid": 203,
+  "pick-plan-then-invalid": 203,
+  "reading-form": 423,
+  "reading-saved": 428,
+  "settings-sheet": 257,
+  "supplier-sheet": 724,
+  "suppliers": 318,
+  "weather": 466,
   "what-if": 430,
 }
 

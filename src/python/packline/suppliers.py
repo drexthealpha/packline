@@ -119,9 +119,8 @@ def supplier_scorecard(suppliers, shipments, shipment_lines, purchase_orders, as
 CALL_STANDINGS = ("Very poor", "Poor")
 
 
-CALL_RULE = ("Chase today: a supplier with an overdue shipment of an item we are short of comes first, "
-             "whatever its on-time record. Then review: the Poor and Very poor ones that still owe POs this "
-             "week, lowest on time first.")
+CALL_RULE = ("First: a supplier late with an item we are short of. "
+             "Then: Poor and Very poor suppliers owing POs this week, worst on time first.")
 
 # The two reasons to call, in the order called, as the Plan's card and the Suppliers table
 # head each group (call_group).

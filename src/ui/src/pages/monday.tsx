@@ -672,7 +672,7 @@ export default function MondayPage() {
                 {/* Why that day: the contest data ends on Fri 11 Dec (on a phone, a short form). */}
                 {preview ? "." : b.asof.slice(0, 10) !== CONTEST_DAY ? ": today." : (
                   <>
-                    <span className="max-sm:hidden" data-asof-why>: the contest data ends that day, so Packline treats it as today.</span>
+                    <span className="max-sm:hidden" data-asof-why>, the last day of the contest data.</span>
                     <span className="sm:hidden">: the contest&apos;s today.</span>
                   </>
                 )}

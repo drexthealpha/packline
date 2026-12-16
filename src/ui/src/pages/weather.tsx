@@ -175,7 +175,7 @@ export default function WeatherPage() {
           <p className="text-muted-foreground max-w-[75ch]" data-user-content>
             {live
               ? "Today's live forecast from the National Weather Service."
-              : `Recorded forecast of ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, kept so the guide's figures hold.`}
+              : `Recorded forecast of ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, so the guide's figures hold.`}
           </p>
           <Button variant="outline" className="min-h-12" onClick={() => void switchForecast(live ? "recorded" : "live")} disabled={switching}>
             {switching ? <Spinner /> : <CloudDownload aria-hidden />} {live ? "Use the recorded forecast" : "Use today's live forecast"}

@@ -182,7 +182,7 @@ def plan_cards(items, ctx):
             # The overdue arrivals' chances by day: a small table under Details, not a list of %s.
             card["oddsTables"] = [t for x in basis for t in x.get("tables") or ()]
             card["details"] = wait + told + [t for x in basis for t in (x["text"] or [])] + card["details"][1:] + [f"{plain.money(late['unshipped'])} still to ship. Late: past the "
-                                                 "committed ship date with units still to ship (list on Orders)."]
+                                                 "promised ship date (list on Orders)."]
         elif k == "pull":
             e = ctx["expiring"]
             n = len(ctx["writeOff"])
@@ -210,8 +210,8 @@ def plan_cards(items, ctx):
             # expired, the rule under the other basket setting, the value, each option, the
             # later weeks, the biggest lots) stays in the API as figures, for Issues and Lots.
             card["details"] = [d for d in (markdown_first_step(m), first, markdown_options_line(e),
-                                           next(iter(x for x in markdown_details(m) if x.startswith("That is over SCO's")), None),
-                                           "Each lot is its own SCO issue, on Issues, soonest expiry first.") if d]
+                                           next(iter(x for x in markdown_details(m) if x.startswith("Over SCO's")), None),
+                                           "Each lot is an SCO issue, on Issues.") if d]
             card["figures"] = [d for d in (markdown_context(e), markdown_rule(e), markdown_value_line(m)) if d] + markdown_options(e) + markdown_details(m)
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
@@ -235,7 +235,7 @@ def plan_cards(items, ctx):
                                            setting_line(setting, fit.get("fitted")) if setting is not None else None,
                                            *(fit.get("lines") or ()),
                                            ctx["humidity"].get("basis")) if d] + [
-                f"Up to about {sp['peak']}% humidity inside ({estimate_words(sp.get('inC', setting), fit.get('fitted'))}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
+                f"Up to {sp['peak']}% inside, {estimate_words(sp.get('inC', setting), fit.get('fitted'))}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
             # Which zones the damp air reaches at their own temperature, and the lots stored there
             # (Packline's own dataset: each lot's place, the zones' temperatures; samples.exposure).
             if ctx["humidity"].get("exposureText"):
@@ -296,11 +296,11 @@ def card_more(card, ctx=None):
         # The rule's first sentence is in the brief already: only its reason here.
         rule = card.get("rule") or ""
         said = next((b for b in brief if rule.startswith(b)), "")
-        out = [rule[len(said):].strip() or None, opts, first("That is over SCO's warning level"), first("Each lot is its own SCO issue")]
+        out = [rule[len(said):].strip() or None, opts, first("Over SCO's"), first("Each lot is an SCO issue")]
     elif k == "damp":
         # The spell to the hour, why the estimate may be high, the rule, the setting and the
         # forecast it comes from; why the other humid hours raise nothing is on Weather.
-        out = [card["headline"], first("Forecast peak"), first("Damp air reaches"), first("Estimated: "), first("No dehumidifier assumed"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
+        out = [first("Forecast peak"), first("At risk"), first("Estimated from the forecast"), first("No dehumidifier assumed"), first("Rule: "), first("Inside temperature: "), first("Up to ")]
     elif k == "suppliers":
         # The call list itself follows (lines); how to log a call is in the Call window.
         out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
@@ -328,8 +328,8 @@ def card_brief(card):
         # With a dehumidifier: why the estimate is likely high and the meter reading to type
         # in. Else how the estimate is worked out (weather.method_brief), else the spell's peak.
         est = ([x for x in d if is_reading_line(x)] or [x for x in d if x in DEHUMIDIFIER_NOTE] or
-               [x for x in d if x.startswith("Estimated: ") or x.startswith("Assumes ")])
-        peak = next((x for x in d if x.startswith("Up to about ")), "")
+               [x for x in d if x.startswith("Estimated from the forecast") or x.startswith("Assumes ")])
+        peak = next((x for x in d if x.startswith("Up to ")), "")
         out = est or [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
     elif k == "suppliers":
         then = [l["name"] for l in card.get("lines") or ()][1:]
@@ -642,7 +642,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"about {sp['peak']}% humidity inside at {plain.num(inside, 1)} °C ({ESTIMATED}){dew}. {DAMP_STEP}"))
+                     f"about {sp['peak']}% inside at {plain.num(inside, 1)} °C ({ESTIMATED}). {DAMP_STEP}"))
     todo.sort(key=lambda t: PRIORITY[t[0]])
     action_items = []
     for k, r, t in todo:

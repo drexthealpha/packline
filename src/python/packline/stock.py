@@ -121,7 +121,7 @@ def markdown_details(m):
         out.append("Biggest lots: " + "; ".join(f"{l['name']}, {plain.num(l['units'])} units ({plain.money0(l['value'])}), "
                                                  f"expires {plain.day(l['expirationDate'])}" for l in m["biggest"]) + ".")
     if m.get("severe"):
-        out.append(f"That is over SCO's warning level of {m['warnPct']}% of stock: a manager should sign off.")
+        out.append(f"Over SCO's {m['warnPct']}% warning level: a manager signs off.")
     return out
 
 
@@ -155,9 +155,9 @@ def markdown_options_line(expiring):
     rows = [l for l in expiring.get("markdown") or [] if l.get("markDown", l["quantity"]) > 0]
     units = lambda keep: sum(l.get("markDown", l["quantity"]) for l in rows if keep(l.get("daysLeft") or 0))
     later, last = units(lambda d: d > 7), units(lambda d: d <= 3)
-    parts = ([f"a short-dated buyer (outlet, discount grocer) for the {plain.num(later)} units with 8 days or more left"]
-             if later else []) + ([f"donate the {plain.num(last)} with 3 days or fewer left if they will not sell"] if last else [])
-    return ("Other options: " + "; ".join(parts) + ".") if parts else None
+    parts = ([f"an outlet takes the {plain.num(later)} units with 8 days or more left"]
+             if later else []) + ([f"donate the {plain.num(last)} with 3 days or fewer"] if last else [])
+    return ("Or: " + "; ".join(parts) + ".") if parts else None
 
 
 def this_week(m):
@@ -235,8 +235,8 @@ WHY_WEEKS = 13         # ... when that day is this close: the stock itself is sh
 def markdown_why(expiring, asof=None):
     """Why the mark-down is so large, in one plain sentence on the card's face, when it is over
     SCO's warning level and the stock is short-dated: the cause is the stock's own dates, not
-    transit or lead times, which the rule does not use. 'Why so many: 95% of the stock in the
-    contest data expires by Wed 27 Jan 2027; the 21-day rule catches 52.6% of it today.' None
+    transit or lead times, which the rule does not use. 'Why so many: 95% of all stock expires
+    by Wed 27 Jan 2027; the 21-day rule catches 52.6% today.' None
     otherwise, or when that day is more than WHY_WEEKS weeks away."""
     m = expiring.get("summary") or {}
     horizon = expiring.get("horizon")
@@ -247,8 +247,8 @@ def markdown_why(expiring, asof=None):
     if weeks > WHY_WEEKS:
         return None
     w = expiring.get("windowDays", SHIP_WINDOW_DAYS)
-    return (f"Why so many: {round(WHY_SHARE * 100)}% of the stock in the contest data expires by "
-            f"{plain.day(horizon)}; the {w}-day rule catches {plain.pct(m['pctUnits'])} of it today.")
+    return (f"Why so many: {round(WHY_SHARE * 100)}% of all stock expires by "
+            f"{plain.day(horizon)}; the {w}-day rule catches {plain.pct(m['pctUnits'])} today.")
 
 
 def markdown_within(m, days):
@@ -343,9 +343,8 @@ def expiring_text(expiring, week):
                 f"{plain.num(b['units'])} units ({plain.money0(b['value'])}).")
     elif (expiring.get("basketOption") or {}).get("units"):
         o = expiring["basketOption"]
-        why += (f" Baskets go to stores too, so they follow the same rule. If baskets may take lots with "
-                f"over {o['minDays']} days left (Settings), this week's {plain.num(o['basketCount'])} baskets use "
-                f"{plain.num(o['units'])} of these units ({plain.money0(o['value'])}).")
+        why += (f" Baskets follow the same rule; a setting lets this week's {plain.num(o['basketCount'])} baskets "
+                f"take {plain.num(o['units'])} of these units.")
     return text, why
 
 
