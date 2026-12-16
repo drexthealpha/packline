@@ -219,7 +219,7 @@ Method TestWarehousesFromSCOLocations()
 Method TestUploadErrorIsAnIssue()
 {
     set loc = ..#LOC, uid = "WXUP-"_loc
-    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+    do ..DeleteIssue(uid)
     do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, "SCO's Data Integration pipeline loaded 0 of 156 hours"))
     &sql(SELECT status, description INTO :st, :desc FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(SQLCODE, 0, "the issue is in SCO")
@@ -232,7 +232,7 @@ Method TestUploadErrorIsAnIssue()
     do $$$AssertStatusOK(##class(Packline.Humidity).UploadIssue(loc, ""))
     &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(st, "closed", "closed once an upload loads")
-    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+    do ..DeleteIssue(uid)
 }
 
 /// The test location's records, readings, marks and issues go.
@@ -242,8 +242,7 @@ Method Clean()
     &sql(DELETE FROM SC_Data.WeatherReading WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.ZoneReading WHERE locationId = :loc)
     &sql(DELETE FROM SC_Data.InsideHumidity WHERE locationId = :loc)
-    &sql(DELETE FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH :like)
-    &sql(DELETE FROM SC_Data.Issue WHERE uid %STARTSWITH 'HUMO-LOC-TEST-HUM-')
+    do ..DeleteIssues("SELECT uid FROM SC_Data.Issue WHERE impactedObjectId %STARTSWITH ? OR uid %STARTSWITH 'HUMO-LOC-TEST-HUM-'", like)
     kill ^Packline("DampKey", loc), ^Packline("Fit", loc), ^Packline("InRH", loc)
     set k = like for { set k = $order(^Packline("ZoneFeed", k)) quit:k=""  quit:$extract(k, 1, $length(like))'=like  kill ^Packline("ZoneFeed", k) }
     // The cube forgets the deleted records at once: otherwise SCO's own run of its KPI task

@@ -5,6 +5,8 @@
 #   3 the screen checks (quick: one phone size and 1280; FULL=1 for every size) and
 #     check:build, when src/ui has its packages
 #     (cd src/ui && npm ci, about 260 MB; npx playwright install --only-shell chromium, about 290 MB)
+#   With FULL=1, each ObjectScript run below is also checked from outside afterwards: it must
+#   leave no new production error (scripts/production-errors.sh mark, then check).
 #   4 with FULL=1 only: what a reviewer does first (scripts/reviewer-walk.sh: the README walk,
 #     the reviewer commands, the own-dataset examples), then pytest and the ObjectScript tests
 #     again: they must pass on a reviewer's data too. This changes the data as the walk does;
@@ -49,9 +51,11 @@ python3 -m pytest -q tests
 
 echo "== 2 ObjectScript tests in SCO"
 if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+  [ "${FULL:-0}" = 1 ] && ./scripts/production-errors.sh mark
   rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
   echo "$out" | grep -E "^(All PASSED|Some tests FAILED|.*FAILED)" || true
   [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED"; exit 1; }
+  [ "${FULL:-0}" = 1 ] && ./scripts/production-errors.sh check
 else
   echo "skipped: SCO is not running (./setup.sh starts it)"
 fi
@@ -66,20 +70,24 @@ fi
 if [ "${FULL:-0}" = 1 ]; then
   echo "== 4 the tests again after the README walk and the reviewer commands"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    ./scripts/production-errors.sh mark
     ./scripts/reviewer-walk.sh
     python3 -m pytest -q tests
     rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
     echo "$out" | grep -E "^(All PASSED|Live data untouched|.*FAILED)" || true
     [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED after the walk"; exit 1; }
+    ./scripts/production-errors.sh check
   else
     echo "skipped: SCO is not running (./setup.sh starts it)"
   fi
   echo "== 5 ./setup.sh --stop, ./setup.sh --start, then the ObjectScript tests again"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
     ./setup.sh --stop >/dev/null && ./setup.sh --start >/dev/null
+    ./scripts/production-errors.sh mark
     rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
     echo "$out" | grep -E "^(All PASSED|Live data untouched|.*FAILED)" || true
     [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED after a restart"; exit 1; }
+    ./scripts/production-errors.sh check
   else
     echo "skipped: SCO is not running (./setup.sh starts it)"
   fi

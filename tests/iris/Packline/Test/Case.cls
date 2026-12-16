@@ -148,22 +148,77 @@ Method OnAfterOneTest(testname As %String) As %Status
     quit $$$OK
 }
 
-/// SCO starts an issue's workflow (its SOP's analysis) on its own, a moment after the issue is
-/// raised, and the run can still be going when a test deletes its own issue; it then ends
-/// "failed" (the issue is gone) and would count as a reviewer's failed run. So: wait (up to
-/// 90 s) for the runs after id `after` whose issue no longer exists, then delete those runs.
+/// A last sweep after each test (and after the whole run): SCO analysis runs after id `after`
+/// whose issue no longer exists. DeleteIssue leaves none; this catches one SCO's own minute
+/// task (AnalyzeAllNewIssues) might add in the instant an issue is deleted. A queued run
+/// ("created") of a missing issue can never finish: SCO's "Queue Issue Analysis" service would
+/// hand it to "Run Issue Analysis" every 3 seconds, and each try logs two production errors
+/// ("Object to Load not found, class 'SC.Data.Issue'"). So it is deleted at once, never waited
+/// for. Only a run already executing is waited for (up to 90 s) before it goes.
 /// Runs of issues that still exist (the reviewer's) are left alone.
 ClassMethod SettleWorkflows(after As %Integer)
 {
     set orphans = "FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.ID > ? AND NOT EXISTS (SELECT 1 FROM SC_Data.Issue i WHERE i.ID = a.issueId)"
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.ID AS id "_orphans_" AND a.status = 'created'", after)
+    while rs.%Next() { do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.id) }
     set end = $zh + 90
     for {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n "_orphans_" AND a.status IN ('created', 'in progress', 'running custom bp')", after)
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n "_orphans_" AND a.status IN ('in progress', 'running custom bp')", after)
         quit:'(rs.%Next() && rs.n)||($zh > end)
         hang 1
     }
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.ID AS id "_orphans, after)
     while rs.%Next() { do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.id) }
+}
+
+/// Deletes a test's issue so that SCO never runs an analysis on it once it is gone. An issue a
+/// KPI raised carries the KPI's analysis process (processName), and SCO's own minute task
+/// (AnalyzeAllNewIssues) queues a run for every open issue that has one and no run yet; the
+/// queue service then picks queued runs every 3 seconds. A queued run whose issue is gone is
+/// retried every 3 seconds, two production errors each time, until someone deletes it; a run
+/// that is executing when its issue goes fails with the same errors. So, in this order:
+///   1 the issue loses its process name: SCO's minute task starts nothing new for it;
+///   2 its queued runs are marked "terminated" (SCO's status for a run that will not run; the
+///     queue service skips them), as Packline.Workflow.Stop does when Sam closes an issue;
+///   3 a run already executing is let finish (up to 120 s), and one waiting for Sam's choice is
+///     ended by closing the issue through SCO, as Sam would;
+///   4 the runs, their options and their workflow tasks go, then the issue, then any run that
+///     appeared meanwhile.
+ClassMethod DeleteIssue(uid As %String)
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM SC_Data.Issue WHERE uid = ?", uid)
+    quit:'rs.%Next()
+    set id = rs.ID, runs = "FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?"
+    do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET processName = NULL WHERE ID = ?", id)
+    do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Core_Data_Internal.IssueAnalysis SET status = 'terminated', statusMessage = 'Test issue deleted before its run started.' WHERE issueId = ? AND status = 'created'", id)
+    set end = $zh + 120
+    for {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n "_runs_" AND status IN ('in progress', 'running custom bp')", id)
+        quit:'(rs.%Next() && rs.n)||($zh > end)
+        hang 1
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n "_runs_" AND status = 'workflow'", id)
+    if rs.%Next() && rs.n {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status FROM SC_Data.Issue WHERE ID = ?", id)
+        do:rs.%Next()&&(rs.status '= "closed") ##class(Packline.SCO).CloseIssue(uid, "unit test")
+    }
+    for pass = 1, 2 {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, workflowId "_runs, id)
+        while rs.%Next() {
+            do:rs.workflowId'="" ##class(EnsLib.Workflow.TaskResponse).%DeleteId(rs.workflowId)
+            do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.ID)
+        }
+        do:pass=1 ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.Issue WHERE ID = ?", id)
+    }
+}
+
+/// DeleteIssue for every issue a query picks: sql selects the uids, args its arguments.
+ClassMethod DeleteIssues(sql As %String, args...)
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
+    while rs.%Next() { set uids(rs.%GetData(1)) = "" }
+    set uid = ""
+    for { set uid = $order(uids(uid)) quit:uid=""  do ..DeleteIssue(uid) }
 }
 
 /// An issue's status as Sam reads it: "workflow" (SCO's analysis running) is still open.

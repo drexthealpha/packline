@@ -11,8 +11,9 @@
 # (the Weather page's "Hourly check" counter) and the workflow runs that failed, before
 # and after the run. Any difference is a test that touched live data, and fails the run.
 #
-# A workflow run SCO starts late for an issue a test has already deleted is the tests' own and
-# is removed at the end (Packline.Test.Case SettleWorkflows); runs of live issues are not.
+# A test deletes its own issues so that SCO never runs an analysis on one that is gone
+# (Packline.Test.Case DeleteIssue): such a run would be retried every 3 s, two production
+# errors each time. The run fails if any is left (orphans, below).
 #
 # Packline.TestManager runs them: IRIS's own manager, except that a test fails for a "fatal"
 # line written to messages.log while it ran, not for one already there (IRIS logs two at every
@@ -23,13 +24,35 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 LOG=$(mktemp); BEFORE=$(mktemp); AFTER=$(mktemp); trap 'rm -f "$LOG" "$BEFORE" "$AFTER"' EXIT
 
-# A reviewer's new issue (the README's damp-air example, say) has SCO's workflow starting on
-# it for a moment after; the run waits for those workflow runs to settle (up to 90 s), and an
-# issue in "workflow" counts as open, as the Issues page shows it.
+# What a reviewer did last may still be on its way when the tests start: a sensor file waiting
+# in /external/readings-in (read every 5 s), messages in the production's queues, readings
+# whose damp-air issue the next hourly check raises, and SCO's own analysis of a new issue
+# (its minute task queues one for each open issue with a process and none yet; the queue
+# service runs one every 3 s). If the tests start first, they meet that work half-done: a
+# settings test re-runs the check and raises the reviewer's issue. So, before the snapshot:
+# wait for the inbox and the queues to empty, run the check the hourly service runs
+# (Packline.Humidity.Check: it raises what the reviewer's readings already call for), then
+# wait for SCO's analyses to be queued and to settle (up to 90 s each). An issue in
+# "workflow" counts as open, as the Issues page shows it.
 settle() {
   docker compose exec -T sco iris session IRIS -B -U SC <<'OS' >/dev/null
 set end = $zh + 90
-for { set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('created', 'in progress')") quit:'(rs.%Next() && rs.n)||($zh > end)  hang 1 }
+for { set busy = ($zsearch("/external/readings-in/*.csv") '= ""), q = ##class(%ResultSet).%New("Ens.Queue:Enumerate") do q.Execute() while q.Next() { set:q.Get("Count") busy = 1 } quit:'busy||($zh > end)  hang 1 }
+do ##class(Packline.Humidity).Check()
+set end = $zh + 90
+for { set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.Issue i WHERE i.status <> 'closed' AND i.processName IS NOT NULL AND i.processName <> '' AND NOT EXISTS (SELECT 1 FROM SC_Core_Data_Internal.IssueAnalysis a WHERE a.issueId = i.ID)") quit:'(rs.%Next() && rs.n)||($zh > end)  hang 1 }
+set end = $zh + 90
+for { set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('created', 'in progress', 'running custom bp')") quit:'(rs.%Next() && rs.n)||($zh > end)  hang 1 }
+halt
+OS
+}
+
+# SCO analysis runs whose issue is gone. SCO's queue service retries a queued one every 3 s,
+# two production errors a try; the tests must leave none.
+orphans() {
+  docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^orphan ' | awk '{print $2}'
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis a WHERE NOT EXISTS (SELECT 1 FROM SC_Data.Issue i WHERE i.ID = a.issueId)")
+do rs.%Next() write "orphan ", rs.n, !
 halt
 OS
 }
@@ -88,6 +111,8 @@ snapshot > "$AFTER"
 grep -q "All PASSED" "$LOG" || { echo "ObjectScript tests FAILED" >&2; exit 1; }
 skipped=$(grep -c 'TestSkipped:.*(skipped)' "$LOG" || true)
 left=$(own_sessions)
+orphan=$(orphans)
+[ "${orphan:-0}" = 0 ] || { echo "The tests left $orphan SCO analysis run(s) whose issue is gone (SCO's queue retries each every 3 s, logging production errors)" >&2; exit 1; }
 [ "${left:-0}" = 0 ] || { echo "The tests left $left web connection(s) open (each test must end the sessions it opens)" >&2; exit 1; }
 if ! diff -u "$BEFORE" "$AFTER" > "$LOG"; then
   echo "The tests changed live data (before -> after):" >&2

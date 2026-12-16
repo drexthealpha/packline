@@ -163,12 +163,9 @@ Method TestReadmeOwnDatasetStepAsSam()
     }
     for i = 1:1:$listlength(issues) {
         set id = $list(issues, i)
+        // Its run ends first (closed through SCO if it waits for Sam), then it goes (DeleteIssue).
         &sql(SELECT uid INTO :iuid FROM SC_Data.Issue WHERE ID = :id)
-        // Closing it through SCO cancels the SOP's waiting task, so the run ends; then it goes.
-        do:'SQLCODE ##class(Packline.SCO).CloseIssue(iuid, "unit test")
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, workflowId FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", id)
-        while rs.%Next() { do:rs.workflowId'="" ##class(EnsLib.Workflow.TaskResponse).%DeleteId(rs.workflowId) do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.ID) }
-        do ##class(SC.Data.Issue).%DeleteId(id)
+        do:'SQLCODE ..DeleteIssue(iuid)
     }
     do ##class(Packline.Humidity).Feed(loc)
     kill ^Packline("Fit")

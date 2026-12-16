@@ -20,21 +20,29 @@ jobs:
         run: |
           python3 -m pip install --quiet pytest
           python3 -m pytest -q tests
-      - name: ObjectScript tests
-        run: ./scripts/test-iris.sh
+      - name: ObjectScript tests, leaving no new production error
+        run: |
+          ./scripts/production-errors.sh mark
+          ./scripts/test-iris.sh
+          ./scripts/production-errors.sh check
       - name: One answer per page
         run: ./scripts/test-all.sh --quick
       - name: The README walk and the reviewer commands, as a reviewer does first
-        run: ./scripts/reviewer-walk.sh
-      - name: Both test suites again, on the reviewer's data
+        run: |
+          ./scripts/production-errors.sh mark
+          ./scripts/reviewer-walk.sh
+      - name: Both test suites again, on the reviewer's data, leaving no new production error
         run: |
           python3 -m pytest -q tests
           ./scripts/test-iris.sh
+          ./scripts/production-errors.sh check
       - name: Stop, start, then the ObjectScript tests again
         run: |
           ./setup.sh --stop
           ./setup.sh --start
+          ./scripts/production-errors.sh mark
           ./scripts/test-iris.sh
+          ./scripts/production-errors.sh check
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200 sco

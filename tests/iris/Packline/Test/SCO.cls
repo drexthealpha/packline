@@ -115,7 +115,7 @@ Method TestReconcileClosesCleared()
     do $$$AssertEquals(st.status, "closed", "the cleared line's issue is closed")
     do $$$AssertTrue(st.note [ "Cleared", "with a note: "_st.note)
     if keep '= "" do $$$AssertNotEquals(##class(Packline.Actions).Statuses(keep).%Get(keep).status, "closed", keep_" is still on the board: left open")
-    &sql(DELETE FROM SC_Data.Issue WHERE uid = :uid)
+    do ..DeleteIssue(uid)
 }
 
 /// Today's "mark them down" line stands for SCO's own mark-down issues (StockExpiringRate
@@ -161,7 +161,7 @@ Method TestCallsAreKept()
     do $$$AssertNotEquals(a, c)
     do $$$AssertEquals(##class(Packline.Actions).Statuses(b).%Get(b).status, "closed")
     do $$$AssertEquals(##class(Packline.Actions).Statuses(c).%Get(c).status, "closed")
-    &sql(DELETE FROM SC_Data.Issue WHERE uid IN (:a, :b, :c))
+    for u = a, b, c { do ..DeleteIssue(u) }
 }
 
 /// A call always counts for today, even when the page previews another day (?asof= is

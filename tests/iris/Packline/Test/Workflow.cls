@@ -183,14 +183,10 @@ Method TestDampIssueGetsItsSop()
     do $$$AssertEquals(n, 0, "the test's issue is gone again")
 }
 
-/// Deletes an issue with its analyses and their options (by id).
+/// Deletes an issue with its analyses, safely for SCO's queue (Packline.Test.Case.DeleteIssue).
 ClassMethod DeleteIssue(uid As %String)
 {
-    &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
-    quit:SQLCODE
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", issueId)
-    while rs.%Next() { do ..DeleteAnalysis(rs.ID) }
-    &sql(DELETE FROM SC_Data.Issue WHERE ID = :issueId)
+    do ##class(Packline.Test.Case).DeleteIssue(uid)
 }
 
 /// The SOP runs a test set off on the warehouse's own issues (changing a setting re-checks
