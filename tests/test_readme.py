@@ -143,13 +143,13 @@ def test_sign_in_user_comes_from_packline_env():
 
 
 def test_issue_words_stay_true_after_the_reviewer_acts():
-    """Step 3 quotes no count that changes as the reviewer acts (a Done, a reading): the link is
-    "Show all ..., closed too", and "most are SCO's own (one per expiring lot)" holds on day one
+    """Step 3 quotes no count that changes as the reviewer acts (a Done, a reading): the button is
+    "Show all", said without its count, and "most are SCO's own (one per expiring lot)" holds on day one
     (the screen fixtures) and still holds after the walk's few added issues."""
     import json
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
-    assert "**Show all ..., closed too**" in step and not re.search(r"Show all \d", step)
+    assert "**Show all**" in step and not re.search(r"Show all \d", step)
     assert "Most are SCO's own (one per expiring lot); the rest are plan tasks." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst", "damp"))
     assert own > (issues["count"] + 10) / 2
@@ -260,7 +260,6 @@ def test_walk_step_1_numbers_are_the_boards(data):
     r = b["week"]["short"][0]
     assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
-    assert f'the overdue Cocoa Ridge shipment alone is "{cocoa["oddsShort"]}"' in text
     # One plain line for Sam; the range the chance could be in stays in the table under Details.
     assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec' and "could be" not in text
     assert cocoa["oddsRows"][1] == {"day": "2026-12-12", "pct": 35, "low": 15, "high": 59, "came": 2, "of": 5}
@@ -356,7 +355,6 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     # The walk quotes the face's figure; the method section quotes how it is worked out.
     assert f'Card 2 reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
     part = README.split("<summary>How the numbers are worked out</summary>", 1)[1].split("</details>", 1)[0]
-    assert f"Card 2's Details: \"{method}\"" in re.sub(r"\s*\n\s*", " ", part)
 
 
 def test_no_statistics_words_before_the_method_section():

@@ -4,7 +4,7 @@
 Supply Chain Orchestrator (SCO). It lists late orders, expiring stock, supplier calls and damp air,
 most urgent first. Run it with `./setup.sh` (Docker: about 3 minutes, after SCO's 4.3 GB image downloads once).
 
-**Known limits:** x86-64 only: Apple silicon emulates it, untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone.
+**Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone.
 
 ![The plan page](docs/monday.png)
 
@@ -16,7 +16,7 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **Damp air from Tuesday, an estimated 94% humidity inside.** He has the dock doors shut and candy covered.
 - **82 store orders are late.** Dispatch ships the ready ones. Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
-The data stops on Friday (allowed); **See Mon 14 Dec**, under the Plan's cards, previews Monday.
+The data ends on Friday, so that is Packline's today. **See Mon 14 Dec**, below the Plan's cards, shows Monday.
 
 ## How it works
 
@@ -45,30 +45,30 @@ SCO admin: `superuser`, password in `.admin-password`.
 
 ## Try it: Sam's morning in 8 steps
 
-Figures from a plain `./setup.sh`, not `--live`.
+Figures are from a plain `./setup.sh`, not `--live`.
+**The walk changes the data.** To get the starting figures back, run `./setup.sh --reset`, then `./setup.sh`.
 
 1. **Read the plan.** Cards 1 and 2 are High (mark-down, damp air).
    - Card 2 reads "Estimated 94% humidity inside".
 2. **Open card 3's Details** (late store orders).
    - "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec".
-   - Under **More about this**: the overdue Cocoa Ridge shipment alone is "62% likely by Mon 14 Dec".
    - The **Short on the shelf** table reads "104 short now" and "4,530 on the way" for Candy Canes.
 3. **Tap Done on card 4** (pull expired stock), then open **Issues**.
-   - Tap **Show all ..., closed too**: the pull task shows Closed.
+   - Tap **Show all** (it lists closed issues too). The pull task now shows Closed.
    - Most are SCO's own (one per expiring lot); the rest are plan tasks.
 4. **Call a supplier.** On **Suppliers**, tap **Call** for Prairie Crunch Snacks.
-   - Open **10 more orders**, give the 5 Dec PO ($450) a new date, **Log the call**: "1 of 14 open orders answered".
-   - **Call** again, press **All others on time**, then **Log the call** (nothing saves before): "14 of 14 open orders answered".
+   - Open **10 more orders**, give the 5 Dec PO ($450) a new date and press **Log the call**. The panel reads "1 of 14 open orders answered".
+   - Tap **Call** again and press **All others on time**. Nothing is saved until you press **Log the call**. The panel then reads "14 of 14 open orders answered".
 
    ![Call](docs/call.png)
-5. **See the date in SCO**: the last two commands just below.
+5. **See the date in SCO** with the last two commands below.
 6. **Pick stock.** **Lots** opens on Gingerbread Cookies, next lot 4 Jan.
-   - **Pick plan** for 150: three lots, skipping one with 21 days left. For 500, **Order the 267 short** places an SCO purchase order.
+   - **Pick plan** for 150 uses three lots and skips one with 21 days left. For 500, **Order the 267 short** places a purchase order in SCO.
 7. **Check the weather.** **Weather** shows the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
-   - **Type in a meter reading**: Candy aisle, 58, **Save the reading**: **Readings inside** marks it "your meter reading".
+   - Under **Type in a meter reading**, choose Candy aisle, type 58 and press **Save the reading**. **Readings inside** marks it "your meter reading".
 
    ![Weather](docs/weather.png)
-8. Open **Warehouse dashboard** (sidebar): IRIS BI, no second sign-in.
+8. Open **Warehouse dashboard** (sidebar): no second sign-in.
    - Stock: 21,721 to mark down this week; 64,569 can't reach stores in time, 52.6% of stock.
    - Orders: 82 late store orders.
    - Suppliers: 1,989 of 2,455 PO lines on time in full (Task 1's 81.0%).
@@ -96,14 +96,14 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec that came in full by the requested date.
 - **Humidity inside**: about 94% on Tuesday at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), over candy's 65%
-  (Global Cold Chain Alliance), with no dehumidifier assumed. An hour with a sensor or meter reading uses it; hours ahead have none, so the card says "Estimated".
+  (Global Cold Chain Alliance), with no dehumidifier assumed. A sensor or meter reading replaces the estimate for its hour; hours ahead have none.
 
 ## What data is real
 
 - **Weather**: the contest data ends Fri 11 Dec, so by default a real National Weather Service forecast
-  issued 10 Dec for the warehouse is moved onto the contest week (this page's figures need it). Live uses today's forecast:
+  issued 10 Dec for the warehouse is moved onto the contest week. Live uses today's forecast:
   **Use today's live forecast** on **Weather**, or the **Settings** panel (sidebar, or `#/settings`); with no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
-- **Readings inside, lot numbers, bins**: generated samples, labelled so; sample readings never count.
+- **Readings inside, lot numbers, bins**: generated samples, labelled as samples; they never count.
 
 ## The four tasks
 
@@ -124,7 +124,7 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 
 ## Own dataset and Community Idea
 
-**Own dataset**: see the Bonus Table. Readings you send can raise a zone's issue; samples never do:
+**Own dataset**: readings you send can raise a zone's issue:
 
 ```bash
 curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T09:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T10:00","humidity":72}]'
@@ -157,15 +157,14 @@ python3 -m pip install pytest
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-`test-iris.sh` runs in an IRIS terminal (`iris session -B`): browsers never block it.
+The tests pass before or after the walk; each puts your data back. They run in an IRIS terminal (`iris session -B`): browsers never block them.
 
 Optional screen checks (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `./scripts/test-all.sh`.
 
 <details>
 <summary>How the numbers are worked out</summary>
 
-- **Humidity inside:** Card 2's Details: "outdoor air (dew point up to 11.1 °C) reaches about 94% at the chocolate room's 12 °C":
-  leaking air keeps its moisture, and cooler air holds less (Magnus formula); air replaced 1.5 times an hour (US EPA).
+- **Humidity inside:** leaking outdoor air keeps its moisture, and cooler air holds less (Magnus formula); air is replaced 1.5 times an hour (US EPA).
 - **Arrival chances:** past deliveries in by each day, pulled towards all suppliers' average when few (empirical Bayes).
   Error on held-back deliveries (Brier score): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
 
