@@ -20,13 +20,17 @@ Method TestOnlyLinesWrittenDuringTheTestCount()
     // A fatal line written during the test counts, once; a plain line does not.
     do f.MoveToEnd()
     do f.WriteLine("12/16/26-15:00:00:000 (2001) 1 [Generic.Event] a warning")
+    // IRIS's notices about its expired certificate authorities, written a moment after a
+    // start, can land during a test: they never count.
+    do f.WriteLine("12/16/26-15:00:00:500 (1052) 3 [Utility.Event] 1 SSL/TLS, X.509 Certificate(s) have expired. See messages.log for details.")
+    do f.WriteLine("12/16/26-15:00:00:501 (1052) 3 [Utility.Event] Certificate 1164660820 Issuer CN=Entrust Root Certification Authority (Subject CN=Entrust) expired 19 days ago (2026-11-27).")
     do f.WriteLine("12/16/26-15:00:01:000 (2001) 3 [Generic.Event] the test broke something")
     do $$$AssertStatusOK(f.%Save())
     set sc = ##class(Packline.TestManager).FatalSince(file, start, .now)
     do $$$AssertStatusNotOK(sc, "a fatal line written during the test fails it")
     set text = $system.Status.GetErrorText(sc)
     do $$$AssertTrue(text [ "the test broke something", text)
-    do $$$AssertTrue(text '[ "Certificate", "and names only the new line")
+    do $$$AssertTrue(text '[ "Certificate", "and names only the test's line, not the certificate notices")
     do $$$AssertEquals(now, ##class(%File).GetFileSize(file))
     // A log that got smaller (rotated) is read from its start.
     do $$$AssertStatusNotOK(##class(Packline.TestManager).FatalSince(file, now + 1000, .now), "a rotated log is read from its start")

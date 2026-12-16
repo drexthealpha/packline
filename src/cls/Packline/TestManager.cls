@@ -6,21 +6,35 @@
 /// so after any restart of IRIS (./setup.sh --stop then --start, or docker kill) the startup's
 /// "SSL/TLS, X.509 Certificate(s) have expired" lines failed every test. Here a test fails only
 /// for a severity-3 line written while it ran: the lines after the size messages.log had when
-/// the test began, read from that byte on.
+/// the test began (kept per test in ^||PacklineLogSize), read from that byte on. IRIS writes its
+/// expired-certificate notices (its bundled list of certificate authorities) a moment after it
+/// starts, so they can land while a test runs; they say nothing about the test and never count.
 Class Packline.TestManager Extends %UnitTest.Manager
 {
+
+/// The run starts at messages.log's present size; each test then moves it on.
+ClassMethod RunTest(testspec As %String, qspec As %String, ByRef userparam) As %Status
+{
+    set ^||PacklineLogSize = ##class(%File).GetFileSize(..LogFile())
+    quit ##super(.testspec, .qspec, .userparam)
+}
+
+ClassMethod LogFile() As %String
+{
+    quit ##class(%SYSTEM.Util).ManagerDirectory()_"messages.log"
+}
 
 /// IRIS's checks after a test, without its messages.log check, which is done here instead.
 Method CleanupSpecificProcVals(ByRef procVals As %String, kill As %String = 0) As %Status
 {
-    set size = $get(procVals("MessageLogFileSize"))
+    set check = ($get(procVals("MessageLogFileSize")) '= "")
     kill procVals("MessageLogFileSize")
     set sc = ##super(.procVals, kill)
-    quit:size="" sc
-    set file = ##class(%SYSTEM.Util).ManagerDirectory()_"messages.log"
-    set sc = $$$ADDSC(sc, ..FatalSince(file, size, .now))
+    quit:'check sc
+    set file = ..LogFile(), from = $get(^||PacklineLogSize, ##class(%File).GetFileSize(file))
+    set sc = $$$ADDSC(sc, ..FatalSince(file, from, .now))
     // The next test starts from here.
-    set procVals("MessageLogFileSize") = now
+    set ^||PacklineLogSize = now
     quit sc
 }
 
@@ -39,6 +53,8 @@ ClassMethod FatalSince(file As %String, from As %Integer, Output now As %Integer
     for i = 1:1:$length(text, $char(10)) {
         set line = $zstrip($piece(text, $char(10), i), ">", $char(13))
         // 12/16/26-14:15:47:540 (1062) 3 [Utility.Event] ...: the third field is the severity.
+        // IRIS's notices about its own expired certificate authorities are no test's doing.
+        continue:(line [ "X.509 Certificate(s) have expired")||((line [ "] Certificate ") && (line [ " expired "))
         if (line ? 2N1"/"2N1"/"2N1"-"2N1":"2N1":"2N1":"3N.E) && ($piece(line, " ", 3) = 3) {
             set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "Fatal error logged in messages.log during the test: "_line))
         }

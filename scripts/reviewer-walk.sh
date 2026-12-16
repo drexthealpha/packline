@@ -47,5 +47,6 @@ call POST zones/readings '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":
 call POST humidity/check
 f=$(mktemp); trap 'rm -f "$f"' EXIT
 printf 'zone,time,humidity\nCOOKIE,2026-12-11 08:00,72\nCOOKIE,2026-12-11 09:00,72\nCOOKIE,2026-12-11 10:00,72\n' > "$f"
+chmod 644 "$f"     # as the README's printf leaves it: IRIS must be able to read it (mktemp makes it 600)
 docker compose cp "$f" sco:/external/readings-in/readings.csv >/dev/null && echo "ok   sensor file readings.csv"
 echo "== walk done: the data is now as a reviewer leaves it (./setup.sh --reset, then ./setup.sh, starts over)"
