@@ -121,4 +121,25 @@ if ! diff -u "$BEFORE" "$AFTER" > "$LOG"; then
   exit 1
 fi
 [ "$skipped" = 0 ] || echo "Skipped $skipped check(s), each saying why above: all 8 connections Community Edition allows were in use."
-echo "Live data untouched: $(grep -c '^live issue' "$AFTER") SCO issues as they were; $(grep 'errors and warnings' "$AFTER" | awk '{print $NF}') production errors and warnings and $(grep 'failed production messages' "$AFTER" | awk '{print $NF}') failed messages, as before"
+# The same counts as For IT and GET /packline/production/errors (the last 7 days,
+# Packline.ProductionErrors.Json), so the two never seem to disagree; entries older than that
+# (SCO's image ships one warning, logged 1 Oct, before Packline is installed) are said apart.
+read -r recent failed older early < <(docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^week ' | cut -d' ' -f2-
+set o = ##class(%DynamicObject).%FromJSON(##class(Packline.ProductionErrors).Json(7))
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Util.Log WHERE Type IN (2, 3)")
+do rs.%Next() set all = rs.n
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT MIN(TimeLogged) AS t FROM Ens_Util.Log WHERE ConfigName %STARTSWITH 'Packline'")
+do rs.%Next() set since = rs.t
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Util.Log WHERE Type IN (2, 3) AND TimeLogged < ?", since)
+do rs.%Next() set early = rs.n
+write "week ", o.errors + o.warnings, " ", o.erroredMessages, " ", all - o.errors - o.warnings, " ", early, !
+halt
+OS
+)
+note=""
+if [ "${older:-0}" != 0 ]; then
+  [ "$older" = 1 ] && what="1 older entry" || what="$older older entries"
+  if [ "${early:-0}" = "$older" ]; then note="; $what came with SCO's image, logged before Packline was installed"
+  else note="; $what, over 7 days old"; fi
+fi
+echo "Live data untouched: $(grep -c '^live issue' "$AFTER") SCO issues as they were. In the last 7 days, as For IT counts them: ${recent:-?} production errors and warnings, ${failed:-?} failed messages$note. No new ones."
