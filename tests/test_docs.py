@@ -103,6 +103,11 @@ def test_dashboard_opens_in_packlines_quiet_viewer():
     cls = _read("src/cls/Packline/BI/Viewer.cls")
     assert "Extends %DeepSee.UserPortal.DashboardViewer" in cls
     assert "packlineLeaving = true" in cls and "invokeSuper('onServerMethodError', arguments)" in cls
+    # Opening it logged one more per chart: Chrome refuses the empty unload handler IRIS's chart
+    # page puts on each chart's svg. The charts draw through Packline.BI.SVGPage, without it.
+    assert 'c.svgPage = "Packline.BI.SVGPage"' in cls
+    svg = _read("src/cls/Packline/BI/SVGPage.cls")
+    assert "Extends %ZEN.SVGComponent.svgPage" in svg and '$replace(%PacklineOut, "onunload=""zenUnload();""", "")' in svg
     api = _read("src/ui/src/lib/api.ts")
     assert 'BI_DASHBOARD = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard' in api
     for f in ("README.md", "setup.sh", "tests/iris/Packline/Test/SignIn.cls"):

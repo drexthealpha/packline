@@ -25,6 +25,21 @@ ClientMethod onloadHandler() [ Language = javascript ]
 	return ret;
 }
 
+/// The charts draw through Packline.BI.SVGPage: IRIS's chart page without its empty unload
+/// handler, which Chrome refuses with a console error per chart.
+Method %OnAfterCreatePage() As %Status
+{
+	set sc = ##super()
+	quit:$$$ISERR(sc) sc
+	set i = ""
+	for {
+		set i = $order(..%Components(i), 1, c)
+		quit:i=""
+		if $isobject(c), c.%IsA("%ZEN.SVGComponent.svgFrame"), c.svgPage = "" set c.svgPage = "Packline.BI.SVGPage"
+	}
+	quit sc
+}
+
 ClientMethod onServerMethodError(err, errObject) [ Language = javascript ]
 {
 	if (this.packlineLeaving) return true;

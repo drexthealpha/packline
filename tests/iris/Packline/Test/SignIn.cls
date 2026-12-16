@@ -97,6 +97,8 @@ Method TestOneSignInOpensTheBIDashboard()
     // The page's next request, as the browser makes it after a sign-in: IRIS shares the
     // login with the group from the session's next request on.
     do http.Get("/packline/me")
+    // As a browser: IRIS's viewer draws its chart frames only for one.
+    set http.UserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     set t0 = $zh do http.Get(dash) set took = $zh - t0
     if (http.HttpResponse.StatusCode = 503) && ..AllConnectionsInUse() {
         do http.Post("/packline/signout"), ..EndSession(http, "/packline/me")
@@ -105,6 +107,13 @@ Method TestOneSignInOpensTheBIDashboard()
     }
     set title = ..Title(http)
     do $$$AssertEquals(title, "Dashboard Viewer", "the BI dashboard opens with no second sign-in (got """_title_""", HTTP "_http.HttpResponse.StatusCode_", "_$fnumber(took, "", 1)_" s)")
+    // Its charts draw through Packline.BI.SVGPage: IRIS's chart page without the empty unload
+    // handler Chrome refuses (one console error per chart before).
+    set chart = $zconvert($piece($piece(..Body(http), "data=""Packline.BI.SVGPage.cls?", 2), """"), "I", "HTML")
+    do $$$AssertTrue(chart '= "", "the dashboard's charts open Packline.BI.SVGPage")
+    do http.Get("/csp/packline-bi/Packline.BI.SVGPage.cls?"_chart)
+    set svg = ..Body(http)
+    do $$$AssertTrue((svg [ "<svg") && (svg '[ "onunload="), "a chart page draws its svg with no unload handler (HTTP "_http.HttpResponse.StatusCode_")")
     do http.Post("/packline/signout")
     do http.Get(dash)
     do $$$AssertEquals(..Title(http), "Login IRIS", "after sign-out it asks again")
@@ -113,6 +122,14 @@ Method TestOneSignInOpensTheBIDashboard()
 }
 
 /// The title of the page a request just got.
+/// The last answer's whole body.
+ClassMethod Body(http As %Net.HttpRequest) As %String
+{
+    set text = "", d = http.HttpResponse.Data
+    if $isobject(d) { do d.Rewind() while 'd.AtEnd { set text = text_d.Read(32000) } } else { set text = d }
+    quit text
+}
+
 ClassMethod Title(http As %Net.HttpRequest) As %String
 {
     set text = "", d = http.HttpResponse.Data
