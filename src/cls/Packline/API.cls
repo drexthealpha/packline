@@ -360,11 +360,11 @@ ClassMethod Issues() As %Status
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, description, severity, impactedObjectType, impactedObjectId, triggerObjectId, status, resolutionNote,"
         _" CASE WHEN status = 'closed' THEN COALESCE(closeTime, lastUpdatedTime) END AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH ? OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'WXUP-'"
-        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC", ##class(Packline.Actions).Line())
+        _" WHERE uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-' OR uid %STARTSWITH ? OR uid %STARTSWITH ? OR uid %STARTSWITH 'WXUP-'"
+        _" OR (triggerType = 'KPI' AND triggerObjectId IN ('StockExpiringRate', 'StockPackFirst', 'WarehouseHumidityHigh')) ORDER BY ID DESC", ##class(Packline.Actions).Line(), ##class(Packline.Actions).CallPrefix())
     if rs.%SQLCODE < 0 quit $$$ERROR($$$SQLError, rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
-        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "DO":"doFirst", "DOTEST":"doFirst", "WXUP":"upload", :"")
+        set kind = $case($piece(rs.uid, "-"), "HUM":"damp", "HUMO":"outdoor", "CALL":"call", "CALLTEST":"call", "DO":"doFirst", "DOTEST":"doFirst", "WXUP":"upload", :"")
         if kind = "" set kind = $case(rs.triggerObjectId, "StockPackFirst":"packFirst", "WarehouseHumidityHigh":"damp", :"kpi")
         set row = {"uid":(rs.uid), "kind":(kind), "description":(rs.description), "severity":(+rs.severity),
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),

@@ -70,6 +70,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
     # past and current hours, where a zone has a reading (its spells are listed on the card).
     # The plan's lines are "DO-" issues; a test's own, in its sandbox (Packline.Actions.Line).
     lines.LINE = iris.cls("Packline.Actions").Line()
+    call_prefix = iris.cls("Packline.Actions").CallPrefix()    # CALL-, or a test's CALLTEST-
     b = board.monday_board(data, asof, humidity, otif=otif,
                            window=int(iris.cls("Packline.Lots").Window()),
                            basket_near_dated=bool(int(iris.cls("Packline.Lots").BasketNearDated())))
@@ -114,7 +115,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # The last call logged per supplier, from the closed call lines in SCO.
         for s in b["suppliers"]:
             calls = [dict(v, uid=k) for k, v in status.items() if v.get("status") == "closed"
-                     and (k.endswith("-call-" + s["supplierId"]) or k.startswith("CALL-") and ("-" + s["supplierId"] + "-") in k)]
+                     and (k.endswith("-call-" + s["supplierId"]) or k.startswith(call_prefix) and ("-" + s["supplierId"] + "-") in k)]
             calls.sort(key=lambda c: c.get("closed") or "")
             # "when" is Packline's day the call was logged on (its line's uid holds it: DO-<day>-
             # call-..., CALL-<day>-...), as every page counts days; "loggedAt", the server's clock.
@@ -125,7 +126,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
             # asks about answered (its call line closed); a supplier with no call line, called.
             line = status.get(lines.LINE + today + "-call-" + s["supplierId"])
             s["called"] = (line.get("status") == "closed" if line
-                           else any(c["uid"].startswith("CALL-" + today + "-") for c in calls))
+                           else any(c["uid"].startswith(call_prefix + today + "-") for c in calls))
             s["asked"] = s["openPOsDueSoon"] + s["overdueInTransit"]
             s["answered"] = answered.get(s["supplierId"], 0)
     if errors:

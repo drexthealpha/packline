@@ -7,6 +7,10 @@
 #     (cd src/ui && npm ci, about 260 MB; npx playwright install --only-shell chromium, about 290 MB)
 #   4 with FULL=1 only: the crash check (scripts/test-restart.sh: a logged call survives
 #     docker kill and ./setup.sh --start)
+#   5 with FULL=1 only: what a reviewer does first (scripts/reviewer-walk.sh: the README walk,
+#     the reviewer commands, the own-dataset examples), then pytest and the ObjectScript tests
+#     again: they must pass on a reviewer's data too. This changes the data as the walk does;
+#     ./setup.sh --reset, then ./setup.sh, gives the starting figures back.
 # A part that cannot run here is reported as skipped, with what it needs.
 #   --quick  a smoke run in about a minute: pytest, one API call per page on the running
 #            stack (each must answer 200 with JSON), and check:build
@@ -61,6 +65,16 @@ if [ "${FULL:-0}" = 1 ]; then
   echo "== 4 crash check: docker kill, then ./setup.sh --start"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
     ./scripts/test-restart.sh
+  else
+    echo "skipped: SCO is not running (./setup.sh starts it)"
+  fi
+  echo "== 5 the tests again after the README walk and the reviewer commands"
+  if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
+    ./scripts/reviewer-walk.sh
+    python3 -m pytest -q tests
+    rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
+    echo "$out" | grep -E "^(All PASSED|Live data untouched|.*FAILED)" || true
+    [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED after the walk"; exit 1; }
   else
     echo "skipped: SCO is not running (./setup.sh starts it)"
   fi

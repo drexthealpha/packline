@@ -276,7 +276,8 @@ Method TestBadArgumentsAndMethods()
 /// How many calls to this supplier SCO holds (open line closed, or its own CALL- issue).
 ClassMethod Calls(supplierId As %String) As %Integer
 {
-    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :supplierId AND (uid %STARTSWITH 'CALL-' OR ((uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'DOTEST-') AND status = 'closed')))
+    set prefix = ##class(Packline.Actions).CallPrefix()
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :supplierId AND (uid %STARTSWITH :prefix OR ((uid %STARTSWITH 'DO-' OR uid %STARTSWITH 'DOTEST-') AND status = 'closed')))
     quit +$get(n)
 }
 

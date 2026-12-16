@@ -23,6 +23,13 @@ ClassMethod Sandbox(on As %Boolean = 1)
     set:on ^||PacklineSandbox("line") = "DOTEST-"
 }
 
+/// The uid prefix of a call logged with no open call line: "CALL-", or "CALLTEST-" in a test
+/// sandbox, so a reviewer's own calls are not counted by a test and a test's never by the pages.
+ClassMethod CallPrefix() As %String
+{
+    quit $select($data(^||PacklineSandbox("line")): "CALLTEST-", 1: "CALL-")
+}
+
 /// Where the call answers live: ^Packline("Answers"), or the sandbox's own copy.
 ClassMethod AnswersRef() As %String
 {
@@ -285,11 +292,11 @@ ClassMethod Progress(supplierId As %String, asks As %String = "") As %String [ L
     return json.dumps(suppliers.call_progress(asks, answers))
 }
 
-/// CALL-<date>-<supplier>-<hhmmssmmm>, with -2, -3, ... when SCO has that uid already.
+/// CALL-<date>-<supplier>-<hhmmssmmm> (CALLTEST- in a test sandbox), with -2, -3, ... when SCO has that uid already.
 ClassMethod CallUid(asof As %String, supplierId As %String) As %String
 {
     set t = $piece($ztimestamp, ",", 2)
-    set base = "CALL-"_asof_"-"_supplierId_"-"_$translate($ztime(t\1, 1), ":")_$extract($piece($fnumber(t, "", 3), ".", 2)_"000", 1, 3)
+    set base = ..CallPrefix()_asof_"-"_supplierId_"-"_$translate($ztime(t\1, 1), ":")_$extract($piece($fnumber(t, "", 3), ".", 2)_"000", 1, 3)
     set uid = base
     for n = 2:1 { quit:'##class(Packline.Humidity).IssueExists(uid)  set uid = base_"-"_n }
     quit uid
@@ -310,7 +317,7 @@ ClassMethod Statuses(prefix As %String = "") As %DynamicObject
     set out = {}
     set rs = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT uid, status, resolutionNote, COALESCE(closeTime, lastUpdatedTime) AS closeTime, issueData FROM SC_Data.Issue"
-        _" WHERE uid %STARTSWITH ? OR uid %STARTSWITH 'CALL-' OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'", ..Line())
+        _" WHERE uid %STARTSWITH ? OR uid %STARTSWITH ? OR uid %STARTSWITH 'HUM-' OR uid %STARTSWITH 'HUMO-'", ..Line(), ..CallPrefix())
     while rs.%Next() {
         continue:(prefix'="")&&($extract(rs.uid, 1, $length(prefix))'=prefix)
         set row = {"status":(rs.status), "note":(rs.resolutionNote), "closed":(rs.closeTime)}

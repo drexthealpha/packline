@@ -24,6 +24,12 @@ jobs:
         run: ./scripts/test-iris.sh
       - name: One answer per page
         run: ./scripts/test-all.sh --quick
+      - name: The README walk and the reviewer commands, as a reviewer does first
+        run: ./scripts/reviewer-walk.sh
+      - name: Both test suites again, on the reviewer's data
+        run: |
+          python3 -m pytest -q tests
+          ./scripts/test-iris.sh
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200 sco

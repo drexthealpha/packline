@@ -12,6 +12,12 @@
 ///   back). scripts/test-iris.sh checks the whole run the same way from outside.
 /// A test that needs a starting state (a call line still open) gets it from the sandbox,
 /// which starts empty: no line ticked, no answer yet, as on a fresh install.
+/// Each test also runs on the fixture data of a fresh install, whatever a reviewer did first
+/// (the README walk, the reviewer commands): every PO or shipment date a supplier call
+/// changed is set back to its value at install for the test and to the reviewer's after it;
+/// calls logged in the sandbox are its own CALLTEST- issues, so the reviewer's CALL- issues
+/// are not counted; Packline's today is the contest's Fri 11 Dec in the test's process; and
+/// the date changes a test's calls note (Packline_Data.DateChange) are deleted after it.
 Class Packline.Test.Case Extends %UnitTest.TestCase
 {
 
@@ -40,6 +46,19 @@ Method OnBeforeOneTest(testname As %String) As %Status
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_col_" AS d FROM SC_Data."_table_" WHERE "_col_" IS NOT NULL")
         while rs.%Next() { set ^||PacklineTest("date", table, rs.uid) = rs.d }
     }
+    // The fixture: each record a supplier call has redated gets its value at install (the
+    // first change's old value) for this test; the dates noted above go back after it.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT objectName, field, recordUid, oldValue FROM Packline_Data.DateChange WHERE ID IN (SELECT MIN(ID) FROM Packline_Data.DateChange GROUP BY recordUid, field)")
+    while rs.%Next() {
+        continue:'$listfind($listfromstring(..#DATES), rs.objectName_"."_rs.field)
+        // Through SCO's data API, as an Undo writes it (Packline.SCO.UndoDate).
+        set sc = ##class(Packline.SCO).WriteDate($select(rs.objectName = "PurchaseOrder": "PO", 1: "shipment"), rs.recordUid, rs.field, rs.oldValue)
+        if $$$ISERR(sc) do $$$LogMessage("could not set "_rs.recordUid_" to its install date: "_$system.Status.GetErrorText(sc))
+    }
+    &sql(SELECT MAX(ID) INTO :lastChange FROM Packline_Data.DateChange)
+    set ^||PacklineTest("dateChange") = +$get(lastChange)
+    // Packline's today, as on a fresh install (./setup.sh --today moves the live one).
+    set ^||PacklineSetting("AsOf") = ##class(Packline.Today).#SNAPSHOT
     set ^||PacklineTest("start") = $zdatetime($ztimestamp, 3)
     // SCO's workflow runs (issue analyses) from here on: a run for an issue the test deletes
     // is the test's own (SettleWorkflows).
@@ -72,7 +91,7 @@ Method OnAfterOneTest(testname As %String) As %Status
         set uid = rs.uid
         if '$data(^||PacklineTest("issue", uid), was) {
             // The test's own: its sandbox lines, and the calls it logged (closed by this user).
-            if $extract(uid, 1, 7) = "DOTEST-" set gone(uid) = "" continue
+            if ($extract(uid, 1, 7) = "DOTEST-") || ($extract(uid, 1, 9) = "CALLTEST-") set gone(uid) = "" continue
             if ($extract(uid, 1, 5) = "CALL-") && (rs.resolutionNote [ ("by "_$username)) set gone(uid) = "" continue
             // Anything else is not the test's to delete (an hourly check's issue, say).
             do $$$LogMessage("new issue during "_testname_", left as it is: "_uid)
@@ -80,8 +99,10 @@ Method OnAfterOneTest(testname As %String) As %Status
         }
         // What a reviewer sees of an issue: open or closed, how, when, how severe, its text.
         // (SCO's own workflow may update the rest of a live issue while the tests run.)
-        set now = $lb(rs.status, rs.resolutionType, rs.closeTime, rs.severity, rs.description)
-        if now '= $lb($list(was, 1), $list(was, 3), $list(was, 5), $list(was, 8), $list(was, 7)) {
+        // SCO's own workflow moves a new issue from open to workflow on its own, while a test
+        // runs: both are open to Sam (the Issues page shows "open"), so that is no change.
+        set now = $lb(..SamStatus(rs.status), rs.resolutionType, rs.closeTime, rs.severity, rs.description)
+        if now '= $lb(..SamStatus($list(was, 1)), $list(was, 3), $list(was, 5), $list(was, 8), $list(was, 7)) {
             set back(uid) = was
             do $$$AssertFailure(testname_" changed issue "_uid_" ("_$listget(was, 1)_" -> "_rs.status_"), which it did not create")
         }
@@ -119,6 +140,9 @@ Method OnAfterOneTest(testname As %String) As %Status
             if res.%SQLCODE < 0 do $$$AssertTrue(0, "could not put back "_table_" "_uid_": "_res.%Message)
         }
     }
+    // The date changes the test's calls noted: the reviewer's Undo list stays their own.
+    set lastChange = ^||PacklineTest("dateChange")
+    &sql(DELETE FROM Packline_Data.DateChange WHERE ID > :lastChange)
     do ..SettleWorkflows(^||PacklineTest("analysis"))
     kill ^||PacklineTest
     quit $$$OK
@@ -140,6 +164,12 @@ ClassMethod SettleWorkflows(after As %Integer)
     }
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT a.ID AS id "_orphans, after)
     while rs.%Next() { do ##class(Packline.Test.Workflow).DeleteAnalysis(rs.id) }
+}
+
+/// An issue's status as Sam reads it: "workflow" (SCO's analysis running) is still open.
+ClassMethod SamStatus(status As %String) As %String
+{
+    quit $select(status = "workflow": "open", 1: status)
 }
 
 /// 1 when the call answers differ from those noted before the test.

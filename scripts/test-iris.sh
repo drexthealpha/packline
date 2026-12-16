@@ -19,12 +19,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 LOG=$(mktemp); BEFORE=$(mktemp); AFTER=$(mktemp); trap 'rm -f "$LOG" "$BEFORE" "$AFTER"' EXIT
 
+# A reviewer's new issue (the README's damp-air example, say) has SCO's workflow starting on
+# it for a moment after; the run waits for those workflow runs to settle (up to 90 s), and an
+# issue in "workflow" counts as open, as the Issues page shows it.
+settle() {
+  docker compose exec -T sco iris session IRIS -B -U SC <<'OS' >/dev/null
+set end = $zh + 90
+for { set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status IN ('created', 'in progress')") quit:'(rs.%Next() && rs.n)||($zh > end)  hang 1 }
+halt
+OS
+}
+
 # What a reviewer sees: each issue's state, the error counter, failed workflow runs, and the
 # settings the pages follow (a test sets its own in its process only: Packline.Today.Setting).
 snapshot() {
   docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^live ' | sort
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status, resolutionType, severity, closeTime FROM SC_Data.Issue")
-while rs.%Next() { write "live issue ", rs.uid, " ", rs.status, " ", rs.resolutionType, " ", rs.severity, " ", rs.closeTime, ! }
+while rs.%Next() { write "live issue ", rs.uid, " ", $select(rs.status = "workflow": "open", 1: rs.status), " ", rs.resolutionType, " ", rs.severity, " ", rs.closeTime, ! }
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Util.Log WHERE Type IN (2, 3)")
 do rs.%Next() write "live production errors and warnings ", rs.n, !
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status = 'failed'")
@@ -52,6 +63,7 @@ halt
 OS
 }
 
+settle
 snapshot > "$BEFORE"
 # Packline runs from a copy in a Docker volume (setup.sh): the tests are copied in afresh, so
 # the run uses this folder's tests as they are now.
