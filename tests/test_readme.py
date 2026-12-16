@@ -446,11 +446,22 @@ def test_start_says_what_to_do_when_iris_cannot_recover():
 
 def test_one_browser_holds_one_web_connection():
     """Packline's page and the IRIS BI dashboard share one session cookie path, so a signed-in
-    browser holds 1 of Community Edition's 8 web connections (measured: 2 before). The test
-    runner says how long it waits at most, and the README tells a reviewer to sign out first."""
+    browser holds 1 of Community Edition's 8 web connections (measured: 2 before)."""
     cls = open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
     assert 'Parameter COOKIEPATH = "/";' in cls and cls.count('props("CookiePath") = ..#COOKIEPATH') == 2
+
+
+def test_iris_tests_never_wait_for_web_connections():
+    """test-iris.sh runs every IRIS terminal session as an emergency one (iris session -B), which
+    takes none of Community Edition's 8 connections: it never waits for signed-in browsers, and
+    the README has no sign-out step. At the limit the checks that need one more connection skip
+    (with $$$AssertSkipped, and only when all 8 are in use); the run says how many."""
     runner = open(os.path.join(ROOT, "scripts", "test-iris.sh")).read()
-    assert "Waiting at most 16 minutes" in runner and '[ "$waited" -ge 960 ]' in runner
+    assert "iris session IRIS -U" not in runner and runner.count("iris session IRIS -B -U") >= 3
+    assert "waited" not in runner and "sleep" not in runner
+    assert "Skipped $skipped check(s)" in runner and "Live data untouched" in runner
     tests = README.split("## Tests", 1)[1].split("\n## ", 1)[0]
-    assert "sign out of packline" in tests.lower() and "16 minutes" in tests
+    assert "sign out" not in tests.lower() and "16 minutes" not in tests and "`iris session -B`" in tests
+    iris = os.path.join(ROOT, "tests", "iris", "Packline", "Test")
+    skips = sum(open(os.path.join(iris, f)).read().count("$$$AssertSkipped(") for f in os.listdir(iris))
+    assert skips == 3 and "AllConnectionsInUse()" in open(os.path.join(iris, "Case.cls")).read()

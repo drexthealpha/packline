@@ -154,7 +154,7 @@ Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--st
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-Sign out of Packline in your browser before `test-iris.sh`: each signed-in browser holds 1 of Community Edition's 8 web connections, and the script waits at most 16 minutes.
+`test-iris.sh` runs in an IRIS terminal (`iris session -B`) using none of Community Edition's 8 connections: signed-in browsers never block it (with all 8 in use, 3 checks skip and say why).
 
 Optional, the screens (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `./scripts/test-all.sh`.
 

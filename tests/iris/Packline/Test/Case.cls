@@ -165,6 +165,29 @@ ClassMethod SentReadings() As %Integer
     quit n
 }
 
+/// 1 when all the connections Community Edition's licence allows (8) are in use, by signed-in
+/// browsers say. scripts/test-iris.sh runs the tests in an emergency terminal session
+/// (iris session -B), which needs none, so the run never waits for them; only the two checks
+/// below that need one more connection are then skipped, and say why.
+ClassMethod AllConnectionsInUse() As %Boolean
+{
+    quit $System.License.InstanceConnections() >= $System.License.KeyEnforcedUnits()
+}
+
+/// 1 when this process can start a background job, as a production update does to restart a
+/// business host. At the licence limit a job started from the emergency session gets no
+/// connection and does not start.
+ClassMethod CanStartJob() As %Boolean
+{
+    job ##class(Packline.Test.Case).Noop()::5
+    quit $test
+}
+
+ClassMethod Noop()
+{
+    quit
+}
+
 /// Ends the IRIS web session that a test's request object holds (its session cookie for the
 /// web application of path), with IRIS's own IRISLogout=end. Community Edition serves at
 /// most 8 web connections at once, and a session left open keeps one until it times out

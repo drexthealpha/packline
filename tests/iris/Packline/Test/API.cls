@@ -170,6 +170,13 @@ Method TestWeatherDownIs502()
 {
     // The pipeline's operation pointed at a server that does not answer, through the
     // production's settings, then put back as it was.
+    // Changing a setting restarts the operation's job: at Community Edition's connection limit
+    // no job can start, so the check is skipped then (Packline.Test.Case CanStartJob).
+    if '..CanStartJob() {
+        if ..AllConnectionsInUse() { do $$$AssertSkipped("all 8 connections Community Edition allows are in use, so the operation's job cannot restart") }
+        else { do $$$AssertFailure("no background job could start, with connections free") }
+        quit
+    }
     set wasForecast = ##class(Packline.WeatherIntegration).Explicit("Forecast")
     set wasUrl = ##class(Packline.WeatherIntegration).Explicit("RecordedURL")
     // The failed fetch is logged in the production's event log (the Weather page's Hourly

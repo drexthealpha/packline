@@ -50,7 +50,14 @@ Method TestUserOpensTheBIDashboard()
 {
     do ..Env(.user, .pw)
     set path = "/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Packline/Warehouse.dashboard"
-    do $$$AssertEquals(..Page("/csp/packline-bi"_path, user, pw), "Dashboard Viewer", user_" opens the dashboard")
+    set title = ..Page("/csp/packline-bi"_path, user, pw, .code)
+    // A dashboard page is a web session of its own: at Community Edition's connection limit
+    // IRIS answers 503, and the check is skipped (Packline.Test.Case AllConnectionsInUse).
+    if (code = 503) && ..AllConnectionsInUse() {
+        do $$$AssertSkipped("all 8 connections Community Edition allows are in use, so no dashboard session can open")
+        quit
+    }
+    do $$$AssertEquals(title, "Dashboard Viewer", user_" opens the dashboard")
     do $$$AssertEquals(..Page("/csp/packline-bi"_path), "Login IRIS", "no sign-in: the login page")
     do $$$AssertEquals(..Page("/csp/sc"_path, user, pw), "Login IRIS", "SCO's own pages are not "_user_"'s")
     new $namespace
@@ -85,6 +92,11 @@ Method TestOneSignInOpensTheBIDashboard()
     // login with the group from the session's next request on.
     do http.Get("/packline/me")
     set t0 = $zh do http.Get(dash) set took = $zh - t0
+    if (http.HttpResponse.StatusCode = 503) && ..AllConnectionsInUse() {
+        do http.Post("/packline/signout"), ..EndSession(http, "/packline/me")
+        do $$$AssertSkipped("all 8 connections Community Edition allows are in use, so no dashboard session can open")
+        quit
+    }
     set title = ..Title(http)
     do $$$AssertEquals(title, "Dashboard Viewer", "the BI dashboard opens with no second sign-in (got """_title_""", HTTP "_http.HttpResponse.StatusCode_", "_$fnumber(took, "", 1)_" s)")
     do http.Post("/packline/signout")
@@ -104,13 +116,13 @@ ClassMethod Title(http As %Net.HttpRequest) As %String
 
 /// The title of a page through the web gateway, with Basic auth when user is given; the
 /// request's session ends after it (EndSession), as in Get and Post.
-ClassMethod Page(path As %String, user As %String = "", pw As %String = "") As %String
+ClassMethod Page(path As %String, user As %String = "", pw As %String = "", Output code As %Integer) As %String
 {
-    set req = ##class(%Net.HttpRequest).%New()
+    set req = ##class(%Net.HttpRequest).%New(), code = 0
     set req.Server = $get(^Packline("SCOHost"), "webgateway"), req.Port = $get(^Packline("SCOPort"), 80), req.Timeout = 30
     if user '= "" set req.Username = user, req.Password = pw
     quit:$$$ISERR(req.Get(path)) ""
-    set title = ..Title(req)
+    set code = req.HttpResponse.StatusCode, title = ..Title(req)
     do ..EndSession(req, path)
     quit title
 }
