@@ -26,7 +26,8 @@ OS
 echo "== 1 log a call"
 reply=$(curl -s -u "$PACKLINE_USER:$PACKLINE_PASSWORD" -H 'Content-Type: application/json' \
   -d "{\"ref\":\"$PO\",\"date\":\"$DATE\"}" "$BASE/packline/suppliers/SUP-0005/call")
-call=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("call", ""))' <<<"$reply")
+# The call's own SCO issue: "call" in the reply, or its uid once every order has an answer.
+call=$(python3 -c 'import json,sys; r=json.load(sys.stdin); print(r.get("call") or (r.get("uid", "") if r.get("uid", "").startswith("CALL-") else ""))' <<<"$reply")
 [ -n "$call" ] || { echo "FAIL: the call was not logged: $reply" >&2; exit 1; }
 echo "logged $call; SCO now: $(sql "$call")"
 
