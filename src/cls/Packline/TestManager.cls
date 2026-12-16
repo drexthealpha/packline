@@ -1,5 +1,5 @@
 /// Runs Packline's ObjectScript tests (scripts/test-iris.sh, and IPM's test phase through
-/// module.xml's ManagerClass). It is IRIS's own %UnitTest.Manager with one check changed.
+/// module.xml's Invoke of RunModule). It is IRIS's own %UnitTest.Manager with one check changed.
 ///
 /// After each test, %UnitTest.Manager reports a severity-3 ("fatal") line in messages.log as a
 /// failure of that test. In this image its check finds every such line in the file, however old,
@@ -11,6 +11,20 @@
 /// starts, so they can land while a test runs; they say nothing about the test and never count.
 Class Packline.TestManager Extends %UnitTest.Manager
 {
+
+/// IPM's test phase (module.xml's Invoke, zpm "packline test -only"): Packline's tests from
+/// <root>tests/iris, under this manager; an error when any test fails. (The IPM release Packline
+/// installs, 0.10, cannot name a manager class on a UnitTest resource.)
+ClassMethod RunModule(root As %String) As %Status
+{
+    set ^UnitTestRoot = ##class(%File).NormalizeDirectory(root_"tests/iris")
+    set sc = ..RunTest(, "/nodelete")
+    quit:$$$ISERR(sc) sc
+    &sql(SELECT MAX(ID) INTO :id FROM %UnitTest_Result.TestInstance)
+    &sql(SELECT COUNT(*) INTO :failed FROM %UnitTest_Result.TestSuite WHERE TestInstance = :id AND Status = 0)
+    quit:+$get(failed) $$$ERROR($$$GeneralError, "Packline's tests FAILED (test run "_id_"); the failures are listed above")
+    quit $$$OK
+}
 
 /// The run starts at messages.log's present size; each test then moves it on.
 ClassMethod RunTest(testspec As %String, qspec As %String, ByRef userparam) As %Status

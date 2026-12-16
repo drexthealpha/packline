@@ -21,8 +21,11 @@
       <!-- The ObjectScript tests, so the package proves its own install:
            zpm "packline test -only" (IPM's test phase alone, no reinstall). -->
       <!-- Run by Packline.TestManager (src/cls): a test fails only for a severity-3 line written
-           to messages.log while it ran, not for IRIS's startup lines after a restart. -->
-      <UnitTest Name="/tests/iris/" Package="Packline.Test" Phase="test" ManagerClass="Packline.TestManager"/>
+           to messages.log while it ran, not for IRIS's startup lines after a restart. IPM 0.10's
+           UnitTest resource cannot name a manager class, so the test phase invokes it. -->
+      <Invoke Class="Packline.TestManager" Method="RunModule" Phase="Test">
+        <Arg>${root}</Arg>
+      </Invoke>
       <Invoke Class="Packline.Setup" Method="Ipm" Phase="Activate" When="After">
         <Arg>${root}</Arg>
       </Invoke>
