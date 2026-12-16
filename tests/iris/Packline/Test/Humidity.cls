@@ -140,6 +140,40 @@ Method TestSensorReadingBeatsEstimate()
 
 }
 
+/// Sam's setting "The chocolate room has a dehumidifier or air conditioning": a spell only the
+/// forecast shows is one severity lower and its next step is a meter reading; a spell a meter
+/// or sensor measured keeps its severity, whatever the setting.
+Method TestDehumidifierLowersOnlyTheEstimate()
+{
+    do ..Clean()
+    do ..Forecast("2030-01-07 10:00:00")
+    kill ^Packline("Dehumidifier")      // the default: off (put back by Packline.Test.Case)
+    do ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(..Open(.l), 1, "one spell, one issue")
+    quit:'$data(l(1))
+    set uid = $list(l(1))
+    &sql(SELECT severity INTO :sev FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(sev, 1, "100% estimated inside, no dehumidifier: high")
+    set ^Packline("Dehumidifier") = 1
+    set r = ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(r.updated, 1, "the setting rewords the open issue")
+    &sql(SELECT severity, issueData INTO :sev, :data FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals(sev, 2, "with a dehumidifier the estimate alone is one level lower")
+    set step = ##class(%DynamicObject).%FromJSON(data).nextStep
+    do $$$AssertTrue(step [ "type the reading in on Weather", "its step asks for a meter reading first: "_step)
+    // A measured spell: three hours at 85% from the candy aisle's sensor.
+    do ..Clean()
+    for h = 2:1:4 { do ..Sensor("CANDY", "2030-01-07 0"_h_":00:00", 85) }
+    do ..Raise("2030-01-07T06:00")
+    do $$$AssertEquals(..Open(.l), 1, "the zone's own issue")
+    if $data(l(1)) {
+        set uid = $list(l(1))
+        &sql(SELECT severity INTO :sev FROM SC_Data.Issue WHERE uid = :uid)
+        do $$$AssertEquals(sev, 1, "a measured 85% stays high with the dehumidifier setting on")
+    }
+    do ..Clean()
+}
+
 /// No sensor is connected on a fresh install: SCO's damp-air KPI reads forecast estimates
 /// only, and the plan's damp-air card says which hours come from where, its figure an estimate
 /// at the set point, and where the 12 °C comes from.
@@ -154,8 +188,8 @@ Method TestDampCardRestsOnTheForecast()
     while it.%GetNext(, .c) { set:c.kind="damp" card = c }
     do $$$AssertTrue($isobject(card), "a damp-air card")
     quit:'$isobject(card)
-    do $$$AssertTrue($extract(card.figure.value, 1, 6) = "about ", card.figure.value)
-    do $$$AssertTrue(card.figure.label [ "the 12 °C chocolate room, estimated", card.figure.label)
+    do $$$AssertEquals(card.figure.qualifier, "Estimated", "the face says Estimated as large as the number")
+    do $$$AssertTrue(card.figure.label [ "the 12 °C chocolate room", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
     do $$$AssertTrue(all [ "Past hours: none, as no reading has come in.", all)

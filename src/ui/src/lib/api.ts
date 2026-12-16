@@ -34,7 +34,8 @@ export type PlanCard = {
   severity: number
   headline: string
   /** The card's face: one number and a few words; the headline sentence is under Details. */
-  figure?: { value: string; label: string } | null
+  /** qualifier: a word as large as the number, "Estimated" on a modelled figure. */
+  figure?: { qualifier?: string; value: string; label: string } | null
   nextStep: string
   /** The mark-down card's rule in plain words, with its size under the other basket setting. */
   rule?: string
@@ -583,7 +584,7 @@ export function withAsOf(path: string, d: string | null): string {
 }
 
 // ---------------------------------------------------------------- settings
-export type Settings = { setPointC: number; humidityThreshold: number; outdoorIssue: boolean; day21Ships: boolean; basketNearDated: boolean; forecast: "live" | "recorded"; issues?: { error?: string }; lots?: { error?: string }; weather?: { error?: string } }
+export type Settings = { setPointC: number; humidityThreshold: number; dehumidifier: boolean; outdoorIssue: boolean; day21Ships: boolean; basketNearDated: boolean; forecast: "live" | "recorded"; issues?: { error?: string }; lots?: { error?: string }; weather?: { error?: string } }
 export const saveSettings = (s: Partial<Settings>) =>
   api<Settings>("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) })
 

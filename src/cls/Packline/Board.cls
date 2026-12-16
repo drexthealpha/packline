@@ -28,6 +28,7 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         humidity = weather.summary(rows, t, since=now[:11] + "00:00", inside_c=float(hum.TempC()),
                                    outdoor_issue=bool(hum.OutdoorIssue()))
         humidity["state"] = alerts.state_at(rows, now, t)
+        humidity["dehumidifier"] = bool(hum.Dehumidifier())   # Sam's setting: the estimate is likely high
         humidity["now"] = now
         # The spells ahead, each with the SCO issue that stands for it (found by its window).
         humidity["spells"] = weather.spells_ahead(rows, t, now)

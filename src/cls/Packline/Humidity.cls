@@ -15,6 +15,8 @@
 ///   The forecast, Live or Recorded, is not a global: it is the setting Forecast of the
 ///   pipeline's business operation in the production (Packline.WeatherIntegration.UseForecast).
 ///   Sam switches it in Settings.
+///   ^Packline("Dehumidifier")       default 0: 1 when the chocolate room has a dehumidifier or
+///                                   air conditioning (Dehumidifier)
 ///   ^Packline("OutdoorIssue")       default 0: 1 also raises one low-severity watch issue per
 ///                                   spell of outdoor humidity at 85% or more (HUMO-...). Off by
 ///                                   default: that cold air is dry once inside, so Sam cannot act
@@ -50,6 +52,14 @@ Parameter OUTDOORKPI = "OutdoorHumidityHigh";
 ClassMethod OutdoorIssue() As %Boolean
 {
     quit ''$get(^Packline("OutdoorIssue"), 0)
+}
+
+/// Sam's setting "The chocolate room has a dehumidifier or air conditioning", default 0 (the
+/// estimate assumes none). 1: a damp spell only the forecast shows is one severity lower and
+/// asks for a meter reading first (packline.issues.damp_severity); measured spells keep theirs.
+ClassMethod Dehumidifier() As %Boolean
+{
+    quit ''$get(^Packline("Dehumidifier"), 0)
 }
 
 ClassMethod Threshold() As %Integer
@@ -502,6 +512,7 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
     kpi = me._GetParameter("KPI")
     threshold = int(me.Threshold())
     inside = float(me.TempC(loc))
+    dehumidifier = bool(me.Dehumidifier())
     spells = {s["key"]: s for s in json.loads(iris.gref("^Packline")["DampKey", loc] or "[]")}
     wf = iris.cls("Packline.Workflow")
     # The SOP runs for the warehouses' issues; the unit test's location (whose issues the
@@ -514,7 +525,7 @@ ClassMethod WordIssues(loc As %String = "") As %String [ Language = python ]
         s = spells.get(obj)
         if s is None:
             continue
-        w = zones.spell_issue(s, inside, threshold)
+        w = zones.spell_issue(s, inside, threshold, dehumidifier)
         try:
             old = json.loads(data or "{}")
         except ValueError:

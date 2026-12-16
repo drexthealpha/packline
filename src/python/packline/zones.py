@@ -9,7 +9,7 @@ and three damp readings in a row raise that zone's own SCO issue. Card: docs/DAT
 from datetime import datetime, timedelta
 
 from . import plain, weather
-from .common import DAMP_MORE, DAMP_STEP
+from .common import DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_STEP
 
 LOCATION = weather.HOME       # offline default; on the stack, Packline.Humidity.Home()
 
@@ -271,18 +271,23 @@ def _runs(series, threshold, min_hours):
     return runs
 
 
-def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD):
+def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFAULT_THRESHOLD, dehumidifier=False):
     """The words of the issue SCO's damp-air KPI raised for one spell: {"description",
     "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
-    the stock stored in that zone (only readings a real sensor sent make one)."""
+    the stock stored in that zone (only readings a real sensor sent make one). dehumidifier
+    (Sam's setting) lowers only a forecast spell, and asks for a meter reading first; a
+    measured spell keeps its severity (issues.damp_severity)."""
     import json
     from .issues import damp_severity, sco_description
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
     stored = {z[0]: z[2] for z in ZONES}
-    if spell["zoneId"] == ESTIMATE:
+    estimate = spell["zoneId"] == ESTIMATE
+    if estimate:
         text = weather.issue_text(spell, threshold, inside_c)
         owner = "Warehouse floor"
         step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
+        if dehumidifier:
+            step = f"Before {plain.at(spell['start'])}: {DEHUMIDIFIER_STEP} If it reads {threshold}% or more: {DAMP_STEP}"
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
                 f"(measured). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
@@ -292,7 +297,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    return {"description": sco_description("", text), "severity": damp_severity(spell["peak"]),
+    return {"description": sco_description("", text), "severity": damp_severity(spell["peak"], dehumidifier and estimate),
             "issueData": json.dumps(data)}
 
 

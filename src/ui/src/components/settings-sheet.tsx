@@ -19,9 +19,9 @@ import { TODAY, day } from "@/lib/format"
  * which the organisers have not settled).
  * The API checks each value (400 on a bad one, and then nothing is changed). */
 /** The API names its fields; Sam reads the labels on this sheet. */
-const LABELS: Record<string, string> = { setPointC: "Chocolate room temperature", humidityThreshold: "Damp from", outdoorIssue: "Watch issue for outdoor humidity", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Baskets may take", forecast: "Weather forecast" }
+const LABELS: Record<string, string> = { setPointC: "Chocolate room temperature", humidityThreshold: "Air counts as damp from", dehumidifier: "Dehumidifier or air conditioning", outdoorIssue: "Very humid air outdoors", day21Ships: "A lot with exactly 21 days left", basketNearDated: "Lots for gift baskets", forecast: "Weather forecast" }
 // An error names the setting as the sheet does, and drops the example the API adds for developers.
-const inLabels = (msg: string) => msg.replace(/; send JSON like .*$/, "").replace(/\b(setPointC|humidityThreshold|outdoorIssue|day21Ships|basketNearDated|forecast)\b/g, (k) => LABELS[k])
+const inLabels = (msg: string) => msg.replace(/; send JSON like .*$/, "").replace(/\b(setPointC|humidityThreshold|dehumidifier|outdoorIssue|day21Ships|basketNearDated|forecast)\b/g, (k) => LABELS[k])
 
 export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const res = useApi<Settings>(open ? "settings" : null)
@@ -29,6 +29,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
   const [forecast, setForecast] = React.useState("recorded")
   const [threshold, setThreshold] = React.useState("")
   const [outdoor, setOutdoor] = React.useState("no")
+  const [dehum, setDehum] = React.useState("no")
   const [day21, setDay21] = React.useState("skip")
   const [basket, setBasket] = React.useState("stores")
   const [busy, setBusy] = React.useState(false)
@@ -39,6 +40,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     setForecast(res.data.forecast === "live" ? "live" : "recorded")
     setThreshold(String(res.data.humidityThreshold))
     setOutdoor(res.data.outdoorIssue ? "yes" : "no")
+    setDehum(res.data.dehumidifier ? "yes" : "no")
     setDay21(res.data.day21Ships ? "ships" : "skip")
     setBasket(res.data.basketNearDated ? "near" : "stores")
     setFailed(null)
@@ -52,7 +54,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
       // Sent as typed, a decimal comma read as a point ("15,5" is 15.5): the API says which value is wrong.
       const num = (v: string) => Number(v.trim().replace(",", ".") || NaN)
       const switching = forecast !== res.data?.forecast
-      const out = await saveSettings({ setPointC: num(temp), humidityThreshold: num(threshold), outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships", basketNearDated: basket === "near", forecast: forecast as Settings["forecast"] })
+      const out = await saveSettings({ setPointC: num(temp), humidityThreshold: num(threshold), dehumidifier: dehum === "yes", outdoorIssue: outdoor === "yes", day21Ships: day21 === "ships", basketNearDated: basket === "near", forecast: forecast as Settings["forecast"] })
       // Saving re-runs the damp-air check (on the other forecast, fetched now, when that changed),
       // and a new ship rule rebuilds the stock numbers, so the SCO issues change too.
       if (out.weather?.error) {
@@ -82,7 +84,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
           <SheetTitle className="flex items-center gap-2 text-xl">
             <SettingsIcon className="size-5" aria-hidden /> Settings
           </SheetTitle>
-          <SheetDescription>Which forecast to use, when the air counts as damp, and which lots can still ship.</SheetDescription>
+          <SheetDescription>Which forecast to use, when the air counts as damp, and which lots can still go to stores.</SheetDescription>
         </SheetHeader>
         {/* One scrolling column: the settings, then another day's numbers. */}
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -111,56 +113,74 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               <Label htmlFor="set-temp">Chocolate room temperature (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. Default 12 °C, the cool end of the range for storing chocolate. Packline works out the humidity inside at this temperature.
+                0 to 30. Usually 12 °C, the cool end of the range for storing chocolate. Packline works out the humidity inside at this temperature.
               </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="set-threshold">Damp from (% humidity inside)</Label>
+              <Label htmlFor="set-threshold">Air counts as damp from (% humidity inside)</Label>
               <Input id="set-threshold" inputMode="numeric" autoComplete="off" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-describedby="set-threshold-help" />
               <p id="set-threshold-help" className="text-muted-foreground text-sm">
-                40 to 95, whole numbers. 3 hours at or above it raise a damp-air issue.
+                40 to 95. Usually 65, the storage limit for candy. 3 hours in a row at or above it raise a damp-air issue.
               </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="set-outdoor">Watch issue for outdoor humidity of 85% or more</Label>
-              <Select value={outdoor} onValueChange={setOutdoor}>
-                <SelectTrigger id="set-outdoor" className="w-full">
+              <Label htmlFor="set-dehum">The chocolate room has a dehumidifier or air conditioning</Label>
+              <Select value={dehum} onValueChange={setDehum}>
+                <SelectTrigger id="set-dehum" className="w-full" aria-describedby="set-dehum-help">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="yes">Yes, raise a low-severity issue</SelectItem>
-                  <SelectItem value="no">No</SelectItem>
+                  <SelectItem value="no">No (default)</SelectItem>
+                  <SelectItem value="yes">Yes</SelectItem>
                 </SelectContent>
               </Select>
+              <p id="set-dehum-help" className="text-muted-foreground text-sm">
+                Yes: a damp spell that only the forecast shows is less urgent, and the plan asks you to check with your meter first. A meter reading always counts over the forecast.
+              </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="set-day21">A lot with exactly 21 days left</Label>
+              <Label htmlFor="set-outdoor">Warn about very humid air outdoors (85% or more)</Label>
+              <Select value={outdoor} onValueChange={setOutdoor}>
+                <SelectTrigger id="set-outdoor" className="w-full" aria-describedby="set-outdoor-help">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="yes">Yes, as a low-priority issue</SelectItem>
+                  <SelectItem value="no">No (default)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p id="set-outdoor-help" className="text-muted-foreground text-sm">
+                In winter that air dries out once it is inside, so there is usually nothing to do.
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="set-day21">Can a lot with exactly 21 days left still go to stores?</Label>
               <Select value={day21} onValueChange={setDay21}>
                 <SelectTrigger id="set-day21" className="w-full" aria-describedby="set-day21-help">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="skip">Can't reach stores in time (default)</SelectItem>
-                  <SelectItem value="ships">Can still ship to stores</SelectItem>
+                  <SelectItem value="skip">No, it is too late for stores (default)</SelectItem>
+                  <SelectItem value="ships">Yes, it can still go</SelectItem>
                 </SelectContent>
               </Select>
               <p id="set-day21-help" className="text-muted-foreground text-sm">
-                Stores take lots with over 21 days left. Choose how a lot with exactly 21 days counts.
+                Stores want more than 21 days left on a lot. The rule does not say which way the 21st day goes.
               </p>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="set-basket">Baskets may take</Label>
+              <Label htmlFor="set-basket">Which lots can go into gift baskets?</Label>
               <Select value={basket} onValueChange={setBasket}>
                 <SelectTrigger id="set-basket" className="w-full" aria-describedby="set-basket-help">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="stores">Only lots stores take (default)</SelectItem>
-                  <SelectItem value="near">Lots with over 14 days left</SelectItem>
+                  <SelectItem value="stores">Only lots stores would take (default)</SelectItem>
+                  <SelectItem value="near">Also lots with more than 14 days left</SelectItem>
                 </SelectContent>
               </Select>
               <p id="set-basket-help" className="text-muted-foreground text-sm">
-                Baskets go to stores too, so by default they take the same lots.
+                Baskets go to stores too, so by default they follow the same rule.
               </p>
             </div>
             {failed && (

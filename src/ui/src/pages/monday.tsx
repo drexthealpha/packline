@@ -205,6 +205,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
             <CardTitle className="flex flex-wrap items-baseline gap-x-2 leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content data-figure>
               {card.figure ? (
                 <>
+                  {/* A modelled figure says so in the same large type as its number. */}
+                  {card.figure.qualifier && <span className="text-2xl font-semibold sm:text-3xl" data-qualifier>{card.figure.qualifier}</span>}
                   <span className="text-2xl font-semibold tabular-nums sm:text-3xl">{card.figure.value}</span>{" "}
                   <span className="text-base sm:text-lg">{card.figure.label}</span>
                 </>

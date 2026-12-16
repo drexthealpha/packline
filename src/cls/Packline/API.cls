@@ -25,7 +25,7 @@
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
-///   POST /settings {"setPointC", "humidityThreshold", "outdoorIssue", "day21Ships", "basketNearDated", "forecast"}   change them (400 on a bad value)
+///   POST /settings {"setPointC", "humidityThreshold", "dehumidifier", "outdoorIssue", "day21Ships", "basketNearDated", "forecast"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
 /// unknown supplier, issue, item or route (a known item with no shippable lot is a 200 with
 /// "lot": null and the skipped lots), 405 a method the route does not take, 502 the
@@ -485,6 +485,7 @@ ClassMethod Settings() As %Status
 ClassMethod SettingsNow() As %DynamicObject
 {
     set out = {"setPointC":(##class(Packline.Humidity).InsideC()), "humidityThreshold":(##class(Packline.Humidity).Threshold()), "forecast":(##class(Packline.Humidity).Forecast())}
+    do out.%Set("dehumidifier", ##class(Packline.Humidity).Dehumidifier(), "boolean")
     do out.%Set("outdoorIssue", ##class(Packline.Humidity).OutdoorIssue(), "boolean")
     do out.%Set("day21Ships", ##class(Packline.Lots).Window() = 20, "boolean")
     do out.%Set("basketNearDated", ##class(Packline.Lots).BasketNearDated(), "boolean")
@@ -571,6 +572,9 @@ ClassMethod CheckSettings(content, type As %String, Output vals) As %String
         } elseif key = "humidityThreshold" {
             return:(t'="number")||(v'=(v\1))||(v<40)||(v>95) "humidityThreshold must be a whole number from 40 to 95 (%)"
             set vals("HumidityThreshold") = +v
+        } elseif key = "dehumidifier" {
+            return:t'="boolean" "dehumidifier must be true or false"
+            set vals("Dehumidifier") = +v
         } elseif key = "outdoorIssue" {
             return:t'="boolean" "outdoorIssue must be true or false"
             set vals("OutdoorIssue") = +v

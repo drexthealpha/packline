@@ -16,7 +16,7 @@ Class Packline.Test.Case Extends %UnitTest.TestCase
 {
 
 /// The settings a test may change.
-Parameter SETTINGS = "OutdoorIssue,HumidityThreshold,SetPointC,Day21Ships,BasketNearDated,AsOf";
+Parameter SETTINGS = "OutdoorIssue,Dehumidifier,HumidityThreshold,SetPointC,Day21Ships,BasketNearDated,AsOf";
 
 /// The dates a supplier call writes into SCO, put back as they were.
 Parameter DATES = "PurchaseOrder.committedDeliveryDate,SupplyShipment.updatedEta";

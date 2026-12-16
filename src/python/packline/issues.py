@@ -31,10 +31,14 @@ def line_issues(kind, ref, asof, humidity):
     return [action_uid(kind, ref, asof)]
 
 
-def damp_severity(peak):
+def damp_severity(peak, dehumidifier=False):
     """One rule for a damp spell's severity, wherever it shows: the SCO issue its KPI raised
-    (zones.spell_issue, the Issues page) and the plan's damp card. 80% or more inside is high."""
-    return 1 if peak >= 80 else 2
+    (zones.spell_issue, the Issues page) and the plan's damp card. 80% or more inside is high.
+    dehumidifier: the spell is only the forecast's estimate and Sam's setting says the room has
+    a dehumidifier or air conditioning, so the estimate is likely too damp: one level lower
+    (high to normal, normal to low). A spell a meter or sensor measured never passes it."""
+    level = 1 if peak >= 80 else 2
+    return min(level + 1, 3) if dehumidifier else level
 
 
 SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}

@@ -11,7 +11,7 @@ from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 from .weather import no_damp_note
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
-from .common import (DAMP_MORE, DAMP_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
+from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, po_name, po_names, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
@@ -233,6 +233,11 @@ def plan_cards(items, ctx):
                 f"Up to about {sp['peak']}% humidity inside ({estimate_words(sp.get('inC', setting), fit.get('fitted'))}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
             # What Details opens with: how the estimate is worked out, and that a sensor replaces it.
             card["details"] = method_brief(sp.get("dewC"), sp.get("inC", setting), sp.get("peak"), fit.get("fitted")) + card["details"]
+            # The room has a dehumidifier or air conditioning (Sam's setting): the estimate is
+            # likely too damp, so the first step is a meter reading, and Details says why.
+            if ctx["humidity"].get("dehumidifier"):
+                card["nextStep"] = DEHUMIDIFIER_STEP
+                card["details"] = list(DEHUMIDIFIER_NOTE) + card["details"]
         cards.append(card)
     if sup is not None:
         calls = sup.pop("calls")
@@ -279,7 +284,7 @@ def card_more(card, ctx=None):
     elif k == "damp":
         # The spell to the hour, why the estimate may be high, the rule, the setting and the
         # forecast it comes from; why the other humid hours raise nothing is on Weather.
-        out = [card["headline"], first("That rate is"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
+        out = [card["headline"], first("Estimated: "), first("That rate is"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
     elif k == "suppliers":
         # The call list itself follows (lines); how to log a call is in the Call window.
         out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
@@ -301,8 +306,10 @@ def card_brief(card):
     if k == "expiring":
         out = [next((x for x in d if x.startswith("This week: ")), None), split_first(card.get("rule") or "")[0]]
     elif k == "damp":
-        # How the estimate is worked out (weather.method_brief), else the spell's peak.
-        est = [x for x in d if x.startswith("Estimated: ") or x.startswith("Assumes ")]
+        # With a dehumidifier: why the estimate is likely high and the meter reading to type
+        # in. Else how the estimate is worked out (weather.method_brief), else the spell's peak.
+        est = ([x for x in d if x in DEHUMIDIFIER_NOTE] or
+               [x for x in d if x.startswith("Estimated: ") or x.startswith("Assumes ")])
         peak = next((x for x in d if x.startswith("Up to about ")), "")
         out = est or [first[0] if first else None, peak.split(";")[0] + "." if peak else None]
     elif k == "suppliers":
@@ -337,9 +344,10 @@ def card_figure(card, ctx):
         at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
         # Ten words at most on a face (screen check S6): the day is on the Done button and in
         # the headline; "from forecast" in the Details line (estimate_words).
-        label = (f"humidity inside, estimated at about {plain.num(at, 1)} °C" if fit.get("fitted")
-                 else f"humidity inside the {plain.num(at, 1)} °C chocolate room, estimated")
-        return {"value": f"about {sp['peak']}%", "label": label}
+        # "Estimated" is part of the big figure, as prominent as the number (qualifier).
+        label = (f"humidity inside at about {plain.num(at, 1)} °C" if fit.get("fitted")
+                 else f"humidity inside the {plain.num(at, 1)} °C chocolate room")
+        return {"qualifier": "Estimated", "value": f"{sp['peak']}%", "label": label}
     if k == "short":
         r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
         if r:
@@ -601,7 +609,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              # A mark-down at SCO's warning level is a manager's decision: high.
                              else 1 if k == "expiring" and expiring["summary"]["severe"]
                              # A damp spell: the severity its SCO issue has (one rule, issues.damp_severity).
-                             else damp_severity(humidity["spells"][0]["peak"]) if k == "damp"
+                             else damp_severity(humidity["spells"][0]["peak"], bool(humidity.get("dehumidifier"))) if k == "damp"
                              else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]

@@ -220,7 +220,7 @@ Method TestSettings()
         set out = ..Call("POST", "/settings", "{""forecast"":"""_##class(Packline.Humidity).Forecast()_"""}", .status, , "application/json")
         do $$$AssertEquals(status, 200, "the same forecast again")
         do $$$AssertEquals(^Packline("WeatherFetched"), before, "no fetch for the same choice")
-        for body = "{""humidityThreshold"":101}", "{""humidityThreshold"":55.5}", "{""humidityThreshold"":""60""}", "{""setPointC"":-3}", "{""outdoorIssue"":1}", "{""forecast"":""cloudy""}", "{""forecast"":1}", "{""warehouseTempC"":12}", "{""colour"":""red""}", "{}", "[1]", "{not json" {
+        for body = "{""humidityThreshold"":101}", "{""humidityThreshold"":55.5}", "{""humidityThreshold"":""60""}", "{""setPointC"":-3}", "{""outdoorIssue"":1}", "{""dehumidifier"":""yes""}", "{""forecast"":""cloudy""}", "{""forecast"":1}", "{""warehouseTempC"":12}", "{""colour"":""red""}", "{}", "[1]", "{not json" {
             set out = ..Call("POST", "/settings", body, .status, , "application/json")
             do $$$AssertEquals(status, 400, "settings "_body_" is 400")
             do $$$AssertTrue($isobject(out) && (out.error '= ""), "with an error message")
@@ -233,8 +233,8 @@ Method TestSettings()
         do $$$AssertEquals($get(^Packline("HumidityThreshold")), before, "nothing set when one value is bad")
         // New values are read as given (stored by SaveSettings as CheckSettings returns them);
         // 15.55 is kept as 15.6, as every page shows it.
-        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""humidityThreshold"":58,""setPointC"":12.5,""outdoorIssue"":false}", "application/json", .v), "")
-        do $$$AssertEquals(v("HumidityThreshold")_"/"_v("SetPointC")_"/"_v("OutdoorIssue"), "58/12.5/0")
+        do $$$AssertEquals(##class(Packline.API).CheckSettings("{""humidityThreshold"":58,""setPointC"":12.5,""outdoorIssue"":false,""dehumidifier"":true}", "application/json", .v), "")
+        do $$$AssertEquals(v("HumidityThreshold")_"/"_v("SetPointC")_"/"_v("OutdoorIssue")_"/"_v("Dehumidifier"), "58/12.5/0/1")
         do $$$AssertEquals(##class(Packline.API).CheckSettings("{""setPointC"":15.55}", "application/json", .v), "")
         do $$$AssertEquals(v("SetPointC"), 15.6)
         // Saving re-runs the damp-air check on the warehouse's issues at once. Saved here with

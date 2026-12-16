@@ -525,6 +525,30 @@ def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
     assert card["severity"] == sco == (1 if sp["peak"] >= 80 else 2)
 
 
+def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
+    """Sam's setting "The chocolate room has a dehumidifier or air conditioning" (off by
+    default): the forecast's estimate is then likely too damp, so its spell is one severity
+    lower on the card and in SCO, and the card's step and Details ask for a meter reading. A
+    spell a meter or sensor measured keeps its severity. The face says "Estimated" as large as
+    the number, on or off."""
+    from packline import issues, weather, zones
+    from packline.common import DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP
+    assert [issues.damp_severity(p) for p in (94, 70)] == [1, 2]
+    assert [issues.damp_severity(p, True) for p in (94, 70)] == [2, 3]
+    hum = weather.summary(weather.readings(weather_payload))
+    off = next(c for c in board.monday_board(data, "2026-12-11", hum)["cards"] if c["kind"] == "damp")
+    on = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, dehumidifier=True))["cards"] if c["kind"] == "damp")
+    assert off["figure"]["qualifier"] == on["figure"]["qualifier"] == "Estimated"
+    assert off["severity"] == 1 and on["severity"] == 2
+    assert on["nextStep"] == DEHUMIDIFIER_STEP and on["brief"] == list(DEHUMIDIFIER_NOTE)
+    assert off["nextStep"] != DEHUMIDIFIER_STEP and not set(DEHUMIDIFIER_NOTE) & set(off["details"])
+    sp = hum["spells"][0]
+    forecast = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), dehumidifier=True)
+    assert forecast["severity"] == 2 and DEHUMIDIFIER_STEP in forecast["issueData"]
+    measured = dict(sp, zoneId="CANDY", zoneName="Candy aisle", source="sensor")
+    assert zones.spell_issue(measured, dehumidifier=True)["severity"] == zones.spell_issue(measured)["severity"] == 1
+
+
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     """The plan page shows cards, not every line: what Sam acts on today first, each with a
     one-sentence headline, an owner and one next step, the rest behind a click. The calls and

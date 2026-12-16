@@ -89,6 +89,12 @@ DAMP_STEP = "Keep dock doors shut and cover candy and cookies."
 # temperature), not a reading: every figure of it says so on its face.
 ESTIMATED = "estimated from forecast"
 DAMP_MORE = "While receiving, use one door and shut it between trucks; move soft goods off the outer wall."
+# Sam's setting "The chocolate room has a dehumidifier or air conditioning" (off by default,
+# as the estimate assumes none): the estimate is then likely too damp, so a spell that only
+# the forecast shows is one severity lower and the card asks for a meter reading first.
+DEHUMIDIFIER_NOTE = ("Your dehumidifier or air conditioning likely keeps the room drier than this.",
+                     "Type in a meter reading on Weather to confirm.")
+DEHUMIDIFIER_STEP = "Check the chocolate room with your meter and type the reading in on Weather."
 
 
 NEXT_STEP = {
