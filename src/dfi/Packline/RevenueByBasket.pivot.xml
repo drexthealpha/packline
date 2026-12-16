@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache">
+<Document name="Packline-RevenueByBasket.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="RevenueByBasket" folderName="Packline" title="Revenue booked by basket (cube PacklineRevenue, the cube of SCO's KPI RevenueByBasket)" cubeName="PacklineRevenue" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="100">
+  <rowLevel spec="[basket].[H1].[name].Members" text="Basket" orderEnabled="true" orderExpression="[Measures].[revenue]" orderDirection="BDESC"/>
+  <columnLevel spec="%LABEL([Measures].[revenue],&quot;Revenue $&quot;,&quot;#,#&quot;)" text="Revenue $"/>
+  <columnLevel spec="%LABEL([Measures].[units],&quot;Baskets&quot;,&quot;#,#&quot;)" text="Baskets"/>
+  <filter spec="[booked].[H1].[flag].&amp;[Yes]" text="Booked"/>
+</pivot>
+</Document></Export>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache">
+<Document name="Packline-StockByExpiry.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="StockByExpiry" folderName="Packline" title="Units on hand by how long they have left (cube PacklineStock, the cube of SCO's KPIs StockExpiringRate and StockPackFirst)" cubeName="PacklineStock" shared="true" public="true" autoExecute="true" showEmptyRows="false" showEmptyColumns="false" rowTotals="false" columnTotals="false" measureLocation="columns" hideMeasures="1" cellWidth="100">
+  <rowLevel spec="%LABEL([expiry].[H1].[band].&amp;[Expired],&quot;Expired: pull&quot;)" text="Expired: pull"/>
+  <rowLevel spec="%LABEL([expiry].[H1].[band].&amp;[TooLate],&quot;Too late for stores: mark down&quot;)" text="Too late for stores: mark down"/>
+  <rowLevel spec="%LABEL([expiry].[H1].[band].&amp;[PackFirst],&quot;Ship first&quot;)" text="Ship first"/>
+  <rowLevel spec="%LABEL([expiry].[H1].[band].&amp;[Later],&quot;Later&quot;)" text="Later"/>
+  <columnLevel spec="%LABEL([Measures].[units],&quot;Units&quot;,&quot;#,#&quot;)" text="Units"/>
+  <filter spec="[onHand].[H1].[flag].&amp;[Yes]" text="On hand"/>
+</pivot>
+</Document></Export>
