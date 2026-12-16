@@ -509,7 +509,7 @@ ClassMethod SaveSettings() As %Status
     set forecast = $get(vals("Forecast")), switch = (forecast '= "") && (forecast '= ##class(Packline.Humidity).Forecast())
     kill vals("Forecast")
     set point = ($data(vals("SetPointC")) && (+vals("SetPointC") '= +##class(Packline.Humidity).InsideC()))
-    set:$data(vals("Dehumidifier")) && (+vals("Dehumidifier") '= +##class(Packline.Humidity).Dehumidifier()) point = 1
+    set:($data(vals("Dehumidifier"))&&(+vals("Dehumidifier")'=+##class(Packline.Humidity).Dehumidifier())) point = 1
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
