@@ -285,7 +285,8 @@ def test_ports_can_be_overridden_with_todays_defaults():
     are 52773 and 1972, as before. setup.sh checks and prints the same ports."""
     compose = open(os.path.join(ROOT, "docker-compose.yml")).read()
     assert '"${PACKLINE_WEB_PORT:-52773}:80"' in compose
-    assert '"${PACKLINE_SUPERSERVER_PORT:-1972}:1972"' in compose
+    # The superserver is open to this computer only (nothing documented needs it from elsewhere).
+    assert '"127.0.0.1:${PACKLINE_SUPERSERVER_PORT:-1972}:1972"' in compose
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEB_PORT=${PACKLINE_WEB_PORT:-52773}" in setup and "SS_PORT=${PACKLINE_SUPERSERVER_PORT:-1972}" in setup
     assert "BASE=http://localhost:$WEB_PORT" in setup and "PACKLINE_WEB_PORT" in README

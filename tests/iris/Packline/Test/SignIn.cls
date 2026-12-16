@@ -1,7 +1,7 @@
 /// Packline's own sign-in user (packline.env, made by Packline.Setup.Users): it is not a
 /// superuser, its role holds only what Packline needs, and through the web gateway it can
 /// use Packline's pages and API and view the IRIS BI dashboard, but not the rest of IRIS.
-/// superuser still works.
+/// The image's default admin password (SYS) no longer works.
 /// Run with scripts/test-iris.sh.
 Class Packline.Test.SignIn Extends Packline.Test.Case
 {
@@ -21,12 +21,19 @@ Method TestUserHasOnlyPacklineRole()
     }
     do $$$AssertNotTrue(("," _ r("GrantedRoles") _ ",") [ ",%All,", "and is not granted %All")
     do ##class(Security.Applications).Get("/packline", .a)
-    do $$$AssertEquals(a("MatchRoles"), ":PacklineSignIn", "the page grants only the sign-in role")
+    do $$$AssertEquals(a("MatchRoles"), ":PacklineSignIn,PacklineUser:PacklineApp", "the page grants the sign-in role, and Packline's SQL rights only to PacklineUser")
+    // Outside Packline's web applications (an SQL client on port 1972) the user has no SQL rights on SCO's tables.
+    set $namespace = "SC"
+    for t = "SC_Data.PurchaseOrder", "SC_Data.Issue" {
+        for act = "s", "u" {
+            do $$$AssertEquals($SYSTEM.SQL.Security.CheckPrivilege(user, 1, t, act, "SC"), 0, user_" has no SQL "_act_" on "_t_" of its own")
+        }
+    }
 }
 
 /// Through the web gateway, as a browser or curl would: the user from packline.env gets
 /// the plan and the KPIs; no sign-in gets 401; a wrong password 401; the code is closed to
-/// it; superuser still gets the plan.
+/// it; the image's default admin password is refused.
 Method TestUserThroughTheGateway()
 {
     do ..Env(.user, .pw)
@@ -36,12 +43,11 @@ Method TestUserThroughTheGateway()
     do $$$AssertEquals(..Get("/packline/board", user, pw_"x"), 401, "wrong password: 401")
     // Nothing else in IRIS: not the code (the development API superuser can open).
     do $$$AssertNotEquals(..Get("/api/atelier/v1/SC/docnames/CLS", user, pw), 200, "no access to the code for "_user)
-    do $$$AssertEquals(..Get("/api/atelier/v1/SC/docnames/CLS", "superuser", "SYS"), 200, "which superuser has")
+    do $$$AssertEquals(..Get("/api/atelier/v1/SC/docnames/CLS", "superuser", "SYS"), 401, "the image's default admin password no longer works")
     // Nor SCO's own REST APIs: Packline calls SCO in-process for its user.
     do $$$AssertEquals(..Get("/api/SC/scdata/v1/products", user, pw), 403, "no SCO data API for "_user)
     do $$$AssertEquals(..Get("/api/SC/scbi/v1/kpi/definitions/StockExpiringRate", user, pw), 403, "no SCO KPI API for "_user)
-    do $$$AssertEquals(..Get("/api/SC/scdata/v1/products", "superuser", "SYS"), 200, "which superuser has")
-    do $$$AssertEquals(..Get("/packline/board", "superuser", "SYS"), 200, "superuser still works")
+    do $$$AssertEquals(..Get("/api/SC/scdata/v1/products", "superuser", "SYS"), 401, "nor for SCO's data API")
 }
 
 /// The same user opens the IRIS BI dashboard (its own web application, which asks for

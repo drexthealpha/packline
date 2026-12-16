@@ -20,7 +20,15 @@ cd "$(dirname "$0")"
 # The contest dataset, pinned to the commit the task was published at.
 DATA_URL=https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset
 DATA_DIR=data/dataset
-USER_PW=${SCO_USER:-superuser}:${SCO_PASSWORD:-SYS}    # the image's admin: KPI definitions and SCO's admin pages
+# The image's admin accounts ship with the password SYS. Setup gives them a new random one,
+# made on the first run and kept in .admin-password (this folder, readable by you only, not in
+# git); it is used for the KPI definitions and SCO's admin pages.
+ADMIN_FILE=.admin-password
+if [ ! -s "$ADMIN_FILE" ]; then
+  (umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20 > "$ADMIN_FILE") || true
+fi
+ADMIN_PW=$(cat "$ADMIN_FILE" 2>/dev/null || true)
+USER_PW=superuser:$ADMIN_PW
 # Packline's own sign-in (made inside IRIS by Packline.Setup.Users from the same file).
 PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
 # shellcheck source=packline.env
@@ -280,10 +288,18 @@ else
 fi
 if [ "$ASOF" = clock ]; then echo "Today: the server's date (--today)"; else echo "Today: Fri 11 Dec 2026, the contest snapshot (the server's date: ./setup.sh --today)"; fi
 
-say "Un-expiring the image's default passwords; no journal for the SC database while the data loads"
-# The journal state it had is kept (^Packline("JournalWas") in SC) and given back at the end.
-isc %SYS <<'OS'
+[ -n "$ADMIN_PW" ] || fail "could not make a password for SCO's admin accounts in $ADMIN_FILE." "Check that this folder can be written to, then run ./setup.sh again."
+say "Replacing the image's default admin passwords (SYS) with the one in $ADMIN_FILE; no journal for the SC database while the data loads"
+# superuser, _SYSTEM and Admin get the new password (the web gateway's own CSPSystem account
+# keeps its own). The journal state it had is kept (^Packline("JournalWas") in SC) and given
+# back at the end.
+isc %SYS <<OS
 do ##class(Security.Users).UnExpireUserPasswords("*")
+for u = "SuperUser", "_SYSTEM", "Admin" { if ##class(Security.Users).Exists(u) { kill p set p("Password") = "$ADMIN_PW", p("ChangePassword") = 0, p("PasswordNeverExpires") = 1 do ##class(Security.Users).Modify(u, .p) } }
+halt
+OS
+isc %SYS <<'OS'
+
 do ##class(Config.Databases).Get("SC", .d) set db = ##class(SYS.Database).%OpenId(d("Directory")) set:db.GlobalJournalState'=2 ^|"SC"|Packline("JournalWas") = db.GlobalJournalState set db.GlobalJournalState = 2 do db.%Save()
 halt
 OS
@@ -420,4 +436,4 @@ echo "Next lot API:    curl -u $PACKLINE_USER:$PACKLINE_PASSWORD '$BASE/packline
 echo "Dashboard:       $BASE/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline"
 echo "                 (IRIS BI, view only; signed in on Packline's page, no second sign-in)"
 echo "SCO portal:      $BASE/csp/sys/%25CSP.Portal.Home.zen?\$NAMESPACE=SC"
-echo "                 (SCO's admin pages: user ${USER_PW%%:*}, password ${USER_PW#*:})"
+echo "                 (SCO's admin pages: user superuser, password in the file $ADMIN_FILE)"

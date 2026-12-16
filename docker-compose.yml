@@ -3,7 +3,7 @@
 # volumes of this project: ./setup.sh copies Packline's files from this folder into them, so
 # the clone can be moved or deleted while Packline runs; ./setup.sh --reset deletes them.
 # Host ports: PACKLINE_WEB_PORT (default 52773, the pages and REST API) and
-# PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver), e.g.
+# PACKLINE_SUPERSERVER_PORT (default 1972, IRIS's superserver, open to this computer only), e.g.
 #   PACKLINE_WEB_PORT=8080 PACKLINE_SUPERSERVER_PORT=1973 ./setup.sh
 services:
   sco:
@@ -13,7 +13,8 @@ services:
     platform: linux/amd64
     hostname: sco
     ports:
-      - "${PACKLINE_SUPERSERVER_PORT:-1972}:1972"
+      # This computer only: nothing documented needs it from elsewhere.
+      - "127.0.0.1:${PACKLINE_SUPERSERVER_PORT:-1972}:1972"
     environment:
       - ISC_DATA_DIRECTORY=/external/dur
     volumes:

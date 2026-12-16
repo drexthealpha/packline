@@ -387,7 +387,12 @@ ClassMethod WebApps(ns As %String) As %Status
     if '##class(Security.Roles).Exists("PacklineSignIn") {
         $$$QuitOnError(##class(Security.Roles).Create("PacklineSignIn", "Packline's page before sign-in", "%DB_SC:R"))
     }
-    set props("MatchRoles") = ":PacklineSignIn"
+    // Users with PacklineUser (sam) also get APPROLE here: Packline's SQL rights, which they
+    // do not have outside its web applications (Users).
+    if '##class(Security.Roles).Exists(..#APPROLE) {
+        $$$QuitOnError(##class(Security.Roles).Create(..#APPROLE, "Packline's SQL rights, inside its web applications only"))
+    }
+    set props("MatchRoles") = ":PacklineSignIn,PacklineUser:"_..#APPROLE
     set props("Recurse") = 1
     set props("Description") = "Packline REST API and screen"
     set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
@@ -403,6 +408,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("NameSpace") = ns, props("Description") = "Packline's IRIS BI dashboard (view only)"
     set props("AutheEnabled") = 32, props("Resource") = "%DeepSee_Portal", props("DeepSeeEnabled") = 1
     set props("CSPZENEnabled") = 1, props("CSRFToken") = 1, props("Recurse") = 1, props("ServeFiles") = 1
+    set props("MatchRoles") = "PacklineUser:"_..#APPROLE      // the dashboard's KPI reads by SQL too
     set props("Path") = $system.Util.InstallDirectory()_"csp/"_ns_"/"
     set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
     if ##class(Security.Applications).Exists(..#BIAPP) {
@@ -425,9 +431,14 @@ ClassMethod WebApps(ns As %String) As %Status
 /// SC_BI_API: SCO answers 403): Packline makes its SCO calls (issues, a PO's new date, KPI
 /// values, the damp-air SOP) in-process for this user (Packline.SCO). No management portal,
 /// no development, no other namespace. Users() adds SCO's two SQL roles for its dictionary and
-/// KPIs, and SQL rights on SC_Data and Packline, which Packline's own SQL needs; an SQL client
-/// on IRIS's port 1972 signed in as this user has those rights too.
+/// KPIs, and SQL rights on SC_Data and Packline, which Packline's own SQL needs, to APPROLE,
+/// which a user holds only inside Packline's web applications.
 Parameter USERRESOURCES = "%DB_SC:RW,%DB_IRISTEMP:RW,%DB_IRISLOCALDATA:R,%DeepSee_Portal:U";
+
+/// The role that holds Packline's SQL rights. A user gets it only inside Packline's web
+/// applications, as a matching role of PacklineUser (WebApps), so sam signed in to an SQL
+/// client on port 1972 can neither read nor change SCO's tables.
+Parameter APPROLE = "PacklineApp";
 
 /// One value from packline.env (KEY=value lines), or the default when it is not there.
 ClassMethod Env(envFile As %String, key As %String, default As %String = "") As %String
@@ -463,14 +474,22 @@ ClassMethod Users(envFile As %String) As %Status
     }
     new $namespace
     set $namespace = "%SYS"
-    set role = "PacklineUser", res = ..#USERRESOURCES
-    // SCO's own SQL roles for its data dictionary and KPI tables, which its API classes read.
-    set granted = "SC_SC_Dictionary_All,SC_SC_KPI_Select"
+    set role = "PacklineUser", res = ..#USERRESOURCES, app = ..#APPROLE
     if ##class(Security.Roles).Exists(role) {
-        kill p set p("Resources") = res, p("GrantedRoles") = granted, p("Description") = "Uses Packline (/packline), views its BI dashboard, reads and writes SC_Data by SQL"
+        kill p set p("Resources") = res, p("GrantedRoles") = "", p("Description") = "Uses Packline (/packline) and views its BI dashboard; no SQL rights of its own"
         $$$QuitOnError(##class(Security.Roles).Modify(role, .p))
     } else {
-        $$$QuitOnError(##class(Security.Roles).Create(role, "Uses Packline (/packline), views its BI dashboard, reads and writes SC_Data by SQL", res, granted))
+        $$$QuitOnError(##class(Security.Roles).Create(role, "Uses Packline (/packline) and views its BI dashboard; no SQL rights of its own", res))
+    }
+    // The SQL rights Packline's code needs, in a role a user holds only inside Packline's two
+    // web applications (WebApps: a matching role for PacklineUser), never over an SQL client.
+    // SCO's own SQL roles for its data dictionary and KPI tables, which its API classes read.
+    set granted = "SC_SC_Dictionary_All,SC_SC_KPI_Select"
+    if ##class(Security.Roles).Exists(app) {
+        kill p set p("GrantedRoles") = granted, p("Description") = "Packline's SQL rights, inside its web applications only"
+        $$$QuitOnError(##class(Security.Roles).Modify(app, .p))
+    } else {
+        $$$QuitOnError(##class(Security.Roles).Create(app, "Packline's SQL rights, inside its web applications only", "", granted))
     }
     kill p
     set p("Roles") = role, p("Password") = pw, p("NameSpace") = "SC", p("FullName") = "Packline user"
@@ -481,17 +500,23 @@ ClassMethod Users(envFile As %String) As %Status
         $$$QuitOnError(##class(Security.Users).Create(user, role, pw, "Packline user", "SC", , , 0, 1, "Made by Packline's setup"))
         $$$QuitOnError(##class(Security.Users).Modify(user, .p))
     }
-    // SQL rights in SC: SCO's tables (SC_Data) and Packline's own; read only, the production's
-    // log and message headers (the Weather page's hourly checks). No other table.
+    // SQL rights in SC, to the web-only role: SCO's tables (SC_Data) and Packline's own; read
+    // only, the production's log and message headers (the Weather page's hourly checks). An
+    // earlier install granted them to PacklineUser itself: taken back.
     set $namespace = "SC"
-    for sql = "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA SC_Data TO "_role,
-              "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA Packline TO "_role,
-              "GRANT SELECT ON Ens_Util.Log, Ens.MessageHeader TO "_role {
+    for sql = "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA SC_Data TO "_app,
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA Packline TO "_app,
+              "GRANT SELECT ON Ens_Util.Log, Ens.MessageHeader TO "_app {
         set r = ##class(%SQL.Statement).%ExecDirect(, sql)
         if r.%SQLCODE < 0 quit
     }
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, sql_": "_r.%Message)
-    write "Sign-in user for Packline: ", user, " (role ", role, ": Packline, viewing its IRIS BI dashboard, SQL on SC_Data; no SCO API)", !
+    for sql = "REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA SC_Data FROM "_role,
+              "REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA Packline FROM "_role,
+              "REVOKE SELECT ON Ens_Util.Log, Ens.MessageHeader FROM "_role {
+        do ##class(%SQL.Statement).%ExecDirect(, sql)
+    }
+    write "Sign-in user for Packline: ", user, " (role ", role, ": Packline and its IRIS BI dashboard; SQL rights only inside them; no SCO API)", !
     quit $$$OK
 }
 
@@ -503,7 +528,7 @@ ClassMethod GrantCubes() As %Status
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM %Dictionary.CompiledClass WHERE Name %STARTSWITH 'Packline.Cube.' AND Super [ 'CubeDefinition'")
     while rs.%Next() {
-        set r = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SCHEMA "_$translate(rs.Name, ".", "_")_" TO PacklineUser")
+        set r = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SCHEMA "_$translate(rs.Name, ".", "_")_" TO "_..#APPROLE)
         if r.%SQLCODE < 0 return $$$ERROR($$$GeneralError, "GRANT on "_rs.Name_": "_r.%Message)
     }
     quit $$$OK
