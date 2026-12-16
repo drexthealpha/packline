@@ -197,7 +197,7 @@ export default function WeatherPage() {
               all one press away, so the table and what to do stay in view. */}
           {(h?.method || rule) && (
             <details className="text-muted-foreground mt-2" data-damp-why>
-              <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How it is worked out</summary>
+              <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">How it’s worked out</summary>
               <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
                 {h?.method && spells.length > 0 && <p data-method>{h.method}</p>}
                 {rule?.source && <p data-rule-source>Why {threshold}%: {rule.source.replace(/^\d+% is /, "")}</p>}
@@ -353,7 +353,7 @@ export default function WeatherPage() {
         // The hour-by-hour chart and the forecast's summary: for a closer look, folded.
         <Card>
           <CardContent>
-            <Fold heading="h2" icon={<ThermometerSun className="size-5 shrink-0" aria-hidden />} title="Hour by hour">
+            <Fold heading="h2" icon={<ThermometerSun className="size-5 shrink-0" aria-hidden />} title="Hourly forecast">
               <div className="grid gap-4">
               {h && (
                 <div className="grid gap-2">

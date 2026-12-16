@@ -56,7 +56,7 @@ export const STATES = [
     },
   },
   // The hour-by-hour chart is folded: opened here, so the chart checks still read it.
-  { name: "weather", hash: "/weather", ready: async (p) => (await p.getByRole("button", { name: /^Hour by hour/ }).click(), p.locator(".recharts-area").first().waitFor()) },
+  { name: "weather", hash: "/weather", ready: async (p) => (await p.getByRole("button", { name: /^Hourly forecast/ }).click(), p.locator(".recharts-area").first().waitFor()) },
   {
     // A handheld meter reading typed in: the form filled, before it is saved.
     name: "reading-form", press: true,
