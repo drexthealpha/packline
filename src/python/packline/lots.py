@@ -275,7 +275,6 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
     import json
     from . import plain
     from .issues import sco_description
-    rec = f"SCO record {lot['lotId'][:8]}."
     qty = plain.num(lot["quantity"])
     exp = plain.day(lot["expirationDate"])
     item = name or lot["productId"]      # the item id is in issueData and on the issue's object
@@ -294,7 +293,7 @@ def kpi_issue(kpi, lot, name, window=SHIP_WINDOW_DAYS):
     data = {"owner": owner, "nextStep": step, "raisedBy": f"SCO KPI {kpi}", "wordedBy": "Packline",
             "productId": lot["productId"], "quantity": lot["quantity"],
             "expirationDate": lot["expirationDate"], "lastShipDate": lot["lastShipDate"]}
-    return {"description": sco_description("", f"{text} {rec}"), "issueData": json.dumps(data),
+    return {"description": sco_description("", text), "issueData": json.dumps(data),
             "severity": lot_severity(kpi, lot)}
 
 

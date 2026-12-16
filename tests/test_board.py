@@ -163,9 +163,9 @@ def test_one_call_rule_cocoa_ridge_holds_the_candy_canes(data):
     assert cocoa["standing"] == "Watch" and cocoa["overdueInTransit"] == 7
     assert cocoa["callWhy"] == "overdue Candy Canes (12 ct) shipment"
     card = next(a for a in b["actionItems"] if a["ref"] == "SUP-0003")
-    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): PO 2f68421d for short Candy Canes (12 ct) is 1 day overdue.")
+    assert card["text"].startswith("Call Cocoa Ridge Chocolatiers (Watch): 2 Dec PO ($3,605) for short Candy Canes (12 ct) is 1 day overdue.")
     assert "7 shipments overdue; 10 POs (2,410 units) due by Fri 18 Dec, 7 part-shipped." in card["text"]
-    assert card["nextStep"].startswith("Start with PO 2f68421d (FedEx d9882c88)")
+    assert card["nextStep"].startswith("Start with 2 Dec PO ($3,605) by FedEx")
     prairie = next(a for a in b["actionItems"] if a["ref"] == "SUP-0005")
     assert prairie["text"].startswith("Call Prairie Crunch Snacks (Very poor): 11 POs (3,203 units) due by Fri 18 Dec, 8 part-shipped.")
     chase = next(a for a in b["actionItems"] if a["kind"] == "chase")
@@ -239,7 +239,7 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # leads the rule under Details.
     assert card["headline"] == "21,721 units to mark down this week."
     assert card["owner"] == "Sam"
-    assert card["nextStep"] == "Price these 17 lots down today; the floor sets them apart for local sale."
+    assert card["nextStep"] == "Price these 17 lots down today for local sale."
     # Why the whole is so large, one plain sentence on the face: the stock's own dates (95% of
     # the units on hand expire by 27 Jan), not transit or lead times; what the number counts
     # is the second line under Details.
@@ -351,7 +351,7 @@ def test_issue_texts_fit_sco_and_read_plainly(data, weather_payload):
     words = [lots.kpi_issue("StockExpiringRate", l, names[l["productId"]]) for l in md]
     assert len(words) == 54 and len({w["description"] for w in words}) == 54
     assert words[0]["description"] == ("Mark down 2,190 Cranberry Granola Bars (6 ct): 1 day left (expires Sat 12 Dec), "
-                                       "can't reach stores in time. SCO record " + md[0]["lotId"][:8] + ".")
+                                       "can't reach stores in time.")
     assert all(len(w["issueData"]) <= 512 and json.loads(w["issueData"])["owner"] == "Sam" for w in words)
     # Only this week's mark-downs (7 days or fewer left: the card's 17 lots, 21,721 units) are
     # High; the other 37 are Low, so SCO's issue list does not cry wolf 54 times.
@@ -383,11 +383,10 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
     b = board.monday_board(data, "2026-12-11")
     by_id = {s["supplierId"]: s for s in b["suppliers"]}
     text = board.short_text(b["week"]["atRisk"][0], 7, board.to_date("2026-12-18"))
-    # The plan page's face names no SCO record: the covered line names the supplier only.
-    assert not re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", b["covered"][0])
-    named = set(re.findall(r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])", text))
-    assert named == {"d9882c88", "2f68421d"}     # the shipment and its PO
-    named.discard("2f68421d")
+    # No SCO record id anywhere: the shipment is named by its PO's day and value and its carrier.
+    hexid = r"(?<![0-9a-f])([0-9a-f]{8})(?![0-9a-f])"
+    assert not re.findall(hexid, b["covered"][0]) and not re.findall(hexid, text)
+    assert "Chase 2 Dec PO ($3,605) by FedEx, 1 day late." in text
     row = b["week"]["atRisk"][0]
     for c in row["reorder"]["chase"] + [c for c in row["cover"] if c["overdue"]][:1]:
         s = by_id[c["supplierId"]]
@@ -396,8 +395,6 @@ def test_card_1_chase_list_is_in_every_supplier_sheet(data):
         if c["kind"] == "shipment":
             d = board.supplier_detail(data, c["supplierId"], "2026-12-11")
             assert c["shipmentId"] in {o["shipmentId"] for o in d["overdueInTransit"]}
-            named.discard(c["shipmentId"][:8])
-    assert not named
     # Card 1's button opens the supplier sheet: its first words name the shipment to chase.
     assert by_id["SUP-0003"]["advice"] == "Chase the FedEx shipment of 440 Candy Canes (12 ct), 1 day overdue. Also 6 other overdue shipments."
     assert not any(c["shipmentId"] or "" for c in by_id["SUP-0004"]["chase"])
@@ -457,13 +454,23 @@ def test_every_overdue_shipment_is_on_the_plan(data, dataset):
 
 
 def test_chase_names_po_and_tracking_number():
-    """A shipment is named by its PO, carrier and shipment id; a tracking number, when SCO
-    has one, is named too."""
+    """A PO is named as Sam says it on the phone: the supplier's own number when SCO holds one
+    (sourceOrderId), else the day it was placed and its value, with its due day when the same
+    supplier has two such POs. A shipment adds its carrier and a tracking number when SCO has
+    one. No SCO record id (uid) appears."""
+    from packline import common
+    common.name_pos([
+        {"uid": "2f68421d-1b40", "SupplierId": "S1", "orderPlacedDate": "2026-12-02", "OrderValue": "3605.0"},
+        {"uid": "5ea8ffee-8bad", "SupplierId": "S1", "orderPlacedDate": "2026-12-03", "OrderValue": "90", "requestedDeliveryDate": "2026-12-14"},
+        {"uid": "5ea8ffee-8bae", "SupplierId": "S1", "orderPlacedDate": "2026-12-03", "OrderValue": "90", "requestedDeliveryDate": "2026-12-16"},
+        {"uid": "b2bded6f-2", "SupplierId": "S2", "orderPlacedDate": "2026-11-29", "OrderValue": "1230", "sourceOrderId": "PC-1182"},
+    ])
     c = {"kind": "shipment", "poId": "2f68421d-1b40", "shipmentId": "d9882c88-e199", "carrier": "FedEx"}
-    assert board.ship_ref(c) == "PO 2f68421d (FedEx d9882c88)"
-    assert board.ship_ref(dict(c, tracking="7790 1234")) == "PO 2f68421d (FedEx d9882c88, tracking 7790 1234)"
-    assert board.ship_ref({"kind": "po", "poId": "5ea8ffee-8bad"}) == "PO 5ea8ffee"
-    assert board.ship_ref({"shipmentId": "b78908ef-1", "poIds": ["b2bded6f-2"], "carrier": "DHL"}) == "PO b2bded6f (DHL b78908ef)"
+    assert board.ship_ref(c) == "2 Dec PO ($3,605) by FedEx"
+    assert board.ship_ref(dict(c, tracking="7790 1234")) == "2 Dec PO ($3,605) by FedEx, tracking 7790 1234"
+    assert board.ship_ref({"kind": "po", "poId": "5ea8ffee-8bad"}) == "3 Dec PO ($90, due 14 Dec)"
+    assert board.ship_ref({"shipmentId": "b78908ef-1", "poIds": ["b2bded6f-2"], "carrier": "DHL"}) == "PO PC-1182 by DHL"
+    assert board.ship_ref({"kind": "po", "poId": "never-read"}) == "a PO"
 
 
 def test_damp_line_says_where_the_forecast_comes_from(data, weather_payload):
@@ -580,15 +587,16 @@ def test_lateness_forecast_from_each_suppliers_own_record(data):
 
 
 def test_plan_card_faces_name_no_sco_record(data, weather_payload):
-    """No SCO record id (8 hex digits) on a plan card's face (headline, next step): the PO and
-    tracking numbers are under Details and on the supplier sheet."""
+    """No SCO record id (8 hex digits) on a plan card, face or Details: a PO is named as Sam
+    says it on the phone (common.po_name), a tracking number only when SCO has one."""
     import re
     from packline import weather
     b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
     hexid = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
     for c in b["cards"]:
         assert not hexid.search(c["headline"] + " " + c["nextStep"]), c
-    assert any(hexid.search(d) for c in b["cards"] for d in c["details"])
+    assert not any(hexid.search(d) for c in b["cards"] for d in c["details"])
+    assert any("2 Dec PO ($3,605) by FedEx" in d for c in b["cards"] for d in c["details"])
 
 
 def test_markdown_card_lists_the_options_with_their_units(data):
@@ -661,15 +669,15 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     po = suppliers.find_ask(asks, "9c2e279b")
     assert po["ref"] == "9c2e279b-358d-4d10-88ce-0f309e8a6ee4"
     ship = suppliers.find_ask(asks, "26af9348")
-    assert ship["kind"] == "shipment" and ship["label"] == "PO 26af9348 (DHL ac0411e8)" and ship["ref"].startswith("ac0411e8")
+    assert ship["kind"] == "shipment" and ship["label"] == "29 Nov PO ($1,230) by DHL" and ship["ref"].startswith("ac0411e8")
     assert suppliers.find_ask(asks, "nope") is None and suppliers.find_ask(asks, "") is None
     one = suppliers.call_progress(asks, {po["ref"]: "2026-12-17"})
     assert (one["asked"], one["answered"], len(one["left"])) == (14, 1, 13)
-    assert suppliers.still_to_confirm(one).startswith("1 of 14 answered. Still to confirm: PO 26af9348 (DHL ac0411e8), ")
+    assert suppliers.still_to_confirm(one).startswith("1 of 14 answered. Still to confirm: 29 Nov PO ($1,230) by DHL; 4 Dec PO ($900) by FedEx; ")
     every = {a["ref"]: suppliers.ON_TIME for a in asks}
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
-    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for PO 9c2e279b, saved in SCO. On time as planned: 13 orders."
+    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for 5 Dec PO ($450), saved in SCO. On time as planned: 13 orders."
 
 
 def test_the_second_call_leaves_no_stale_still_to_confirm(data):

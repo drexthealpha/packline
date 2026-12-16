@@ -41,6 +41,8 @@ def late_sales_orders(sales_orders, asof=SNAPSHOT, customers=(), sales_lines=Non
             late.append({"orderId": _g(o, "uid"), "customerId": _g(o, "CustomerId"),
                          "customer": stores.get(_g(o, "CustomerId")) or _g(o, "CustomerId"),
                          "status": _g(o, "orderStatus"),
+                         # The day the store placed it: how a store names its order on the phone.
+                         "placed": (_g(o, "orderPlacedDate") or "")[:10] or None,
                          "committedShipDate": committed.isoformat(),
                          "daysLate": (asof - committed).days,
                          "value": round(to_number(_g(o, "OrderValue")), 2)})

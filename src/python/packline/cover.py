@@ -20,6 +20,7 @@ Small decision maths, every step one Sam could redo:
 from datetime import timedelta
 
 from . import forecast
+from .common import po_name
 from .dates import to_date
 
 SURE = 90          # percent: "9 times in 10"
@@ -203,7 +204,7 @@ def basis(p):
     if len(due) > 3:
         out.append(f"- {plain.count(len(due) - 3, 'more arrival')}")
     for a in late[:2]:
-        po = f" (PO {a['poId'][:8]})" if a.get("poId") else ""
+        po = f" on the {po_name(a['poId'])}" if a.get("poId") else ""
         out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}{po}, "
                    f"{plain.count(a['daysOverdue'], 'day')} overdue: this shipment alone is {a.get('oddsShort') or a['odds']}")
     return out
@@ -216,7 +217,7 @@ def odds_tables(p):
     from . import plain
     out = []
     for a in [a for a in p.get("arrivals") or () if a.get("oddsRows")][:2]:
-        po = f" (PO {a['poId'][:8]})" if a.get("poId") else ""
+        po = f" on the {po_name(a['poId'])}" if a.get("poId") else ""
         out.append({"label": f"{plain.num(a['quantity'])} from {a['supplier']}{po}, "
                              f"{plain.count(a['daysOverdue'], 'day')} overdue",
                     "basis": a["oddsBasis"], "rows": a["oddsRows"]})

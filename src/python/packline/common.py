@@ -19,15 +19,60 @@ def _g(row, key):
     return None
 
 
+# How Sam names a PO on the phone. SCO's PO record holds a field for the supplier's own
+# order number (sourceOrderId), but the contest data leaves it empty on every PO, and SCO's
+# uid means nothing to a supplier. So a PO is named by what both sides have on paper: the day
+# it was placed and its value ("5 Dec PO ($450)"), with its due day when one supplier has
+# two such POs. Filled by name_pos each time the data is read (csvdata.load, scdata.load).
+PO_NAMES = {}
+_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def _short_day(iso):
+    return f"{int(iso[8:10])} {_MONTHS[int(iso[5:7]) - 1]}" if iso and len(iso) >= 10 else "an unknown day"
+
+
+def name_pos(purchase_orders):
+    """PO uid -> how Sam says it (PO_NAMES). The supplier's own number when SCO holds one."""
+    from collections import Counter
+    key = lambda p: (_g(p, "SupplierId") or _g(p, "supplierId"), (_g(p, "orderPlacedDate") or "")[:10],
+                     round(float(_g(p, "OrderValue") or 0), 2))
+    seen = Counter(key(p) for p in purchase_orders)
+    # Added to, not cleared: uids are unique, and a test or a second load of other rows keeps the first names.
+    for p in purchase_orders:
+        own = (_g(p, "sourceOrderId") or "").strip()
+        if own:
+            PO_NAMES[_g(p, "uid")] = f"PO {own}"
+            continue
+        sup, placed, value = key(p)
+        due = f", due {_short_day((_g(p, 'requestedDeliveryDate') or '')[:10])}" if seen[(sup, placed, value)] > 1 else ""
+        PO_NAMES[_g(p, "uid")] = f"{_short_day(placed)} PO (${value:,.0f}{due})"
+    return PO_NAMES
+
+
+def po_name(uid):
+    """'5 Dec PO ($450)' (PO_NAMES); 'a PO' if the data was not read through a loader."""
+    return PO_NAMES.get(uid or "", "a PO") if uid else "no PO"
+
+
+def po_names(purchase_orders, supplier_id=None):
+    """{uid: name} for the screens' labels (format.ts shipRef): every PO but the closed ones;
+    with supplier_id, every PO of that supplier (its late deliveries are on closed POs)."""
+    if supplier_id is not None:
+        return {_g(p, "uid"): po_name(_g(p, "uid")) for p in purchase_orders
+                if (_g(p, "SupplierId") or _g(p, "supplierId")) == supplier_id}
+    return {_g(p, "uid"): po_name(_g(p, "uid")) for p in purchase_orders if (_g(p, "orderStatus") or "") != "Closed"}
+
+
 def ship_ref(c):
-    """How a supplier or carrier knows an arrival: its PO number first, then, for a shipment
-    on its way, the carrier with SCO's shipment id and the tracking number when SCO has one:
-    'PO 2f68421d (FedEx d9882c88)'. The ids are the first 8 characters, as on every page."""
+    """How a supplier or carrier knows an arrival: its PO (po_name), then, for a shipment on
+    its way, the carrier and the tracking number when SCO has one:
+    '5 Dec PO ($450) by DHL'. No SCO record ids: they mean nothing on the phone."""
     po = c.get("poId") or (c.get("poIds") or [None])[0]
-    ref = f"PO {po[:8]}" if po else "no PO"
+    ref = po_name(po)
     if c.get("kind", "shipment") == "shipment" and c.get("shipmentId"):
         track = f", tracking {c['tracking']}" if c.get("tracking") else ""
-        ref += f" ({c.get('carrier') or 'carrier'} {c['shipmentId'][:8]}{track})"
+        ref += f" by {c.get('carrier') or 'carrier'}{track}"
     return ref
 
 

@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
-import { TODAY, count, day, logged, money0, recordId, spellPlace } from "@/lib/format"
+import { TODAY, count, day, logged, money0, spellPlace } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
   doFirst: { label: "Plan task", icon: CalendarCheck },
@@ -104,21 +104,6 @@ function issueTitle(desc: string): string {
   return t
 }
 
-/** A record id that may wrap only at its hyphens ("CANDY" / "-2026120910"), never inside a
- * part: a hyphen before a digit is no break point by itself, so each gets a <wbr>. */
-function IdBreaks({ id }: { id: string }) {
-  return (
-    <>
-      {id.split("-").map((p, i) => (
-        <React.Fragment key={i}>
-          {i > 0 && <wbr />}
-          {i > 0 ? `-${p}` : p}
-        </React.Fragment>
-      ))}
-    </>
-  )
-}
-
 /** Close or open one issue in SCO, from this page. */
 function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) {
   const [busy, setBusy] = React.useState(false)
@@ -161,7 +146,9 @@ function IssueAction({ issue, onChange }: { issue: Row; onChange: () => void }) 
   )
 }
 
-function IssueTable({ issues, onChange, readOnly, kind, setKind }: { issues: Row[]; onChange: () => void; readOnly: boolean; kind: string; setKind: (k: string) => void }) {
+type Names = { supplier: Record<string, string>; product: Record<string, string> }
+
+function IssueTable({ issues, onChange, readOnly, kind, setKind, names }: { issues: Row[]; onChange: () => void; readOnly: boolean; kind: string; setKind: (k: string) => void; names: Names }) {
   const columns = React.useMemo<ColumnDef<Row, unknown>[]>(
     () => [
       { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ getValue }) => <SeverityBadge severity={getValue() as number} /> },
@@ -253,44 +240,35 @@ function IssueTable({ issues, onChange, readOnly, kind, setKind }: { issues: Row
         ),
       },
       {
+        // What the issue is about, as Sam says it: a supplier's or item's name, a place and a
+        // time, the warehouse. No SCO record ids: they mean nothing on the floor or the phone.
         accessorKey: "objectId",
         meta: { label: "About", className: "whitespace-normal" },
         header: "About",
-        cell: ({ row }) =>
-          row.original.lots ? (
-            <span>{row.original.objectId}</span>
-          ) : row.original.kind === "packFirst" || row.original.kind === "kpi" ? (
-            <details>
-              <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
-              <span className="font-mono">{recordId(row.original.objectId)}</span>
-            </details>
-          ) : row.original.objectType === "Supplier" ? (
-            <Link to={`/suppliers/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
-              {row.original.objectId}
-            </Link>
-          ) : row.original.objectType === "Product" ? (
-            <Link to={`/lots/${row.original.objectId}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
-              {row.original.objectId}
-            </Link>
-          ) : spellPlace(row.original.objectId) ? (
-            // A damp spell: its zone and start hour; SCO's record id under Details.
-            <div className="grid justify-items-start gap-2">
-              <Link to="/weather" className="inline-flex min-h-12 items-center underline underline-offset-4">
-                {spellPlace(row.original.objectId)}
+        cell: ({ row }) => {
+          const i = row.original
+          const link = "inline-flex min-h-12 items-center underline underline-offset-4"
+          if (i.lots) return <span>{i.objectId}</span>
+          if (i.kind === "packFirst" || i.kind === "kpi") return <span>{names.product[i.productId ?? ""] ?? "A lot"}</span>
+          if (i.objectType === "Supplier")
+            return (
+              <Link to={`/suppliers/${i.objectId}`} className={link}>
+                {names.supplier[i.objectId] ?? "The supplier"}
               </Link>
-              <details>
-                <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
-                <span className="font-mono">
-                  SCO record <IdBreaks id={row.original.objectId} />
-                </span>
-              </details>
-            </div>
-          ) : (
-            <Link to={row.original.kind === "damp" || row.original.kind === "outdoor" || row.original.kind === "upload" ? "/weather" : "/"} className="inline-block min-h-12 py-3 [overflow-wrap:normal] underline underline-offset-4">
-              {/* The warehouse by a word, not its SCO code (LOC-...): Sam knows one warehouse. */}
-              {row.original.objectType === "Location" ? "The warehouse" : <IdBreaks id={row.original.objectId} />}
+            )
+          if (i.objectType === "Product")
+            return (
+              <Link to={`/lots/${i.objectId}`} className={link}>
+                {names.product[i.objectId] ?? "The item"}
+              </Link>
+            )
+          const weather = i.kind === "damp" || i.kind === "outdoor" || i.kind === "upload"
+          return (
+            <Link to={weather ? "/weather" : "/"} className={link}>
+              {spellPlace(i.objectId) ?? (i.objectType === "Location" ? "The warehouse" : weather ? "Weather" : "The plan")}
             </Link>
-          ),
+          )
+        },
       },
       {
         id: "action",
@@ -299,7 +277,7 @@ function IssueTable({ issues, onChange, readOnly, kind, setKind }: { issues: Row
         cell: ({ row }) => (readOnly ? null : <IssueAction issue={row.original} onChange={onChange} />),
       },
     ],
-    [onChange, readOnly],
+    [onChange, readOnly, names],
   )
   const n = (k: string) => issues.filter((i) => i.kind === k).length
   return (
@@ -347,7 +325,20 @@ export default function IssuesPage() {
   const [later, setLater] = React.useState(false)
   // Opens on the open issues, most urgent first; every issue, closed ones too, is one press away.
   const [kind, setKind] = React.useState("open")
-  const openN = all.filter((i) => i.status !== "closed").length
+  // The headline counts what needs Sam today; SCO's one issue per expiring lot is counted
+  // apart (grouped by expiry week in the table).
+  const isLot = (i: Issue) => i.kind === "kpi" || i.kind === "packFirst"
+  const open_ = all.filter((i) => i.status !== "closed")
+  const todayN = open_.filter((i) => !isLot(i)).length
+  const lotN = open_.filter(isLot).length
+  const lotWeekN = open_.filter((i) => isLot(i) && i.expirationDate && daysTo(i.expirationDate, TODAY) <= 7).length
+  const names = React.useMemo<Names>(
+    () => ({
+      supplier: Object.fromEntries((board.data?.suppliers ?? []).map((x) => [x.supplierId, x.name])),
+      product: Object.fromEntries((board.data?.nextLots ?? []).map((p) => [p.productId, p.name])),
+    }),
+    [board.data],
+  )
   const folded = rows.filter((r) => r.week && r.week !== "1-7")
   const shown = later ? rows : rows.filter((r) => !folded.includes(r))
   const foldedIssues = folded.reduce((t, r) => t + (r.lots?.length ?? 1), 0)
@@ -370,13 +361,12 @@ export default function IssuesPage() {
       {res.data && (
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{openN}</span> open {openN === 1 ? "issue" : "issues"}, most urgent first
+            <CardTitle className="flex items-center gap-2" data-today>
+              <ListFilter className="size-5" aria-hidden /> <span data-user-content>{todayN}</span> {todayN === 1 ? "issue needs" : "issues need"} you today
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-x-2">
               <span data-lot-why>
-                SCO raises one per lot (<span data-user-content>{all.filter((i) => i.kind === "kpi" || i.kind === "packFirst").length}</span>)
-                <span className="max-sm:hidden">, grouped here by expiry week</span>.
+                Also <span data-user-content>{count(lotN, "lot issue")}</span>, one per expiring lot (<span data-user-content>{lotWeekN}</span> this week), grouped by week.
               </span>
               {kind === "open" ? (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("all")} data-show-all>
@@ -390,7 +380,7 @@ export default function IssuesPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            {all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={shown} onChange={changed} readOnly={offline || !!preview} kind={kind} setKind={setKind} />}
+            {all.length === 0 ? <EmptyState icon={ShieldCheck} title="No issue raised yet" /> : <IssueTable issues={shown} onChange={changed} readOnly={offline || !!preview} kind={kind} setKind={setKind} names={names} />}
             {folded.length > 0 && (
               <div>
                 <Button variant="outline" size="sm" onClick={() => setLater((v) => !v)} aria-expanded={later} data-later-weeks>

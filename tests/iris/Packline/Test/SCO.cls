@@ -195,7 +195,7 @@ Method TestCallNewDateGoesIntoSCO()
 {
     set out = ##class(Packline.Test.API).Call("POST", "/suppliers/SUP-0005/call", "{""note"":""unit test"",""ref"":""9c2e279b"",""date"":""2026-12-16""}", .status, , "application/json")
     do $$$AssertEquals(status, 200, "call with a new date logged")
-    do $$$AssertTrue(out.note [ "New date Wed 16 Dec for PO 9c2e279b, saved in SCO.", out.note)
+    do $$$AssertTrue(out.note [ "New date Wed 16 Dec for 5 Dec PO ($450), saved in SCO.", out.note)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TO_CHAR(committedDeliveryDate, 'YYYY-MM-DD') AS c, TO_CHAR(requestedDeliveryDate, 'YYYY-MM-DD') AS r FROM SC_Data.PurchaseOrder WHERE uid %STARTSWITH '9c2e279b'")
     do rs.%Next()
     do $$$AssertEquals(rs.c_"/"_rs.r, "2026-12-16/2026-12-14", "SC_Data: the new date beside the requested one")

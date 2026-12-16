@@ -24,9 +24,9 @@ QUERIES = {
     "purchaseOrders": (
         "SELECT uid, supplierId, %EXACT(orderStatus), " + TS.format("requestedDeliveryDate")
         + ", " + TS.format("orderPlacedDate") + ", orderValue, " + TS.format("committedDeliveryDate")
-        + " FROM SC_Data.PurchaseOrder",
+        + ", sourceOrderId FROM SC_Data.PurchaseOrder",
         ["uid", "SupplierId", "orderStatus", "requestedDeliveryDate", "orderPlacedDate", "OrderValue",
-         "committedDeliveryDate"]),
+         "committedDeliveryDate", "sourceOrderId"]),
     "purchaseOrderLines": (
         "SELECT uid, purchaseOrderId, productId, quantity, %EXACT(value) FROM SC_Data.PurchaseOrderLine",
         ["uid", "purchaseOrderId", "ProductId", "Quantity", "Value"]),
@@ -62,7 +62,14 @@ def _rows(cols, result):
 
 def load(iris):
     """iris: the `iris` module of Embedded Python."""
-    return {name: _rows(cols, iris.sql.exec(sql)) for name, (sql, cols) in QUERIES.items()}
+    return _named({name: _rows(cols, iris.sql.exec(sql)) for name, (sql, cols) in QUERIES.items()})
+
+
+def _named(data):
+    """Names each PO as the pages say it (common.name_pos: the supplier's number, else its day and value)."""
+    from .common import name_pos
+    name_pos(data["purchaseOrders"])
+    return data
 
 
 def load_url(url):
@@ -70,5 +77,5 @@ def load_url(url):
     from sqlalchemy import create_engine, text
     engine = create_engine(url)
     with engine.connect() as conn:
-        return {name: _rows(cols, conn.execute(text(sql)).fetchall())
-                for name, (sql, cols) in QUERIES.items()}
+        return _named({name: _rows(cols, conn.execute(text(sql)).fetchall())
+                       for name, (sql, cols) in QUERIES.items()})

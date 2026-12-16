@@ -32,13 +32,21 @@ export function forecastFrom(h: { source?: string | null; issuedAt?: string | nu
   return h.realDay ? `live forecast for ${day(TODAY)}` : `live forecast, shown as ${day(TODAY)}`
 }
 
-/** How a supplier or carrier knows an arrival (board.ship_ref): "PO 2f68421d (FedEx d9882c88)",
- * with the tracking number when SCO has one; a PO not shipped yet: "PO 5ea8ffee". */
+/** How Sam names a PO on the phone (common.po_name): the supplier's number when SCO holds one,
+ * else its day and value, "5 Dec PO ($450)". Filled from the board and supplier answers. */
+const poNames: Record<string, string> = {}
+export function setPoNames(names: Record<string, string>) {
+  Object.assign(poNames, names)
+}
+export const poName = (uid: string | null | undefined) => (uid ? (poNames[uid] ?? "a PO") : "no PO")
+
+/** How a supplier or carrier knows an arrival (board.ship_ref): "5 Dec PO ($450) by DHL",
+ * with the tracking number when SCO has one; a PO not shipped yet: "5 Dec PO ($450)".
+ * No SCO record ids: they mean nothing on the phone. */
 export function shipRef(c: { poId?: string | null; poIds?: string[]; shipmentId?: string | null; carrier?: string | null; tracking?: string | null }) {
-  const po = c.poId ?? c.poIds?.[0]
-  const ref = po ? `PO ${po.slice(0, 8)}` : "no PO"
+  const ref = poName(c.poId ?? c.poIds?.[0])
   if (!c.shipmentId) return ref
-  return `${ref} (${c.carrier ?? "carrier"} ${c.shipmentId.slice(0, 8)}${c.tracking ? `, tracking ${c.tracking}` : ""})`
+  return `${ref} by ${c.carrier ?? "carrier"}${c.tracking ? `, tracking ${c.tracking}` : ""}`
 }
 
 /** The year dates are read in: the data's (the snapshot of Fri 11 Dec 2026), not the clock's,
@@ -147,12 +155,8 @@ export function spellPlace(id: string): string | null {
   return `${ZONE_NAMES[zone] ?? zone}, ${day(`${y}-${mo}-${d}`)} ${h}:00`
 }
 
-/** Order, PO and shipment ids are UUIDs: the first block is enough to name one. */
-export const shortId = (id: string) => id.slice(0, 8)
-
-/** A stock row's id is SCO's record id, not a lot number (the data has none): said as such.
- * The floor finds the case by item, expiry date, quantity and site. */
-export const recordId = (id: string) => `SCO record ${id.slice(0, 8)}`
+/** The data has no lot numbers, and SCO's record ids mean nothing on the floor: the floor
+ * finds the case by item, expiry date, quantity and site. */
 export const NO_LOT_NUMBERS = "The data has no lot numbers: find the case by item, expiry date and quantity."
 
 /** The end of the plan's week, the day owed POs are due by: asof + 7 days ("Fri 18 Dec"). */

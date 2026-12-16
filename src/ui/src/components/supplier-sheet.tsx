@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useApi, useAsOf, useBoard, withAsOf, type Supplier, type SupplierDetail } from "@/lib/api"
-import { TODAY, count, day, money, pct, shortId, units, weekEnd } from "@/lib/format"
+import { TODAY, count, day, money, pct, poName, setPoNames, units, weekEnd } from "@/lib/format"
 
 const weekly = {
   otifPct: { label: "OTIF %", color: "var(--chart-1)" },
@@ -93,7 +93,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                 </div>
                 <div>{poLines(p)}</div>
                 <div className="text-muted-foreground flex flex-wrap items-center gap-1.5">
-                  <FileText className="size-4" aria-hidden /> PO <span className="font-mono">{shortId(p.poId)}</span>
+                  <FileText className="size-4" aria-hidden /> {poName(p.poId)}
                   {p.partShipped && p.unitsOrdered != null && p.unitsLeft != null && <span>· part-shipped: {units(p.unitsLeft)} of {units(p.unitsOrdered)} units still to ship</span>}
                   {p.promised ? (
                     <span data-promised>· new date from a call: {day(p.promised)}</span>
@@ -118,7 +118,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                 <TableHead>Delivered</TableHead>
                 <TableHead>PO date</TableHead>
                 <TableHead className="text-right">Days late</TableHead>
-                <TableHead>Shipment</TableHead>
+                <TableHead>Order</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -135,7 +135,7 @@ function Detail({ s, d }: { s: Supplier; d: SupplierDetail }) {
                       <Badge variant="secondary">{r.daysLate}</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="font-mono">{shortId(r.shipmentId)}</TableCell>
+                  <TableCell>{poName(r.poIds[0])}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -165,6 +165,7 @@ export function SupplierSheet({ supplier, calling, onCall, onBack, onClose }: { 
   const { data: b } = useBoard()
   const detail = useApi<SupplierDetail>(supplier ? withAsOf(`suppliers/${encodeURIComponent(supplier.supplierId)}`, asof) : null)
   const d = detail.data?.supplierId === supplier?.supplierId ? detail.data : undefined
+  if (d?.poNames) setPoNames(d.poNames)
   return (
     <Sheet open={!!supplier} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-xl">

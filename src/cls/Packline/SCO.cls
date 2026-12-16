@@ -306,7 +306,7 @@ ClassMethod Redate(supplierId As %String, ref As %String, date As %String, Outpu
     set saved = {"object":(obj), "uid":(uid), "field":(field), "value":(value),
                  "sql":("SELECT uid, "_field_" FROM SC_Data."_obj_" WHERE uid = '"_uid_"'"),
                  "api":("/api/SC/scdata/v1/"_$select(kind = "PO": "purchaseorders/", 1: "supplyshipments/")_uid)}
-    if value '= date quit $$$ERROR($$$GeneralError, "SCO kept "_field_" = "_value_" for "_what_", not "_date)
+    if value '= date quit $$$ERROR($$$GeneralError, "SCO kept the date "_value_" for that order, not "_date)
     quit $$$OK
 }
 

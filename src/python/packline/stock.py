@@ -274,7 +274,7 @@ def markdown_face_step(expiring):
     lots_ = f"these {plain.count(w['lots'], 'lot')}" if w else "them"
     if (expiring.get("baskets") or {}).get("units"):
         return f"Pack this week's baskets from the near-dated lots first; then price {lots_} down today."
-    return f"Price {lots_} down today; the floor sets them apart for local sale."
+    return f"Price {lots_} down today for local sale."
 
 
 def markdown_rule(expiring):

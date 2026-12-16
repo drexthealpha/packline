@@ -330,6 +330,10 @@ async function pageChecks(page, where, vp, theme, state = {}) {
         ...(all_t.match(/[<>]=|%\+/g) ?? []),
         // a year after a month word is a date; an 8-character id (PO, shipment, lot: shortId) can be all digits
         ...(all_t.match(/(?<![\w,.$-])(?<!\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) )(?!\d{8}(?!\d))\d{4,}(?![\w%,.])/g) ?? []),
+        // No SCO record ids (a uid or its first 8 hex characters) and no raw SCO codes (SUP-0005,
+        // LOC-WARE-001, PART004): Sam says a supplier's or item's name, a PO's day and value.
+        ...(all_t.match(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b/g) ?? []),
+        ...(all_t.match(/\b(?:SUP|LOC|CUST|CAR)-[\w-]+|\bPART\d{3}\b/g) ?? []),
       ]
 
       // U3 R16: exactly one visible h1 of 12 words or fewer.
@@ -401,7 +405,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
   check("U7 R30, U2 R16", "No icon-only control: every icon has its word", where, data.iconOnly)
   check("U7 R30", "No hand, flag, animal or religious icons", where, data.badIcons)
   check("U2 R7", "Reading lines 80 characters or fewer, line height 1.5 or more", where, data.lines)
-  check("U7 R15, R13, R14", "Dates with a month word, no ISO dates, no PO(s), no >=, thousands separated", where, data.rawText)
+  check("U7 R15, R13, R14", "Dates with a month word, no ISO dates, no PO(s), no >=, thousands separated, no SCO record ids or codes", where, data.rawText)
   check("U3 R16", "Exactly one h1 of 12 words or fewer, matching the reviewed purpose", where,
     data.h1.length !== 1 ? [`${data.h1.length} h1 elements`] : data.h1[0] === "dialog" ? [] : data.h1[0].split(/\s+/).length > 12 ? [`h1 has more than 12 words`] : !PURPOSE[data.h1[0]] ? [`no reviewed purpose for "${data.h1[0]}"`] : [])
   check("U2 R6", "No hype words", where, data.hype)

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
-import { TODAY, count, day, logged, money, num1, pct, shipRef, shortId, units, weekEnd } from "@/lib/format"
+import { TODAY, count, day, logged, money, num1, pct, poName, shipRef, units, weekEnd } from "@/lib/format"
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
@@ -37,7 +37,7 @@ export const poLines = (p: OpenPO) =>
 const poItems = poLines
 
 const poLine = (p: OpenPO) =>
-  `PO ${shortId(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${p.partShipped && p.unitsOrdered != null ? `part-shipped: ${units(p.unitsLeft ?? 0)} of ${units(p.unitsOrdered)} units still to ship` : "not shipped yet"}, ${money(p.value)}`
+  `${poName(p.poId)}, due ${day(p.requestedDeliveryDate)}, ${p.partShipped && p.unitsOrdered != null ? `part-shipped: ${units(p.unitsLeft ?? 0)} of ${units(p.unitsOrdered)} units still to ship` : "not shipped yet"}, ${money(p.value)}`
 
 /** What this supplier owes for this week's short parts and is overdue (carrier, shipment
  * id, part, due date): the same list as Monday's card 1, the thing to chase on the call. */
@@ -56,7 +56,7 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
             <span>{`Chase the ${c.kind === "shipment" && c.carrier ? `${c.carrier} shipment` : "PO"} of ${units(c.quantity)} ${c.part}, due ${day(c.date)} (${count(c.daysOverdue, "day")} overdue).`}</span>
             <details>
               <summary className="inline-flex min-h-12 cursor-pointer items-center underline underline-offset-4">Details</summary>
-              <span className="font-mono">{shipRef(c)}</span>
+              <span>{shipRef(c)}</span>
             </details>
           </span>
         </li>
@@ -81,7 +81,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
   const [rest, setRest] = React.useState(false)
   const asks = d?.asks ?? [
     ...(d?.overdueInTransit ?? []).map((t) => ({ ref: t.shipmentId, kind: "shipment" as const, label: shipRef(t) })),
-    ...(due ?? []).map((p) => ({ ref: p.poId, kind: "PO" as const, label: `PO ${shortId(p.poId)}` })),
+    ...(due ?? []).map((p) => ({ ref: p.poId, kind: "PO" as const, label: poName(p.poId) })),
   ]
   const before = d?.answers ?? {}
   const open_ = asks.filter((a) => !before[a.ref])

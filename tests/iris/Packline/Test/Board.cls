@@ -60,8 +60,8 @@ Method TestSameFigureOnEveryScreen()
     // The call line on the plan says the same figure, one decimal.
     set it = b.actionItems.%GetIterator(), said = ""
     while it.%GetNext(, .a) { set:(a.kind = "call")&&(a.ref = "SUP-0002") said = a.text }
-    do $$$AssertTrue(said [ "OTIF 61.5%", said)
-    do $$$AssertNotTrue(said [ "OTIF 62%", said)
+    do $$$AssertTrue(said [ "On time: 61.5%", said)
+    do $$$AssertNotTrue(said [ "On time: 62%", said)
     // The IRIS BI dashboard's tiles: the same numbers.
     set bi = ##class(Packline.Test.API).Call("GET", "/bi", "", .code)
     set it = bi.tiles.%GetIterator()

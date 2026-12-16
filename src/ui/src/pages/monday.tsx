@@ -344,7 +344,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                 </Button>
               )}
               <span className="text-muted-foreground text-sm" data-later-why>
-                {card.startsAt ? `Do it before ${hour(card.startsAt)}. ` : ""}This card clears by itself once the damp air has passed{card.endsAt ? `, ${hour(card.endsAt)}` : ""}.
+                {card.startsAt ? `Do it before ${hour(card.startsAt)}. ` : ""}Clears by itself {card.endsAt ? `after ${hour(card.endsAt)}` : "once the damp air passes"}.
               </span>
             </span>
           ) : (

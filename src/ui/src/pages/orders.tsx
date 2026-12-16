@@ -11,7 +11,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBoard, type LateOrder } from "@/lib/api"
-import { count, day, money, money0, shortId, units } from "@/lib/format"
+import { count, day, money, money0, units } from "@/lib/format"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { WrapTick, wrappedChartHeight } from "@/components/wrap-tick"
 
@@ -30,7 +30,8 @@ export default function OrdersPage() {
 
   const columns = React.useMemo<ColumnDef<LateOrder, unknown>[]>(
     () => [
-      { accessorKey: "orderId", meta: { label: "Order" }, enableHiding: false, header: "Order", cell: ({ getValue }) => <span className="font-mono">{shortId(getValue() as string)}</span> },
+      // The store's order by the day it was placed, as the store says it; no SCO record id.
+      { accessorKey: "placed", meta: { label: "Placed" }, enableHiding: false, header: "Placed", cell: ({ getValue }) => day(getValue() as string | null) },
       {
         id: "store",
         accessorFn: (o) => o.customer ?? o.customerId,
@@ -118,8 +119,8 @@ export default function OrdersPage() {
                   caption="Late store orders"
                   columns={columns}
                   data={b.lateSalesOrders.orders}
-                  searchColumns={["orderId", "store"]}
-                  searchPlaceholder="Find an order or store"
+                  searchColumns={["store", "held"]}
+                  searchPlaceholder="Find a store or basket"
                   primarySearch
                   initialSorting={[{ id: "daysLate", desc: true }]}
                   // Status is in the order's row data; hidden so "Held up by" fits at 1280 px (Columns brings it back).

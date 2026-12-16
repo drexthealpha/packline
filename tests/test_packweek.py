@@ -100,7 +100,7 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     r = b["week"]["atRisk"][0]
     text = board.short_text(r, 7, board.to_date("2026-12-18"))
     assert text == ("104 Candy Canes (12 ct) short now; 94% likely in by Sat 12 Dec. "
-                    "Chase PO 2f68421d (FedEx d9882c88), 1 day late.")
+                    "Chase 2 Dec PO ($3,605) by FedEx, 1 day late.")
     assert board.short_next_step(r).startswith("Ask Cocoa Ridge Chocolatiers for a firm date and the FedEx tracking number (SCO has none).")
     assert "5b2b1e26" not in text and "this week:" not in text
     # Covered by what is due this week: not a card to act on, an info line, and its overdue
@@ -108,7 +108,7 @@ def test_overdue_shipment_is_what_the_card_chases(data):
     assert not any(a["kind"] == "short" for a in b["actionItems"]) and "One delivery on the way, from Cocoa Ridge Chocolatiers, is 1 day late: ask for a firm date on that call." in b["covered"][0]
     sup = next(c for c in b["cards"] if c["kind"] == "suppliers")
     assert sup["nextStep"] == "Short of Candy Canes (12 ct): get a date for the overdue FedEx shipment."
-    assert sup["details"][0] == "The shipment: PO 2f68421d (FedEx d9882c88), due Thu 10 Dec; ask for its tracking number too."
+    assert sup["details"][0] == "The shipment: 2 Dec PO ($3,605) by FedEx, due Thu 10 Dec; ask for its tracking number too."
 
 
 def test_card_orders_when_nothing_covers_in_time():
@@ -205,6 +205,8 @@ def test_fallback_partly_covered_orders_the_rest():
 def test_fallback_only_poor_arrivals_orders_all():
     """Only a Very poor supplier's arrival: a backup for the whole gap. Another overdue
     shipment of the part is named to chase."""
+    from packline import common
+    common.name_pos([{"uid": "P9", "SupplierId": "B", "orderPlacedDate": "2026-12-01", "OrderValue": "120"}])
     other = {"kind": "shipment", "shipmentId": "S9", "poId": "P9", "supplierId": "B", "date": "2026-12-09",
              "quantity": 40, "overdue": True, "daysOverdue": 2}
     ro, step = _fallback([other,
@@ -212,7 +214,7 @@ def test_fallback_only_poor_arrivals_orders_all():
     assert ro["quantity"] == 100 and ro["covers"] == []
     assert step == ("Ask the supplier for a firm date and the carrier tracking number (SCO has none). If it fails, nothing you can count on arrives by Thu 17 Dec "
                     "(500 from Poorly, a Very poor supplier, is not counted on): order a backup of 100 now "
-                    "from Acme (90.0% on time for this part, about 6 days). Also chase 40 from Best on PO P9 (carrier S9) (due Wed 9 Dec).")
+                    "from Acme (90.0% on time for this part, about 6 days). Also chase 40 from Best on 1 Dec PO ($120) by carrier (due Wed 9 Dec).")
 
 
 def test_best_source_falls_back_to_the_overall_record():

@@ -12,7 +12,7 @@ from .dates import to_date
 from .weather import no_damp_note
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
 from .common import (DAMP_MORE, DAMP_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
-                     _g, ship_ref, split_first)
+                     _g, po_name, po_names, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
 from .orders import (apply_revenue, hold_ups, late_sales_orders, late_step, revenue_by_product,  # noqa: F401
@@ -622,7 +622,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     covered = [covered_text(r, by, {s["supplierId"] for s in to_call},
                             sum(1 for o in late["orders"] if any(p["productId"] == r["productId"] for p in o.get("short") or ())))
                for r in week["atRisk"] if not r["shortfall"]]
-    return {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
+    out = {"asof": to_date(asof).isoformat(), "actions": actions, "actionItems": action_items,
             "cards": cards, "covered": covered,
             "suppliers": suppliers, "standingRule": scorecard.RULE, "callRule": CALL_RULE, "callOrder": CALL_ORDER, "callGroups": CALL_GROUPS,
             "expiring": expiring, "writeOff": writeoff, "lateSalesOrders": late, "revenue": revenue,
@@ -635,4 +635,27 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                          "text": lots.rule_text(window)},
             # Where the stock is: the site of each inventory row, by name (no bins in the data).
             "sites": {_g(l, "uid"): _g(l, "Name") for l in data.get("locations", ())
-                      if _g(l, "uid") in {_g(r, "siteLocationId") for r in data["productInventory"]}}}
+                      if _g(l, "uid") in {_g(r, "siteLocationId") for r in data["productInventory"]}},
+            }
+    # How each PO the board names is said on the phone (common.po_name), for the screens' labels.
+    out["poNames"] = {uid: po_name(uid) for uid in sorted(_po_ids(out))}
+    return out
+
+
+def _po_ids(obj):
+    """Every PO uid the board names (under poId or poIds), anywhere in it."""
+    found = set()
+    stack = [obj]
+    while stack:
+        o = stack.pop()
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k == "poId" and v:
+                    found.add(v)
+                elif k == "poIds" and v:
+                    found.update(x for x in v if x)
+                else:
+                    stack.append(v)
+        elif isinstance(o, list):
+            stack.extend(o)
+    return found

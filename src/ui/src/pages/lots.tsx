@@ -44,7 +44,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, lineDone, offline, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
-import { NO_LOT_NUMBERS, count, day, recordId, shortId, units } from "@/lib/format"
+import { NO_LOT_NUMBERS, count, day, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
 function NextLotCard({ item, b }: { item: string; b: Board }) {
@@ -65,7 +65,6 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
             {/* Stores take a lot only while it has more than the rule's days left, so this is
                 weeks before it expires: said under the date. */}
             <Fact icon={Hourglass} label="Ships to stores until" value={<>{day(lot.lastShipDate)}<span className="text-muted-foreground block text-sm font-normal">the last day with over {b.shipRule.windowDays} days left</span></>} />
-            <Fact icon={Hash} label="SCO record" value={<span className="font-mono">{shortId(lot.lotId)}</span>} />
             <div className="col-span-full flex flex-wrap items-center gap-2">
               <LotStateBadge state={lot.state} />
               <span className="text-muted-foreground flex items-center gap-1">
@@ -104,7 +103,6 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
                 <TableHead>Expires</TableHead>
                 <TableHead className="text-right">Qty</TableHead>
                 <TableHead>Why</TableHead>
-                <TableHead>SCO record</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -115,7 +113,6 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
                   <TableCell>
                     <LotStateBadge state={l.state} reason={l.reason} />
                   </TableCell>
-                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -252,8 +249,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
           )}
           {plan.plan.length > 0 && (
             <p data-find-lots>
-              How to find each lot: the contest data has no lot numbers, so look for {name} by the expiry date and the
-              quantity on hand in each row. The SCO record is for SCO only.
+              Find each lot of {name} by its expiry date and the quantity on hand (the data has no lot numbers).
             </p>
           )}
           {/* Its own scroll box: text at 200% scrolls the table, never the page. */}
@@ -267,7 +263,6 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                   <TableHead className="text-right">Take</TableHead>
                   <TableHead className="text-right">Of</TableHead>
                   <TableHead>Note</TableHead>
-                  <TableHead>SCO record</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -278,7 +273,6 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                     <TableCell className="text-right font-medium">{units(p.take)}</TableCell>
                     <TableCell className="text-right">{p.onHand != null ? units(p.onHand) : ""}</TableCell>
                     <TableCell>{p.packFirst ? <LotStateBadge state="alert" /> : null}</TableCell>
-                    <TableCell className="font-mono">{shortId(p.lotId)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -332,7 +326,7 @@ function WriteOff({ b }: { b: Board }) {
   const preview = !!useAsOf()
   const done = !preview && b.actionItems.some((a) => a.kind === "pull" && lineDone(a, ticks))
   const copy = () => {
-    const text = b.writeOff.map((l) => `${l.name}\texpired ${day(l.expirationDate)}\t${units(l.quantity)} units\t${b.sites?.[l.location] ?? l.location}\t${recordId(l.lotId)}`).join("\n")
+    const text = b.writeOff.map((l) => `${l.name}\texpired ${day(l.expirationDate)}\t${units(l.quantity)} units\t${b.sites?.[l.location] ?? l.location}`).join("\n")
     navigator.clipboard?.writeText(text).then(
       () => toast.success(`Pull list copied: ${count(b.writeOff.length, "lot")}`),
       () => toast.error("Could not copy: select the rows instead"),
@@ -380,7 +374,6 @@ function WriteOff({ b }: { b: Board }) {
                 <TableHead>Item</TableHead>
                 <TableHead>Expired</TableHead>
                 <TableHead className="text-right">Qty</TableHead>
-                <TableHead>SCO record</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -389,7 +382,6 @@ function WriteOff({ b }: { b: Board }) {
                   <TableCell>{l.name}</TableCell>
                   <TableCell>{day(l.expirationDate)}</TableCell>
                   <TableCell className="text-right font-medium">{units(l.quantity)}</TableCell>
-                  <TableCell className="font-mono">{shortId(l.lotId)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

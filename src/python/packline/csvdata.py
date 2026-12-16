@@ -13,4 +13,6 @@ def load(directory):
     for name in FILES:
         with open(os.path.join(directory, name + ".csv"), newline="", encoding="utf-8-sig") as f:
             data[name] = list(csv.DictReader(f))
+    from .common import name_pos
+    name_pos(data["purchaseOrders"])      # how each PO is named on the pages (common.PO_NAMES)
     return data

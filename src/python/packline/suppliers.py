@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from . import forecast, packweek, plain
 from .dates import to_date, to_number
-from .common import SNAPSHOT, _g, ship_ref
+from .common import SNAPSHOT, _g, po_name, po_names, ship_ref
 
 
 def owed_pos(purchase_orders, po_lines, shipments, shipment_lines, asof=SNAPSHOT, window_days=7, products=()):
@@ -173,10 +173,10 @@ def call_text(s, by):
     """A call card: why Sam calls first (call_why, in the first sentence, which SCO's 128
     characters keep), then the record and what Sam holds them to on the phone: the shipments
     past the PO date and what is owed by `by`, part-shipped balances included."""
-    rest = [f"OTIF {plain.pct(s['otifPct'])}" if s.get("otifPct") is not None else "no PO line due yet"]
+    rest = [f"On time: {plain.pct(s['otifPct'])}" if s.get("otifPct") is not None else "No PO line due yet"]
     if s.get("chase"):
         c = s["chase"][0]
-        po = f"PO {c['poId'][:8]}" if c.get("poId") else ship_ref(c)
+        po = po_name(c["poId"]) if c.get("poId") else ship_ref(c)
         why = f"{po} for short {c['part']} is {plain.count(c['daysOverdue'], 'day')} overdue"
     else:
         why = owed_text(s, by)
@@ -343,6 +343,7 @@ def supplier_detail(data, supplier_id, asof=SNAPSHOT, window_days=7):
         p["forecast"] = forecast.po_forecast(p, f, asof_d)
     out = {"supplierId": supplier_id, "name": names.get(supplier_id), "asof": asof_d.isoformat(),
            "late": late, "overdueInTransit": overdue, "openPOs": open_pos,
+           "poNames": po_names(data["purchaseOrders"], supplier_id),
            "forecast": dict(f, line=forecast.summary(open_pos, f)) if f else None}
     # What a call asks about (call_asks): the call's line closes once each has an answer.
     out["asks"] = call_asks(out)
@@ -363,7 +364,7 @@ def call_asks(detail):
     [{"ref": full uid, "kind": "shipment" | "PO", "label"}]."""
     out = [{"ref": t["shipmentId"], "kind": "shipment", "label": ship_ref(t), "poId": (t.get("poIds") or [None])[0]}
            for t in detail["overdueInTransit"]]
-    out += [{"ref": p["poId"], "kind": "PO", "label": f"PO {p['poId'][:8]}"} for p in detail["openPOs"] if p["dueSoon"]]
+    out += [{"ref": p["poId"], "kind": "PO", "label": po_name(p["poId"])} for p in detail["openPOs"] if p["dueSoon"]]
     return out
 
 
@@ -391,8 +392,8 @@ def answers_note(given, asks):
     """One call's answers in words for SCO's note: "New date Thu 17 Dec for PO 9c2e279b, saved
     in SCO. On time as planned: 13 orders." given: [(ref, value)] in the order given."""
     label = {a["ref"]: a["label"] for a in asks}
-    dated = [f"{plain.day(v)} for {label.get(r, r[:8])}" for r, v in given if v != ON_TIME]
-    on_time = [label.get(r, r[:8]) for r, v in given if v == ON_TIME]
+    dated = [f"{plain.day(v)} for {label.get(r, po_name(r))}" for r, v in given if v != ON_TIME]
+    on_time = [label.get(r, po_name(r)) for r, v in given if v == ON_TIME]
     out = []
     if len(dated) == 1:
         out.append(f"New date {dated[0]}, saved in SCO.")
@@ -406,7 +407,7 @@ def answers_note(given, asks):
 def still_to_confirm(progress):
     """The call issue's next step while answers are missing (SCO's issueData keeps 512)."""
     left = progress["left"]
-    names = ", ".join(left[:4]) + (f" and {len(left) - 4} more" if len(left) > 4 else "")
+    names = "; ".join(left[:4]) + (f" and {len(left) - 4} more" if len(left) > 4 else "")
     return (f"{progress['answered']} of {progress['asked']} answered. Still to confirm: {names}. "
             f"Log the next call with a date or on time for each.")
 

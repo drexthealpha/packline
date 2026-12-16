@@ -734,7 +734,7 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %Dyna
         set why = $zstrip($piece($system.Status.GetErrorText(sc), ": ", 2, *), ">", ".")
         set now = $select(status = "": "is not in SCO", 1: "is "_status_" in SCO")
         if $isobject(saved) {
-            set text = "The new date "_saved.value_" was saved in SCO ("_saved.object_" "_$extract(saved.uid, 1, 8)_", "_saved.field_"), but the call was not logged: "_why_". The call issue "_now_"."
+            set text = "The new date "_saved.value_" was saved in SCO, but the call was not logged: "_why_". The call issue "_now_"."
         } else {
             set text = "SCO did not take the change: "_why_". The issue "_now_"."
         }

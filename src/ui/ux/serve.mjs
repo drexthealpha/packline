@@ -52,7 +52,7 @@ export function serve(port = 0, { keep = false } = {}) {
             if (keep) status.set(uid, to)
             res.writeHead(200, { "Content-Type": "application/json" })
             res.end(JSON.stringify({ uid, status: to, note: m[2] === "call" && to === "closed" ? "Call logged by Sam." : "",
-                                     ...(m[2] === "call" ? { asked: 14, answered: to === "closed" ? 14 : (body.answers ?? []).length, left: to === "closed" ? [] : ["PO 714e5d52"] } : {}) }))
+                                     ...(m[2] === "call" ? { asked: 14, answered: to === "closed" ? 14 : (body.answers ?? []).length, left: to === "closed" ? [] : ["6 Dec PO ($1,275)"] } : {}) }))
           }
           // A call takes a moment, as SCO does: long enough for a double click to land twice.
           return m[2] === "call" ? void setTimeout(answer, 300) : answer()
@@ -84,8 +84,11 @@ export function serve(port = 0, { keep = false } = {}) {
       body = structuredClone(API[`board@closed:${closed}`] ?? body)
       for (const a of body.actionItems) if (status.has(a.uid)) a.status = status.get(a.uid)
     }
-    res.writeHead(body ? 200 : 404, { "Content-Type": "application/json" })
-    res.end(JSON.stringify(body ?? { error: `no fixture for ${key}` }))
+    // Gzipped when the browser accepts it, as Packline.API sends its answers (%response.GzipOutput).
+    const json = JSON.stringify(body ?? { error: `no fixture for ${key}` })
+    const gz = /gzip/.test(req.headers["accept-encoding"] ?? "")
+    res.writeHead(body ? 200 : 404, { "Content-Type": "application/json", ...(gz ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) })
+    res.end(gz ? gzipSync(json) : json)
   })
   return new Promise((ok) => server.listen(port, "127.0.0.1", () => ok(server)))
 }

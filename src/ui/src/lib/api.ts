@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { TODAY, setDataYear, setToday } from "@/lib/format"
+import { TODAY, setDataYear, setPoNames, setToday } from "@/lib/format"
 
 // ---------------------------------------------------------------- shapes of the JSON
 export type ActionKind = "short" | "chase" | "call" | "pull" | "expiring" | "late" | "damp"
@@ -191,6 +191,8 @@ export type LateOrder = {
   /** The store's name from SC_Data.Customer. */
   customer?: string
   status: string
+  /** The day the store placed it: how the store names it on the phone. */
+  placed?: string | null
   committedShipDate: string
   daysLate: number
   /** The order's full value. */
@@ -259,6 +261,8 @@ export type Board = {
   callGroups?: { chase: string; review: string }
   /** The inventory sites by name (SC_Data.Location): the data has no bins or lot numbers. */
   sites?: Record<string, string>
+  /** How each open PO is said on the phone (common.po_name: "5 Dec PO ($450)"). */
+  poNames?: Record<string, string>
   week: { days: number; parts: ShortPart[]; short: ShortPart[]; atRisk: ShortPart[] }
   nextLots: { productId: string; name: string; lot: Lot | null; skipped: number }[]
   /** Task 2's 21-day boundary as set (Settings, day21Ships): windowDays is the most days left
@@ -277,6 +281,8 @@ export type SupplierDetail = {
   supplierId: string
   name: string | null
   asof: string
+  /** How each of its open POs is said on the phone (common.po_name). */
+  poNames?: Record<string, string>
   /** What a call asks about (suppliers.call_asks): each shipment past its PO date, then each PO
    * owed by the week's end. The call's SCO issue closes once each has an answer. */
   asks?: { ref: string; kind: "PO" | "shipment"; label: string; poId?: string | null }[]
@@ -589,6 +595,7 @@ export function BoardProvider({ children }: { children: React.ReactNode }) {
   // Dates are read in the data's year (the snapshot), not the clock's.
   if (board.data?.asof) setDataYear(board.data.asof)
   if (board.data?.today) setToday(board.data.today)
+  if (board.data?.poNames) setPoNames(board.data.poNames)
   return React.createElement(BoardContext.Provider, { value: board }, children)
 }
 

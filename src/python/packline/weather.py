@@ -410,9 +410,12 @@ def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     if dew_c is None or peak is None:
         return []
     at = f"about {plain.num(inside_c, 1)} °C, as measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
-    return [f"Estimated: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) reaches about {peak}% at {at}.",
-            assumption_line(),
-            f"That rate is {AIR_SOURCE}, with no dehumidifier running. A reading from your handheld meter or a sensor replaces this estimate."]
+    out = [f"Estimated: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) reaches about {peak}% at {at}.",
+           assumption_line(),
+           f"That rate is {AIR_SOURCE}, with no dehumidifier running. A reading from your handheld meter or a sensor replaces this estimate."]
+    # Its main assumption is untested in this warehouse: say how Sam checks it.
+    out.append("To check it, type a meter reading in on Weather: it shows how far off the estimate runs.")
+    return out
 
 
 def assumption_line():
