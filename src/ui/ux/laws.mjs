@@ -183,12 +183,25 @@ async function pageChecks(page, where, vp, theme, state = {}) {
       out.size = []
       out.gap = []
       const boxes = []
+      // The part of a target that shows: a scroll box (a sheet's body) hides what runs past its edge.
+      const shown = (el) => {
+        const b = el.getBoundingClientRect()
+        let r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height }
+        for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+          const s = getComputedStyle(e)
+          if (![s.overflowX, s.overflowY].some((o) => o === "hidden" || o === "auto" || o === "scroll" || o === "clip")) continue
+          const c = e.getBoundingClientRect()
+          r = { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) }
+        }
+        return r.right > r.left && r.bottom > r.top ? r : null
+      }
       for (const el of targets) {
         const r = el.getBoundingClientRect()
         const min = inline(el) ? 24 : 48
         const big = el.tagName === "TR" || el.closest("[data-slot=card]") === el
         if (!big && (r.width < min - 0.5 || r.height < min - 0.5)) out.size.push(`${Math.round(r.width)}x${Math.round(r.height)} ${U.label(el)}`)
-        boxes.push({ el, r })
+        const part = shown(el)
+        if (part) boxes.push({ el, r: part })
       }
       for (let i = 0; i < boxes.length; i++)
         for (let j = i + 1; j < boxes.length; j++) {

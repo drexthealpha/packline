@@ -44,7 +44,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api, lineDone, offline, useApi, useAsOf, useBoard, useTicks, withAsOf, type Board, type NextLot } from "@/lib/api"
-import { NO_LOT_NUMBERS, count, day, units } from "@/lib/format"
+import { NO_LOT_NUMBERS, SAMPLE_PLACES, count, day, units } from "@/lib/format"
 
 // ---------------------------------------------------------------- next lot
 function NextLotCard({ item, b }: { item: string; b: Board }) {
@@ -62,6 +62,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
             {/* What the floor can match on a case first: expiry, quantity, site. */}
             <Fact icon={CalendarX2} label="Expires" value={day(lot.expirationDate)} />
             <Fact icon={Package} label="On hand" value={units(lot.quantity)} />
+            {lot.place && <Fact icon={MapPin} label="Bin" value={<>{lot.place}<span className="text-muted-foreground block text-sm font-normal">lot {lot.lotNumber}</span></>} />}
             {/* Stores take a lot only while it has more than the rule's days left, so this is
                 weeks before it expires: said under the date. */}
             <Fact icon={Hourglass} label="Last day for stores" value={<>{day(lot.lastShipDate)}<span className="text-muted-foreground block text-sm font-normal">stores want over {b.shipRule.windowDays} days left</span></>} />
@@ -72,7 +73,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
               </span>
             </div>
             {/* How to find the case and why lots are skipped: under Skipped when there are any. */}
-            {!(data && data.skipped.length > 0) && <p className="text-muted-foreground col-span-full">{NO_LOT_NUMBERS}</p>}
+            {!(data && data.skipped.length > 0) && <p className="text-muted-foreground col-span-full">{lot.place ? SAMPLE_PLACES : NO_LOT_NUMBERS}</p>}
           </div>
         ) : (
           <Alert variant="destructive">
@@ -85,7 +86,7 @@ function NextLotCard({ item, b }: { item: string; b: Board }) {
         <Fold icon={<SkipForward className="size-5 shrink-0" aria-hidden />} title={<>Skipped: <span data-user-content>{count(data.skipped.length, "older lot")}</span></>}>
           {lot && (
             <div className="text-muted-foreground mb-2 grid gap-2">
-              <p>{NO_LOT_NUMBERS}</p>
+              <p>{lot.place ? SAMPLE_PLACES : NO_LOT_NUMBERS}</p>
               <ShipRule b={b} />
             </div>
           )}
@@ -255,6 +256,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                 <TableRow>
                   <TableHead>#</TableHead>
                   <TableHead>Expires</TableHead>
+                  {plan.plan?.some((p) => p.place) && <TableHead>Bin</TableHead>}
                   <TableHead className="text-right">Take</TableHead>
                   <TableHead className="text-right">Of</TableHead>
                   <TableHead>Note</TableHead>
@@ -265,6 +267,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                   <TableRow key={p.lotId}>
                     <TableCell>{i + 1}</TableCell>
                     <TableCell>{day(p.expirationDate)}</TableCell>
+                    {plan.plan?.some((x) => x.place) && <TableCell>{p.place}</TableCell>}
                     <TableCell className="text-right font-medium">{units(p.take)}</TableCell>
                     <TableCell className="text-right">{p.onHand != null ? units(p.onHand) : ""}</TableCell>
                     <TableCell>{p.packFirst ? <LotStateBadge state="alert" /> : null}</TableCell>

@@ -158,6 +158,8 @@ export function spellPlace(id: string): string | null {
 /** The data has no lot numbers, and SCO's record ids mean nothing on the floor: the floor
  * finds the case by item, expiry date, quantity and site. */
 export const NO_LOT_NUMBERS = "The data has no lot numbers: find the case by item, expiry date and quantity."
+/** Lot numbers and bins shown are Packline's sample data: the contest data has none. */
+export const SAMPLE_PLACES = "Lot numbers and bins are Packline's sample data."
 
 /** The end of the plan's week, the day owed POs are due by: asof + 7 days ("Fri 18 Dec"). */
 export const weekEnd = (asof: string, days = 7) => day(new Date(Date.parse(asof) + days * 864e5).toISOString())

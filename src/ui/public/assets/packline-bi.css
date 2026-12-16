@@ -45,6 +45,16 @@ body,
   color: #4b5a50;
 }
 
+/* The control row that holds Back to Packline: the button at its right end, with room above
+   it, so it never sits on the card's title. */
+.dswidgetHeader:has(.dsActionButton) {
+  padding: 6px 8px 2px;
+  box-sizing: border-box;
+}
+.dswidgetHeader:has(.dsActionButton) > table {
+  margin-left: auto;
+}
+
 /* Back to Packline: the pages' main button. */
 .dsActionButton {
   background: #156141 !important;

@@ -154,10 +154,11 @@ def test_supplier_card_and_menu_share_one_call_count(data):
 
 
 def test_bi_dashboard_sizes_the_score_rows_to_their_content():
-    """The IRIS BI dashboard's two score rows at the top (one line of numbers each) take 3 of
-    20 grid rows, and the revenue totals over the basket table 2, so they hold no empty grey
-    band at 1280 and 1366 px; the tables and charts share the rest, and every column of
-    widgets fills the grid exactly."""
+    """The IRIS BI dashboard's score cards take only the rows their one line of numbers needs:
+    3 of 20 grid rows for Stock today (it holds Back to Packline too), 2 for the call-first card
+    and the revenue totals, so the two tables get the rows they need (each shown whole at
+    1280 x 900 and 1400 x 900, with little empty space) and the charts the rest; every column
+    of widgets fills the grid exactly."""
     import re
     xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
     rows = int(re.search(r'gridRows="(\d+)"', xml).group(1))
@@ -165,7 +166,8 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
          for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 20
-    assert all(span == (2 if name == "RevenueTotal" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
+    assert all(span == (3 if name == "Today" else 2) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
+    assert (w["Suppliers"][2], w["Revenue"][2], w["Humidity"][2], w["DampHours"][2]) == (7, 6, 10, 10)
     for col in (("Today", "Suppliers", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "DampHours")):
         at = 0
         for name in col:

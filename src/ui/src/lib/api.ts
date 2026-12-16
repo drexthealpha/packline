@@ -131,6 +131,9 @@ export type Lot = {
   state: "good" | "alert" | "remove" | "expired" | "empty"
   name?: string
   reason?: string
+  /** Its lot number and bin (zone-bin): Packline's sample data in SCO's lotNumber and locationNumber. */
+  lotNumber?: string
+  place?: string
 }
 
 export type Arrival = { kind: "shipment" | "po"; shipmentId?: string; poId: string; date: string; quantity: number; supplierId: string; supplier: string; standing?: string; onTimePct?: number }
@@ -322,7 +325,7 @@ export type NextLot = {
   lot: Lot | null
   skipped: Lot[]
   /** find: how the floor finds the lot (item, expiry date, quantity on hand): the data has no lot numbers. */
-  plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean; find?: string }[]
+  plan?: { lotId: string; expirationDate: string; take: number; onHand?: number; packFirst: boolean; find?: string; lotNumber?: string; place?: string }[]
   picked?: number
   shortfall?: number
   /** Short: what is still to come of the item, earliest first, until it covers the shortfall. */

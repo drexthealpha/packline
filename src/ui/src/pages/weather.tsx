@@ -294,7 +294,7 @@ export default function WeatherPage() {
                     </TableBody>
                   </Table>
                   {zones.data.sample.check && <p data-sample-check>{zones.data.sample.check.text}</p>}
-                  <p>{span(zones.data.sample.from, hourAfter(zones.data.sample.to))}: made from the recorded forecast, for rooms whose dehumidifier keeps them at 55% or less.</p>
+                  <p>{span(zones.data.sample.from, hourAfter(zones.data.sample.to))}: made from the recorded forecast with the estimate's own settings.</p>
                 </div>
               </details>
             )}

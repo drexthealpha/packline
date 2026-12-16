@@ -13,6 +13,10 @@ import { TODAY, count, day, logged, money, num1, pct, poName, shipRef, units, we
 
 type OpenPO = SupplierDetail["openPOs"][number]
 
+/** How many of the orders to ask about show open; the rest are folded (about four things held
+ * in mind at once, UX law U3 R2). */
+const FIRST = 4
+
 /** What Sam says on the phone, at most four points (UX law U3 R2: about four things held in
  * mind): the record, the POs due this week (listed in full below the points), and what is
  * on the way but already late. */
@@ -79,6 +83,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
   // "onTime" (on time as planned); rest: every other order it asks about is on time.
   const [answers, setAnswers] = React.useState<Record<string, string>>({})
   const [rest, setRest] = React.useState(false)
+  const [moreOpen, setMoreOpen] = React.useState(false)
   const asks = d?.asks ?? [
     ...(d?.overdueInTransit ?? []).map((t) => ({ ref: t.shipmentId, kind: "shipment" as const, label: shipRef(t) })),
     ...(due ?? []).map((p) => ({ ref: p.poId, kind: "PO" as const, label: poName(p.poId) })),
@@ -123,6 +128,27 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setBusy(false)
     }
   }
+  const askRow = (a: (typeof asks)[number]) => (
+    <li key={a.ref} className="grid gap-2" data-ask={a.ref}>
+      <span>
+        {a.label}
+        {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? "on time" : day(before[a.ref])}</span>}
+      </span>
+      <span className="grid grid-cols-[1fr_auto] gap-2">
+        <Input
+          type="date"
+          aria-label={`New date for ${a.label}`}
+          className="min-h-12"
+          min={today}
+          value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""}
+          onChange={(e) => setAnswers((x) => ({ ...x, [a.ref]: e.target.value }))}
+        />
+        <Button type="button" variant={answers[a.ref] === "onTime" ? "default" : "outline"} className="min-h-12" aria-pressed={answers[a.ref] === "onTime"} onClick={() => set(a.ref, "onTime")}>
+          On time
+        </Button>
+      </span>
+    </li>
+  )
   return (
     <>
       <SheetHeader className="border-b">
@@ -146,16 +172,58 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
             </p>
           )}
           <ChaseList supplierId={supplier.supplierId} />
-          <ol className="grid list-decimal gap-2 pl-5" data-user-content>
-            {points.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ol>
+          {!offline && asks.length > 0 && (
+            // A date is saved on SCO's own PO (committed delivery date) or shipment (updated arrival).
+            // The most urgent first (the server's order: overdue shipments, then POs by due date);
+            // the rest folded, so the answers and Log the call come before a long list.
+            <fieldset className="grid gap-3" data-new-date>
+              <legend className="mb-2 font-medium">
+                Answers, saved in SCO: {asks.length - open_.length} of {asks.length}.
+              </legend>
+              <ul className="grid gap-3" data-user-content>
+                {asks.slice(0, FIRST).map(askRow)}
+              </ul>
+              {asks.length > FIRST && (
+                <details data-more-asks open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                  <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
+                    {asks.length - FIRST} more {asks.length - FIRST === 1 ? "order" : "orders"}
+                  </summary>
+                  {/* Drawn only when open: a closed fold's fields would still be in the page. */}
+                  {moreOpen && (
+                    <ul className="grid gap-3 pt-2" data-user-content>
+                      {asks.slice(FIRST).map(askRow)}
+                    </ul>
+                  )}
+                </details>
+              )}
+              <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
+                Rest on time as planned
+              </Button>
+            </fieldset>
+          )}
+          {!offline && (
+            <div className="grid gap-2">
+              <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
+              <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
+              <Button onClick={() => void log()} disabled={busy} className="min-h-12 justify-self-start" data-primary>
+                {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
+              </Button>
+            </div>
+          )}
+          {/* What to say and the order lines: one press away, for the call itself. */}
+          <details data-talking-points open={offline}>
+            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">What to say</summary>
+            <ol className="grid list-decimal gap-2 pl-5" data-user-content>
+              {points.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ol>
+          </details>
           {supplier.openPOsDueSoon > 0 && (
-            <section aria-labelledby={`${id}-pos`} className="grid gap-2">
-              <h3 id={`${id}-pos`} className="flex items-center gap-2 font-semibold">
+            <details data-order-lines>
+              <summary id={`${id}-pos`} className="inline-flex min-h-12 cursor-pointer items-center gap-2 font-medium underline underline-offset-4">
                 <FileText className="size-5" aria-hidden /> Orders to ship by {by}
-              </h3>
+              </summary>
               {due ? (
                 <ul className="grid gap-2" data-user-content>
                   {due.map((p) => (
@@ -170,47 +238,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
                   <Spinner /> Fetching the POs from SCO…
                 </p>
               )}
-            </section>
-          )}
-          {!offline && (
-            <div className="grid gap-2">
-              <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
-              <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
-            </div>
-          )}
-          {!offline && asks.length > 0 && (
-            // A date is saved on SCO's own PO (committed delivery date) or shipment (updated arrival).
-            <fieldset className="grid gap-3" data-new-date>
-              <legend className="mb-2 font-medium">
-                Answers (saved in SCO): {asks.length - open_.length} of {count(asks.length, "order")} answered so far
-              </legend>
-              <ul className="grid gap-3" data-user-content>
-                {asks.map((a) => (
-                  <li key={a.ref} className="grid gap-2" data-ask={a.ref}>
-                    <span>
-                      {a.label}
-                      {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? "on time" : day(before[a.ref])}</span>}
-                    </span>
-                    <span className="grid grid-cols-[1fr_auto] gap-2">
-                      <Input
-                        type="date"
-                        aria-label={`New date for ${a.label}`}
-                        className="min-h-12"
-                        min={today}
-                        value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""}
-                        onChange={(e) => setAnswers((x) => ({ ...x, [a.ref]: e.target.value }))}
-                      />
-                      <Button type="button" variant={answers[a.ref] === "onTime" ? "default" : "outline"} className="min-h-12" aria-pressed={answers[a.ref] === "onTime"} onClick={() => set(a.ref, "onTime")}>
-                        On time
-                      </Button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
-                Rest on time as planned
-              </Button>
-            </fieldset>
+            </details>
           )}
         </div>
       </ScrollArea>
@@ -229,11 +257,6 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
         >
           <ClipboardCopy aria-hidden /> Copy
         </Button>
-        {!offline && (
-          <Button onClick={() => void log()} disabled={busy}>
-            {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
-          </Button>
-        )}
       </SheetFooter>
     </>
   )
