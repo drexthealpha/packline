@@ -520,11 +520,21 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //      an opened Details shows at most 2 sentences of 18 words or fewer, everything else
 //      one more click away under "More about this" (closed); below 640 px the first card
 //      takes at most half the screen's height, so the plan is scanned, not read
+//   S7 a table cell across a whole row (a group heading such as Suppliers' "Chase today: ...")
+//      carries no column name and spans its row, from the row's left edge (panel 54: at 390 px
+//      it sat squeezed and offset beside the first column's name)
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues", it: "For IT" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux
-    const out = { header: [], ticks: [], title: document.title, stale: [], next: [], dense: [] }
+    const out = { header: [], ticks: [], title: document.title, stale: [], next: [], dense: [], span: [] }
+    for (const td of document.querySelectorAll("tbody td[colspan]")) {
+      if (td.colSpan < 2 || !U.visible(td)) continue
+      const r = td.getBoundingClientRect(), row = td.parentElement.getBoundingClientRect()
+      const what = `"${td.textContent.trim().slice(0, 40)}"`
+      if (td.dataset.label) out.span.push(`${what} carries the column name "${td.dataset.label}"`)
+      if (r.width < row.width * 0.9 || r.left - row.left > 4) out.span.push(`${what} is ${Math.round(r.width)} of ${Math.round(row.width)}px wide, ${Math.round(r.left - row.left)}px in`)
+    }
     // A time (00:00) or a range (10:00-15:00) is one word here.
     const words = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,:%$-]*/gu) ?? []).length
     for (const card of document.querySelectorAll("[data-action-card]")) {
@@ -584,6 +594,7 @@ async function screenChecks(page, where, state) {
   check("S3", "The tab title names the screen", where, d.title === want ? [] : [`"${d.title}", want "${want}"`])
   check("S4", "A form with an error shows no earlier result", where, d.stale)
   check("S5", "Every plan card shows its next step and who acts", where, d.next)
+  check("S7", "A cell across a whole table row spans it, with no column name", where, d.span)
   // ... and under each card's Details no line lists three chances or more: a chance by day is
   // a small table (review of 15 Dec 2026: "40% likely by Sat 12 Dec (2 of 5), 60% by ...").
   // The Details open here one tap each, as Sam opens them, and close again.

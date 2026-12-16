@@ -16,7 +16,9 @@ function useCellLabels(ref: React.RefObject<HTMLTableElement | null>) {
       )
       table.querySelectorAll(":scope > tbody > tr").forEach((tr) =>
         [...tr.children].forEach((td, i) => {
-          const want = heads[i] ?? ""
+          // A cell across several columns (a group heading, "nothing found") has no one
+          // column name: no label, or the first column's name would squeeze it on a phone.
+          const want = (td as HTMLTableCellElement).colSpan > 1 ? "" : (heads[i] ?? "")
           if ((td as HTMLElement).dataset.label !== want) (td as HTMLElement).dataset.label = want
         }),
       )
