@@ -121,8 +121,10 @@ def test_ux_fixtures_are_what_the_code_answers(data, weather_payload):
     kpi_files = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, "kpi")))
     assert kpi_files == sorted(k["name"] for k in routes["board"]["kpis"])
     assert {"humidity", "issues", "suppliers/SUP-0005", "lots/next?item=PART004", "zones"} <= set(routes)
-    from packline import zones
-    assert routes["zones"] == json.loads(json.dumps(zones.summary([]))), "run: npm run fixtures (in src/ui)"
+    from packline import samples, zones
+    # A fresh stack: no real reading, the generated sample readings shown apart.
+    sample = samples.zone_rows(samples.read_csv(os.path.join(ROOT, "sample-data", "zone-readings.csv")), zones.LOCATION)
+    assert routes["zones"] == json.loads(json.dumps(zones.summary(sample, estimate=rows))), "run: npm run fixtures (in src/ui)"
     errs = routes["production/errors"]
     assert errs["errors"] == sum(g["count"] for g in errs["groups"] if g["type"] == "error")
     for issue in routes["issues"]["issues"]:

@@ -1,10 +1,11 @@
 """The warehouse's zone sensors: hourly humidity readings a real sensor sends to
 POST /packline/zones/readings, kept in SCO's custom object ZoneReading (Packline.Zones).
 
-The contest asks for a weather source, not sensors, so Packline ships no sensor readings: a
-fresh install has none, and the damp-air alerts rest on the weather forecast alone. Once a
-sensor sends readings, a storage zone's reading counts for its hour instead of the estimate,
-and three damp readings in a row raise that zone's own SCO issue. Card: docs/DATASET.md.
+Setup loads only Packline's generated sample readings (samples.py, source "sample"): they are
+shown apart, labelled as samples, and never count for an hour, raise an issue or calibrate a
+zone. Real readings (a sensor, or a meter reading Sam types in) do: a storage zone's reading
+counts for its hour instead of the estimate, and three damp readings in a row raise that zone's
+own SCO issue. Card: docs/DATASET.md.
 """
 from datetime import datetime, timedelta
 
@@ -102,6 +103,47 @@ def estimate_check(rows, estimate):
                      f"{read}%, the estimate {guess}%. The estimate {how} (largest gap {plain.count(gap, 'point')}).")}
 
 
+SAMPLE = "sample"       # ZoneReading.source of Packline's generated sample readings (samples.py)
+
+
+def is_sample(r):
+    return (r.get("source") or "") == SAMPLE
+
+
+def sample_view(rows, estimate=None):
+    """The generated sample readings, apart from the real ones: per zone the hours, the range and
+    the temperature, and the chocolate room's sample beside the estimate for the same hours (the
+    estimate is for that room). None when there are none."""
+    rows = [r for r in rows if is_sample(r)]
+    if not rows:
+        return None
+    names = {z[0]: z[1] for z in ZONES}
+    order = [z[0] for z in ZONES]
+    by = {}
+    for r in rows:
+        by.setdefault(r["zoneId"], []).append(r)
+    out = []
+    for zid in sorted(by, key=lambda z: order.index(z) if z in order else len(order)):
+        rh = [int(r["relativeHumidity"]) for r in by[zid]]
+        temps = {float(r["temperatureC"]) for r in by[zid] if r.get("temperatureC") not in (None, "")}
+        out.append({"zoneId": zid, "name": names.get(zid, zid), "hours": len(rh), "low": min(rh), "high": max(rh),
+                    "average": round(sum(rh) / len(rh)), "tempC": min(temps) if temps else None})
+    times = sorted(str(r["readingTime"])[:16].replace(" ", "T") for r in rows)
+    est = {e["time"][:13].replace(" ", "T"): e["inRH"] for e in estimate or () if e.get("inRH") is not None}
+    pairs = [(int(r["relativeHumidity"]), est[k]) for r in by.get("CHOC", ())
+             if (k := str(r["readingTime"])[:13].replace(" ", "T")) in est]
+    check = None
+    if pairs:
+        read = round(sum(m for m, _ in pairs) / len(pairs))
+        guess = round(sum(e for _, e in pairs) / len(pairs))
+        top = max(m for m, _ in pairs), max(e for _, e in pairs)
+        check = {"hours": len(pairs), "read": read, "estimate": guess, "readPeak": top[0], "estimatePeak": top[1],
+                 "text": (f"Chocolate room, {plain.count(len(pairs), 'hour')}: the sample peaks at {top[0]}%, "
+                          f"the estimate at {top[1]}%. The sample's room has a dehumidifier; the estimate assumes none.")}
+    return {"rows": len(rows), "from": times[0], "to": times[-1], "zones": out, "check": check,
+            "label": "Generated sample readings, not a real site's sensors. They raise no issue."}
+
+
 def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None, estimate=None):
     """Per zone: the last reading, hours at the threshold or more, and the damp spells
     (min_hours or more in a row at the threshold, the forecast's rule, measured here),
@@ -109,6 +151,8 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
     or typed in from a handheld meter: source). estimate: the forecast estimate's hours, for the
     check of it against the readings (estimate_check). feed: how many hours there are, how many of them
     each way, when the last one came, and the state."""
+    sample = sample_view(rows, estimate)
+    rows = [r for r in rows if not is_sample(r)]      # the samples are shown apart, and count for nothing
     sent = last
     state = feed_state(rows)
     stored = {z[0]: z[2] for z in ZONES}
@@ -154,7 +198,7 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
                      f" normal while the doors are open for receiving.")
     meter = sum(1 for r in rows if r.get("source") == "meter")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text,
-            "check": estimate_check(rows, estimate),
+            "check": estimate_check(rows, estimate), "sample": sample,
             "feed": {"state": state, "yours": len(rows), "rows": len(rows), "last": sent,
                      "meter": meter, "sensor": len(rows) - meter}}
 
@@ -196,7 +240,7 @@ def inside_rows(estimate, sensors, location=LOCATION):
              "zoneName": r.get("zoneName") or names.get(r["zoneId"], r["zoneId"]), "locationId": location,
              "readingTime": r["readingTime"][:16].replace("T", " ") + ":00",
              "relativeHumidity": int(r["relativeHumidity"]), "source": SENSOR}
-            for r in sensors if r["zoneId"] in keep
+            for r in sensors if r["zoneId"] in keep and not is_sample(r)
             and r.get("relativeHumidity") not in (None, "")]
     return out
 

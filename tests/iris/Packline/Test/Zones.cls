@@ -2,19 +2,37 @@
 Class Packline.Test.Zones Extends Packline.Test.Case
 {
 
-/// Setup defined the custom object and loaded no readings: the contest asks for a weather
-/// source, not sensors. The plan has no zone line and SCO no zone issue on a fresh install.
+/// Setup defined the custom object and loaded Packline's own dataset into it: the generated
+/// sample readings (sample-data/zone-readings.csv), and no real reading. The plan has no zone
+/// line and SCO no zone issue on a fresh install: the samples count for nothing.
 Method TestNoSensorReadingsShipped()
 {
     do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("SC.Data.ZoneReading"), "ZoneReading is in SCO's data model")
-    // Every reading there is one a sensor sent (POST /zones/readings keeps its time): none from setup.
-    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
+    // Every real reading there is one a sensor sent (POST /zones/readings keeps its time): none from setup.
+    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001' AND (source IS NULL OR source <> 'sample')")
     while rs.%Next() { set:'$data(^Packline("ZoneFeed", rs.uid)) n = n + 1 }
-    do $$$AssertEquals(n, 0, "no reading loaded by setup")
+    do $$$AssertEquals(n, 0, "no real reading loaded by setup")
     set b = ##class(%DynamicObject).%FromJSON(##class(Packline.Board).Json("2026-12-11", 0))
     set it = b.actionItems.%GetIterator(), k = 0
     while it.%GetNext(, .a) { if a.kind = "zone" set k = k + 1 }
     do $$$AssertEquals(k, 0, "no zone line on the plan")
+}
+
+/// The generated sample readings: 3 zones x 156 forecast hours in SC_Data.ZoneReading, the same
+/// rows as the file in the repo; GET /zones shows them apart, labelled; none of them is in
+/// InsideHumidity (what SCO's damp-air KPI reads), so none can raise an issue.
+Method TestSampleReadingsLoaded()
+{
+    &sql(SELECT COUNT(*) INTO :n FROM SC_Data.ZoneReading WHERE source = 'sample' AND locationId = 'LOC-WARE-001')
+    do $$$AssertEquals(n, 468, "468 sample readings loaded")
+    &sql(SELECT relativeHumidity, temperatureC INTO :rh, :tc FROM SC_Data.ZoneReading WHERE uid = 'SAMPLE-CANDY-2026121106')
+    do $$$AssertEquals(rh_" "_tc, "26 18", "the first row of sample-data/zone-readings.csv")
+    set z = ##class(Packline.Test.API).Call("GET", "/zones", "", .status)
+    do $$$AssertEquals(z.sample.rows, 468)
+    do $$$AssertEquals(z.sample.label, "Generated sample readings, not a real site's sensors. They raise no issue.")
+    do $$$AssertTrue($isobject(z.sample.check), "the chocolate room's sample beside the estimate")
+    &sql(SELECT COUNT(*) INTO :m FROM SC_Data.InsideHumidity WHERE uid %STARTSWITH 'SAMPLE-' OR source = 'sample')
+    do $$$AssertEquals(m, 0, "no sample in what the damp-air KPI reads")
 }
 
 /// GET /zones with no sensor connected: one plain line, no zone rows.

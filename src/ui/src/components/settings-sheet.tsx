@@ -113,7 +113,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
               <Label htmlFor="set-temp">Chocolate room temperature (°C)</Label>
               <Input id="set-temp" inputMode="decimal" autoComplete="off" value={temp} onChange={(e) => setTemp(e.target.value)} aria-describedby="set-temp-help" />
               <p id="set-temp-help" className="text-muted-foreground text-sm">
-                0 to 30. Usually 12 °C, the cool end of the range for storing chocolate. Packline works out the humidity inside at this temperature.
+                0 to 30. 12 °C is the cool end of the 12 to 18 °C Callebaut gives for storing chocolate. The estimate and the sample readings use this temperature.
               </p>
             </div>
             <div className="grid gap-2">

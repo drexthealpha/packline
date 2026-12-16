@@ -229,11 +229,13 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     kill ^Packline("WeatherAtSetup"), ^Packline("WeatherBase")
     $$$QuitOnError($system.OBJ.Load(appDir_"src/cube/Humidity.cls", "ck-d"))
     do ..NewJournal()
-    // The custom object a zone sensor's readings go into (POST /zones/readings). No readings
-    // are loaded: the contest asks for a weather source, and the forecast drives the alerts.
-    write "Adding the custom object ZoneReading to SCO's data model, for zone sensors (none connected yet)", !
+    // The custom object a zone sensor's readings go into (POST /zones/readings), loaded with
+    // Packline's own dataset: generated sample readings (sample-data/, docs/DATASET.md), shown
+    // apart on Weather; they raise no issue, as only real readings do.
+    write "Adding the custom object ZoneReading to SCO's data model, with Packline's generated sample readings", !
     set sc = ##class(Packline.Zones).Define()
     if $$$ISERR(sc) write "  not defined: ", $system.Status.GetErrorText(sc), !
+    if $$$ISOK(sc) write "  ", ##class(Packline.Zones).LoadSamples(appDir), " sample readings loaded (sample-data/zone-readings.csv)", !
     do ..NewJournal()
     write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
     $$$QuitOnError(##class(Packline.Humidity).Define())

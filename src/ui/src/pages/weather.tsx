@@ -267,6 +267,37 @@ export default function WeatherPage() {
             )}
             {/* The estimate side by side with the readings for the same hours, once there are any. */}
             {zones.data?.check && <p className="text-muted-foreground max-w-[75ch]" data-user-content data-estimate-check>{zones.data.check.text}</p>}
+            {zones.data?.sample && (
+              // Packline's own dataset: generated sample readings, shown apart and labelled; they raise nothing.
+              <details className="text-muted-foreground" data-sample-readings>
+                <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">
+                  Sample readings ({zones.data.sample.rows} generated)
+                </summary>
+                <div className="grid max-w-[75ch] gap-2 pb-2" data-user-content>
+                  <p className="text-foreground font-medium" data-sample-label>{zones.data.sample.label}</p>
+                  <Table aria-label="Generated sample readings by zone">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Zone</TableHead>
+                        <TableHead className="text-right">Kept at</TableHead>
+                        <TableHead className="text-right">Low to high</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {zones.data.sample.zones.map((z) => (
+                        <TableRow key={z.zoneId}>
+                          <TableCell>{z.name}</TableCell>
+                          <TableCell className="text-right">{z.tempC != null ? `${z.tempC} °C` : ""}</TableCell>
+                          <TableCell className="text-right">{z.low}% to {z.high}%</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {zones.data.sample.check && <p data-sample-check>{zones.data.sample.check.text}</p>}
+                  <p>{span(zones.data.sample.from, hourAfter(zones.data.sample.to))}: made from the recorded forecast, for rooms whose dehumidifier keeps them at 55% or less.</p>
+                </div>
+              </details>
+            )}
             {zones.data && zones.data.zones.length > 0 && (
               <details className="text-muted-foreground" data-zone-why>
                 <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">About these readings</summary>

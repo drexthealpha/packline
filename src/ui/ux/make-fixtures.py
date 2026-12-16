@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "src", "python"))
 
-from packline import alerts, board, csvdata, fit, lots, plain, remap, weather, zones, errstats  # noqa: E402
+from packline import alerts, board, csvdata, fit, lots, plain, remap, samples, weather, zones, errstats  # noqa: E402
 
 plain.THIS_YEAR = 2026   # the dates as Sam read them that week
 
@@ -178,7 +178,10 @@ def main():
             a["uid"] = a["uids"][0] if a["uids"] else None
     out["issues"] = {"count": len(issues), "issues": issues}
     out["humidity/check"] = weather.check_reply({"open": sum(1 for i in issues if i["kind"] == "damp" and i["status"] == "open")})
-    out["zones"] = zones.summary([], t)      # Packline.Zones.Json on a fresh stack: no sensor yet
+    # Packline.Zones.Json on a fresh stack: no real reading yet, Packline's generated sample
+    # readings (sample-data/zone-readings.csv, loaded by setup) shown apart.
+    sample = samples.zone_rows(samples.read_csv(os.path.join(ROOT, "sample-data", "zone-readings.csv")), zones.LOCATION)
+    out["zones"] = zones.summary(sample, t, estimate=rows)
     # Packline.ProductionErrors.Json on the stack: two failed forecast fetches (the weather
     # source unreachable) and SCO's warning from the image, as the event log keeps them.
     fetch = ("ERROR #5002: ObjectScript error: <PYTHON EXCEPTION> *<class 'urllib.error.URLError'>: "

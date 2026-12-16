@@ -370,7 +370,10 @@ export type Zone = {
 export type ZoneFeed = { state: "none" | "yours"; yours: number; rows: number; last: string | null; meter?: number; sensor?: number }
 /** The forecast estimate checked against the readings for the same hours (zones.estimate_check). */
 export type EstimateCheck = { hours: number; read: number; estimate: number; largestGap: number; text: string }
-export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed; check?: EstimateCheck | null }
+/** Packline's generated sample readings (samples.py): shown apart, they count for nothing. */
+export type SampleZone = { zoneId: string; name: string; hours: number; low: number; high: number; average: number; tempC: number | null }
+export type SampleReadings = { rows: number; from: string; to: string; zones: SampleZone[]; label: string; check: { hours: number; read: number; estimate: number; readPeak: number; estimatePeak: number; text: string } | null }
+export type Zones = { threshold: number; minHours: number; from: string | null; to: string | null; zones: Zone[]; text: string; feed?: ZoneFeed; check?: EstimateCheck | null; sample?: SampleReadings | null }
 
 export type ErrorGroup = { component: string; type: "error" | "warning"; kind: string; label: string; said: string; code: string | null; count: number; first: string | null; last: string | null; example: string }
 /** What the error counts mean for the damp-air warning, in Sam's words (errstats.weather_check). */

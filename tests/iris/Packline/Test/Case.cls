@@ -160,7 +160,8 @@ ClassMethod Differ() As %Boolean
 /// install's empty feed says so and checks what it can.
 ClassMethod SentReadings() As %Integer
 {
-    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001'")
+    // Not Packline's generated sample readings (source "sample"), which setup loads.
+    set n = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ZoneReading WHERE locationId = 'LOC-WARE-001' AND (source IS NULL OR source <> 'sample')")
     while rs.%Next() { set n = n + 1 }
     quit n
 }

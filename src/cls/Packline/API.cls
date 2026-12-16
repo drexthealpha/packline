@@ -508,12 +508,15 @@ ClassMethod SaveSettings() As %Status
     // The forecast choice is not a plain global: switching it fetches the other forecast.
     set forecast = $get(vals("Forecast")), switch = (forecast '= "") && (forecast '= ##class(Packline.Humidity).Forecast())
     kill vals("Forecast")
+    set point = $data(vals("SetPointC")) && (+vals("SetPointC") '= +##class(Packline.Humidity).InsideC())
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
         quit:key=""
         set ^Packline(key) = v
     }
+    // A new set point: the generated sample readings are made again at it, as the estimate is.
+    do:point ##class(Packline.Zones).LoadSamples()
     if switch {
         set sc = ##class(Packline.Humidity).SwitchForecast(forecast, .changes)
         set:$$$ISERR(sc) weather = $system.Status.GetErrorText(sc)

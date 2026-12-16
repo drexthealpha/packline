@@ -134,8 +134,10 @@ ClassMethod Fits(loc As %String = "", again As %Boolean = 0) As %String [ Langua
     sensors, outdoor = [], fit.recorded_outdoor()
     # Plain loops: iris.cls inside a comprehension can answer "Class not found" here.
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
+        # Real readings only: the generated sample readings (source "sample") calibrate nothing.
         rows = iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), temperatureC, uid "
-                             "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL", loc)
+                             "FROM SC_Data.ZoneReading WHERE locationId = ? AND temperatureC IS NOT NULL "
+                             "AND (source IS NULL OR source <> 'sample')", loc)
         for r in rows:
             sensors.append({"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "temperatureC": r[3], "uid": r[4]})
     if sensors and iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.WeatherReading"):
@@ -459,9 +461,11 @@ ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = pyt
     sensors = []
     if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.ZoneReading"):
         # The readings zone sensors sent (POST /zones/readings): a storage zone's counts for its hour.
+        # Not the generated sample readings (source "sample"): they never count for an hour.
         sensors = [{"zoneId": r[0], "zoneName": r[1], "readingTime": r[2], "relativeHumidity": r[3]}
                    for r in iris.sql.exec("SELECT zoneId, zoneName, TO_CHAR(readingTime,'YYYY-MM-DD HH24:MI'), relativeHumidity, uid "
-                                          "FROM SC_Data.ZoneReading WHERE locationId = ?", loc)]
+                                          "FROM SC_Data.ZoneReading WHERE locationId = ? "
+                                          "AND (source IS NULL OR source <> 'sample')", loc)]
     recs = zones.inside_rows(estimate, sensors, loc)
     have = {r[0]: (r[1], r[2]) for r in iris.sql.exec(
         "SELECT uid, relativeHumidity, source FROM SC_Data.InsideHumidity WHERE locationId = ?", loc)}

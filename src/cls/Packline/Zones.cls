@@ -1,8 +1,9 @@
 /// The warehouse's zone readings (docs/DATASET.md): setup defines the custom object
-/// ZoneReading in SCO's data model (SCO's data model API) and loads no readings, since the
-/// contest asks for a weather source, not sensors. A real sensor, or Sam typing in a handheld
-/// meter's reading on the Weather page, sends readings to POST /packline/zones/readings (Save);
-/// the Weather page reads them back (GET /packline/zones).
+/// ZoneReading in SCO's data model (SCO's data model API) and loads Packline's own dataset
+/// into it, generated sample readings (LoadSamples, source "sample"), which are shown apart and
+/// count for nothing. A real sensor, or Sam typing in a handheld meter's reading on the Weather
+/// page, sends readings to POST /packline/zones/readings (Save); the Weather page reads them
+/// back (GET /packline/zones).
 Class Packline.Zones
 {
 
@@ -20,7 +21,7 @@ ClassMethod Define() As %Status
                $lb("readingTime", "DateTime", 1, "Hour of the reading in warehouse local time"),
                $lb("relativeHumidity", "Integer", 1, "Relative humidity percent measured in the zone"),
                $lb("temperatureC", "Numeric", 0, "Air temperature in degrees C measured in the zone"),
-               $lb("source", "String", 0, "How the reading was taken sensor or meter for a handheld meter reading typed in") {
+               $lb("source", "String", 0, "How the reading was taken sensor or meter for a handheld meter reading typed in or sample for a generated sample reading") {
         set a = {"name":($list(spec)), "dataType":($list(spec, 2)), "required":($list(spec, 3)), "description":($list(spec, 4))}
         do:$list(spec, 2)="String" a.%Set("maxLength", 64)
         do attr.%Push(a)
@@ -78,6 +79,29 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
     # Real readings arrived: the calibration (Packline.Humidity.Fits) is worked out again.
     feed.kill(["Fit"])
     return json.dumps({"saved": len(rows), "replaced": replaced, "uids": [r["uid"] for r in rows]})
+}
+
+/// Packline's own dataset into SC_Data.ZoneReading: the generated sample readings
+/// (sample-data/zone-readings.csv, made by packline.samples at the default set point; at
+/// another set point the same method is run again at it). The earlier samples go first, so a
+/// rerun or a new set point leaves one set. Real readings are never touched. Returns the count.
+ClassMethod LoadSamples(appDir As %String = "/opt/packline/") As %Integer [ Language = python ]
+{
+    import iris, os
+    from packline import samples
+    if not iris.cls("%Dictionary.CompiledProperty")._ExistsId("SC.Data.ZoneReading||source"):
+        return 0
+    me = iris.cls("Packline.Humidity")
+    loc = me.Home() or samples.weather.HOME
+    rows = samples.zone_rows(samples.for_set_point(float(me.InsideC()), os.path.join(appDir, "sample-data", "zone-readings.csv")), loc)
+    # A DELETE that finds nothing (SQLCODE 100) raises here: only when there are some.
+    if list(iris.sql.exec("SELECT TOP 1 ID FROM SC_Data.ZoneReading WHERE source = ?", samples.SOURCE)):
+        iris.sql.exec("DELETE FROM SC_Data.ZoneReading WHERE source = ?", samples.SOURCE)
+    cols = ("uid", "zoneId", "zoneName", "locationId", "readingTime", "relativeHumidity", "temperatureC", "source")
+    sql = "INSERT INTO SC_Data.ZoneReading (" + ", ".join(cols) + ") VALUES (" + ", ".join("?" for _ in cols) + ")"
+    for r in rows:
+        iris.sql.exec(sql, *[r[c] for c in cols])
+    return len(rows)
 }
 
 ClassMethod Example() As %String [ Language = python ]
