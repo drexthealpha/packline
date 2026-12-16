@@ -144,10 +144,12 @@ def estimate_check(rows, estimate):
 # ------------------------------------------------- readings first, the estimate second
 # Once real readings exist for a storage zone, every place that shows the damp-air figure (the
 # plan's card, the SCO issue, the Weather page, the dashboard) shows the measured figure first,
-# and the decision uses it. Where 3 or more hours have both a reading and an estimate, the
-# readings also say how far off the estimate runs in that zone (the gap, in points), and the
-# zone's estimate for the hours ahead moves by that gap (0 to 100%). The estimate still knows
-# when the damp air comes; the readings say how damp it gets in that zone.
+# and the warning is rated by it against the threshold (damp_level). Where 3 or more hours have
+# both a reading and an estimate, the readings also say how far off the estimate ran there (the
+# gap, in points), in one plain line (gap_text). The gap does not move the forecast's figure: a
+# gap seen at 42% does not carry over to 94% (humidity stops at 100%, and three hours are too
+# few to calibrate on), so the forecast stays a labelled estimate. The estimate still says when
+# the damp air comes; the readings say how damp it is now.
 MIN_PAIRED = 3
 
 
@@ -195,36 +197,32 @@ def top_zone(fr):
     return next((z for z in (fr or {}).get("zones", ()) if z["zoneId"] == fr.get("top")), None)
 
 
-def corrected_peak(peak, fr):
-    """A forecast spell's peak once the readings correct it: each storage zone with a gap reads
-    peak + gap (0 to 100%), a zone without one keeps the estimate. Returns (peak, zone): the
-    highest of them and the zone it is in, or (peak, None) when no zone has a gap."""
-    fixed = [(max(0, min(100, peak + z["gap"])), z) for z in (fr or {}).get("zones", ()) if z["gap"] is not None]
-    if not fixed:
-        return peak, None
-    if len(fixed) < len(STORAGE):           # a zone without its own readings keeps the estimate
-        fixed.append((peak, None))
-    # On a tie, the zone whose reading the face shows (from_readings' top).
-    return max(fixed, key=lambda f: (f[0], f[1] is not None and f[1]["zoneId"] == fr.get("top")))
-
-
-def gap_text(z, peak, fixed):
-    """The correction in one plain sentence: "Your candy aisle readings ran 30 points above the
-    estimate, so it may reach 100% there.". None without a gap."""
+def gap_text(z):
+    """How far the estimate ran from the readings, in one plain line: "Your candy aisle readings
+    ran 30 points above the estimate (3 hours), so it may be low there.". The
+    forecast's figure itself is left as it is. None without a gap."""
     if not z or z.get("gap") is None:
         return None
+    hours = plain.count(z["paired"], "hour")
     if z["gap"] == 0:
-        return f"Your {z['name'].lower()} readings match the estimate."
-    way = "above" if z["gap"] > 0 else "below"
-    return (f"Your {z['name'].lower()} readings ran {plain.count(abs(z['gap']), 'point')} {way} the estimate, "
-            f"so expect about {fixed}% there, not {peak}%.")
+        return f"Your {z['name'].lower()} readings matched the estimate ({hours})."
+    way, guess = ("above", "low") if z["gap"] > 0 else ("below", "high")
+    return (f"Your {z['name'].lower()} readings ran {plain.count(abs(z['gap']), 'point')} {way} the estimate "
+            f"({hours}), so it may be {guess} there.")
 
 
-def decision_peak(peak, fr):
-    """The figure the severity and the plan's order use: the corrected peak of the spell ahead,
-    or the measured reading when that is higher (the zone is damp now)."""
-    fixed, _ = corrected_peak(peak, fr)
-    return max(fixed, (fr or {}).get("measured") or 0)
+def damp_level(peak, fr, threshold=weather.DEFAULT_THRESHOLD, dehumidifier=False):
+    """The damp-air warning's severity (1 high, 2 normal, 3 low). Real readings lead: a storage
+    zone whose last reading is at the threshold or over is damp now, so high. Otherwise the
+    forecast's estimated peak rates it (issues.damp_severity); Sam's dehumidifier setting lowers
+    only an estimate no reading has checked. peak: the forecast spell's peak, or None."""
+    from .issues import damp_severity
+    measured = (fr or {}).get("measured")
+    if measured is not None and measured >= threshold:
+        return 1
+    if peak is None:
+        return 2
+    return damp_severity(peak, dehumidifier and not fr)
 
 
 SAMPLE = "sample"       # ZoneReading.source of Packline's generated sample readings (samples.py)
@@ -446,7 +444,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     "severity", "issueData"}. A forecast spell: shut the dock before it; a measured one: check
     the stock stored in that zone (only readings a real sensor sent make one). dehumidifier
     (Sam's setting) lowers only a forecast spell, and asks for a meter reading first; a
-    measured spell keeps its severity (issues.damp_severity)."""
+    measured spell (readings at the threshold or over) is high, whatever the setting (damp_level)."""
     import json
     from .issues import damp_severity, sco_description
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
@@ -454,10 +452,8 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     estimate = spell["zoneId"] == ESTIMATE
     z = top_zone(readings) if estimate else None
     if z:
-        # Real readings lead: the measured figure, then the forecast's, corrected where they can.
-        fixed, fz = corrected_peak(spell["peak"], readings)
-        text = (f"{z['name']} {z['last']['rh']}% measured. Damp air {when}: estimated {spell['peak']}%"
-                + (f", about {fixed}% by your readings." if fz else "."))
+        # Real readings lead: the measured figure, then the forecast's estimate, labelled so.
+        text = f"{z['name']} {z['last']['rh']}% measured. Damp air {when}: estimated {spell['peak']}%."
     if estimate:
         if not z:
             text = weather.issue_text(spell, threshold, inside_c)
@@ -474,15 +470,14 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    peak = spell["peak"]
     if z:
         data["measured"] = {"zone": z["name"], "rh": z["last"]["rh"], "time": z["last"]["time"]}
-        fixed, fz = corrected_peak(spell["peak"], readings)
-        if fz:
-            data["correctedPeak"] = fixed
-        peak = decision_peak(spell["peak"], readings)
+        if z.get("gap") is not None:
+            data["estimateGap"] = z["gap"]
     return {"description": sco_description("", text),
-            "severity": damp_severity(peak, dehumidifier and estimate and not z),
+            # A measured spell is real readings over the threshold: high, like a reading on the card.
+            "severity": (damp_level(spell["peak"], readings, threshold, dehumidifier) if estimate
+                         else 1 if spell["peak"] >= threshold else damp_severity(spell["peak"])),
             "issueData": json.dumps(data)}
 
 

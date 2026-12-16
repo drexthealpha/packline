@@ -473,7 +473,7 @@ def readings_lines(humidity):
     """What the damp card's Details opens with once real readings exist (zones.from_readings):
     the measured figure, then how far off the estimate runs there and the spell's peak with
     it, each said as a reading or an estimate."""
-    from .zones import corrected_peak, gap_text, top_zone
+    from .zones import gap_text, top_zone
     fr = humidity.get("fromReadings")
     z = top_zone(fr)
     if not z:
@@ -481,15 +481,19 @@ def readings_lines(humidity):
     sp = (humidity.get("spells") or [{}])[0]
     out = [f"Measured: {z['name'].lower()} {z['last']['rh']}% at {plain.at(z['last']['time'])} ({z['last']['from']})."]
     if sp.get("peak") is not None:
-        fixed, fz = corrected_peak(sp["peak"], fr)
-        out.append(gap_text(fz, sp["peak"], fixed) if fz else
-                   f"Forecast peak {sp['peak']}%, estimated: no zone has 3 hours of readings to check it yet.")
+        # The zone shown first, else another with 3 hours to check the estimate on.
+        gz = next((x for x in [z] + fr.get("zones", []) if x.get("gap") is not None), None)
+        out.append(gap_text(gz) or f"Forecast peak {sp['peak']}%, estimated: no zone has 3 hours of readings to check it yet.")
     return [x for x in out if x]
 
 
-def _decision_peak(humidity):
-    from .zones import decision_peak
-    return decision_peak(humidity["spells"][0]["peak"], humidity.get("fromReadings"))
+def _damp_level(humidity):
+    """The damp card's severity: a reading at the threshold or over makes it high, otherwise the
+    forecast's estimate rates it (zones.damp_level, the same rule as the SCO issue)."""
+    from .zones import damp_level
+    from .weather import DEFAULT_THRESHOLD
+    return damp_level(humidity["spells"][0]["peak"], humidity.get("fromReadings"),
+                      humidity.get("threshold") or DEFAULT_THRESHOLD, bool(humidity.get("dehumidifier")))
 
 
 def forecast_words(humidity):
@@ -661,8 +665,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              # A mark-down at SCO's warning level is a manager's decision: high.
                              else 1 if k == "expiring" and expiring["summary"]["severe"]
                              # A damp spell: the severity its SCO issue has (one rule, issues.damp_severity).
-                             # Real readings first: the corrected peak, or the reading when higher (zones.decision_peak).
-                             else damp_severity(_decision_peak(humidity), bool(humidity.get("dehumidifier")) and not humidity.get("fromReadings")) if k == "damp"
+                             # Real readings first: measured against the threshold (zones.damp_level).
+                             else _damp_level(humidity) if k == "damp"
                              else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]

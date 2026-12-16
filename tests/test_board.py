@@ -561,11 +561,12 @@ def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
 
 
 def test_readings_beat_the_estimate(data, weather_payload):
-    """Panel 52: three real readings of 72% in the candy aisle, where the estimate said about
-    42%. The card's face is the reading ("Measured"), Details opens with it and with how far
-    the estimate ran from it, the spell's peak moves by that gap (at most 100%), the card and
-    the SCO issue are rated by it, and the issue's words lead with the reading. The generated
-    samples never count."""
+    """Panels 52 and 53: three real readings of 72% in the candy aisle, where the estimate said
+    about 42%. The card's face is the reading ("Measured"), Details opens with it and with how
+    far the estimate ran from it, in one plain line. The readings do not move the forecast's
+    figure (a 30-point gap seen at 42% says nothing sure about 94%, and humidity stops at 100%):
+    no "correctedPeak" anywhere. The card and the SCO issue are rated by the measured value
+    against the threshold (72% >= 65%: high). The generated samples never count."""
     from packline import weather, zones
     hum = weather.summary(weather.readings(weather_payload))
     sp = hum["spells"][0]
@@ -574,19 +575,40 @@ def test_readings_beat_the_estimate(data, weather_payload):
     assert zones.from_readings([dict(r, source="sample") for r in rows], est) is None
     fr = zones.from_readings(rows, est)
     assert (fr["top"], fr["measured"], fr["zones"][0]["gap"]) == ("CANDY", 72, 30)
-    assert zones.corrected_peak(sp["peak"], fr)[0] == min(100, sp["peak"] + 30)
+    assert not hasattr(zones, "corrected_peak")
     card = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, dehumidifier=True))["cards"] if c["kind"] == "damp")
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
     assert card["details"][0] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
-    assert card["details"][1].startswith("Your candy aisle readings ran 30 points above the estimate")
+    assert card["details"][1] == ("Your candy aisle readings ran 30 points above the estimate (3 hours), "
+                                  "so it may be low there.")
+    assert "100%" not in " ".join(card["details"] + card["brief"])
     assert card["brief"] == card["details"][:2]
-    assert card["severity"] == 1, "rated by the corrected peak, the dehumidifier setting no longer lowers it"
+    assert card["severity"] == 1, "72% measured is over the 65% threshold: high, whatever the dehumidifier setting"
     issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr, dehumidifier=True)
     assert issue["description"].startswith("Candy aisle 72% measured.") and len(issue["description"]) <= 128
-    assert issue["severity"] == 1 and json.loads(issue["issueData"])["measured"]["rh"] == 72
-    # Fewer than 3 hours with both: the reading leads, the estimate stays as it is.
+    assert f"estimated {sp['peak']}%." in issue["description"] and "100%" not in issue["description"]
+    data_ = json.loads(issue["issueData"])
+    assert issue["severity"] == 1 and data_["measured"]["rh"] == 72 and "correctedPeak" not in data_
+    # Fewer than 3 hours with both: the reading leads, no gap line.
     one = zones.from_readings(rows[:1], est)
-    assert one["zones"][0]["gap"] is None and zones.corrected_peak(sp["peak"], one) == (sp["peak"], None)
+    assert one["zones"][0]["gap"] is None and zones.gap_text(one["zones"][0]) is None
+
+
+def test_severity_rests_on_measured_values_against_the_threshold():
+    """A reading at the threshold or over makes the warning high; under it, the forecast's
+    estimate rates it, so readings under the limit never raise the alarm by themselves, and
+    three moderate readings never push anything to 100%."""
+    from packline import zones
+    from packline.weather import DEFAULT_THRESHOLD as T
+    def fr(rh):
+        return {"measured": rh, "top": "CANDY", "zones": []}
+    assert zones.damp_level(None, fr(T), T) == 1
+    assert zones.damp_level(None, fr(T - 1), T) == 2
+    assert zones.damp_level(70, fr(T - 10), T) == 2            # estimate under 80: normal
+    assert zones.damp_level(94, fr(T - 10), T) == 1            # the forecast's own estimate still warns
+    assert zones.damp_level(94, None, T, dehumidifier=True) == 2   # an unchecked estimate, dehumidifier on
+    z = {"name": "Candy aisle", "gap": -12, "paired": 4}
+    assert zones.gap_text(z) == "Your candy aisle readings ran 12 points below the estimate (4 hours), so it may be high there."
 
 
 def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):

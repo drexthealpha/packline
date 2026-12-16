@@ -209,7 +209,7 @@ export type LateOrder = {
 }
 
 /** peak: humidity inside at the warehouse temperature; dewC: outdoor dew point. */
-export type Spell = { start: string; end: string; hours: number; peak: number; dewC?: number | null; outdoorPeak?: number | null; issue?: string | null; /** The peak once real readings correct the estimate, and the zone. */ correctedPeak?: number; correctedZone?: string }
+export type Spell = { start: string; end: string; hours: number; peak: number; dewC?: number | null; outdoorPeak?: number | null; issue?: string | null }
 /** What the real readings say (zones.from_readings): shown before any estimate. */
 export type FromReadings = { top: string; measured: number; text: string; zones: { zoneId: string; name: string; readings: number; peak: number; paired: number; gap: number | null; last: { time: string; rh: number; from: string } }[] }
 export type OutdoorHigh = {

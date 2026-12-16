@@ -145,8 +145,9 @@ Method TestDampCardUsesReadings()
         set h = ##class(Packline.Test.API).Call("GET", "/humidity", "", .status)
         do $$$AssertEquals($select($isobject(h.fromReadings): h.fromReadings.top, 1: ""), zone, "the Weather answer leads with the zone")
         if $isobject(h.spells) && h.spells.%Size() {
+            // The readings never move the forecast's figure: it stays the labelled estimate.
             set sp = h.spells.%Get(0)
-            do $$$AssertTrue(sp.correctedPeak >= sp.peak, "the spell's peak corrected by the readings: "_sp.correctedPeak_" from "_sp.peak)
+            do $$$AssertTrue((sp.peak <= 100) && (sp.%Get("correctedPeak") = ""), "the spell keeps the forecast's estimate: "_sp.peak)
         }
         do $$$AssertTrue(h.fit.fitted, "the chocolate room is calibrated on the readings")
     } catch ex {

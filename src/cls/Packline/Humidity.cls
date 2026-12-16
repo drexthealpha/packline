@@ -775,11 +775,8 @@ ClassMethod Json() As %String [ Language = python ]
     g = iris.gref("^Packline")
     # Whether a zone sensor has sent readings: the basis line says so.
     feed = json.loads(iris.cls("Packline.Zones").Json()).get("feed", {}).get("state", "none")
+    # Real readings lead (zones.from_readings); the spells keep the forecast's own estimate.
     readings = json.loads(me.FromReadings(loc))
-    for s in spells:      # the peak once real readings correct it (zones.corrected_peak)
-        fixed, z = zones.corrected_peak(s["peak"], readings)
-        if z:
-            s["correctedPeak"], s["correctedZone"] = fixed, z["name"]
     return json.dumps({"location": loc, "threshold": t, "now": now,
                        "uploadError": g["WeatherUploadError", loc] or None,
                        "rule": weather.rule(t, inside), "source": source, "basis": weather.basis_line(inside, fitted, feed),
