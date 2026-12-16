@@ -184,6 +184,10 @@ Method TestWeatherDownIs502()
     &sql(SELECT MAX(ID) INTO :lastId FROM Ens_Util.Log)
     &sql(SELECT COUNT(*) INTO :before FROM Ens_Util.Log WHERE Type = 2)
     set lastId = +$get(lastId), before = +$get(before)
+    // The failed fetch also leaves failed messages in the production's message trace (For IT
+    // counts them): the messages this test makes come after lastMsg and go below.
+    &sql(SELECT MAX(ID) INTO :lastMsg FROM Ens.MessageHeader)
+    set lastMsg = +$get(lastMsg)
     do $$$AssertStatusOK(##class(Packline.WeatherIntegration).SetSettings("Forecast", "Recorded", "RecordedURL", "http://127.0.0.1:1"))
     try {
         set out = ..Call("POST", "/humidity/check", "", .status)
@@ -200,6 +204,23 @@ Method TestWeatherDownIs502()
     &sql(DELETE FROM Ens_Util.Log WHERE ID > :lastId AND ConfigName IN ('Packline.HumidityService', 'Packline.Integration.BO.WeatherOperation', 'Packline.Integration.BS.WeatherService'))
     &sql(SELECT COUNT(*) INTO :after FROM Ens_Util.Log WHERE Type = 2)
     do $$$AssertEquals(after, before, "the test leaves no error in the Hourly checks")
+    do ..DeleteFailedWeatherSessions(lastMsg)
+    &sql(SELECT COUNT(*) INTO :failed FROM Ens.MessageHeader WHERE ID > :lastMsg AND IsError = 1)
+    do $$$AssertEquals(+$get(failed), 0, "the test leaves no failed message in the production")
+}
+
+/// Deletes the message sessions after lastMsg in which a message of Packline's weather
+/// pipeline failed (the test's dead-address fetch): each header and its message body.
+ClassMethod DeleteFailedWeatherSessions(lastMsg As %Integer)
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT SessionId FROM Ens.MessageHeader WHERE ID > ? AND IsError = 1 AND (SourceConfigName %STARTSWITH 'Packline.Integration.' OR TargetConfigName %STARTSWITH 'Packline.Integration.')", lastMsg)
+    while rs.%Next() {
+        set m = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, MessageBodyClassName AS cls, MessageBodyId AS body FROM Ens.MessageHeader WHERE ID > ? AND SessionId = ?", lastMsg, rs.SessionId)
+        while m.%Next() {
+            if (m.cls '= "") && (m.body '= "") && ##class(%Dictionary.CompiledClass).%ExistsId(m.cls) { do $classmethod(m.cls, "%DeleteId", m.body) }
+            do ##class(Ens.MessageHeader).%DeleteId(m.ID)
+        }
+    }
 }
 
 /// GET /settings shows the damp-air settings; POST /settings changes them, and a bad value

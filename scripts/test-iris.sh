@@ -64,6 +64,8 @@ set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status, resolutionTy
 while rs.%Next() { write "live issue ", rs.uid, " ", $select(rs.status = "workflow": "open", 1: rs.status), " ", rs.resolutionType, " ", rs.severity, " ", rs.closeTime, ! }
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Util.Log WHERE Type IN (2, 3)")
 do rs.%Next() write "live production errors and warnings ", rs.n, !
+set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens.MessageHeader WHERE IsError = 1")
+do rs.%Next() write "live failed production messages ", rs.n, !
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE status = 'failed'")
 do rs.%Next() write "live failed workflow runs ", rs.n, !
 for g = "AsOf", "Day21Ships", "BasketNearDated", "Dehumidifier", "OutdoorIssue", "HumidityThreshold", "SetPointC" { write "live setting ", g, " ", $get(^Packline(g)), ! }
@@ -119,4 +121,4 @@ if ! diff -u "$BEFORE" "$AFTER" > "$LOG"; then
   exit 1
 fi
 [ "$skipped" = 0 ] || echo "Skipped $skipped check(s), each saying why above: all 8 connections Community Edition allows were in use."
-echo "Live data untouched: $(grep -c '^live issue' "$AFTER") SCO issues as they were; $(grep 'errors and warnings' "$AFTER" | awk '{print $NF}') production errors and warnings, as before"
+echo "Live data untouched: $(grep -c '^live issue' "$AFTER") SCO issues as they were; $(grep 'errors and warnings' "$AFTER" | awk '{print $NF}') production errors and warnings and $(grep 'failed production messages' "$AFTER" | awk '{print $NF}') failed messages, as before"
