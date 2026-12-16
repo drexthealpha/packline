@@ -470,3 +470,19 @@ def test_iris_tests_never_wait_for_web_connections():
     iris = os.path.join(ROOT, "tests", "iris", "Packline", "Test")
     skips = sum(open(os.path.join(iris, f)).read().count("$$$AssertSkipped(") for f in os.listdir(iris))
     assert skips == 3 and "AllConnectionsInUse()" in open(os.path.join(iris, "Case.cls")).read()
+
+
+def test_data_integration_is_said_plainly_and_shown_by_the_script():
+    """Panels 45, 50, 53: say in a line what SCO's Data Integration does in Packline. The two
+    pipelines run in SCO's own production, beside SCO's Bulk Upload, and are the parts SCO's
+    Data Integration deploys; the forecast's HTTP fetch is the one step its sources lack.
+    scripts/sco-data-integration.sh shows each claim on the running stack."""
+    how = README.split("## How it works", 1)[1].split("\n## ", 1)[0]
+    line = next(l for l in how.splitlines() if l.startswith("- **Data in:**"))
+    for w in ("**Weather**", "**Readings**", "SCO's production", "Bulk Upload", "business service", "DTL", "BPL"):
+        assert w in line, w
+    assert "hand-built" not in README.lower() and "not in the image" not in README
+    script = open(os.path.join(ROOT, "scripts", "sco-data-integration.sh")).read()
+    assert '"Bulk Upload"' in script and "PRODUCTION " in script and '"Packline.Integration."' in script
+    for part in ("Message", "BS", "DTL", "BP", "BO"):
+        assert os.path.isdir(os.path.join(ROOT, "src", "di", "Packline", "Integration", part)), part
