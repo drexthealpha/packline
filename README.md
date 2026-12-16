@@ -2,7 +2,7 @@
 
 **TL;DR** Packline is a plan page for Sam, who runs the CrunchCo warehouse, built inside InterSystems
 Supply Chain Orchestrator (SCO). It lists late orders, expiring stock, supplier calls and damp air,
-most urgent first. Run it with `./setup.sh` (Docker, about 2 minutes).
+most urgent first. Run it with `./setup.sh` (Docker, about 2 minutes; a first run first pulls 4.3 GB of images).
 
 ![The plan page, served by SCO](docs/monday.png)
 
@@ -33,7 +33,7 @@ At 7:00 on Friday 11 December, Sam opens Packline. Three things stand out:
 ```bash
 git clone https://github.com/drexthealpha/packline.git
 cd packline
-./setup.sh          # about 2 minutes
+./setup.sh          # about 2 minutes, plus the 4.3 GB image pull on a first run
 ```
 
 Open **http://localhost:52773/packline/** and sign in as `sam`, password `packline-demo`.
@@ -43,30 +43,33 @@ SCO admin: `superuser`/`SYS`.
 
 Figures from a plain `./setup.sh`, not `--live`.
 
-Task cards show their number at the top left; **Details** sits under each card's "Next:" line.
-
 1. **Read the plan.** Cards 1 and 2 are High (mark-down, damp air).
-   Card 2 reads "about 94% humidity inside"; Details say how, and **Precautions taken** notes them in SCO.
-2. **See why orders are late.** Card 3's Details: "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec".
-   Under **More about this**, the overdue Cocoa Ridge shipment alone is "62% likely by Mon 14 Dec".
-   The **Short on the shelf** table below the cards reads "104 short now" and "4,530 on the way" for Candy Canes.
-3. **Tick off a task.** On card 4 (pull expired stock), tap **Done**. In **Issues** (left sidebar; **Menu** on a phone),
-   the green **Show all ..., closed too** link above the list shows it closed.
-   Most are SCO's own (one per expiring lot); the rest are plan tasks.
-4. **Call a supplier.** On **Suppliers**, in the Prairie Crunch Snacks row, tap **Call**, give PO 9c2e279b a new date, **Log the call**: "1 of 14 orders answered".
-   **Call** again, **Rest on time as planned**: "14 of 14 orders answered".
+   - Card 2 reads "about 94% humidity inside".
+2. **Open card 3's Details** (late store orders).
+   - "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec".
+   - Under **More about this**: the overdue Cocoa Ridge shipment alone is "62% likely by Mon 14 Dec".
+   - The **Short on the shelf** table reads "104 short now" and "4,530 on the way" for Candy Canes.
+3. **Tap Done on card 4** (pull expired stock), then open **Issues**.
+   - The headline counts what needs you today. Tap **Show all ..., closed too**: the pull task shows Closed.
+   - Most are SCO's own (one per expiring lot); the rest are plan tasks.
+4. **Call a supplier.** On **Suppliers**, tap **Call** for Prairie Crunch Snacks.
+   - Give the 5 Dec PO ($450) a new date, **Log the call**: "1 of 14 orders answered".
+   - **Call** again, **Rest on time as planned**: "14 of 14 orders answered".
 
    ![The call, in the supplier's panel](docs/call.png)
-5. **See the date in SCO.** The PO holds the new date (commands below).
+5. **See the date in SCO**: the commands below read the PO's new date.
 6. **Pick stock.** **Lots** opens on Gingerbread Cookies, next lot 4 Jan.
-   **Pick plan** for 150: three lots, skipping one with 21 days left.
+   - **Pick plan** for 150: three lots, skipping one with 21 days left.
 7. **Check the weather.** **Weather** shows the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
-   **Type in a meter reading**: Candy aisle, 58, **Save the reading**; **Readings inside** marks it "your meter reading".
+   - **Type in a meter reading**: Candy aisle, 58, **Save the reading**: **Readings inside** marks it "your meter reading".
 
    ![Weather, with a meter reading typed in](docs/weather.png)
-8. **See the week.** **Warehouse dashboard** (low in the left sidebar) opens IRIS BI, no second sign-in: 21,721 to mark down this week,
-   64,569 can't reach stores in time, 52.6% of stock, 82 late store orders; 1,989 of 2,455 PO lines on time
-   in full (Task 1's 81.0%), worst on time first: Prairie Crunch Snacks (Cocoa Ridge is called first: an overdue short item). Damp hours: 21 on 15 Dec, 4 on 16 Dec. **Back to Packline** returns.
+8. Open **Warehouse dashboard** (sidebar): IRIS BI, no second sign-in.
+   - Stock: 21,721 to mark down this week; 64,569 can't reach stores in time, 52.6% of stock.
+   - Orders: 82 late store orders.
+   - Suppliers: 1,989 of 2,455 PO lines on time in full (Task 1's 81.0%).
+   - Damp hours: 21 on 15 Dec, 4 on 16 Dec.
+   - **Back to Packline** returns.
 
    ![The warehouse dashboard in IRIS BI](docs/dashboard.png)
 
@@ -120,7 +123,7 @@ Built pages are committed (`src/web`): no Node.js needed.
 |---|---|
 | SCO rounds a percentage KPI up (OTIF 81.0 to 82). | `SupplierOTIF` is a raw KPI on the cube's one-decimal measure, `otifPct`. |
 | One damp spell raised an issue per hour. | The cube marks only its first hour. |
-| The Data Integration wizard's REST API source is switched off. | SCO's Data Integration is IRIS interoperability (task author, kick-off webinar; SCO technical guide): a production with an HTTP business operation, BPL and DTL. |
+| The Data Integration wizard's REST API source is switched off. | SCO's Data Integration is IRIS interoperability (task author, kick-off webinar): an HTTP business operation, BPL and DTL. |
 
 ## Own dataset and Community Idea
 
@@ -139,7 +142,7 @@ older forecast: he presses **Check the forecast now**, and tells IT if it fails 
 
 ## More on setup
 
-Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep data; `--reset` deletes it.
+Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep data, also after a crash or `docker kill` (`scripts/test-restart.sh`); `--reset` deletes it.
 
 - `--today`: today is the server's date (figures differ from the walk).
 - `--ipm`: the same install through IPM (`module.xml`).
@@ -151,7 +154,7 @@ Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--st
 ./scripts/test-iris.sh                                    # ObjectScript
 ```
 
-`test-iris.sh` waits while signed-in browsers hold SCO Community Edition's 8 web connections.
+Sign out of Packline in your browser before `test-iris.sh`: each signed-in browser holds 1 of Community Edition's 8 web connections, and the script waits at most 16 minutes.
 
 Optional, the screens (Node.js 20.19+, Playwright): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `./scripts/test-all.sh`.
 

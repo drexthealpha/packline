@@ -416,3 +416,41 @@ def test_readme_says_why_the_forecast_is_the_contest_week():
     real = re.sub(r"\s*\n\s*", " ", README.split("## What data is real", 1)[1].split("\n## ", 1)[0])
     assert "the contest data ends Fri 11 Dec" in real and "issued 10 Dec for the warehouse" in real
     assert "moved onto the contest week" in real and "uses today's forecast" in real
+
+
+def test_journal_files_go_only_when_iris_no_longer_needs_them():
+    """After an unclean stop IRIS replays its journal back to the oldest file it still needs
+    (%SYS.Journal.File RequiredForRecovery). Deleting files by name (PurgeOne, which checks
+    nothing) left it without one and in single-user mode, so setup only asks IRIS to purge
+    (PurgeAll keeps what recovery and rollback need), and scripts/test-restart.sh kills the
+    container and checks a logged call is still there after ./setup.sh --start (FULL=1)."""
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    cls = open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
+    assert "PurgeOne" not in setup.replace("(PurgeOne", "") and "PurgeOne(" not in cls
+    assert "%SYS.Journal.File).PurgeAll()" in setup and "%SYS.Journal.File).PurgeAll()" in cls
+    restart = open(os.path.join(ROOT, "scripts", "test-restart.sh")).read()
+    assert "docker kill -s KILL" in restart and "./setup.sh --start" in restart
+    assert "./scripts/test-restart.sh" in open(os.path.join(ROOT, "scripts", "test-all.sh")).read()
+    assert os.access(os.path.join(ROOT, "scripts", "test-restart.sh"), os.X_OK)
+
+
+def test_start_says_what_to_do_when_iris_cannot_recover():
+    """When IRIS cannot finish its recovery it stops in single-user mode and the container
+    exits; --start then says so in plain words, stops the containers and names the fix."""
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    start = setup.split('if [ "$MODE" = "--start" ]', 1)[1].split("\nfi\n", 1)[0]
+    assert 'grep -q "single user mode"' in start and "docker compose --profile offline stop" in start
+    assert "could not finish its recovery after an unclean stop" in start
+    assert "./setup.sh --reset, then ./setup.sh" in start and "start || start_failed" in start
+
+
+def test_one_browser_holds_one_web_connection():
+    """Packline's page and the IRIS BI dashboard share one session cookie path, so a signed-in
+    browser holds 1 of Community Edition's 8 web connections (measured: 2 before). The test
+    runner says how long it waits at most, and the README tells a reviewer to sign out first."""
+    cls = open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
+    assert 'Parameter COOKIEPATH = "/";' in cls and cls.count('props("CookiePath") = ..#COOKIEPATH') == 2
+    runner = open(os.path.join(ROOT, "scripts", "test-iris.sh")).read()
+    assert "Waiting at most 16 minutes" in runner and '[ "$waited" -ge 960 ]' in runner
+    tests = README.split("## Tests", 1)[1].split("\n## ", 1)[0]
+    assert "sign out of packline" in tests.lower() and "16 minutes" in tests
