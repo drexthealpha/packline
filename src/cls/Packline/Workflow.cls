@@ -186,7 +186,17 @@ ClassMethod Text(issueData As %String, path As %String = "") As %String [ Langua
         z = {x[0]: x for x in zones.ZONES}.get(zone, (zone, zone, "stock"))
         return json.dumps(weather.damp_sop(data, [], inside, int(hum.Threshold()), z[1], z[2]))
     rows = [r for r in json.loads(hum.Rows()) if data.get("start", "") <= r["time"] <= data.get("end", "")]
-    return json.dumps(weather.damp_sop(data, rows, inside, int(hum.Threshold())))
+    # Where the damp air reaches: the lots' places in SCO's inventory (Packline's own dataset).
+    exposed = None
+    if data.get("peak"):
+        from packline import samples
+        inv = [{"uid": r[0], "ProductId": r[1], "Quantity": r[2], "expirationDate": r[3], "lotNumber": r[4], "locationNumber": r[5]}
+               for r in iris.sql.exec("SELECT uid, productId, quantity, TO_CHAR(expirationDate,'YYYY-MM-DD'), lotNumber, locationNumber "
+                                      "FROM SC_Data.ProductInventory")]
+        prods = [{"uid": r[0], "Name": r[1]} for r in iris.sql.exec("SELECT uid, name FROM SC_Data.Product")]
+        exposed = samples.exposure_line(samples.exposure(int(data["peak"]), inside, inv, prods, int(hum.Threshold()),
+                                                         iris.cls("Packline.Today").Date()))
+    return json.dumps(weather.damp_sop(data, rows, inside, int(hum.Threshold()), exposed=exposed))
 }
 
 /// The SOP's words for a lot or supplier issue, as JSON (packline.sop): rootCause, impact,

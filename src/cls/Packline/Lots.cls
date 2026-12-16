@@ -94,8 +94,9 @@ ClassMethod ItemId(item As %String) As %String
 
 /// Returns {"item","asof","minDays","lot":{...}|null,"skipped":[...]} and, when qty > 0,
 /// a "plan" spreading qty over the shippable lots with any "shortfall" (packline.lots.next_answer).
-/// The contest data has no lot numbers, so each pick says how the floor finds it ("find":
-/// item, expiry date and quantity on hand), and "findBy" says so in words.
+/// Each pick says how the floor finds it ("find"): its lot number and bin (SCO's lotNumber and
+/// locationNumber, which Packline's own dataset fills), else item, expiry date and quantity on
+/// hand; "findBy" says which, in words.
 ClassMethod Next(item As %String, asof As %String, minDays As %Integer = {..Window()}, qty As %Numeric = 0) As %DynamicObject
 {
     quit ##class(%DynamicObject).%FromJSON(..NextJson(item, asof, minDays, qty))
@@ -106,9 +107,10 @@ ClassMethod NextJson(item As %String, asof As %String, minDays As %Integer, qty 
 {
     import iris, json
     from packline import lots
-    rows = [{"uid": r[0], "ProductId": r[1], "siteLocationId": r[2], "Quantity": r[3], "expirationDate": r[4] or ""}
+    rows = [{"uid": r[0], "ProductId": r[1], "siteLocationId": r[2], "Quantity": r[3], "expirationDate": r[4] or "",
+             "lotNumber": r[5] or "", "locationNumber": r[6] or ""}
             for r in iris.sql.exec("SELECT uid, productId, siteLocationId, quantity, "
-                                   "TO_CHAR(expirationDate,'YYYY-MM-DD HH24:MI:SS') FROM SC_Data.ProductInventory "
+                                   "TO_CHAR(expirationDate,'YYYY-MM-DD HH24:MI:SS'), lotNumber, locationNumber FROM SC_Data.ProductInventory "
                                    "WHERE productId = ?", item)]
     name = next((r[0] for r in iris.sql.exec("SELECT name FROM SC_Data.Product WHERE uid = ?", item)), None)
     return json.dumps(lots.next_answer(rows, item, asof, int(minDays), float(qty or 0), name or item))

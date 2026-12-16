@@ -131,8 +131,7 @@ def lines(fits, default):
     per zone its inside temperature, error on the held-back hours and hours fitted."""
     fitted = [f for f in (fits or {}).values() if "offset" in f]
     if not fitted:
-        return [f"Calibration: none yet. Once your zone sensors send temperatures, a zone with "
-                f"{MIN_HOURS} hours of them uses its own measured temperature."]
+        return [f"Calibration: none yet (needs {MIN_HOURS} hours of zone sensor temperatures)."]
 
     def at(f):
         return temp_at(f, sum(f["outdoor"]) / 2, default)

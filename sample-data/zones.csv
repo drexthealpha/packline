@@ -1,0 +1,5 @@
+zone,name,temperatureC,stores,sensitive,source
+CHOC,Chocolate room,set point,chocolate and chocolate-coated snacks,yes,"Sam's set point (Settings), 12 C by default: the cool end of Callebaut's 12-18 C for chocolate"
+CANDY,Candy aisle,18,candy,yes,"assumption: the warm end of the same 12-18 C range (the GCCA candy manual gives no critical temperature)"
+COOKIE,Cookie aisle,18,cookies and gingerbread,yes,"assumption: the warm end of the same 12-18 C range"
+DRY,Dry goods aisle,18,"nuts, snacks, cocoa mix and packaging",no,"assumption: the warm end of the same 12-18 C range"

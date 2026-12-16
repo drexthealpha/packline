@@ -412,9 +412,7 @@ def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
     at = f"about {plain.num(inside_c, 1)} °C, as measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
     out = [f"Estimated: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) reaches about {peak}% at {at}.",
            assumption_line(),
-           f"That rate is {AIR_SOURCE}, with no dehumidifier running. A reading from your handheld meter or a sensor replaces this estimate."]
-    # Its main assumption is untested in this warehouse: say how Sam checks it.
-    out.append("To check it, type a meter reading in on Weather: it shows how far off the estimate runs.")
+           "No dehumidifier assumed. A meter or sensor reading replaces this estimate: type one in on Weather."]
     return out
 
 
@@ -571,11 +569,13 @@ def issue_of(spell, issues):
 WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this during the spell
 
 
-def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD, zone=None, stored=None):
+def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD, zone=None, stored=None, exposed=None):
     """The damp-air issue's SOP (SCO issue analysis, Packline.DampAirSOP): why the air is
     damp, what it puts at risk, what to do, and three options. spell: the issue's window
     (start, end, peak); rows: the forecast hours inside it. zone (its name) and stored (what
-    it holds): a spell a zone's sensor measured, whose SOP starts with checking that stock."""
+    it holds): a spell a zone's sensor measured, whose SOP starts with checking that stock.
+    exposed: which zones the damp air reaches and what is stored there (samples.exposure_line),
+    the impact of a forecast spell when the lots' places are known."""
     start, end, peak = spell.get("start"), spell.get("end"), spell.get("peak")
     if zone:
         when = plain.span(start, plain.hour_after(end)) if start and end else "last week"
@@ -604,7 +604,8 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     return {
         "rootCause": (f"{dew_txt} {when}: once inside at {plain.num(inside_c, 1)} °C that is up to {peak}% "
                       f"humidity, at or over the {threshold}% damp line for {plain.count(hours, 'hour')}."),
-        "impact": ("Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
+        "impact": (exposed + " Open dock doors bring the air straight in.") if exposed else (
+                   "Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
                    "damp; open dock doors bring the air straight in."),
         "recommendation": f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock.",
         "options": [

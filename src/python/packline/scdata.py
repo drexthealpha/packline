@@ -32,8 +32,8 @@ QUERIES = {
         ["uid", "purchaseOrderId", "ProductId", "Quantity", "Value"]),
     "productInventory": (
         "SELECT uid, productId, siteLocationId, quantity, " + TS.format("expirationDate")
-        + " FROM SC_Data.ProductInventory",
-        ["uid", "ProductId", "siteLocationId", "Quantity", "expirationDate"]),
+        + ", lotNumber, locationNumber FROM SC_Data.ProductInventory",
+        ["uid", "ProductId", "siteLocationId", "Quantity", "expirationDate", "lotNumber", "locationNumber"]),
     "products": ("SELECT uid, name FROM SC_Data.Product", ["uid", "Name"]),
     "customers": ("SELECT uid, name FROM SC_Data.Customer", ["uid", "Name"]),
     "salesOrders": (

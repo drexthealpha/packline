@@ -82,8 +82,9 @@ ClassMethod Save(body As %String) As %String [ Language = python ]
 }
 
 /// Packline's own dataset into SC_Data.ZoneReading: the generated sample readings
-/// (sample-data/zone-readings.csv, made by packline.samples at the default set point; at
-/// another set point the same method is run again at it). The earlier samples go first, so a
+/// (sample-data/zone-readings.csv, made by packline.samples at the default set point with no
+/// dehumidifier; at another set point or with the dehumidifier setting on, the same method is
+/// run again with them). The earlier samples go first, so a
 /// rerun or a new set point leaves one set. Real readings are never touched. Returns the count.
 ClassMethod LoadSamples(appDir As %String = "/opt/packline/") As %Integer [ Language = python ]
 {
@@ -93,7 +94,8 @@ ClassMethod LoadSamples(appDir As %String = "/opt/packline/") As %Integer [ Lang
         return 0
     me = iris.cls("Packline.Humidity")
     loc = me.Home() or samples.weather.HOME
-    rows = samples.zone_rows(samples.for_set_point(float(me.InsideC()), os.path.join(appDir, "sample-data", "zone-readings.csv")), loc)
+    rows = samples.zone_rows(samples.for_setting(float(me.InsideC()), bool(me.Dehumidifier()),
+                                                 os.path.join(appDir, "sample-data", "zone-readings.csv")), loc)
     # A DELETE that finds nothing (SQLCODE 100) raises here: only when there are some.
     if list(iris.sql.exec("SELECT TOP 1 ID FROM SC_Data.ZoneReading WHERE source = ?", samples.SOURCE)):
         iris.sql.exec("DELETE FROM SC_Data.ZoneReading WHERE source = ?", samples.SOURCE)
@@ -102,6 +104,26 @@ ClassMethod LoadSamples(appDir As %String = "/opt/packline/") As %Integer [ Lang
     for r in rows:
         iris.sql.exec(sql, *[r[c] for c in cols])
     return len(rows)
+}
+
+/// Packline's own dataset into SCO's own inventory: each lot's number and place (zone and bin,
+/// sample-data/lot-locations.csv) into SC_Data.ProductInventory's lotNumber and locationNumber,
+/// which the contest data leaves empty. A lot that has its own values already keeps them.
+/// Returns the count written.
+ClassMethod LoadLots(appDir As %String = "/opt/packline/") As %Integer [ Language = python ]
+{
+    import iris, os
+    from packline import samples
+    table = samples.lot_table(os.path.join(appDir, "sample-data", "lot-locations.csv"))
+    n = 0
+    for uid, num, loc in list(iris.sql.exec("SELECT uid, lotNumber, locationNumber FROM SC_Data.ProductInventory")):
+        t = table.get(uid)
+        if not t or (num or loc):
+            continue
+        iris.sql.exec("UPDATE SC_Data.ProductInventory SET lotNumber = ?, locationNumber = ? WHERE uid = ?",
+                      t["lotNumber"], t["locationNumber"], uid)
+        n += 1
+    return n
 }
 
 ClassMethod Example() As %String [ Language = python ]
@@ -137,7 +159,7 @@ ClassMethod Json() As %String [ Language = python ]
             last = max(last or "", feed.get(["ZoneFeed", key]) or "")
     # The forecast estimate for the same hours, to check it against the readings.
     estimate = json.loads(me.Rows(loc)) if rows else []
-    return json.dumps(zones.summary(rows, threshold, last=last, estimate=estimate))
+    return json.dumps(zones.summary(rows, threshold, last=last, estimate=estimate, dehumidifier=bool(me.Dehumidifier())))
 }
 
 }

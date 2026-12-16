@@ -79,6 +79,12 @@ def lot_view(row, asof, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):
            "lastShipDate": last_ship.isoformat() if exp else None,
            "alertDate": alert_d.isoformat() if exp else None,
            "daysLeft": (exp - asof).days if exp else None}
+    # Its lot number and place (zone and bin): SCO's own fields, which Packline's own dataset
+    # fills (samples.py, sample-data/lot-locations.csv); the contest data leaves them empty.
+    from .samples import place_of
+    num, place = place_of(row)
+    if place:
+        lot["lotNumber"], lot["place"] = num, place
     if qty <= 0:
         lot["state"] = "empty"
     elif exp is None:
@@ -131,10 +137,15 @@ def pick_plan(inventory, product_id, qty, asof, window=SHIP_WINDOW_DAYS, locatio
             continue
         take = min(need, lot["quantity"])
         picks.append({"lotId": lot["lotId"], "expirationDate": lot["expirationDate"], "take": take,
-                      "onHand": lot["quantity"], "packFirst": lot["state"] == "alert"})
+                      "onHand": lot["quantity"], "packFirst": lot["state"] == "alert",
+                      **({"lotNumber": lot["lotNumber"], "place": lot["place"]} if lot.get("place") else {})})
         need -= take
     return {"productId": product_id, "requested": float(qty), "picked": float(qty) - max(need, 0.0),
             "shortfall": max(need, 0.0), "picks": picks}
+
+
+PLACES_FROM = ("Each lot's number and bin come from Packline's sample data, "
+               "as the contest data has none.")
 
 
 def _n(x):
@@ -192,10 +203,12 @@ def next_answer(inventory, item, asof, window=SHIP_WINDOW_DAYS, qty=0, name=None
         p = pick_plan(inventory, item, qty, asof, window)
         label = name or item
         out["plan"] = [dict(k, take=_n(k["take"]), onHand=_n(k["onHand"]),
-                            find=f"{label}, expires {k['expirationDate']}, {_n(k['onHand'])} on hand")
+                            find=(f"lot {k['lotNumber']} in bin {k['place']}" if k.get("place")
+                                  else f"{label}, expires {k['expirationDate']}, {_n(k['onHand'])} on hand"))
                        for k in p["picks"]]
         out["picked"] = _n(p["picked"])
-        out["findBy"] = ("The contest data has no lot numbers: find each lot on the floor by item, expiry date "
+        out["findBy"] = (PLACES_FROM if p["picks"] and all(k.get("place") for k in p["picks"]) else
+                         "The contest data has no lot numbers: find each lot on the floor by item, expiry date "
                          "and quantity on hand.")
         out["shortfall"] = _n(p["shortfall"])
     return out

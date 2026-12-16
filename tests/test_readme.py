@@ -352,7 +352,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
     method = "outdoor air (dew point up to 11.1 °C) reaches about 94% at the chocolate room's 12 °C"
     assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
-    assert any("A reading from your handheld meter or a sensor replaces this estimate." in d for d in damp["details"])
+    assert any("A meter or sensor reading replaces this estimate" in d for d in damp["details"])
     # The walk quotes the face's figure; the method section quotes how it is worked out.
     assert f'Card 2 reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
     part = README.split("<summary>How the numbers are worked out</summary>", 1)[1].split("</details>", 1)[0]

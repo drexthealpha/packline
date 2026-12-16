@@ -96,11 +96,10 @@ def estimate_check(rows, estimate):
     read = round(sum(m for m, _ in pairs) / len(pairs))
     guess = round(sum(e for _, e in pairs) / len(pairs))
     gap = max(abs(m - e) for m, e in pairs)
-    how = ("matched them on average" if read == guess
-           else f"ran {plain.count(abs(read - guess), 'point')} {'low' if guess < read else 'high'}")
+    how = ("the same" if read == guess
+           else f"{plain.count(abs(read - guess), 'point')} {'low' if guess < read else 'high'}")
     return {"hours": len(pairs), "read": read, "estimate": guess, "largestGap": gap,
-            "text": (f"Estimate check, {plain.count(len(pairs), 'hour')} with a reading: your readings averaged "
-                     f"{read}%, the estimate {guess}%. The estimate {how} (largest gap {plain.count(gap, 'point')}).")}
+            "text": f"Estimate check, {plain.count(len(pairs), 'hour')}: your readings {read}%, the estimate {guess}%, {how}."}
 
 
 SAMPLE = "sample"       # ZoneReading.source of Packline's generated sample readings (samples.py)
@@ -110,7 +109,7 @@ def is_sample(r):
     return (r.get("source") or "") == SAMPLE
 
 
-def sample_view(rows, estimate=None):
+def sample_view(rows, estimate=None, dehumidifier=False):
     """The generated sample readings, apart from the real ones: per zone the hours, the range and
     the temperature, and the chocolate room's sample beside the estimate for the same hours (the
     estimate is for that room). None when there are none."""
@@ -139,19 +138,21 @@ def sample_view(rows, estimate=None):
         top = max(m for m, _ in pairs), max(e for _, e in pairs)
         check = {"hours": len(pairs), "read": read, "estimate": guess, "readPeak": top[0], "estimatePeak": top[1],
                  "text": (f"Chocolate room, {plain.count(len(pairs), 'hour')}: the sample peaks at {top[0]}%, "
-                          f"the estimate at {top[1]}%. The sample's room has a dehumidifier; the estimate assumes none.")}
+                          f"the estimate at {top[1]}%. "
+                          + ("With your dehumidifier setting on, the sample's air is held at 55% or less." if dehumidifier
+                             else "Both assume no dehumidifier, so they agree by design: only a meter reading tests the estimate."))}
     return {"rows": len(rows), "from": times[0], "to": times[-1], "zones": out, "check": check,
             "label": "Generated sample readings, not a real site's sensors. They raise no issue."}
 
 
-def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None, estimate=None):
+def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOURS, last=None, estimate=None, dehumidifier=False):
     """Per zone: the last reading, hours at the threshold or more, and the damp spells
     (min_hours or more in a row at the threshold, the forecast's rule, measured here),
     each with what to check. rows: readings as SC_Data.ZoneReading gives them (sent by a sensor,
     or typed in from a handheld meter: source). estimate: the forecast estimate's hours, for the
     check of it against the readings (estimate_check). feed: how many hours there are, how many of them
     each way, when the last one came, and the state."""
-    sample = sample_view(rows, estimate)
+    sample = sample_view(rows, estimate, dehumidifier)
     rows = [r for r in rows if not is_sample(r)]      # the samples are shown apart, and count for nothing
     sent = last
     state = feed_state(rows)

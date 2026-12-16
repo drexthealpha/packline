@@ -34,15 +34,14 @@ def test_a_zone_with_too_few_hours_keeps_the_setting():
     assert fit.temp_at(f, 5.0, 12) == 12
     assert fit.warehouse_c({"X": f}, 5.0, 12) == 12
     assert fit.lines({"X": dict(f, name="X")}, 12) == [
-        "Calibration: none yet. Once your zone sensors send temperatures, a zone with "
-        "12 hours of them uses its own measured temperature."]
+        "Calibration: none yet (needs 12 hours of zone sensor temperatures)."]
 
 
 def test_no_readings_no_fit():
     """A fresh install has no sensor readings: every zone keeps the set point, and the card says so."""
     fits = fit.zone_fits([], fit.recorded_outdoor(RECORDED))
     assert not fit.any_fitted(fits) and fit.typical_c(fits, 12) == 12
-    assert fit.lines(fits, 12)[0].startswith("Calibration: none yet.")
+    assert fit.lines(fits, 12)[0].startswith("Calibration: none yet")
 
 
 def test_readings_a_sensor_sent_calibrate_their_zone():

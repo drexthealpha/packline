@@ -38,12 +38,11 @@ def test_the_estimate_is_checked_against_readings_for_the_same_hours():
             + _sent("CANDY", "2026-12-12", (8,), 40))
     c = zones.summary(rows, estimate=est)["check"]
     assert (c["hours"], c["read"], c["estimate"], c["largestGap"]) == (3, 72, 59, 14)
-    assert c["text"] == ("Estimate check, 3 hours with a reading: your readings averaged 72%, the estimate 59%. "
-                         "The estimate ran 13 points low (largest gap 14 points).")
+    assert c["text"] == "Estimate check, 3 hours: your readings 72%, the estimate 59%, 13 points low."
     same = zones.estimate_check(_sent("CHOC", "2026-12-11", (9,), 59), est)
-    assert same["text"].endswith("the estimate 59%. The estimate matched them on average (largest gap 0 points).")
+    assert same["text"].endswith("the estimate 59%, the same.")
     one = zones.estimate_check(_sent("CHOC", "2026-12-11", (9,), 60), est)
-    assert one["text"].endswith("The estimate ran 1 point low (largest gap 1 point).")
+    assert one["text"].endswith("the estimate 59%, 1 point low.")
 
 
 def test_threshold_setting_counts():

@@ -508,14 +508,16 @@ ClassMethod SaveSettings() As %Status
     // The forecast choice is not a plain global: switching it fetches the other forecast.
     set forecast = $get(vals("Forecast")), switch = (forecast '= "") && (forecast '= ##class(Packline.Humidity).Forecast())
     kill vals("Forecast")
-    set point = $data(vals("SetPointC")) && (+vals("SetPointC") '= +##class(Packline.Humidity).InsideC())
+    set point = ($data(vals("SetPointC")) && (+vals("SetPointC") '= +##class(Packline.Humidity).InsideC()))
+    set:$data(vals("Dehumidifier")) && (+vals("Dehumidifier") '= +##class(Packline.Humidity).Dehumidifier()) point = 1
     set key = ""
     for {
         set key = $order(vals(key), 1, v)
         quit:key=""
         set ^Packline(key) = v
     }
-    // A new set point: the generated sample readings are made again at it, as the estimate is.
+    // A new set point or dehumidifier setting: the generated sample readings are made again with
+    // it, so they and the estimate keep one set of assumptions.
     do:point ##class(Packline.Zones).LoadSamples()
     if switch {
         set sc = ##class(Packline.Humidity).SwitchForecast(forecast, .changes)

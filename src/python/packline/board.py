@@ -207,7 +207,7 @@ def plan_cards(items, ctx):
             # lines under Details.
             card["details"] = [d for d in (markdown_context(e), markdown_first_step(m), markdown_rule(e),
                                            markdown_value_line(m), first) if d] + markdown_options(e) + markdown_details(m) + [
-                "Each lot is its own SCO issue, listed on Issues in mark-down order, soonest expiry first."]
+                "Each lot is its own SCO issue, on Issues, soonest expiry first."]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             # Short (screen check S6: 10 words); the span to the hour is on the face and under Details.
@@ -231,6 +231,10 @@ def plan_cards(items, ctx):
                                            *(fit.get("lines") or ()),
                                            ctx["humidity"].get("basis")) if d] + [
                 f"Up to about {sp['peak']}% humidity inside ({estimate_words(sp.get('inC', setting), fit.get('fitted'))}){dew}; {forecast_words(ctx['humidity'])}."] + measured_lines(ctx["humidity"])
+            # Which zones the damp air reaches at their own temperature, and the lots stored there
+            # (Packline's own dataset: each lot's place, the zones' temperatures; samples.exposure).
+            if ctx["humidity"].get("exposureText"):
+                card["details"] = [ctx["humidity"]["exposureText"]] + card["details"]
             # What Details opens with: how the estimate is worked out, and that a sensor replaces it.
             card["details"] = method_brief(sp.get("dewC"), sp.get("inC", setting), sp.get("peak"), fit.get("fitted")) + card["details"]
             # The room has a dehumidifier or air conditioning (Sam's setting): the estimate is
@@ -284,7 +288,7 @@ def card_more(card, ctx=None):
     elif k == "damp":
         # The spell to the hour, why the estimate may be high, the rule, the setting and the
         # forecast it comes from; why the other humid hours raise nothing is on Weather.
-        out = [card["headline"], first("Estimated: "), first("That rate is"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
+        out = [card["headline"], first("Damp air reaches"), first("Estimated: "), first("No dehumidifier assumed"), first("Rule: "), first("Inside temperature: "), first("Up to about ")]
     elif k == "suppliers":
         # The call list itself follows (lines); how to log a call is in the Call window.
         out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
@@ -619,6 +623,14 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     action_items.sort(key=plan_order)
     actions = [a["text"] for a in action_items]
     by_name = {s["supplierId"]: s for s in suppliers}
+    if humidity and humidity.get("spells"):
+        # Where the first spell's damp air reaches, from the lots' places (samples.exposure).
+        from . import samples
+        sp0 = humidity["spells"][0]
+        at = sp0.get("inC") or (humidity.get("rule") or {}).get("insideC") or 12
+        humidity["exposure"] = samples.exposure(sp0["peak"], at, data["productInventory"], data["products"],
+                                                (humidity.get("rule") or {}).get("threshold", 65), asof)
+        humidity["exposureText"] = samples.exposure_line(humidity["exposure"])
     cards = plan_cards(action_items, {"expiring": expiring, "late": late, "humidity": humidity,
                                       "writeOff": writeoff, "expiringWhy": expiring_text(expiring, week)[1],
                                       "expiringText": expiring_text(expiring, week)[0],

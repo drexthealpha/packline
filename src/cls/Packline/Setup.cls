@@ -236,6 +236,7 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     set sc = ##class(Packline.Zones).Define()
     if $$$ISERR(sc) write "  not defined: ", $system.Status.GetErrorText(sc), !
     if $$$ISOK(sc) write "  ", ##class(Packline.Zones).LoadSamples(appDir), " sample readings loaded (sample-data/zone-readings.csv)", !
+    write "  ", ##class(Packline.Zones).LoadLots(appDir), " lots given their lot number and place in SC_Data.ProductInventory (sample-data/lot-locations.csv)", !
     do ..NewJournal()
     write "Adding the custom object InsideHumidity to SCO's data model, and the cube SCO's damp-air KPI reads", !
     $$$QuitOnError(##class(Packline.Humidity).Define())
