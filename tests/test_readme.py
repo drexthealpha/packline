@@ -144,14 +144,15 @@ def test_sign_in_user_comes_from_packline_env():
 
 def test_issue_words_stay_true_after_the_reviewer_acts():
     """Step 3 quotes no count that changes as the reviewer acts (a Done, a reading): the button is
-    "Show all", said without its count, and "most are SCO's own (one per expiring lot)" holds on day one
-    (the screen fixtures) and still holds after the walk's few added issues."""
+    "Show all", said without its count, and "most are lot issues" (SCO raises one per lot from
+    Packline's stock KPIs StockExpiringRate and StockPackFirst) holds on day one (the screen
+    fixtures) and still holds after the walk's few added issues."""
     import json
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
     assert "**Show all**" in step and not re.search(r"Show all \d", step)
-    assert "Most are SCO's own (one per expiring lot); the rest are plan tasks." in step
-    own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst", "damp"))
+    assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are plan tasks." in step
+    own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
 
 
@@ -346,12 +347,12 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['qualifier']} {damp['figure']['value']} {damp['figure']['label']}"
     assert face == "Estimated 94% humidity inside the 12 °C chocolate room"
-    assert any(d.endswith(f"({ESTIMATE}); outdoor dew point up to 11.1 °C; real National Weather Service forecast issued "
+    assert any(d.endswith(f", {ESTIMATE}; real National Weather Service forecast issued "
                           "Thu 10 Dec, shown from Fri 11 Dec.") for d in damp["details"])
-    # Details open with how the estimate is worked out and what it assumes; a sensor replaces it.
-    method = "outdoor air (dew point up to 11.1 °C) reaches about 94% at the chocolate room's 12 °C"
-    assert damp["brief"] == [f"Estimated: {method}.", "Assumes outdoor air replaces the air inside 1.5 times an hour."]
-    assert any("A meter or sensor reading replaces this estimate" in d for d in damp["details"])
+    # Details open with how the estimate is worked out and what it assumes; a reading replaces it.
+    assert damp["brief"] == ["Estimated from the forecast: about 94% at the chocolate room's 12 °C.",
+                             "Assumes outdoor air replaces the air inside 1.5 times an hour."]
+    assert any("A meter reading typed in on Weather replaces it" in d for d in damp["details"])
     # The walk quotes the face's figure; the method section quotes how it is worked out.
     assert f'Card 2 reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
     part = README.split("<summary>How the numbers are worked out</summary>", 1)[1].split("</details>", 1)[0]
