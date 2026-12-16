@@ -27,7 +27,7 @@ At 7:00 on Friday 11 December, Sam opens Packline. Three things stand out:
 
 - **x86-64 (amd64)**: Linux, Intel Mac, Windows (WSL2). **arm64: untested** (emulated; Embedded Python fails in SCO's arm64 image).
 - Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
-- Disk: 4.3 GB of images plus 1 GB free. On a fresh clone setup peaks at 917 MB and 741 MB stays installed; setup checks first.
+- Disk: 4.3 GB of images plus 1 GB free. On a fresh clone setup peaks at 917 MB and 753 MB stays installed; setup checks first.
 - Ports 52773 and 1972 (setup suggests free ones: `PACKLINE_WEB_PORT=8080 ./setup.sh`).
 
 ```bash
