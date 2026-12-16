@@ -115,3 +115,14 @@ def test_scripts_keep_unix_line_endings():
     attrs = _read(".gitattributes")
     for pattern in ("*.sh", "*.py", "*.cls", "*.xml", "*.csv", "*.env"):
         assert f"{pattern} text eol=lf" in attrs, pattern
+
+
+def test_dashboard_axis_titles_fit_their_charts():
+    """Panel 53: the humidity chart's y-axis title was cut off ("% inside (shaded: dan"), being
+    longer than the chart is tall. Axis titles stay a few characters; what the shading means
+    goes in the widget's title, which has the chart's whole width."""
+    import re
+    dash = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml"), encoding="utf-8").read()
+    titles = re.findall(r"yAxisList:\[\{[^\]]*?title:'([^']*)'", dash)
+    assert titles and all(len(t) <= 12 for t in titles), titles
+    assert 'title="Peak humidity inside: measured, then estimated (shaded: damp)"' in dash
