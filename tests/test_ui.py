@@ -196,8 +196,10 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         assert cls == {"columnChart": "barChart"}.get(subtype, subtype), name
         assert f'<override name="{cls}">' in body and f"_type:'{cls}'" in body, name
         if name == "Humidity":
-            # Two lines, measured (real readings) first, then the estimate: the legend names them.
-            assert '<property name="legendPos">top</property>' in body and "legendVisible:'true'" in body, name
+            # Two lines, measured (real readings) first, then the estimate: the widget's legend
+            # above the chart names them; the chart's own legend stays off, so it is not shown twice
+            # and the plot keeps its width (panel 53 saw two legends and a cut-off axis title).
+            assert '<property name="legendPos">top</property>' in body and "legendVisible:'false'" in body, name
             assert "seriesColorsOverride:'#c66c00,#1f744f'" in body, name
             continue
         assert '<property name="legendPos">none</property>' in body, name
