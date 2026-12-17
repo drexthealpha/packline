@@ -211,7 +211,7 @@ fi
 # tests/fixtures), the Python package on Embedded Python's path, the web gateway's
 # configuration. Not the docs, the tests themselves, the page sources or the dataset: the CSV files are read from this folder once, renamed to SC_Data's column names
 # straight into the iris-data volume (one copy, deleted as soon as it is loaded). With --ipm
-# the dataset and the ObjectScript tests are copied too, for the IPM install and its test phase. A rerun copies everything again.
+# the ObjectScript tests (and the dataset, when this folder has it; else IRIS fetches it) are copied too, for the IPM install and its test phase. A rerun copies everything again.
 # The IRIS data folder is given to IRIS's user, 51773.
 copy_in() {
   dc run --rm --no-deps -u root -v "$PWD:/from:ro" --entrypoint sh sco -c '
@@ -222,7 +222,7 @@ copy_in() {
     tar -cf - --exclude=./.git --exclude=./external --exclude=./data --exclude=./docs --exclude=./tests/iris --exclude="./tests/*.py" \
       --exclude=./src/ui --exclude=./webgateway/durable --exclude="*/__pycache__" --exclude=./.pytest_cache --exclude=./.venv . | tar -xf - -C /opt/packline
     cp -R /from/src/python/packline/. /usr/irissys/mgr/python/packline/
-    if [ "$1" = 1 ]; then mkdir -p /opt/packline/data /opt/packline/tests && cp -R /from/data/dataset /opt/packline/data/
+    if [ "$1" = 1 ]; then mkdir -p /opt/packline/data /opt/packline/tests && { [ ! -d /from/data/dataset ] || cp -R /from/data/dataset /opt/packline/data/; }
          cp -R /from/tests/iris /opt/packline/tests/
     else /usr/irissys/bin/irispython -B /from/src/python/packline/remap.py /from/data/dataset /external/packline-data
          chown -R 51773:51773 /external/packline-data; fi
