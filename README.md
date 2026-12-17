@@ -32,18 +32,17 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). He has the chocolate room warmed to 18 °C.
 - **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
-December brings all three together.
+December brings all three. For Monday morning: **See Mon 14 Dec**, below the cards.
 
 ## Try it: Sam's morning in 8 steps
 
-Walk it once, in order, on a fresh install (`./setup.sh --reset`, then `./setup.sh`; not `--live`): steps change later figures.
-Figures are from a plain `./setup.sh`.
+Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setup.sh`, not `--live`): steps change later figures.
 
 1. **Read the Plan.** The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf**: "104 short now" and "4,530 on the way" for Candy Canes.
-3. **Tap Done on the Pull expired stock card** (this closes its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
+3. **Tap Done on the Pull expired stock card** (closing its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: "1 of 14 answered".
@@ -177,7 +176,7 @@ Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
 - **Arrival chances:** a supplier's past deliveries in by each day; with few, pulled towards all suppliers' average (empirical Bayes).
   Error on held-back deliveries (Brier score, lower is better): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
-- **Humidity inside:** the room's air, replaced 1.5 times an hour (EPA mean), takes on outdoor moisture hourly (ASHRAE tracer-gas balance).
+- **Humidity inside:** room air, replaced 1.5 times an hour (EPA mean), takes on outdoor moisture (ASHRAE tracer-gas balance).
 
 </details>
 
