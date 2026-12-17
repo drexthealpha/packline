@@ -623,7 +623,8 @@ export default function MondayPage() {
               <Button variant="outline" className="min-h-12 justify-self-start" onClick={() => {
                   setAsOf(mondayAfter(TODAY))
                   // Monday's plan starts at its banner and first card, not where the button was.
-                  window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+                  // At once, not smoothly: the whole plan is replaced, so there is nothing to follow.
+                  window.scrollTo(0, 0)
                 }} data-monday-preview>
                 <CalendarCheck aria-hidden /> See {day(mondayAfter(TODAY))}
               </Button>
