@@ -346,20 +346,19 @@ ESTIMATE = "estimated from forecast at the chocolate room's 12 °C"
 
 
 def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
-    """Card 2's figure is a model of the forecast at the chocolate room's temperature, not a
-    reading: the plan shows it as one, and the README quotes that face exactly."""
+    """The damp card's figure is a model of the forecast at the chocolate room's temperature, not
+    a reading: the plan shows it as one, a Watch (one level under High), and the README quotes
+    that face exactly. Its Details say in one plain line what the estimate assumes and that a
+    reading replaces it, and the README says the same."""
+    from packline import weather
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['qualifier']} {damp['figure']['value']} {damp['figure']['label']}"
     assert face == "Estimated 94% humidity inside the 12 °C chocolate room"
-    assert any(d.endswith(f", {ESTIMATE}; real National Weather Service forecast issued "
-                          "Thu 10 Dec, shown from Fri 11 Dec.") for d in damp["details"])
-    # Details open with how the estimate is worked out and what it assumes; a reading replaces it.
-    assert damp["brief"] == ["Estimated from the forecast: about 94% at the chocolate room's 12 °C.",
-                             "Assumes outdoor air replaces the air inside 1.5 times an hour."]
-    assert any("A meter reading typed in on Weather replaces it" in d for d in damp["details"])
-    # The walk quotes the face's figure; the method section quotes how it is worked out.
-    assert f'Card 2 reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in re.sub(r"\s*\n\s*", " ", README)
-    part = README.split("<summary>How the numbers are worked out</summary>", 1)[1].split("</details>", 1)[0]
+    assert damp["severity"] == 2 and damp["brief"] == [weather.estimate_line()]
+    n = _routes()["board"]["cards"].index(damp) + 1
+    text = re.sub(r"\s*\n\s*", " ", README)
+    assert f'Card {n} (damp air) is a Watch: it reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in text
+    assert "It assumes outdoor air gets in and no dehumidifier runs; a reading replaces it. Alone, it is a Watch, not High." in text
 
 
 def test_no_statistics_words_before_the_method_section():
@@ -407,7 +406,7 @@ def test_community_idea_says_how_it_helps_sam():
     part = re.sub(r"\s*\n\s*", " ", README.split("## Own dataset and Community Idea", 1)[1].split("\n## ", 1)[0])
     assert "https://ideas.intersystems.com/ideas/DPI-I-772" in part
     assert 'status "Community Opportunity" on the live page, read 15 Dec 2026' in part
-    assert '"Working", so the damp-air warning is current' in part and '"Not working", so it rests on an older forecast' in part
+    assert 'Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast' in part
     assert "**Check the forecast now**" in part and "**For IT**" in part
     fail = {"component": errstats.WEATHER_SERVICE, "type": "error", "text": "x", "time": "2026-12-10 11:00:00"}
     assert errstats.weather_check([], None)["text"].startswith("Working:")

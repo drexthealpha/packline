@@ -22,11 +22,13 @@
 #            stack (each must answer 200 with JSON), and check:build
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# pytest from the README's venv (python3 -m venv .venv && .venv/bin/pip install pytest) when there.
+PY=python3; [ -x .venv/bin/python ] && PY=.venv/bin/python
 
 if [ "${1:-}" = "--quick" ]; then
   echo "== 1 pytest"
   ./setup.sh --data-only >/dev/null
-  python3 -m pytest -q tests
+  "$PY" -m pytest -q tests
   echo "== 2 one API call per page"
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
     PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
@@ -49,7 +51,7 @@ fi
 
 echo "== 1 pytest"
 ./setup.sh --data-only >/dev/null
-python3 -m pytest -q tests
+"$PY" -m pytest -q tests
 
 # With FULL=1: ./setup.sh again on the running install, as reviewers do (panel 52 reran it 16 s
 # after the first): it must leave no new production error, warning or failed message.
@@ -84,7 +86,7 @@ if [ "${FULL:-0}" = 1 ]; then
   if docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
     ./scripts/production-errors.sh mark
     ./scripts/reviewer-walk.sh
-    python3 -m pytest -q tests
+    "$PY" -m pytest -q tests
     rc=0; out=$(./scripts/test-iris.sh 2>&1) || rc=$?
     echo "$out" | grep -E "^(All PASSED|Live data untouched|.*FAILED)" || true
     [ "$rc" = 0 ] || { echo "$out" | tail -40; echo "ObjectScript tests FAILED after the walk"; exit 1; }

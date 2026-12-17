@@ -220,7 +220,7 @@ copy_in() {
     rm -rf /external/packline-data
     cd /from
     tar -cf - --exclude=./.git --exclude=./external --exclude=./data --exclude=./docs --exclude=./tests/iris --exclude="./tests/*.py" \
-      --exclude=./src/ui --exclude=./webgateway/durable --exclude="*/__pycache__" --exclude=./.pytest_cache . | tar -xf - -C /opt/packline
+      --exclude=./src/ui --exclude=./webgateway/durable --exclude="*/__pycache__" --exclude=./.pytest_cache --exclude=./.venv . | tar -xf - -C /opt/packline
     cp -R /from/src/python/packline/. /usr/irissys/mgr/python/packline/
     if [ "$1" = 1 ]; then mkdir -p /opt/packline/data /opt/packline/tests && cp -R /from/data/dataset /opt/packline/data/
          cp -R /from/tests/iris /opt/packline/tests/

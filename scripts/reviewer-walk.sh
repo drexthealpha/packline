@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Does what a reviewer does first, in the README's order, through the same API calls the pages
 # make: the 8-step walk, the "For reviewers who prefer commands" block, the four tasks' "Try it"
-# calls, then both own-dataset examples (three damp readings and a humidity check; a sensor file).
+# calls, then both own-dataset examples (three damp readings as JSON, the same as a sensor file,
+# then a humidity check).
 # Each call must answer 2xx, and each figure the README quotes is checked at the point where the
 # README quotes it, including the ones an earlier step changes (step 7's meter reading and the
 # own-dataset readings change the damp-air card). So the README and this script cannot drift.
@@ -11,6 +12,9 @@
 # scripts/test-all.sh run it again after the tests), the figures the walk itself changes are
 # not checked again; every call still must answer 2xx. ./setup.sh --reset, then ./setup.sh,
 # gives the starting figures back.
+#
+# --file-alone: only the own-dataset file example and the check after it, on fresh data (right
+# after ./setup.sh): the file alone must give what the README says, without the JSON example.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PACKLINE_USER=sam PACKLINE_PASSWORD=packline-demo
@@ -39,41 +43,6 @@ PY
   then echo "  ok  $1"; else echo "  FAIL README says: $1" >&2; head -c 600 "$OUT" >&2; echo >&2; exit 1; fi
 }
 
-# Fresh data: the pull task still open, as after a plain ./setup.sh.
-call GET issues >/dev/null
-FRESH=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "open" for i in d["issues"])))' "$OUT")
-[ "$FRESH" = 1 ] && echo "== fresh data: every quoted figure is checked" || echo "== data walked before: figures the walk changes are not checked again"
-
-echo "== README walk"
-call GET board                                                                    # 1
-expect 'Cards 1 and 2 are High: mark-down and damp air' '[c["kind"] for c in d["cards"][:2]] == ["expiring", "damp"] and all(c["severity"] == 1 for c in d["cards"][:2])'
-expect 'Card 2 reads "Estimated 94% humidity inside"' 'board("damp")["figure"]["qualifier"] == "Estimated" and board("damp")["figure"]["value"] == "94%"' walked
-expect 'Sam'"'"'s morning: 21,721 units to mark down this week' 'board("expiring")["figure"]["value"] == "21,721"'
-expect 'Card 3 (late store orders): "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec"' \
-  'd["cards"][2]["kind"] == "late" and any("The other 31 wait on Candy Canes (12 ct)" in x for x in d["cards"][2]["details"]) and any("94% likely in by Sat 12 Dec" in x for x in d["cards"][2]["details"])'
-expect 'Short on the shelf: "104 short now", "4,530 on the way" for Candy Canes' 'any(p["name"].startswith("Candy Canes") and p["gap"] == 104 and p["arriving"] == 4530 for p in d["week"]["parts"])'
-call POST issues/DO-2026-12-11-pull/done '{"note":""}'                            # 3
-call GET  issues
-expect 'Show all: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
-call POST suppliers/SUP-0005/call '{"note":"","answers":[{"ref":"9c2e279b","date":"2026-12-17"}]}'   # 4
-expect '"1 of 14 open orders answered"' 'd.get("answered") == 1 and d.get("asked") == 14' walked
-call POST suppliers/SUP-0005/call '{"note":"","rest":"onTime"}'
-expect '"14 of 14 open orders answered"' 'd.get("answered") == 14 and d.get("asked") == 14' walked
-call GET  'lots/next?item=PART004&qty=150'                                        # 6
-expect 'Lots: Gingerbread Cookies, next lot 4 Jan, which can go to stores until its last ship date, Sun 13 Dec' 'd["lot"]["expirationDate"] == "2027-01-04" and d["lot"]["lastShipDate"] == "2026-12-13"'
-expect 'Pick plan for 150 uses three lots and skips one with 21 days left' 'len(d["plan"]) == 3 and any(s["expirationDate"] == "2027-01-01" and s["daysLeft"] == 21 and "21 days" in s["reason"] for s in d["skipped"])'
-call GET  'lots/next?item=PART004&qty=500'
-expect 'For 500: Order the 267 short' 'd["shortfall"] == 267'
-call POST orders '{"item":"PART004","qty":267}'
-call GET  humidity                                                                # 7
-expect 'Weather: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00' 'd["spells"][0]["start"] == "2026-12-15T03:00" and d["spells"][0]["end"] == "2026-12-16T03:00"'
-call POST zones/readings '{"zone":"CANDY","time":"2026-12-11T07:00","humidity":58,"source":"meter"}'
-call GET  board
-expect 'Step 7 changes the damp-air card: "Measured 58% in the candy aisle", deadline still Tue 15 Dec, 03:00' \
-  'board("damp")["figure"] == {"qualifier": "Measured", "value": "58%", "label": "in the candy aisle"} and board("damp")["when"].startswith("Do it before Tue 15 Dec, 03:00.")' walked
-call GET  kpis                                                                    # 8
-expect 'Dashboard: 64,569 can'"'"'t reach stores in time, 52.6% of stock; 82 late store orders; 1,989 of 2,455 PO lines (81.0%)' \
-  '(lambda k: k["StockExpiringRate"]["raw"] == 64569 and k["StockExpiringRate"]["value"] == 52.6 and k["LateStoreOrders"]["value"] == 82 and (k["SupplierOTIF"]["raw"], k["SupplierOTIF"]["base"], k["SupplierOTIF"]["value"]) == (1989, 2455, "81.0"))({x["name"]: x for x in d["kpis"]})'
 damp_hours() {   # the dashboard's "Damp hours by day" pivot, as "day:hours" pairs
   docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^d ' | cut -d' ' -f2- | tr '\n' ' '
 set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT [Measures].[dampHours] ON 0, NON EMPTY [readingTime].[H1].[Day].Members ON 1 FROM [PacklineDampAir]")
@@ -103,6 +72,86 @@ PY
   then rm -f "$h" "$z"; else rm -f "$h" "$z"; exit 1; fi
 }
 
+# The README's sensor file (the same three candy aisle hours), dropped in the readings folder;
+# the file source reads it within 10 seconds and moves it out of the folder.
+sensor_file() {
+  printf 'zone,time,humidity\nCANDY,2026-12-11 05:00,72\nCANDY,2026-12-11 06:00,72\nCANDY,2026-12-11 07:00,72\n' > "$f"
+  chmod 644 "$f"     # as the README's printf leaves it: IRIS must be able to read it (mktemp makes it 600)
+  docker compose cp "$f" sco:/external/readings-in/readings.csv >/dev/null && echo "ok   sensor file readings.csv"
+  for _ in $(seq 30); do
+    docker compose exec -T sco test -e /external/readings-in/readings.csv || break
+    sleep 1
+  done
+  call GET zones >/dev/null
+  expect 'The sensor file loaded: 3 readings saved' 'd["files"]["last"]["file"] == "readings.csv" and d["files"]["last"]["saved"] == 3 and not d["files"]["last"]["error"]'
+  expect 'Its three candy aisle readings are in' 'any(z["zoneId"] == "CANDY" and z.get("readings", 0) >= 3 for z in d["zones"])'
+}
+
+# The check after the readings, and what the README says follows: one High issue for the
+# candy aisle's damp morning, the card "Damp air now", and the forecast's issue as it was.
+check_after_readings() {
+  call POST humidity/check
+  expect 'Then check: issuesRaised 1' 'd["issuesRaised"] == 1' walked
+  call GET  board
+  expect 'The damp-air card reads "Measured 72% in the candy aisle" and is High, titled "Damp air now", and says to act now' \
+    'board("damp")["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"} and board("damp")["severity"] == 1 and board("damp").get("actNow") is True and board("damp")["nextStep"].startswith("Now: ") and board("damp")["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 07:00,")'
+  call GET  humidity
+  expect 'Weather says to act now too' 'd["actNow"] and d["actNow"]["text"].startswith("Damp now: the candy aisle read 72%")'
+  call GET  issues
+  expect 'The candy aisle'"'"'s SCO issue says to act now too, and is the one High damp-air issue open' \
+    '[(i["severity"], (i.get("nextStep") or "")[:5], (i.get("description") or "")[:38]) for i in d["issues"] if i["kind"] == "damp" and i["status"] == "open" and i["severity"] == 1] == [(1, "Now: ", "Damp air measured in the candy aisle F")]'
+  expect 'The forecast'"'"'s Tuesday issue stays a Watch, in its own words' \
+    'any(i["kind"] == "damp" and i["status"] == "open" and i["severity"] == 2 and (i.get("description") or "").startswith("Damp air Tue 15 Dec 03:00") for i in d["issues"])' walked
+  hours=$(damp_hours)
+  case " $hours" in *" 2026-12-11:3 "*) echo "  ok  The dashboard adds 3 damp hours on 11 Dec" ;;
+    *) echo "  FAIL README says: the dashboard adds 3 damp hours on 11 Dec; it has: $hours" >&2; exit 1 ;; esac
+  agree
+}
+
+# Fresh data: the pull task still open, as after a plain ./setup.sh.
+call GET issues >/dev/null
+FRESH=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "open" for i in d["issues"])))' "$OUT")
+[ "$FRESH" = 1 ] && echo "== fresh data: every quoted figure is checked" || echo "== data walked before: figures the walk changes are not checked again"
+
+if [ "${1:-}" = "--file-alone" ]; then
+  [ "$FRESH" = 1 ] || { echo "FAIL --file-alone needs fresh data: ./setup.sh --reset, then ./setup.sh" >&2; exit 1; }
+  echo "== Own dataset: the sensor file alone, on fresh data"
+  sensor_file
+  check_after_readings
+  echo "== the file example alone gives what the README says"
+  exit 0
+fi
+
+echo "== README walk"
+call GET board                                                                    # 1
+expect 'Card 1 (mark-down) is High' 'd["cards"][0]["kind"] == "expiring" and d["cards"][0]["severity"] == 1'
+expect 'Card 5 (damp air) is a Watch: it reads "Estimated 94% humidity inside"' 'd["cards"][4]["kind"] == "damp" and d["cards"][4]["severity"] == 2 and board("damp")["figure"]["qualifier"] == "Estimated" and board("damp")["figure"]["value"] == "94%"' walked
+expect 'Sam'"'"'s morning: 21,721 units to mark down this week' 'board("expiring")["figure"]["value"] == "21,721"'
+expect 'Card 2 (late store orders): "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec"' \
+  'd["cards"][1]["kind"] == "late" and any("The other 31 wait on Candy Canes (12 ct)" in x for x in d["cards"][1]["details"]) and any("94% likely in by Sat 12 Dec" in x for x in d["cards"][1]["details"])'
+expect 'Short on the shelf: "104 short now", "4,530 on the way" for Candy Canes' 'any(p["name"].startswith("Candy Canes") and p["gap"] == 104 and p["arriving"] == 4530 for p in d["week"]["parts"])'
+call POST issues/DO-2026-12-11-pull/done '{"note":""}'                            # 3
+call GET  issues
+expect 'Show all: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
+call POST suppliers/SUP-0005/call '{"note":"","answers":[{"ref":"9c2e279b","date":"2026-12-17"}]}'   # 4
+expect '"1 of 14 answered"' 'd.get("answered") == 1 and d.get("asked") == 14' walked
+call POST suppliers/SUP-0005/call '{"note":"","rest":"onTime"}'
+expect '"14 of 14 answered"' 'd.get("answered") == 14 and d.get("asked") == 14' walked
+call GET  'lots/next?item=PART004&qty=150'                                        # 6
+expect 'Lots: Gingerbread Cookies, next lot 4 Jan, which can go to stores until its last ship date, Sun 13 Dec' 'd["lot"]["expirationDate"] == "2027-01-04" and d["lot"]["lastShipDate"] == "2026-12-13"'
+expect 'Pick plan for 150 uses three lots and skips one with 21 days left' 'len(d["plan"]) == 3 and any(s["expirationDate"] == "2027-01-01" and s["daysLeft"] == 21 and "21 days" in s["reason"] for s in d["skipped"])'
+call GET  'lots/next?item=PART004&qty=500'
+expect 'For 500: Order the 267 short' 'd["shortfall"] == 267'
+call POST orders '{"item":"PART004","qty":267}'
+call GET  humidity                                                                # 7
+expect 'Weather: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00' 'd["spells"][0]["start"] == "2026-12-15T03:00" and d["spells"][0]["end"] == "2026-12-16T03:00"'
+call POST zones/readings '{"zone":"CANDY","time":"2026-12-11T07:00","humidity":58,"source":"meter"}'
+call GET  board
+expect 'Step 7 changes the damp-air card: "Measured 58% in the candy aisle", deadline still Tue 15 Dec, 03:00' \
+  'board("damp")["figure"] == {"qualifier": "Measured", "value": "58%", "label": "in the candy aisle"} and board("damp")["when"].startswith("Do it before Tue 15 Dec, 03:00.")' walked
+call GET  kpis                                                                    # 8
+expect 'Dashboard: 64,569 can'"'"'t reach stores in time, 52.6% of stock; 82 late store orders; 1,989 of 2,455 PO lines (81.0%)' \
+  '(lambda k: k["StockExpiringRate"]["raw"] == 64569 and k["StockExpiringRate"]["value"] == 52.6 and k["LateStoreOrders"]["value"] == 82 and (k["SupplierOTIF"]["raw"], k["SupplierOTIF"]["base"], k["SupplierOTIF"]["value"]) == (1989, 2455, "81.0"))({x["name"]: x for x in d["kpis"]})'
 hours=$(damp_hours)
 case " $hours" in *" 2026-12-15:21 2026-12-16:4 "*) echo "  ok  Dashboard: damp hours 21 on 15 Dec, 4 on 16 Dec" ;;
   *) echo "  FAIL README says: damp hours 21 on 15 Dec, 4 on 16 Dec; the dashboard has: $hours" >&2; exit 1 ;; esac
@@ -127,29 +176,8 @@ expect 'Task 3: "issuesRaised":0, "dampIssuesOpen":1' 'd["issuesRaised"] == 0 an
 
 echo "== Own dataset"
 call POST zones/readings '[{"zone":"CANDY","time":"2026-12-11T05:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T06:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T07:00","humidity":72}]'
-call POST humidity/check
-expect 'issuesRaised 1' 'd["issuesRaised"] == 1' walked
-printf 'zone,time,humidity\nCOOKIE,2026-12-11 05:00,72\nCOOKIE,2026-12-11 06:00,72\nCOOKIE,2026-12-11 07:00,72\n' > "$f"
-chmod 644 "$f"     # as the README's printf leaves it: IRIS must be able to read it (mktemp makes it 600)
-docker compose cp "$f" sco:/external/readings-in/readings.csv >/dev/null && echo "ok   sensor file readings.csv"
-for _ in $(seq 30); do      # the file source reads the folder every 5 s
-  call GET zones >/dev/null
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if any(z["zoneId"] == "COOKIE" and z.get("readings", 0) >= 3 for z in d["zones"]) else 1)' "$OUT" && break
-  sleep 2
-done
-expect 'The sensor file'"'"'s three cookie aisle readings are in' 'any(z["zoneId"] == "COOKIE" and z.get("readings", 0) >= 3 for z in d["zones"])'
-call GET  board
-expect 'Then the damp-air card reads "Measured 72% in the candy aisle" and says to act now' \
-  'board("damp")["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"} and board("damp")["nextStep"].startswith("Now: ") and board("damp")["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 07:00,")'
-call GET  humidity
-expect 'Weather says to act now too' 'd["actNow"] and d["actNow"]["text"].startswith("Damp now: the candy aisle read 72%")'
-call GET  issues
-expect 'Its SCO issue says to act now too' 'any(i["kind"] == "damp" and i["status"] == "open" and (i.get("nextStep") or "").startswith("Now: ") for i in d["issues"])'
-hours=$(damp_hours)
-case " $hours" in *" 2026-12-11:3 "*) echo "  ok  The dashboard adds 3 damp hours on 11 Dec" ;;
-  *) echo "  FAIL README says: the dashboard adds 3 damp hours on 11 Dec; it has: $hours" >&2; exit 1 ;; esac
-agree
-
+sensor_file
+check_after_readings
 echo "== Extra, not in the README: Done on card 1 (the mark-down), as in Sam's morning"
 call GET board >/dev/null
 for uid in $(python3 -c 'import json,sys; print(" ".join(u for a in json.load(open(sys.argv[1]))["actionItems"] if a["kind"] == "expiring" for u in a.get("uids") or []))' "$OUT"); do

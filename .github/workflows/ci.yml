@@ -21,10 +21,10 @@ jobs:
           ./scripts/production-errors.sh mark
           ./setup.sh
           ./scripts/production-errors.sh check
-      - name: Python tests
+      - name: Python tests (pytest in a venv, as the README installs it)
         run: |
-          python3 -m pip install --quiet pytest
-          python3 -m pytest -q tests
+          python3 -m venv .venv && .venv/bin/pip install --quiet pytest
+          .venv/bin/python -m pytest -q tests
       - name: ObjectScript tests, leaving no new production error
         run: |
           ./scripts/production-errors.sh mark
@@ -38,7 +38,7 @@ jobs:
           ./scripts/reviewer-walk.sh
       - name: Both test suites again, on the reviewer's data, leaving no new production error
         run: |
-          python3 -m pytest -q tests
+          .venv/bin/python -m pytest -q tests
           ./scripts/test-iris.sh
           ./scripts/production-errors.sh check
       - name: Stop, start, then the ObjectScript tests again
