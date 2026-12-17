@@ -249,12 +249,12 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
     # The card: who and by when, one line of why, and Details of three lines at most (panels 55
-    # to 56 found the Details too long): this week's job, the units that can't reach stores, the
-    # sign-off.
+    # to 56 found the Details too long): this week's job, the same units by item type (panels 18
+    # and 57: the mark-down not split by type), the sign-off.
     assert (card["by"], card["why"]) == ("today", "Stores take only lots with more than 21 days left.")
     assert card["details"] == [
         "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
-        "64,569 units can't reach stores in time.",
+        "By type: snacks 8,162, cookies 5,290, nuts 2,920, other 5,349 units.",
         "Over the 25% warning level: a manager signs off."]
     # The full count, one line in the API (figures): expired, expiring within the 21-day rule, and
     # of those, this week's mark-down. The rest is no longer on the card (panels 56A, 56B).
@@ -885,3 +885,12 @@ def test_card_severity_and_badges_follow_their_sco_kpis(data):
     assert (cards["expiring"]["severity"], cards["expiring"]["badge"]) == (1, "High")
     assert (cards["suppliers"]["severity"], cards["suppliers"]["badge"], cards["suppliers"]["kpi"]) == (2, "Watch", "SupplierOTIF")
     assert cards["pull"]["badge"] is None
+
+
+def test_this_weeks_markdown_by_type_adds_up(data):
+    """The by-type line on the mark-down card sums to this week's units (21,721)."""
+    from packline import lots, stock
+    m = lots.markdown_order(data["productInventory"], data["products"], data["purchaseOrderLines"], "2026-12-11")
+    line = stock.by_type(m, data["products"], top=10)
+    nums = [int(x.replace(",", "")) for x in __import__("re").findall(r"\d[\d,]*", line)]
+    assert sum(nums) == 21721 and line.startswith("By type: snacks 8,162, cookies 5,290")

@@ -7,7 +7,7 @@ rows read from SC_Data inside IRIS (Packline.Board, Embedded Python).
 """
 from datetime import timedelta
 
-from . import cover, lots, markdown, packweek, plain, scorecard
+from . import cover, lots, markdown, packweek, plain, scorecard, stock
 from .dates import to_date
 from .weather import no_damp_note, warm_step
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
@@ -320,7 +320,9 @@ def card_face(card, ctx=None):
         win = ((ctx or {}).get("expiring") or {}).get("windowDays", SHIP_WINDOW_DAYS)
         week = next((x for x in d if x.startswith("This week: ")), None)
         why = f"Stores take only lots with more than {win} days left."
-        reach = split_first(card.get("rule") or "")[0] or None
+        # The week's mark-down by item type (panels 18, 57), else the units that can't reach stores.
+        kind = ((ctx or {}).get("expiring") or {}).get("byType")
+        reach = kind or split_first(card.get("rule") or "")[0] or None
         rest = [week, reach, next((x for x in d if x.startswith("Over the ")), None)]
     elif k == "late":
         why, rest = (d[0], d[1:2]) if d and d[0].startswith("The other ") else (None, d[:1])
@@ -571,6 +573,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     expiring["markdown"] = lots.markdown_order(data["productInventory"], data["products"],
                                                data["purchaseOrderLines"], asof, window)
     expiring["valueExpiring"] = round(sum(l["value"] or 0 for l in expiring["markdown"]), 2)
+    expiring["byType"] = stock.by_type(expiring["markdown"], data["products"])
     # Before the mark-down: what this week's baskets can still use (markdown.basket_use).
     expiring["baskets"] = markdown.basket_use(data, expiring["markdown"], asof,
                                               min_days=markdown.basket_min_days(window, basket_near_dated))

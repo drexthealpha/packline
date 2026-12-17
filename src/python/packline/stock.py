@@ -167,6 +167,26 @@ def this_week(m):
     return w if w and w["days"] == "1-7" else None
 
 
+def by_type(markdown, products, top=3):
+    """This week's mark-down (lots with 7 days or fewer left) by product category, the largest
+    first: 'By type: snacks 8,162, cookies 5,290, nuts 2,920, other 5,349 units.' (panels 18 and
+    57: the 21-day rule's mark-down, split by item type). None without such lots."""
+    cat = {_g(p, "uid"): (_g(p, "productCategory") or _g(p, "Category") or "other") for p in products}
+    units = {}
+    for l in markdown:
+        if l.get("daysLeft") is not None and 0 <= l["daysLeft"] <= 7:
+            c = cat.get(l["productId"], "other").lower()
+            units[c] = units.get(c, 0) + l.get("quantity", 0)
+    if not units:
+        return None
+    order = sorted(units.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = [f"{c} {plain.num(u)}" for c, u in order[:top]]
+    rest = sum(u for _, u in order[top:])
+    if rest:
+        shown.append(f"other {plain.num(rest)}")
+    return "By type: " + ", ".join(shown) + " units."
+
+
 REACH = "can't reach stores in time"
 
 
