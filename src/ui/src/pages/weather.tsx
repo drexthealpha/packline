@@ -154,7 +154,9 @@ export default function WeatherPage() {
           {spells[0]
             ? h?.actNow
               ? <>More damp air forecast <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>.</>
-              : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}</>
+              : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}
+                  {/* The peak is an estimate: what it assumes and what replaces it, said with the spell. */}
+                  <span className="text-muted-foreground block" data-worst-case>{TERMS.worstCase}</span></>
             : "No damp spell in the forecast."}
         </NextStep>
       )}
@@ -208,7 +210,7 @@ export default function WeatherPage() {
                   <TableHead>From</TableHead>
                   <TableHead>Until</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
-                  <TableHead className="text-right">Peak, estimate</TableHead>
+                  <TableHead className="text-right">Peak, worst case</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -249,7 +251,7 @@ export default function WeatherPage() {
                 {(h?.outdoor ?? board.data?.humidity?.outdoor) && <p>{(h?.outdoor ?? board.data?.humidity?.outdoor)?.text}</p>}
                 {h && h.readings.length > 0 && (
                   <p data-pipeline>
-                    Into SCO: the forecast&apos;s {h.readings.length} hours come in through SCO&apos;s Data Integration pipeline Weather; readings from inside, through its pipeline Readings.
+                    Into SCO: the forecast&apos;s {h.readings.length} hours through the pipeline Weather; readings inside through Readings.
                   </p>
                 )}
               </div>

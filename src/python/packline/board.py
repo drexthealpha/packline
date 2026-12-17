@@ -11,7 +11,7 @@ from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 from .weather import no_damp_note
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
-from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
+from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, WORST_CASE, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, po_name, po_names, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
@@ -204,14 +204,15 @@ def plan_cards(items, ctx):
             # The face is the headline and one step (two lines on a phone). Why the share is so
             # large, the rule it counts by and the size under the other setting are the first
             # lines under Details.
-            # Details: only what Sam needs to act this morning (three lines at most): this
-            # week's job, the sign-off, where the lots are. The full count (the expired, the
-            # rule under the other basket setting, the value, the outlet and donate options, the
-            # later weeks, the biggest lots) stays in the API as figures, for Issues and Lots.
+            # Details: only what Sam needs to act this morning (board.card_face, three lines).
             card["details"] = [d for d in (markdown_first_step(m), first,
-                                           next(iter(x for x in markdown_details(m) if x.startswith("Over SCO's")), None),
+                                           next(iter(x for x in markdown_details(m) if x.startswith("Over the ")), None),
                                            "Each lot is an SCO issue, on Issues.") if d]
-            card["figures"] = [d for d in (markdown_context(e), markdown_rule(e), markdown_value_line(m)) if d] + markdown_options(e) + markdown_details(m)
+            # The full count in one line (the README defines the same figures): expired, too late for
+            # stores, this week's mark-down. The rule under the other basket setting, the value,
+            # the options and the later weeks are in stock.py for the pages, not on the card
+            # (panels 56A and 56B: about 10 lines of figures were more than Sam acts on).
+            card["figures"] = [d for d in (markdown_context(e),) if d]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
             # Short (screen check S6: 10 words); the span to the hour is on the face and under Details.
@@ -272,71 +273,58 @@ def plan_cards(items, ctx):
         sup["details"] = [d for d in sup["details"] if d]
     for c in cards:
         c["figure"] = card_figure(c, ctx)
-        c["brief"] = card_brief(c)
-        c["more"] = card_more(c, ctx)
+        card_face(c, ctx)
     return cards
 
 
-# "More about this" on a card holds a few lines only (with the call list, a chance table and
-# the SCO KPI, 8 items at most: the check:ux rule S6). The rest of `details` stays in the API;
-# the page the card's button opens has it (Issues: every lot by expiry week; Weather: why
-# these hours; Suppliers: every overdue shipment).
-MORE_LINES = 6
+# A plan card shows only what Sam needs at a glance (coordinator's rule, 17 Dec 2026): the
+# headline (its one number and the action, `figure` and `nextStep`), who does it and by when
+# (`owner`, `by`) and one line of why (`why`). Details holds DETAIL_LINES lines at most; the
+# rest is on the page the card's button opens (Issues, Orders, Suppliers, Weather).
+DETAIL_LINES = 3
 
 
-def card_more(card, ctx=None):
-    """The lines under a card's "More about this": the ones that explain the card's number or
-    change what Sam does, in that order, after the two Details opens with (card_brief). ctx:
-    the board's parts (the mark-down card's other options come from its lots)."""
-    k, d = card["kind"], card["details"]
-    brief = set(card.get("brief") or ())
-    rest = [x for x in d if x not in brief]
-    first = lambda prefix: next((x for x in rest if x.startswith(prefix)), None)
+def card_face(card, ctx=None):
+    """Sets the card's `by` (when it must be done, said after who does it), `why` (one line)
+    and `details` (three lines at most). The fuller texts stay in the API (`rule`, `figures`,
+    `oddsTables`, `lines`) for the pages that show them."""
+    k, d = card["kind"], [x for x in card["details"] if x]
+    by, why, rest = "today", None, d
     if k == "expiring":
-        # The rule's first sentence is in the brief already: only its reason here.
-        rule = card.get("rule") or ""
-        said = next((b for b in brief if rule.startswith(b)), "")
-        out = [rule[len(said):].strip() or None, first("Over SCO's"), first("Each lot is an SCO issue")]
+        win = ((ctx or {}).get("expiring") or {}).get("windowDays", SHIP_WINDOW_DAYS)
+        week = next((x for x in d if x.startswith("This week: ")), None)
+        why = f"Stores take only lots with more than {win} days left."
+        reach = split_first(card.get("rule") or "")[0] or None
+        rest = [week, reach, next((x for x in d if x.startswith("Over the ")), None)]
+    elif k == "late":
+        why, rest = (d[0], d[1:2]) if d and d[0].startswith("The other ") else (None, d[:1])
+        rest = rest + [x for x in d if x.endswith("the list is on Orders.")]
+    elif k == "pull":
+        why, rest = (f"{split_first(d[0])[0].split(',')[0]}, past their expiry date." if d else None), []
+    elif k in ("suppliers", "chase"):
+        # The call list itself is the Details (lines, three at most on the card).
+        # Why this call comes first: the overdue shipment it chases, as Sam names it on the phone.
+        sh = next((x for x in d if x.startswith("The shipment: ")), None)
+        why = (f"Owed: {sh[len('The shipment: '):].split(';')[0].split(' by ')[0]}, due {sh.split(', due ')[1].split(';')[0].rstrip('.')}." if sh and ", due " in sh else
+               "First a supplier late with an item we are short of, then the worst on time." if k == "suppliers" else None)
+        rest = [] if card.get("lines") else d
     elif k == "damp":
-        # Where the damp air reaches, the rule, the setting and the zones' own spells.
-        out = rest
-    elif k == "suppliers":
-        # The call list itself follows (lines); how to log a call is in the Call window.
-        out = [card.get("rule")] + [x for x in rest if not x.startswith("Log each call")]
-        # The call list, its group headings and the KPI line sit under "More about this" too: eight items in all.
-        listed = len(card.get("lines") or ()) + len({l.get("group") for l in card.get("lines") or () if l.get("group")})
-        out = [x for x in out if x][:max(1, 7 - listed)]   # one item kept for its KPI line
+        from .weather import estimate_line, estimate_why
+        reading = [x for x in d if is_reading_line(x)][:1]
+        dehum = [x for x in d if x == DEHUMIDIFIER_NOTE[0]][:1]
+        # The face already says "Worst case" in large type: the why line says what that assumes.
+        why = (reading or dehum or [estimate_why()])[0]
+        said = why == estimate_why()
+        by = "now" if card.get("actNow") else f"before {plain.at(card['startsAt'])}" if card.get("startsAt") else "today"
+        clears = f"Clears by itself after {plain.at(card['endsAt'])}." if card.get("endsAt") and not card.get("actNow") else None
+        risk = next((x for x in d if x.startswith("At risk: ")), None) if not reading else None
+        rest = [estimate_line() if not said else None, risk if said else None,
+                clears, next((x for x in d if x.startswith("Forecast: ")), None)]
     else:
-        out = [card.get("rule")] + rest
-    return [x for x in out if x][:MORE_LINES]
-
-
-BRIEF_WORDS = 18
-
-
-def card_brief(card):
-    """What a card's Details opens with: at most two short sentences, the ones Sam needs to act.
-    Everything else (the rule, the counts, the options, the chances by day) is one more click
-    away, under "More", or on the page the card's button opens."""
-    k, d = card["kind"], card["details"]
-    first = [split_first(x)[0] for x in d if x and not x.startswith("- ")]
-    out = []
-    if k == "expiring":
-        out = [next((x for x in d if x.startswith("This week: ")), None), split_first(card.get("rule") or "")[0]]
-    elif k == "damp":
-        # The reading (or, with a dehumidifier, why the estimate is likely high), then what the
-        # estimate assumes and that a reading replaces it (weather.estimate_line).
-        from .weather import estimate_line
-        out = [x for x in d if is_reading_line(x) or x == DEHUMIDIFIER_NOTE[0]] + [estimate_line()]
-    elif k == "suppliers":
-        then = [l["name"] for l in card.get("lines") or ()][1:]
-        out = [first[0] if first else None,
-               ("Then " + " and ".join(then) + ".") if then else None]
-    else:
-        out = first[:2]
-    out = [x for x in out if x]
-    # Short or not at all: a long sentence stays under More.
-    return [x for x in out if len(x.split()) <= BRIEF_WORDS][:2]
+        why = split_first(d[0])[0] if d else None
+        rest = d[1:]
+    card["by"], card["why"] = by, why
+    card["details"] = [x for x in rest if x and x != why][:DETAIL_LINES]
 
 
 def card_figure(card, ctx):
@@ -365,10 +353,11 @@ def card_figure(card, ctx):
         at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
         # Ten words at most on a face (screen check S6): the day is on the Done button and in
         # the headline; "from forecast" in the Details line (estimate_words).
-        # "Estimated" is part of the big figure, as prominent as the number (qualifier).
+        # "Worst case" is part of the big figure, as prominent as the number (qualifier): the
+        # estimate assumes no dehumidifier and outdoor air coming in (weather.estimate_line).
         label = (f"humidity inside at about {plain.num(at, 1)} °C" if fit.get("fitted")
                  else f"humidity inside the {plain.num(at, 1)} °C chocolate room")
-        return {"qualifier": "Estimated", "value": f"{sp['peak']}%", "label": label}
+        return {"qualifier": WORST_CASE, "value": f"{sp['peak']}%", "label": label}
     if k == "short":
         r = next((x for x in ctx.get("short", ()) if x["productId"] == card["ref"]), None)
         if r:
@@ -442,8 +431,7 @@ def calls_logged(b):
                     nextStep="Nothing left to call today; the overdue shipments are under Details.")
     card.update(details=details, callsLeft=len(left), figure=supplier_figure(left),
                 lines=[l for l in card["lines"] if l["supplierId"] in open_])
-    card["brief"] = card_brief(card)
-    card["more"] = card_more(card, b)
+    card_face(card, b)
     return b
 
 
@@ -646,7 +634,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"about {sp['peak']}% inside at {plain.num(inside, 1)} °C ({ESTIMATED}). {DAMP_STEP}"))
+                     f"{WORST_CASE.lower()} {sp['peak']}% inside at {plain.num(inside, 1)} °C. {DAMP_STEP}"))
     todo.sort(key=lambda t: PRIORITY[t[0]])
     action_items = []
     for k, r, t in todo:

@@ -125,13 +125,13 @@ try {
     const before = await rowsNow()
     // Panel 53: the headline said 7 while the filter said "Open (8)" and 8 rows showed. One
     // count now: the headline, the filter and the rows agree, and the line under the headline
-    // ties them to the Plan's open tasks (the menu's Plan badge).
+    // ties them to the Plan's open cards (the menu's Plan badge).
     const head = Number((await page.locator("[data-open-count]").textContent()) ?? -1)
     const filter = Number(((await page.getByRole("combobox", { name: "Show issues of one kind" }).textContent()) ?? "").match(/Open \((\d+)\)/)?.[1] ?? -2)
     const planLine = ((await page.locator("[data-plan-line]").textContent().catch(() => "")) ?? "").trim()
-    const planTasks = Number(planLine.match(/^The Plan's (\d+) tasks?/)?.[1] ?? -3)
+    const planTasks = Number(planLine.match(/^The Plan's (\d+) cards?/)?.[1] ?? -3)
     const badge = Number((await page.locator('a[href="#/"] + [data-sidebar="menu-badge"], [data-sidebar="menu-badge"]').first().textContent().catch(() => "")) || -4)
-    const split = [...planLine.matchAll(/ as (\d+) rows/g)].reduce((t, m) => t + Number(m[1]) - 1, 0)
+    const split = [...planLine.matchAll(/: (\d+) rows/g)].reduce((t, m) => t + Number(m[1]) - 1, 0)
     const lotRows = await page.locator("table tbody tr", { hasText: /lots? to mark down/ }).count()
     if (head === filter && head === Math.min(before, 10) && planTasks === badge && planTasks + split === head)
       console.log(`PASS  Issues counts agree: headline ${head}, filter Open (${filter}), ${before} rows; "${planLine}" (Plan badge ${badge}, ${lotRows} lot row)`)
@@ -173,7 +173,7 @@ try {
           Object.assign(h, { source, issuedAt: "2026-12-10T11:05:04+00:00", fetchedAt: "2026-12-14T01:41:34Z", realDay: source === "nws" ? "2026-12-14" : null })
           const said = (t) => t.replace(/real forecast for Mon 14 Dec, shown as Fri 11 Dec|real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec/, source === "mock" ? "real National Weather Service forecast issued Thu 10 Dec, shown from Fri 11 Dec" : "real forecast for Mon 14 Dec, shown as Fri 11 Dec")
           for (const a of j.actionItems ?? []) if (a.kind === "damp") a.text = said(a.text)
-          for (const c of j.cards ?? []) if (c.kind === "damp") (c.details = c.details.map(said)), (c.more = (c.more ?? []).map(said))
+          for (const c of j.cards ?? []) if (c.kind === "damp") (c.details = c.details.map(said))
           await r.fulfill({ response: res, json: j })
         })
       // The forecast's technical line is on For IT; Weather says it in one plain line.
@@ -189,9 +189,6 @@ try {
         if (!(await p.locator("[data-card-kind=damp] [data-card-details]").first().evaluate((d) => d.open).catch(() => false)))
           await p.locator("[data-card-kind=damp] summary").first().click({ timeout: 8000 }).catch(() => {})
       }
-      // ... under "More about this", one more click.
-      await p.locator("[data-card-kind=damp] [data-card-more] > summary").first().click({ timeout: 8000 }).catch(() => {})
-      await p.locator("[data-card-kind=damp] [data-card-more] p").first().waitFor({ timeout: 3000 }).catch(() => {})
       const damp = (await p.locator("[data-card-kind=damp] [data-card-details]").first().textContent({ timeout: 8000 }).catch(() => "")).trim()
       // A replay says "real" only of the forecast itself, with the day it was issued (so it never
       // passes for today's); live says "real" only for the forecast's own date.

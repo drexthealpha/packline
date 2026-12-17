@@ -223,7 +223,7 @@ def act_now(fr, threshold=weather.DEFAULT_THRESHOLD):
     name, rh, at = z["name"].lower(), z["last"]["rh"], plain.at(z["last"]["time"])
     return {"zoneId": z["zoneId"], "zone": z["name"], "rh": rh, "time": z["last"]["time"],
             "step": f"Now: {DAMP_STEP[0].lower()}{DAMP_STEP[1:]}",
-            "when": f"Do it now: the {name} read {rh}% at {at}, over the {threshold}% damp line.",
+            "when": f"Do it now: the {name} read {rh}% at {at}.",
             "text": f"Damp now: the {name} read {rh}% at {at}. {DAMP_STEP[:-1]} now."}
 
 

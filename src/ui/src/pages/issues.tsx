@@ -14,10 +14,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { closeIssue, offline, reopenIssue, useApi, useAsOf, useBoard, type Board, type Issue } from "@/lib/api"
-import { TODAY, count, day, logged, money0, spellPlace } from "@/lib/format"
+import { TODAY, count, day, logged, money0, plainNote, spellPlace } from "@/lib/format"
 
 const KINDS: Record<Issue["kind"], { label: string; icon: typeof Droplets }> = {
-  doFirst: { label: "Plan task", icon: CalendarCheck },
+  doFirst: { label: "Plan card", icon: CalendarCheck },
   damp: { label: "Damp air", icon: Droplets },
   outdoor: { label: "Outdoor humidity", icon: CloudFog },
   packFirst: { label: "Ship first (30 days or less left)", icon: Hourglass },
@@ -69,10 +69,10 @@ function groupLots(issues: Issue[], b: Board | undefined): Row[] {
       kind,
       severity: Math.min(...list.map((i) => i.severity)),
       status: open.length ? "open" : "closed",
-      description: `${count(list.length, "lot")} ${what}, ${span} days left: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}${kind === "kpi" ? "; they can't reach stores in time but can still sell" : ""}.`,
+      description: `${count(list.length, "lot")} ${what}, ${span} days left: ${units.toLocaleString("en-US")} units${total != null ? `, ${money0(total)} at cost` : ""}.`,
       objectType: "Week",
       objectId: `${span} days`,
-      nextStep: kind === "kpi" ? "Mark them down in the order below; SCO closes each one by itself once its lot is gone or expired." : "Pick these lots first, in the order below.",
+      nextStep: kind === "kpi" ? "Mark them down in this order; each closes once its lot is gone." : "Pick these lots first, in the order below.",
       note: "",
       // Each as the floor finds it: item, units, expiry (the lot's sample number and bin are on Lots).
       lots: list.map((i) => ({ ...i, description: `${names[i.productId ?? ""] ?? i.productId}: ${(i.quantity ?? 0).toLocaleString("en-US")} units${value(i) != null ? `, ${money0(value(i)!)}` : ""}, expires ${day(i.expirationDate)}` })),
@@ -110,8 +110,8 @@ const CARD_WORDS: Record<string, string> = {
   short: "short items", chase: "overdue shipments", call: "supplier call",
 }
 
-/** How the open rows map to the Plan's tasks, in one line: "The Plan's 5 tasks, with supplier
- * calls as 4 rows. A week's lots are one row." Rows no Plan task stands for are
+/** How the open rows map to the Plan's cards, in one line: "The Plan's 5 cards; supplier
+ * calls: 4 rows." Rows no Plan card stands for are
  * counted apart. The Plan's count is its open tasks (the menu's badge), so the two agree. */
 function planLine(rows: Row[], b: Board | undefined): string | null {
   if (!b || !rows.length) return null
@@ -125,10 +125,9 @@ function planLine(rows: Row[], b: Board | undefined): string | null {
     else per.set(n, (per.get(n) ?? 0) + 1)
   }
   if (!per.size) return null
-  const split = [...per].filter(([, k]) => k > 1).map(([n, k]) => `${CARD_WORDS[b.cards[n].kind] ?? b.cards[n].kind} as ${k} rows`)
+  const split = [...per].filter(([, k]) => k > 1).map(([n, k]) => `${CARD_WORDS[b.cards[n].kind] ?? b.cards[n].kind}: ${k} rows`)
   return [
-    `The Plan's ${count(per.size, "task")}${split.length ? `, with ${split.join(" and ")}` : ""}.`,
-    rows.some((r) => r.lots) ? "A week's lots are one row." : "",
+    `The Plan's ${count(per.size, "card")}${split.length ? `; ${split.join(", ")}` : ""}.`,
     other ? `${count(other, "row")} not on the Plan.` : "",
   ].filter(Boolean).join(" ")
 }
@@ -252,7 +251,7 @@ function IssueTable({ issues, onChange, readOnly, kind, setKind, names }: { issu
                     <span className="text-foreground font-medium">{row.original.owner}:</span> {row.original.nextStep}
                   </span>
                 )}
-                {row.original.note && <span>Note: {row.original.note}</span>}
+                {row.original.note && <span>{plainNote(row.original.note)}</span>}
               </div>
             </details>
             {row.original.workflow && row.original.workflow.options.length > 0 && (

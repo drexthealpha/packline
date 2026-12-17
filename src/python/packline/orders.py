@@ -100,7 +100,7 @@ def late_step(late, short_rows=None):
             if r.get("coverPlan", {}).get("inBy") and r["name"] in parts]
     # When what is on the way covers every part they wait on, say so here too, as the plan's
     # "Covered this week" line does: no extra order, only a wait.
-    on_way = ", which are on the way: no extra order" if days and len(days) == len(parts) else ""
+    on_way = ", already on the way" if days and len(days) == len(parts) else ""
     out += f"{'The other ' if free else ''}{plain.num(len(held))} wait on {', '.join(parts)}{on_way}."
     if days:
         return out + " Tell those stores: " + "; ".join(

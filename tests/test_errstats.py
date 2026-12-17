@@ -66,7 +66,7 @@ def test_weather_check_says_in_sams_words_whether_the_damp_air_warning_is_curren
     assert now["text"] == ("Not working: the last 2 weather checks could not get the forecast, so the damp-air warning "
                            "uses an older forecast. Press Check the forecast now; if it fails again, tell IT.")
     back = errstats.weather_check([fail("2026-12-10 11:00:12"), fail("2026-12-10 12:00:12")], "2026-12-10T13:00:05Z")
-    assert back["state"] == "recovered" and back["text"].startswith("Working: the damp-air warning is current (2 checks failed in 7 days; the latest worked).")
+    assert back["state"] == "recovered" and back["text"].startswith("Working: the damp-air warning is current. 2 checks failed in 7 days.")
     # No forecast fetched yet and a failure: failing, never "current".
     assert errstats.weather_check([fail("2026-12-10 11:00:12")], None)["state"] == "failing"
     assert errstats.stats([fail("2026-12-10 11:00:12")], fetched="2026-12-10T12:00:00Z")["weatherCheck"]["state"] == "recovered"

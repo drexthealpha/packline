@@ -4,7 +4,7 @@ import json
 import os
 from collections import defaultdict
 
-from packline import board, plain
+from packline import board, stock, plain
 
 
 # ---- task 2: next-expiring lot
@@ -248,25 +248,25 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} today.")
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
-    # Details: what Sam needs to act, three lines (the panel of 16 Dec found 14 too many, panel
-    # 55B the options too): this week's job, the sign-off, where the lots are.
+    # The card: who and by when, one line of why, and Details of three lines at most (panels 55
+    # to 56 found the Details too long): this week's job, the units that can't reach stores, the
+    # sign-off.
+    assert (card["by"], card["why"]) == ("today", "Stores take only lots with more than 21 days left.")
     assert card["details"] == [
         "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
-        "Over SCO's 25% warning level: a manager signs off.",
-        "Each lot is an SCO issue, on Issues."]
-    # The full count stays in the API (figures): expired, expiring within the 21-day rule, and of
-    # those, this week's mark-down; the rule, the value, the options, the later weeks.
+        "64,569 units can't reach stores in time.",
+        "Over the 25% warning level: a manager signs off."]
+    # The full count, one line in the API (figures): expired, expiring within the 21-day rule, and
+    # of those, this week's mark-down. The rest is no longer on the card (panels 56A, 56B).
     f = card["figures"]
+    assert len(f) == 1
     assert f[0] == (f"Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units ({plain.pct(m['pctUnits'])} of stock), "
                     "too late for stores. Of those, 21,721 expire within 7 days: mark them down this week.")
     bands = {x["band"]: x["units"] for x in b["expiring"]["bands"]}
     assert (sum(bands.values()), bands["91-180 days"] + bands["181-365 days"] + bands["over a year"]) == (122783, 70)
-    assert f[1].startswith("Rule used: ")
-    assert f[2] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
-    assert any(d.startswith("Biggest lots: ") for d in f)
-    # Under "More about this", the rule's first sentence (already in the brief) is not said twice.
-    assert card["brief"][1] == "64,569 units can't reach stores in time."
-    assert card["more"][0].startswith("Why so many: ")
+    assert stock.markdown_rule(b["expiring"]).startswith("Rule used: ")
+    assert stock.markdown_value_line(m) == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
+    assert any(d.startswith("Biggest lots: ") for d in stock.markdown_details(m))
 
 
 def test_supplier_detail_agrees_with_the_scorecard(data):
@@ -515,12 +515,13 @@ def test_late_orders_say_what_holds_them_up(data):
     assert {p["productId"] for o in late["orders"] for p in o["short"]} == {"PART001"}
     line = next(a for a in b["actionItems"] if a["kind"] == "late")
     assert line["nextStep"] == ("Ship the 51 ready orders first. The other 31 wait on "
-                                "Candy Canes (12 ct), which are on the way: no extra order. "
+                                "Candy Canes (12 ct), already on the way. "
                                 "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec, counting every shipment.")
-    # The card's face is the first sentence; the wait and what to tell the stores are under Details.
+    # The card's face is the first sentence; why is the wait, and what to tell the stores is under Details.
     card = next(c for c in b["cards"] if c["kind"] == "late")
     assert card["nextStep"] == "Ship the 51 ready orders first."
-    assert card["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
+    assert card["why"] == "The other 31 wait on Candy Canes (12 ct), already on the way."
+    assert card["details"][0].startswith("Tell those stores: ")
 
 
 def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
@@ -534,15 +535,17 @@ def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
     sco = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"))["severity"]
     card = next(c for c in b["cards"] if c["kind"] == "damp")
     assert sp["peak"] >= 80 and card["severity"] == sco == 2
-    # The estimate's card says in one plain line what it assumes and that a reading replaces it.
-    assert card["brief"] == [weather.estimate_line()] and len(card["details"]) <= 5
+    # The estimate's card says in one plain line, its why, what it assumes and that a reading
+    # replaces it; it is due before the spell starts.
+    assert card["why"] == weather.estimate_why() and len(card["details"]) <= board.DETAIL_LINES
+    assert card["by"] == "before " + plain.at(sp["start"])
 
 
 def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
     """Sam's setting "The chocolate room has a dehumidifier or air conditioning" (off by
     default): the forecast's estimate is then likely too damp, so its spell is one severity
     lower on the card and in SCO, and the card's step and Details ask for a meter reading. A
-    spell a meter or sensor measured keeps its severity. The face says "Estimated" as large as
+    spell a meter or sensor measured keeps its severity. The face says "Worst case" as large as
     the number, on or off."""
     from packline import issues, weather, zones
     from packline.common import DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP
@@ -551,9 +554,9 @@ def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
     hum = weather.summary(weather.readings(weather_payload))
     off = next(c for c in board.monday_board(data, "2026-12-11", hum)["cards"] if c["kind"] == "damp")
     on = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, dehumidifier=True))["cards"] if c["kind"] == "damp")
-    assert off["figure"]["qualifier"] == on["figure"]["qualifier"] == "Estimated"
+    assert off["figure"]["qualifier"] == on["figure"]["qualifier"] == "Worst case"
     assert off["severity"] == 2 and on["severity"] == 3
-    assert on["nextStep"] == DEHUMIDIFIER_STEP and on["brief"] == [DEHUMIDIFIER_NOTE[0], weather.estimate_line()]
+    assert on["nextStep"] == DEHUMIDIFIER_STEP and on["why"] == DEHUMIDIFIER_NOTE[0] and on["details"][0] == weather.estimate_line()
     assert off["nextStep"] != DEHUMIDIFIER_STEP and not set(DEHUMIDIFIER_NOTE) & set(off["details"])
     sp = hum["spells"][0]
     forecast = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), dehumidifier=True)
@@ -581,9 +584,9 @@ def test_readings_beat_the_estimate(data, weather_payload):
     assert not hasattr(zones, "corrected_peak")
     card = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, dehumidifier=True))["cards"] if c["kind"] == "damp")
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
-    assert card["details"][0] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
-    assert card["brief"] == [card["details"][0], weather.estimate_line()]
-    assert "100%" not in " ".join(card["details"] + card["brief"])
+    assert card["why"] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
+    assert card["details"][0] == weather.estimate_line() and card["by"] == "now"
+    assert "100%" not in " ".join(card["details"] + [card["why"]])
     assert card["severity"] == 1, "72% measured is over the 65% threshold: high, whatever the dehumidifier setting"
     # The forecast's own issue keeps its words and its watch severity: readings never reword it.
     issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr, dehumidifier=True)
@@ -726,17 +729,17 @@ def test_plan_card_faces_name_no_sco_record(data, weather_payload):
     hexid = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
     for c in b["cards"]:
         assert not hexid.search(c["headline"] + " " + c["nextStep"]), c
-    assert not any(hexid.search(d) for c in b["cards"] for d in c["details"])
-    assert any("2 Dec PO ($3,605) by FedEx" in d for c in b["cards"] for d in c["details"])
+    assert not any(hexid.search(d) for c in b["cards"] for d in c["details"] + [c["why"] or ""])
+    assert any("2 Dec PO ($3,605), due Thu 10 Dec" in (c["why"] or "") for c in b["cards"])
 
 
 def test_markdown_card_lists_the_options_with_their_units(data):
     """Under Details, the mark-down card lists what Sam can do with these lots, each with its
     units from the data: mark down this week's, a short-dated buyer for the rest, donate the
     last days', write off the expired."""
-    card = next(c for c in board.monday_board(data, "2026-12-11")["cards"] if c["kind"] == "expiring")
-    i = card["figures"].index("Options for these lots:")
-    assert card["figures"][i + 1:i + 5] == [
+    opts = stock.markdown_options(board.monday_board(data, "2026-12-11")["expiring"])
+    i = opts.index("Options for these lots:")
+    assert opts[i + 1:i + 5] == [
         "- Mark down: 21,721 units with 7 days or fewer left, sold locally this week",
         "- Short-dated buyer (outlet, discount grocer): 42,848 units with 8 days or more left",
         "- Donate: the 8,392 of them with 3 days or fewer left, if they will not sell in time",
@@ -755,11 +758,13 @@ def test_markdown_card_says_its_rule_and_the_other_setting(data):
     assert off["rule"].startswith("64,569 units can't reach stores in time.")
     assert on["rule"].startswith("59,586 units fit no store or basket.")
     assert off["headline"] == on["headline"] == "21,721 units to mark down this week."
-    assert off["figures"][2] == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
-    assert on["figures"][2] == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
-    assert off["figures"][1] == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
+    eo = board.monday_board(data, "2026-12-11")["expiring"]
+    en = board.monday_board(data, "2026-12-11", basket_near_dated=True)["expiring"]
+    assert stock.markdown_value_line(eo["summary"]) == "The whole mark-down: $344,561 at cost, 49.8% of the stock's value."
+    assert stock.markdown_value_line(en["summary"]) == "The whole mark-down: $318,734 at cost, 46.1% of the stock's value."
+    assert stock.markdown_rule(eo) == ("Rule used: stores take only lots with more than 21 days left, and baskets follow the same rule. "
                            "If baskets may take lots with over 14 days left: 48.5% of stock ($318,734).")
-    assert on["figures"][1] == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
+    assert stock.markdown_rule(en) == ("Rule used: stores take only lots with more than 21 days left; baskets may take lots with over "
                           "14 days left. If baskets follow the stores' rule: 52.6% of stock ($344,561).")
 
 
@@ -848,16 +853,16 @@ def test_each_card_face_is_one_number_and_a_few_words(data):
     assert card["figure"]["value"] == "2" and card["figure"]["label"].startswith("suppliers to call, ")
 
 
-def test_more_about_this_holds_a_few_lines_only(data):
-    """Review of 15 Dec 2026: card 1's Details held 13 lines. Under "More about this" each card
-    now has board.MORE_LINES lines at most (the page adds its call list, a chance table and the
-    SCO KPI; npm run check:ux caps the whole at 8): the mark-down card says why the figure is so
-    large, the other ways out, the sign-off and where its lots are; the rest stays in details."""
+def test_cards_show_who_when_why_and_three_detail_lines_at_most(data):
+    """Panels 50 to 56: dense cards. Each card shows its number and action, who does it and by
+    when, one line of why; Details holds board.DETAIL_LINES lines at most, and the rest stays
+    on the page the card's button opens. No card carries the old "brief" or "more" lists."""
     from packline import board
     b = board.monday_board(data, "2026-12-11")
     for c in b["cards"]:
-        assert len(c["more"]) <= board.MORE_LINES, c["kind"]
-        assert not set(c["more"]) & set(c["brief"]), c["kind"]
+        assert c["by"] and c["owner"] and c["nextStep"], c["kind"]
+        assert len(c["details"]) <= board.DETAIL_LINES and c["why"] not in c["details"], c["kind"]
+        assert "brief" not in c and "more" not in c, c["kind"]
+        assert not c["why"] or len(c["why"].split()) <= 18, c["why"]
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
-    assert card["rule"].endswith(card["more"][0]) and card["more"][0].startswith("Why so many: ") and len(card["more"]) == 3
-    assert card["more"][1].endswith("a manager signs off.") and card["more"][2].startswith("Each lot is an SCO issue")
+    assert card["details"][-1].endswith("a manager signs off.")

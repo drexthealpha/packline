@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 
 from . import plain
-from .common import DAMP_MORE, DAMP_STEP, ESTIMATED
+from .common import DAMP_MORE, DAMP_STEP, ESTIMATED, WORST_CASE
 
 # The warehouse and where it is come from SCO's own location data (SC_Data.Location, loaded
 # from the dataset's locations.csv): Packline.Humidity.Warehouses reads it through
@@ -407,7 +407,14 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
 def estimate_line():
     """What the estimate assumes and that readings replace it, in one plain line (the damp
     card's Details)."""
-    return "The estimate assumes outdoor air gets in and no dehumidifier runs; a meter or sensor reading replaces it."
+    return "Worst case: no dehumidifier, outdoor air coming in. A reading replaces it."
+
+
+def estimate_why():
+    """The damp card's why line beside its "Worst case" face: what the worst case assumes and
+    what replaces it, without saying "Worst case" a second time."""
+    rest = estimate_line()[len("Worst case: "):]
+    return rest[:1].upper() + rest[1:]
 
 
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):
@@ -445,8 +452,8 @@ def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters). The
     humidity inside is a model of the forecast, and says so; the step is the issue's nextStep."""
     inside_c = spell.get("inC", inside_c)
-    return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: about "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C, {ESTIMATED}.")
+    return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: {WORST_CASE.lower()} "
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C.")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell

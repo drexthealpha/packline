@@ -134,12 +134,12 @@ Method TestDampCardUsesReadings()
         do $$$AssertTrue($isobject(card), "a damp-air card")
         if $isobject(card) {
             do $$$AssertEquals(card.figure.qualifier_" "_card.figure.value_" "_card.figure.label, "Measured 99% in the chocolate room", "the face is the reading")
-            do $$$AssertTrue($extract(card.details.%Get(0), 1, 27) = "Measured: chocolate room 99", "Details opens with it: "_card.details.%Get(0))
+            do $$$AssertTrue($extract(card.why, 1, 27) = "Measured: chocolate room 99", "the why line is the reading: "_card.why)
             set all = "", d = card.details.%GetIterator()
             while d.%GetNext(, .x) { set all = all_x_" | " }
-            do $$$AssertTrue(all [ "a meter or sensor reading replaces it", "what the estimate assumes, and that readings replace it: "_all)
+            do $$$AssertTrue(all [ "A reading replaces it", "what the estimate assumes, and that a reading replaces it: "_all)
             do $$$AssertEquals(card.severity, 1, "rated by the reading: high")
-            do $$$AssertTrue((card.brief.%Size() > 0) && ($extract(card.brief.%Get(0), 1, 9) = "Measured:"), "the brief starts with the reading")
+            do $$$AssertTrue(card.details.%Size() <= 3, "Details: three lines at most")
         }
         set h = ##class(Packline.Test.API).Call("GET", "/humidity", "", .status)
         do $$$AssertEquals($select($isobject(h.fromReadings): h.fromReadings.top, 1: ""), zone, "the Weather answer leads with the zone")

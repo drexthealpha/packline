@@ -188,7 +188,7 @@ Method TestDampCardRestsOnTheForecast()
     while it.%GetNext(, .c) { set:c.kind="damp" card = c }
     do $$$AssertTrue($isobject(card), "a damp-air card")
     quit:'$isobject(card)
-    do $$$AssertEquals(card.figure.qualifier, "Estimated", "the face says Estimated as large as the number")
+    do $$$AssertEquals(card.figure.qualifier, "Worst case", "the face says Worst case as large as the number")
     do $$$AssertTrue(card.figure.label [ "the 12 °C chocolate room", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }

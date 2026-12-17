@@ -121,7 +121,7 @@ def markdown_details(m):
         out.append("Biggest lots: " + "; ".join(f"{l['name']}, {plain.num(l['units'])} units ({plain.money0(l['value'])}), "
                                                  f"expires {plain.day(l['expirationDate'])}" for l in m["biggest"]) + ".")
     if m.get("severe"):
-        out.append(f"Over SCO's {m['warnPct']}% warning level: a manager signs off.")
+        out.append(f"Over the {m['warnPct']}% warning level: a manager signs off.")
     return out
 
 

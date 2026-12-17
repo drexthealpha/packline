@@ -34,18 +34,17 @@ export type PlanCard = {
   severity: number
   headline: string
   /** The card's face: one number and a few words; the headline sentence is under Details. */
-  /** qualifier: a word as large as the number, "Estimated" on a modelled figure. */
+  /** qualifier: words as large as the number, "Worst case" on a modelled figure. */
   figure?: { qualifier?: string; value: string; label: string } | null
   nextStep: string
   /** The mark-down card's rule in plain words, with its size under the other basket setting. */
   rule?: string
+  /** Under Details: three lines at most (board.DETAIL_LINES); the rest is on the page the card's button opens. */
   details: string[]
-  /** What Details opens with: at most two short sentences (board.card_brief); the rest is
-   * under "More" inside Details. */
-  brief?: string[]
-  /** The few lines under "More about this" (board.card_more): six at most; the rest of
-   * `details` is on the page the card's button opens. */
-  more?: string[]
+  /** When it must be done, said after who does it: "today", "before Tue 15 Dec, 03:00", "now". */
+  by: string
+  /** One line of why, on the card's face (board.card_face). */
+  why: string | null
   /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late
    * (forecast.overdue_odds): a small table under Details; came/of count those deliveries. */
   oddsTables?: { label: string; basis: string; rows: { day: string; pct: number; /** The range it could be in (10% to 90% points), none when sure. */ low?: number | null; high?: number | null; came: number; of: number }[] }[]

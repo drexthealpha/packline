@@ -4,7 +4,7 @@
 bin for each of its 120 inventory lots (setup writes them into SCO's own `SC_Data.ProductInventory`,
 whose `lotNumber` and `locationNumber` the contest leaves empty), the warehouse's 4 zones, and 468
 generated hourly humidity readings for 3 zones over the forecast week (setup loads them into SCO's
-custom object `ZoneReading`). Sam sees them on the **Lots** page (each lot's bin), in card 2's
+custom object `ZoneReading`). Sam sees them on the **Lots** page (each lot's bin), in the damp-air card's
 Details (which zone the damp air reaches, and how many lots are stored there) and on **Weather**
 (**Sample readings (468)**).
 
@@ -63,9 +63,9 @@ keep one set of assumptions.
   `SC_Data.ProductInventory.lotNumber` and `locationNumber`; a lot that has its own values keeps them.
 - `Packline.Zones.LoadSamples` writes the readings into `SC_Data.ZoneReading` with `source` = `sample`
   and uids such as `SAMPLE-CHOC-2026121107`; a rerun replaces them, real readings are never touched.
-- **Card 2 and the damp-air SOP** (`samples.exposure`): the spell's peak at the chocolate room's
+- **The damp-air card and SOP** (`samples.exposure`): the spell's peak at the chocolate room's
   temperature is carried to each zone's own temperature (the same water in the air). On the recorded
-  forecast: "At risk: 21 lots, 30,337 units in the chocolate room (12 °C, about 94%)", while
+  forecast: "At risk: 21 lots, 30,337 units in the chocolate room", while
   the 18 °C aisles stay at 64% or less, under the 65% line. The SOP's impact on the damp-air issue in
   SCO says the same.
 - **Lots**: the next lot and each line of a pick plan show the lot's bin and number, labelled

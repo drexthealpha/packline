@@ -92,8 +92,8 @@ def weather_check(entries, fetched=None, days=7, service=WEATHER_SERVICE):
                 "if it fails again, tell IT.")
         return {"state": "failing", "failed": len(failed), "inRow": n, "text": text}
     if failed:
-        text = (f"Working: the damp-air warning is current ({plain.count(len(failed), 'check')} failed "
-                f"in {plain.count(days, 'day')}; the latest worked).")
+        text = (f"Working: the damp-air warning is current. {plain.count(len(failed), 'check')} failed "
+                f"in {plain.count(days, 'day')}.")
         return {"state": "recovered", "failed": len(failed), "inRow": 0, "text": text}
     return {"state": "working", "failed": 0, "inRow": 0,
             "text": "Working: the damp-air warning is current."}

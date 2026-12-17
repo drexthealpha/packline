@@ -8,14 +8,22 @@ WALK = "## Try it: Sam's morning in 8 steps"
 
 
 def _story():
-    return README.split("## Sam's morning", 1)[1].split("\n## ", 1)[0]
+    """The morning itself: the Why section up to its closing line on the season."""
+    return README.split("## Why: Sam's morning", 1)[1].split("\n## ", 1)[0].split("\n\nDecember brings", 1)[0]
 
 
-def test_readme_opens_with_sams_morning_then_how_it_works():
-    """The README tells Sam's morning before any command: the story, then how it works (4 to 6
-    lines and the picture), then the install."""
-    order = [README.index(h) for h in ("**TL;DR**", "## Sam's morning", "## How it works", "## Install", WALK)]
+def test_readme_first_screen_then_walk_then_depth():
+    """A judge's first screen (published README studies, RULES-UPDATE's 5 minutes): what Packline
+    does, a picture, the install commands and a quick start of 5 lines or fewer with what to
+    expect; then why (Sam's morning) and the walk; how it works and the rest after the walk.
+    How it works keeps 4 to 6 lines and the picture."""
+    order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start",
+                                       "## Why: Sam's morning", WALK, "## How it works", "## Status",
+                                       "## References", "## Contributing", "## Bonus Table")]
     assert order == sorted(order)
+    quick = README.split("## Quick start", 1)[1].split("\n## ", 1)[0].strip().splitlines()
+    assert len(quick) <= 5 and "packline-demo" in quick[1] and "five cards" in quick[-1]
+    assert len(README[:README.index("## Quick start")].splitlines()) + len(quick) <= 50
     how = README.split("## How it works", 1)[1].split("\n## ", 1)[0]
     assert "docs/architecture.png" in how and 4 <= len([l for l in how.splitlines() if l.startswith("- ")]) <= 6
     assert "curl -" not in README.split(WALK, 1)[0]
@@ -151,7 +159,7 @@ def test_issue_words_stay_true_after_the_reviewer_acts():
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
     assert "**Show all**" in step and not re.search(r"Show all \d", step)
-    assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are plan tasks." in step
+    assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs (measures SCO tracks). The rest are the Plan's cards." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
 
@@ -172,11 +180,6 @@ def _card_text(c):
     return " | ".join(parts)
 
 
-# What the README may call a card in brackets, by the card's kind.
-CARD_WORDS = {"mark-down": "expiring", "damp air": "damp", "pull expired stock": "pull",
-              "late store orders": "late", "supplier calls": "suppliers"}
-
-
 def _clause(text, start):
     """The text after a card mention up to the end of its sentence (". " outside quotes)."""
     inside, i = False, start
@@ -190,42 +193,54 @@ def _clause(text, start):
     return text[start:]
 
 
+def _card_titles():
+    """The cards' titles as the Plan shows them (monday.tsx KIND labels, and "Damp air now"
+    once a zone reads damp), by kind."""
+    src = open(os.path.join(ROOT, "src", "ui", "src", "pages", "monday.tsx"), encoding="utf-8").read()
+    kinds = dict(re.findall(r'^  (\w+): \{ icon: \w+, label: "([^"]+)"', src, re.M))
+    assert 'c.kind === "damp" && c.actNow ? "Damp air now"' in src
+    return {label: kind for kind, label in kinds.items()} | {"Damp air now": "damp"}
+
+
 def test_every_card_reference_is_what_the_plan_shows():
-    """Every "card N" in the README is checked against the Plan as the stack shows it (the
-    screen fixtures, which test_ui keeps equal to the code on the contest data): each quote in
-    the sentence is on that card (face, Details, chances), each kind word in brackets is that
-    card's kind, and "High" is that card's severity. A mention with nothing to check fails, so
-    no pointer can drift. All mismatches are listed at once."""
-    cards = _routes()["board"]["cards"]
+    """The walk names cards by title, never by number (a number moves once a reading comes in).
+    Each "**Title** card" or "the Title card" in the README is a title the Plan shows, and each
+    quote in its sentence is on that card as the stack shows it (the screen fixtures, which
+    test_ui keeps equal to the code): face, why line, Details; "is High" and "is a Watch" are
+    its severity. A mention with nothing to check fails, so no pointer can drift."""
+    cards = {c["kind"]: c for c in _routes()["board"]["cards"]}
+    titles = _card_titles()
     text = re.sub(r"\s*\n\s*", " ", README)
+    assert not re.search(r"\b[Cc]ards? \d", text), "cards are named by title, not number"
     bad, seen = [], 0
-    for m in re.finditer(r"\b[Cc]ards? (\d+)((?:,? (?:and )?\d+)*)\b", text):
-        nums = [int(m.group(1))] + [int(n) for n in re.findall(r"\d+", m.group(2))]
-        clause = _clause(text, m.end())
-        where = f'"{m.group(0)}{clause[:50]}"'
-        seen += 1
-        if any(n < 1 or n > len(cards) for n in nums):
-            bad.append(f"{where}: the Plan has {len(cards)} cards")
+    for m in re.finditer(r"(?:\*\*([A-Z][\w ]+)\*\* card|the ([A-Z][\w ]+?) card)\b", text):
+        title = m.group(1) or m.group(2)
+        if title not in titles:
+            bad.append(f'"{title}" is no card title the Plan shows')
             continue
-        checks = 0
-        shown = " | ".join(_card_text(cards[n - 1]) for n in nums)
+        card, seen = cards[titles[title]], seen + 1
+        clause = _clause(text, m.end())
+        where, checks = f'"{m.group(0)}{clause[:50]}"', 0
+        shown = _card_text(card) + " | " + (card.get("why") or "")
         for q in re.findall(r'"([^"]+)"', clause):
             checks += 1
             if q not in shown:
-                bad.append(f'{where}: "{q}" is not on card(s) {nums}')
-        kinds = re.search(r"\(([^)]*)\)", clause)
-        if kinds and all(w.strip() in CARD_WORDS for w in kinds.group(1).split(",")):
-            words = [w.strip() for w in kinds.group(1).split(",")]
-            checks += 1
-            if [CARD_WORDS[w] for w in words] != [cards[n - 1]["kind"] for n in nums]:
-                bad.append(f"{where}: ({kinds.group(1)}) but the cards are {[cards[n - 1]['kind'] for n in nums]}")
+                bad.append(f'{where}: "{q}" is not on the {title} card')
         if re.match(r"\s*(are|is) High\b", clause):
             checks += 1
-            if any(cards[n - 1]["severity"] != 1 for n in nums):
-                bad.append(f"{where}: not all High")
+            if card["severity"] != 1:
+                bad.append(f"{where}: not High")
+        if re.match(r"\s*is a Watch\b", clause):
+            checks += 1
+            if card["severity"] != 2:
+                bad.append(f"{where}: not a Watch")
+        if "Done on " in text[max(0, m.start() - 14):m.start()]:
+            checks += 1     # a Done button there today: no card for a later day (the damp air's)
+            if card.get("startsOn"):
+                bad.append(f"{where}: this card has no Done before its day")
         if not checks:
-            bad.append(f"{where}: nothing to check it against (quote the card, or name its kind in brackets)")
-    assert seen >= 4 and not bad, "\n".join(bad)
+            bad.append(f"{where}: nothing to check it against (quote the card, or say its severity)")
+    assert seen >= 3 and not bad, "\n".join(bad)
 
 
 def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
@@ -353,12 +368,14 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     from packline import weather
     damp = next(c for c in _routes()["board"]["cards"] if c["kind"] == "damp")
     face = f"{damp['figure']['qualifier']} {damp['figure']['value']} {damp['figure']['label']}"
-    assert face == "Estimated 94% humidity inside the 12 °C chocolate room"
-    assert damp["severity"] == 2 and damp["brief"] == [weather.estimate_line()]
-    n = _routes()["board"]["cards"].index(damp) + 1
+    assert face == "Worst case 94% humidity inside the 12 °C chocolate room"
+    assert damp["severity"] == 2 and damp["why"] == weather.estimate_why() and damp["figure"]["qualifier"] == "Worst case"
     text = re.sub(r"\s*\n\s*", " ", README)
-    assert f'Card {n} (damp air) is a Watch: it reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in text
-    assert "It assumes outdoor air gets in and no dehumidifier runs; a reading replaces it. Alone, it is a Watch, not High." in text
+    assert f'The **Damp air coming** card is a Watch (one level below High: get ready): it reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in text
+    # Where the estimate first appears (Sam's morning) it says what it assumes; "What the figures
+    # mean" says a reading replaces it and that alone it is a Watch.
+    assert "worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in)" in _story()
+    assert "A reading replaces it; alone, it is a Watch, never High." in text
 
 
 def test_no_statistics_words_before_the_method_section():
@@ -385,7 +402,7 @@ def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
     """Sam switches the forecast in Settings; the setup flag appears only in the reviewer
     steps and the setup notes, never in the story or "What data is real". With no damp spell the Plan says so (weather.no_damp_note)."""
     head = README.split(WALK, 1)[0]
-    real = README.split("## What data is real", 1)[1].split("\n## ", 1)[0]
+    real = README.split("## Status", 1)[1].split("\n## ", 1)[0]
     assert "--live" not in head and "--live" not in real
     assert "Settings" in real and "No damp air forecast for the next 7 days" in real
     sheet = open(os.path.join(ROOT, "src", "ui", "src", "components", "settings-sheet.tsx")).read()
@@ -417,7 +434,7 @@ def test_community_idea_says_how_it_helps_sam():
 def test_readme_says_why_the_forecast_is_the_contest_week():
     """The recorded forecast's hours are moved onto the contest week because the contest data
     ends Fri 11 Dec, and Live uses today's forecast: said in the README, not only in the mock."""
-    real = re.sub(r"\s*\n\s*", " ", README.split("## What data is real", 1)[1].split("\n## ", 1)[0])
+    real = re.sub(r"\s*\n\s*", " ", README.split("## Status", 1)[1].split("\n## ", 1)[0])
     assert "the contest data ends Fri 11 Dec" in real and "issued 10 Dec for the warehouse" in real
     assert "moved onto the contest week" in real and "uses today's forecast" in real
 

@@ -88,6 +88,9 @@ DAMP_STEP = "Keep dock doors shut and cover candy and cookies."
 # Humidity inside from the forecast is a model (outdoor air brought to the warehouse's
 # temperature), not a reading: every figure of it says so on its face.
 ESTIMATED = "estimated from forecast"
+# How the modelled inside humidity is labelled where Sam sees its number (the damp card's face,
+# its SCO issue, the Weather page): the estimate is a worst case, as weather.estimate_line says.
+WORST_CASE = "Worst case"
 DAMP_MORE = "While receiving, use one door and shut it between trucks; move soft goods off the outer wall."
 # Sam's setting "The chocolate room has a dehumidifier or air conditioning" (off by default,
 # as the estimate assumes none): the estimate is then likely too damp, so a spell that only

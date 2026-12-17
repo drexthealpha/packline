@@ -44,18 +44,18 @@ const PURPOSE = {
 }
 
 // C: each screen's word budget: every visible word as the state opens, the data included, at
-// any test width (the widest shows the most). Set from the screens of 16 Dec 2026, after the card and issue texts were
-// cut (panel 52), with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
+// any test width (the widest shows the most). Set from the screens of 17 Dec 2026, after the cards became number,
+// action, who and when, one line of why and three Details lines (panels 55 and 56), with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
 const WORD_BUDGET = {
   "call-sheet": 459,
-  "call-toast": 342,
+  "call-toast": 340,
   "command-menu": 11,
-  "issues": 838,
-  "it": 245,
-  "it-checked": 339,
+  "issues": 814,
+  "it": 242,
+  "it-checked": 336,
   "lots": 211,
-  "monday": 334,
-  "monday-preview": 408,
+  "monday": 268,
+  "monday-preview": 296,
   "not-found": 55,
   "orders": 350,
   "pick-plan": 318,
@@ -517,8 +517,8 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //      Details (closed); an issue row shows a title of 12 words or fewer, the rest under
 //      Details (reviews of 15 Dec 2026: "the text is dense", "long for a glance"); no line
 //      under a card's Details lists three chances or more (a chance by day is a table);
-//      an opened Details shows at most 2 sentences of 18 words or fewer, everything else
-//      one more click away under "More about this" (closed); below 640 px the first card
+//      a card shows one line of why (18 words or fewer); an opened Details holds 3 lines
+//      at most, sentences of 18 words or fewer, no second fold; below 640 px the first card
 //      takes at most half the screen's height, so the plan is scanned, not read
 //   S7 a table cell across a whole row (a group heading such as Suppliers' "Chase today: ...")
 //      carries no column name and spans its row, from the row's left edge (panel 54: at 390 px
@@ -547,8 +547,11 @@ async function screenChecks(page, where, state) {
       // The first line under Details (the card's sentence) is short too, open or closed.
       const h = card.querySelector("[data-card-headline]")?.textContent ?? card.getAttribute("data-headline") ?? ""
       if (words(h) > 10) out.dense.push(`card sentence of ${words(h)} words: "${h.trim().slice(0, 50)}"`)
-      // Below the face only the next step and the closed Details are visible text.
-      const loose = [...card.querySelectorAll("p")].filter((p) => U.visible(p) && !p.closest("[data-figure], [data-next-step], details"))
+      // One line of why, 18 words at most (coordinator's card rule, 17 Dec 2026).
+      const why = card.querySelector("[data-why]")
+      if (why && words(why.textContent) > 18) out.dense.push(`why line of ${words(why.textContent)} words: "${why.textContent.trim().slice(0, 50)}"`)
+      // Below the face only the next step, the why line and the closed Details are visible text.
+      const loose = [...card.querySelectorAll("p")].filter((p) => U.visible(p) && !p.closest("[data-figure], [data-next-step], [data-why], details"))
       for (const p of loose) out.dense.push(`card text outside Details: "${p.textContent.trim().slice(0, 50)}"`)
     }
     for (const t of document.querySelectorAll("[data-issue-title]"))
@@ -609,14 +612,16 @@ async function screenChecks(page, where, state) {
       const n = (el.textContent?.match(/\d+%( likely)? (by|in today|today)\b/g) ?? []).length
       if (n >= 3) out.push(`Details line with ${n} chances by day: "${el.textContent.trim().slice(0, 60)}"`)
     }
-    // An opened Details: two short sentences at most; the rest under a closed "More about this".
+    // An opened Details: three lines at most, each 18 words or fewer; the rest is on the page
+    // the card's button opens (coordinator's card rule, 17 Dec 2026).
     const U = window.__ux
     const words = (t) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.,:%$-]*/gu) ?? []).length
     for (const box of document.querySelectorAll("[data-action-card] details[data-card-details][open]")) {
       const name = box.closest("[data-action-card]")?.getAttribute("data-card-kind")
       const shown = [...box.querySelectorAll(":scope p, :scope li")].filter((el) => U.visible(el) && !el.closest("[data-card-more]"))
       const sentences = shown.flatMap((el) => el.textContent.trim().split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean))
-      if (sentences.length > 2) out.push(`${name} card: Details opens with ${sentences.length} sentences (want 2 or fewer)`)
+      if (shown.length > 3) out.push(`${name} card: Details holds ${shown.length} lines (want 3 or fewer)`)
+      if (box.querySelector("details")) out.push(`${name} card: a second fold inside Details`)
       for (const t of sentences) if (words(t) > 18) out.push(`${name} card: Details sentence of ${words(t)} words: "${t.slice(0, 50)}"`)
       for (const m of box.querySelectorAll("details[data-card-more][open]")) out.push(`${name} card: "More about this" is open before a click`)
       if (shown.some((el) => el.querySelector("table")) || [...box.querySelectorAll("table")].some((t) => U.visible(t) && !t.closest("[data-card-more]")))

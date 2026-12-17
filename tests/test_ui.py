@@ -282,3 +282,15 @@ def test_every_screen_has_a_word_budget():
     budget = dict(re.findall(r'^  "([\w-]+)": (\d+),$', laws.split("const WORD_BUDGET = {", 1)[1].split("}", 1)[0], re.M))
     assert names and set(names) <= set(budget), set(names) - set(budget)
     assert 'check("C", "Every screen within its word budget' in laws
+
+
+def test_worst_case_label_is_the_same_on_the_card_and_weather():
+    """The estimate of humidity inside is labelled a worst case wherever its number is shown,
+    in one set of words: the damp card's Details (weather.estimate_line) and the Weather page,
+    under its damp spells, whose peak column says "worst case" (TERMS.worstCase)."""
+    from packline import weather
+    fmt = open(os.path.join(UI, "src", "lib", "format.ts"), encoding="utf-8").read()
+    page = open(os.path.join(UI, "src", "pages", "weather.tsx"), encoding="utf-8").read()
+    assert f'worstCase: "{weather.estimate_line()}"' in fmt
+    assert weather.estimate_line().startswith("Worst case: ") and "reading replaces it" in weather.estimate_line()
+    assert "{TERMS.worstCase}" in page and "Peak, worst case" in page and "Peak, estimate" not in page

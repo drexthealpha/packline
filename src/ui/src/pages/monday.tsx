@@ -35,7 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Spinner } from "@/components/ui/spinner"
 import { BI_DASHBOARD, closeIssue, lineDone, offline, readyIssue, reopenIssue, setAsOf, setTick, useApi, useAsOf, useBoard, useTicks, type ActionItem, type Board, type CardKind, type PlanCard, type Kpi as ScoKpi, type ShortPart } from "@/lib/api"
-import { TERMS, TODAY, count, day, hour, money0, pct, shipRef, units } from "@/lib/format"
+import { TERMS, TODAY, count, day, money0, pct, plainNote, shipRef, units } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** The contest data's last day, Fri 11 Dec 2026, which the organiser said may be treated as today. */
@@ -119,40 +119,12 @@ function useDone(b: Board | undefined, reload: () => void) {
  * gives no counts, and then says so. */
 const share = (k: ScoKpi) => (k.base ? pct((100 * (k.raw ?? 0)) / k.base) : `${k.value ?? "n/a"}% (SCO's rounded value)`)
 
-/** The SCO Business KPI behind a card: its value is shown once, on the card. */
-const CARD_KPI: Partial<Record<CardKind, { name: string; value: (k: ScoKpi) => string }>> = {
-  expiring: { name: "StockExpiringRate", value: (k) => share(k) + ` of stock (${units(k.raw ?? 0)} units)` },
-  late: { name: "LateStoreOrders", value: (k) => count(k.value ?? 0, "order") },
-  damp: { name: "WarehouseHumidityHigh", value: (k) => count(k.value ?? 0, "spell") + " open" },
-}
 
-function KpiChip({ kpi, value }: { kpi: ScoKpi; value: string }) {
-  const level = kpi.error ? undefined : thresholdLevel(kpi.value, kpi.watching, kpi.warning)
-  return (
-    <span className="text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5" data-kpi={kpi.name} data-value={kpi.value ?? ""} data-watching={kpi.watching ?? ""} data-warning={kpi.warning ?? ""} data-level={level ?? "none"}>
-      <BarChart3 className="size-5" aria-hidden /> SCO KPI {kpi.label ?? kpi.name}:{" "}
-      <Tone level={level} className="font-medium">
-        {kpi.error ? "n/a" : value}
-      </Tone>
-    </span>
-  )
-}
 
 /** Where a card's main button goes: a short part's card to the supplier sheet of the overdue
  * shipment or PO to chase (else the item's lots); the supplier card to the first supplier
  * to call, whose sheet starts with what to ask. In a preview the mark-down card opens the
  * lots: this week's lots to mark down are a row of today's SCO issues on the Issues page. */
-/** A card's Details lines as blocks: a line starting "- " is a list item, and items in a row
- * form one short list (the server writes the counts behind a chance or the options that way). */
-function detailBlocks(lines: string[]): (string | string[])[] {
-  const out: (string | string[])[] = []
-  for (const l of lines) {
-    if (!l.startsWith("- ")) out.push(l)
-    else if (Array.isArray(out[out.length - 1])) (out[out.length - 1] as string[]).push(l.slice(2))
-    else out.push([l.slice(2)])
-  }
-  return out
-}
 
 function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go: string } | undefined {
   if (preview && card.kind === "expiring") return { to: "/lots", go: "See the lots" }
@@ -167,24 +139,15 @@ function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go:
 
 /** One plan card: what to do (headline), who does it, the one next step, and the rest behind
  * "Details": the reasons, the supplier list, the SCO KPI behind it. */
-function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kpis, link, preview, note, asof }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; onReady?: () => void; kpis?: ScoKpi[]; link?: { to: string; go: string }; preview: boolean; note?: string | null; asof?: string }) {
+function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, link, preview, note, asof }: { card: PlanCard; n: number; done: boolean; busy: boolean; primary: boolean; onToggle: () => void; onReady?: () => void; link?: { to: string; go: string }; preview: boolean; note?: string | null; asof?: string }) {
   // The supplier card comes from the server as it is: GET /board already counts only the
   // calls still open (board.calls_logged), so the page recounts nothing.
   const card = given
   const k = KIND[card.kind]
-  const ck = CARD_KPI[card.kind]
-  const kpi = ck && kpis?.find((x) => x.name === ck.name)
-  const more = !!card.figure || !!card.rule || card.details.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || (card.chaseLines?.length ?? 0) > 0 || !!(kpi && ck)
-  // The details are drawn only while open, so a closed card holds no hidden links.
+  // Details: three lines at most (board.card_face); for the supplier card, its call list.
   const [open, setOpen] = React.useState(false)
-  const [moreOpen, setMoreOpen] = React.useState(false)
-  // Details opens with two short sentences at most; a few more lines are under "More about
-  // this" (board.card_more, six at most); the rest is on the page the card's button opens.
-  const brief = card.brief ?? []
-  const moreLines = card.more ?? [card.rule, ...card.details.filter((d) => !brief.includes(d))].filter((d): d is string => !!d)
-  // The overdue shipments are listed on the card only when they are the card (no call due).
-  const chase = card.kind === "chase" ? (card.chaseLines ?? []) : []
-  const hasMore = moreLines.length > 0 || (card.oddsTables?.length ?? 0) > 0 || card.lines.length > 0 || chase.length > 0 || !!(kpi && ck)
+  const callLines = (card.kind === "chase" ? (card.chaseLines ?? []) : card.lines).slice(0, 3)
+  const more = card.details.length > 0 || callLines.length > 0
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
   const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
@@ -204,6 +167,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
               <span className="inline-flex items-center gap-1" data-owner>
                 <UserRound className="size-5" aria-hidden /> {card.owner}
               </span>
+              {/* By when: today, before the damp air starts, or now (its own item, so it wraps). */}
+              {!done && card.by && <span data-by>{card.by}</span>}
               {/* High severity (as its SCO issue): the mark-down at SCO's warning level, an order that cannot wait. */}
               {!done && card.severity <= 1 && <SeverityBadge severity={card.severity} />}
               {/* The damp-air estimate alone is a watch, one level under High (only a reading makes it High). */}
@@ -234,104 +199,32 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
           main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
       <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
         <p className="text-muted-foreground" data-user-content data-next-step>
-          {/* A step that already says when ("Now: ...") is not prefixed again. */}
-          {card.nextStep.startsWith("Now: ") ? card.nextStep : `Next: ${card.nextStep}`}
-          {done && note ? ` SCO note: ${note}` : ""}
+          {/* The action itself, no "Next:" label: the face is number, action, who and when, why. */}
+          {card.nextStep}
+          {done && note ? ` ${plainNote(note)}` : ""}
         </p>
+        {/* One line of why. */}
+        {card.why && !done && <p className="text-muted-foreground" data-user-content data-why>{card.why}</p>}
         {more && (
           <details className="group" data-card-details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">Details</summary>
             {open && (
-            <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content data-card-brief>
-              {/* Two short sentences at most (board.card_brief); the rest one more click away. */}
-              {brief.map((t) => (
-                <p key={t}>{t}</p>
-              ))}
-              {hasMore && (
-                <details className="group/more" data-card-more open={moreOpen} onToggle={(e) => setMoreOpen((e.currentTarget as HTMLDetailsElement).open)}>
-                  <summary className="text-foreground inline-flex min-h-12 cursor-pointer items-center font-medium underline underline-offset-4">More about this</summary>
-                  {moreOpen && (
-                  <div className="grid gap-2">
-              {detailBlocks(moreLines).map((b) =>
-                typeof b === "string" ? (
-                  <p key={b}>{b}</p>
-                ) : (
-                  <ul key={b.join("|")} className="grid list-disc gap-1 pl-5" data-detail-list>
-                    {b.map((d) => (
-                      <li key={d}>{d}</li>
-                    ))}
-                  </ul>
-                ),
-              )}
-              {card.oddsTables?.map((t) => (
-                // An overdue arrival's chance by day. The last column counts the supplier's past
-                // deliveries that ran as late (the line above says which), not open orders.
-                <div key={t.label} className="grid gap-1" data-odds-table>
-                  <p className="text-foreground">{t.label}. {t.basis.replace(/\.$/, ":")}</p>
-                  <table className="w-auto border-collapse tabular-nums" aria-label={`${t.label}: chance it is in, by day`}>
-                    <thead>
-                      <tr className="border-b">
-                        <th scope="col" className="py-1 pr-4 text-left font-medium">By</th>
-                        <th scope="col" className="py-1 pr-4 text-right font-medium">Chance</th>
-                        <th scope="col" className="py-1 pr-4 text-right font-medium">Could be</th>
-                        <th scope="col" className="py-1 text-right font-medium">Of those {t.rows[0]?.of}, in</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {t.rows.map((r) => (
-                        <tr key={r.day} className="border-b last:border-0">
-                          <td className="py-1 pr-4">{r.day === asof?.slice(0, 10) ? "Today" : day(r.day)}</td>
-                          <td className="py-1 pr-4 text-right">{r.pct}%</td>
-                          <td className="py-1 pr-4 text-right">{r.low != null && r.high != null ? `${r.low} to ${r.high}%` : r.pct >= 100 ? "sure" : "n/a"}</td>
-                          <td className="py-1 text-right">{r.came}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ))}
-              {card.lines.length > 0 && (
-                <ul className="grid gap-1" aria-label="Suppliers to call, in order">
-                  {card.lines.map((l, i) => (
-                    <React.Fragment key={l.supplierId}>
-                      {/* The reason heads its run, as on Suppliers: chase today, then review. */}
-                      {l.group && card.groups && l.group !== card.lines[i - 1]?.group && (
-                        <li className="text-foreground mt-1 font-medium" data-call-group={l.group}>{card.groups[l.group]}</li>
-                      )}
-                      <li>
+              <div className="text-muted-foreground grid max-w-[75ch] gap-2" data-user-content data-card-brief>
+                {card.details.map((t) => (
+                  <p key={t}>{t}</p>
+                ))}
+                {callLines.length > 0 && (
+                  <ul className="grid gap-1" aria-label={card.kind === "chase" ? "Overdue shipments by supplier" : "Suppliers to call, in order"}>
+                    {callLines.map((l) => (
+                      <li key={l.supplierId}>
                         <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
                           {l.text}
                         </Link>
                       </li>
-                    </React.Fragment>
-                  ))}
-                </ul>
-              )}
-              {chase.length > 0 && (
-                // One line per supplier, its shipments oldest first; each opens that supplier's sheet.
-                <ul className="grid gap-1" aria-label="Overdue shipments by supplier" data-chase-lines>
-                  {chase.map((l) => (
-                    <li key={l.supplierId}>
-                      <Link to={`/suppliers/${l.supplierId}`} className="text-foreground inline-flex min-h-12 items-center underline underline-offset-4">
-                        {l.text}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {kpi && ck && (
-                <p>
-                  <KpiChip kpi={kpi} value={ck.value(kpi)} />
-                </p>
-              )}
-              {/* The words a first-time reader may not know, in one line where they first appear. */}
-              {card.kind === "suppliers" && <p data-legend>{TERMS.otif} {TERMS.bands}</p>}
-              {card.kind === "damp" && <p data-legend>{TERMS.dewPoint}</p>}
-                  </div>
-                  )}
-                </details>
-              )}
-            </div>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </details>
         )}
@@ -359,9 +252,6 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
                   {busy ? <Spinner /> : <Check />} Precautions taken
                 </Button>
               )}
-              <span className="text-muted-foreground text-sm" data-later-why>
-                {card.when ?? `${card.startsAt ? `Do it before ${hour(card.startsAt)}. ` : ""}Clears by itself ${card.endsAt ? `after ${hour(card.endsAt)}` : "once the damp air passes"}.`}
-              </span>
             </span>
           ) : (
           <Button variant="outline" size="sm" onClick={onToggle} aria-pressed={done} disabled={busy} title={offline ? "Kept for this visit" : "Closes or opens the card's issues in SCO"}>
@@ -395,11 +285,12 @@ function PhoneFold({ title, children, always = false }: { title: string; childre
   const [open, setOpen] = React.useState(false)
   if (wide && !always) return <>{children}</>
   return (
-    <details className="group rounded-xl border px-4" data-phone-fold open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="group min-w-0 rounded-xl border px-4" data-phone-fold open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 font-medium">
         {title} <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
-      {open && <div className="grid gap-4 pb-4">{children}</div>}
+      {/* min-w-0: a wide table inside scrolls in its own box, never widens the page. */}
+      {open && <div className="grid min-w-0 grid-cols-1 gap-4 pb-4">{children}</div>}
     </details>
   )
 }
@@ -468,7 +359,6 @@ function ScoKpis({ kpis, onCards, revenueShipped }: { kpis: ScoKpi[]; onCards: S
           <h2 id="in-sco" className="flex items-center gap-2 text-xl font-semibold">
             <BarChart3 className="size-5" aria-hidden /> SCO KPIs
           </h2>
-          {onCards.size > 0 && <p className="text-muted-foreground max-sm:hidden">The rest are on the cards above.</p>}
         </div>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4" data-user-content>
@@ -551,7 +441,7 @@ function ShortThisWeek({ b }: { b: Board }) {
           <PackageX className="text-destructive size-5" aria-hidden /> Short on the shelf
         </CardTitle>
         <CardDescription>
-          Parts that store orders due by <span data-user-content>{by}</span> need, beyond the stock that can still ship to stores.
+          Parts short for store orders due by <span data-user-content>{by}</span>.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -712,7 +602,7 @@ export default function MondayPage() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
                 {b.cards.map((c, i) => (
-                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} kpis={b.kpis ?? undefined} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>
             )}
@@ -731,12 +621,12 @@ export default function MondayPage() {
             {/* A gap this week's arrivals cover is a row of "Short on the shelf" below, with
                 its date and the late delivery to chase: not repeated here as a line of its own. */}
           </section>
-          <PhoneFold title={`Short on the shelf: ${count(b.week.short.length, "part")}`}>
+          <PhoneFold title={`Short on the shelf: ${count(b.week.short.length, "part")}`} always>
             <ShortThisWeek b={b} />
           </PhoneFold>
           {b.kpis && b.kpis.length > 0 ? (
             <PhoneFold title="SCO KPIs" always>
-              <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set(b.cards.map((c) => CARD_KPI[c.kind]?.name).filter((n): n is string => !!n))} />
+              <ScoKpis kpis={b.kpis} revenueShipped={b.revenue.shipped} onCards={new Set<string>()} />
             </PhoneFold>
           ) : (
             // The offline board has no SCO KPIs. Booked: order value, open orders included; shipped: units sent.

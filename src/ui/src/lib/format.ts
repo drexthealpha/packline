@@ -80,7 +80,19 @@ export const TERMS = {
   otif: "On time in full: the share of PO lines that came in full by the date asked for.",
   bands: "Standing: Reliable 90% or more, Watch 80 to 90%, Poor 60 to 80%, Very poor under 60%.",
   dewPoint: "Dew point: the temperature at which the air's moisture turns to water. Air near its dew point is damp.",
+  // The estimate of humidity inside, labelled where its number is shown: the same words as
+  // the damp card's Details (weather.estimate_line; tests/test_ui.py keeps them equal).
+  worstCase: "Worst case: no dehumidifier, outdoor air coming in. A reading replaces it.",
 } as const
+
+/** SCO's note on a closed issue, in Sam's words: Packline's own notes say only who did it
+ * ("Done in Packline by sam" -> "Done by sam."); another note is shown as written. */
+export function plainNote(note: string): string {
+  const by = /^Done in Packline by (.+)$/.exec(note.trim())
+  if (by) return `Done by ${by[1]}.`
+  if (/^Done on the plan page\b/.test(note.trim())) return "Done on the Plan."
+  return `Note: ${note}`
+}
 
 /** The warehouse's clock: US Eastern in December (UTC-5), the same hour Packline.Humidity.Now uses. */
 export const WAREHOUSE_ZONE = "EST"

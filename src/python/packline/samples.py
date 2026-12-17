@@ -245,7 +245,7 @@ def exposure_line(exp):
     if not damp:
         return None
     first = "; ".join(f"{plain.count(z['lots'], 'lot')}, {plain.num(z['units'])} units in the "
-                      f"{z['name'].lower()} ({plain.num(z['tempC'], 1)} °C, about {z['rh']}%)" for z in damp)
+                      f"{z['name'].lower()}" for z in damp)
     most = [p for z in damp for p in z["products"][:1]]
     rest = f" Warmer aisles stay at {max(z['rh'] for z in dry)}% or less." if dry else ""
     return f"At risk: {first}, mostly {most[0]}.{rest}" if most else f"At risk: {first}.{rest}"

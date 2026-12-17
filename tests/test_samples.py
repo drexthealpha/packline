@@ -76,7 +76,7 @@ def test_the_damp_card_names_the_zone_and_lots_the_damp_air_reaches(data):
     assert by["CHOC"]["damp"] and by["CHOC"]["rh"] == 94 and not by["CANDY"]["damp"] and by["CANDY"]["rh"] == 64
     assert exp[0]["zone"] == "CHOC" and by["CHOC"]["lots"] == 21
     line = samples.exposure_line(exp)
-    assert line.startswith("At risk: 21 lots, 30,337 units in the chocolate room (12 °C, about 94%)")
+    assert line.startswith("At risk: 21 lots, 30,337 units in the chocolate room, mostly ")
     assert line.endswith("Warmer aisles stay at 64% or less.")
     # The SOP's impact says the same.
     sop = weather.damp_sop({"start": "2026-12-15T03:00", "end": "2026-12-16T03:00", "peak": 94}, [], 12, 65, exposed=line)
