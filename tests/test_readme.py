@@ -472,6 +472,21 @@ def test_iris_tests_never_wait_for_web_connections():
     assert skips == 3 and "AllConnectionsInUse()" in open(os.path.join(iris, "Case.cls")).read()
 
 
+def test_web_sessions_let_go_of_community_editions_connections():
+    """SCO Community Edition allows 8 connections, and each signed-in browser holds one until
+    its session ends: a reviewer's headless runs once used them all, and a setup rerun then
+    waited 5 minutes and stopped with "namespace SC did not appear". Packline's two web
+    applications end a session 3 minutes after its last request; an open page (or its
+    dashboard) keeps it with a request a minute; setup says plainly when the limit is the cause."""
+    cls = open(os.path.join(ROOT, "src", "cls", "Packline", "Setup.cls")).read()
+    assert "Parameter SESSIONTIMEOUT = 180;" in cls and cls.count('props("Timeout") = ..#SESSIONTIMEOUT') == 2
+    api = open(os.path.join(ROOT, "src", "ui", "src", "lib", "api.ts")).read()
+    assert 'fetch("me", { credentials: "same-origin" })' in api and "60_000" in api
+    assert "'/packline/me'" in open(os.path.join(ROOT, "src", "cls", "Packline", "BI", "Viewer.cls")).read()
+    setup = open(os.path.join(ROOT, "setup.sh")).read()
+    assert '*"LICENSE LIMIT"*' in setup and "SCO Community Edition's 8 connections are all in use" in setup
+
+
 def test_data_integration_is_said_plainly_and_shown_by_the_script():
     """Panels 45, 50, 53: say in a line what SCO's Data Integration does in Packline. The two
     pipelines run in SCO's own production, beside SCO's Bulk Upload, and are the parts SCO's

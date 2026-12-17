@@ -79,11 +79,13 @@ Method TestUserOpensTheBIDashboard()
 Method TestOneSignInOpensTheBIDashboard()
 {
     do ..Env(.user, .pw)
+    set timeout = ##class(Packline.Setup).#SESSIONTIMEOUT
     new $namespace
     set $namespace = "%SYS"
     do ##class(Security.Applications).Get("/packline", .a), ##class(Security.Applications).Get("/csp/packline-bi", .b)
     do $$$AssertTrue((a("GroupById") '= "") && (a("GroupById") = b("GroupById")), "the two web applications share a group")
     do $$$AssertEquals(a("CookiePath")_" "_b("CookiePath"), "/ /", "and one session cookie: a browser holds 1 web connection, not 2")
+    do $$$AssertEquals(a("Timeout")_" "_b("Timeout"), timeout_" "_timeout, "and a closed browser lets its connection go within 3 minutes")
     set $namespace = "SC"
     set dash = "/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard"
     set http = ##class(%Net.HttpRequest).%New(), http.Server = $get(^Packline("SCOHost"), "webgateway"), http.Port = $get(^Packline("SCOPort"), 80), http.Timeout = 30

@@ -248,9 +248,14 @@ for i in $(seq 1 120); do
   [ "$i" = 120 ] && fail "SCO did not become healthy in 10 minutes." "Look at: docker compose logs sco"
 done
 printf '\nwaiting for namespace SC'
+limit=0
 for i in $(seq 1 60); do
-  echo 'halt' | isc SC >/dev/null 2>&1 && break
+  out=$(echo 'halt' | isc SC 2>&1) && break
+  # SCO Community Edition allows 8 connections; each signed-in browser holds one until its
+  # session ends (3 minutes after its last request, Packline.Setup SESSIONTIMEOUT).
+  case "$out" in *"LICENSE LIMIT"*) [ "$limit" = 0 ] && printf '\nSCO Community Edition allows 8 connections, and signed-in browsers hold them all. Waiting for their sessions to end (3 minutes after their last use; close Packline tabs to free them)'; limit=1 ;; esac
   printf '.'; sleep 5
+  [ "$i" = 60 ] && [ "$limit" = 1 ] && fail "SCO Community Edition's 8 connections are all in use (its license limit), so setup cannot sign in." "Close Packline's browser tabs (or press Sign out), wait 3 minutes, then run ./setup.sh again."
   [ "$i" = 60 ] && fail "namespace SC did not appear." "Look at: docker compose logs sco"
 done
 echo

@@ -13,6 +13,8 @@ Class Packline.BI.Viewer Extends %DeepSee.UserPortal.DashboardViewer
 ClientMethod onloadHandler() [ Language = javascript ]
 {
 	var ret = this.invokeSuper('onloadHandler', arguments);
+	// Keeps the shared session while the dashboard is open (Packline.Setup SESSIONTIMEOUT).
+	window.setInterval(function () { var r = new XMLHttpRequest(); r.open('GET', '/packline/me'); r.send(); }, 60000);
 	var page = this, zenLeave = window.onbeforeunload;
 	if (typeof zenLeave == 'function') {
 		window.onbeforeunload = function () {

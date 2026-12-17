@@ -405,9 +405,16 @@ Parameter GROUP = "Packline";
 /// application). IRIS's own portal does the same: /csp/sys and its /csp/sys/mgr, /op, /sec
 /// and /exp share the cookie path /csp/sys/. The two names share only "/"; the cookie's name
 /// comes from its path, and no other application on this IRIS uses "/". The session keeps
-/// the idle timeout of the application it began in (900 s), and any request to either
+/// the idle timeout of the application it began in (SESSIONTIMEOUT), and any request to either
 /// application keeps it alive.
 Parameter COOKIEPATH = "/";
+
+/// Seconds a web session lives after its last request. SCO Community Edition allows 8
+/// connections and each signed-in browser holds one until its session ends: a closed browser
+/// (or a reviewer's headless run) lets it go within 3 minutes, not IRIS's default 15. An open
+/// Packline page, or its dashboard, keeps its session with a request a minute (api.ts,
+/// Packline.BI.Viewer).
+Parameter SESSIONTIMEOUT = 180;
 
 /// /packline for the API and screen; /csp/packline-bi for the IRIS BI dashboard; IRIS BI switched on for the namespace's own web
 /// application, which the SCO image ships with BI off (its pages answer 403 otherwise).
@@ -436,7 +443,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("MatchRoles") = ":PacklineSignIn,PacklineUser:"_..#APPROLE
     set props("Recurse") = 1
     set props("Description") = "Packline REST API and screen"
-    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
+    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH, props("Timeout") = ..#SESSIONTIMEOUT
     if ##class(Security.Applications).Exists("/packline") {
         $$$QuitOnError(##class(Security.Applications).Modify("/packline", .props))
     } else {
@@ -451,7 +458,7 @@ ClassMethod WebApps(ns As %String) As %Status
     set props("CSPZENEnabled") = 1, props("CSRFToken") = 1, props("Recurse") = 1, props("ServeFiles") = 1
     set props("MatchRoles") = "PacklineUser:"_..#APPROLE      // the dashboard's KPI reads by SQL too
     set props("Path") = $system.Util.InstallDirectory()_"csp/"_ns_"/"
-    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH
+    set props("GroupById") = ..#GROUP, props("CookiePath") = ..#COOKIEPATH, props("Timeout") = ..#SESSIONTIMEOUT
     if ##class(Security.Applications).Exists(..#BIAPP) {
         $$$QuitOnError(##class(Security.Applications).Modify(..#BIAPP, .props))
     } else {
