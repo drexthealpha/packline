@@ -176,7 +176,7 @@ export function SupplierSheet({ supplier, calling, onCall, onBack, onClose }: { 
               <SheetTitle className="flex items-center gap-2 pr-28 text-xl">
                 <Truck className="size-5" aria-hidden /> <span data-user-content>{supplier.name}</span>
               </SheetTitle>
-              <SheetDescription className="flex flex-wrap items-center gap-2 pr-28" asChild>
+              <SheetDescription className="mt-3 flex flex-wrap items-center gap-2" asChild>
                 {/* The standing and the advice are the board's, per supplier: data. */}
                 <div data-user-content>
                 <StandingBadge standing={supplier.standing} /> {supplier.advice}
