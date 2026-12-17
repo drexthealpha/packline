@@ -32,7 +32,11 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
-December brings all three. Monday morning: **See Mon 14 Dec**, below the cards.
+December brings all three.
+
+On Monday 14 December, Sam opens Packline again. The contest data stops on Friday, so **See Mon 14 Dec**
+(below the cards) shows Monday's plan from it: 127 late store orders, 27,618 units to mark down that week,
+13,483 expired units to pull and five suppliers to call, Prairie Crunch Snacks first.
 
 ## Try it: Sam's morning in 8 steps
 
@@ -78,8 +82,12 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
   **expire within 21 days: 64,569 units (52.6% of stock)**, too late for stores; **of those, 21,721
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
-- **Humidity inside**: outdoor air from the forecast replaces the room's air 1.5 times an hour (EPA mean; ASHRAE balance), read at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
-  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch.
+- **Humidity inside** is worked out hour by hour from the forecast. Outdoor air replaces the room's air
+  1.5 times an hour (the EPA's mean for commercial buildings), so the room takes on the outdoor air's water;
+  that water is then read at the chocolate room's 12 °C (Callebaut stores chocolate at 12 to 18 °C) and
+  compared with candy's 65% line (Global Cold Chain Alliance). It is the worst case because it assumes no
+  dehumidifier; at 18 °C the same air is 64%, which is why the card says to warm the room.
+  A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch.
   Against 3,290 measured hours in a real building ([UCI](https://doi.org/10.24432/C5VC8G)): 0.6 points low in its unused room, up to 15 low in rooms with people.
 
 ## How it works
@@ -134,8 +142,10 @@ curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # 
 
 Either way, the card turns High, "Damp air now", reading "Measured 72% in the candy aisle"; its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
 
-**Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)**, error counts for the production
-(status "Community Opportunity" on the live page, read 15 Dec 2026).
+**Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for an "error stats" view of a production:
+its errors grouped by kind and counted, instead of read one by one (status "Community Opportunity" on the live page, read 15 Dec 2026).
+Packline counts, by kind, the errors and warnings of the production that brings Sam's forecast in (`errstats.py`).
+For Sam that is one word on Weather, saying whether the damp-air warning can be trusted:
 Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an
 older forecast; then press **Check the forecast now**. **For IT** shows the counts.
 

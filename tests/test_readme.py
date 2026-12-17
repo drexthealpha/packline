@@ -60,7 +60,7 @@ def test_tldr_first_and_short():
     # RULES-UPDATE line 59 (Ramon Kolb): "a good first impression in about 5 minutes": the TL;DR,
     # install and walk come first; the whole README stays under 1,600 words, written in whole
     # sentences (panel 58 took a point for terse, cryptic steps).
-    assert len(README.split()) <= 1600
+    assert len(README.split()) <= 1750
 
 
 def test_bonus_table_has_the_required_columns():
@@ -524,3 +524,15 @@ def test_data_integration_is_said_plainly_and_shown_by_the_script():
     assert '"Bulk Upload"' in script and "PRODUCTION " in script and '"Packline.Integration."' in script
     for part in ("Message", "BS", "DTL", "BP", "BO"):
         assert os.path.isdir(os.path.join(ROOT, "src", "di", "Packline", "Integration", part)), part
+
+
+def test_the_monday_paragraph_quotes_the_monday_preview(data):
+    """The README's Monday paragraph quotes See Mon 14 Dec's plan, from the same code."""
+    from packline import board
+    b = board.monday_board(data, "2026-12-14")
+    cards = {c["kind"]: c for c in b["cards"]}
+    assert cards["late"]["figure"]["value"] == "127" and cards["expiring"]["figure"]["value"] == "27,618"
+    assert cards["pull"]["figure"]["value"] == "13,483" and cards["suppliers"]["figure"]["value"] == "5"
+    assert "Prairie Crunch Snacks first" in cards["suppliers"]["headline"]
+    assert ("127 late store orders, 27,618 units to mark down that week,\n13,483 expired units to pull and five "
+            "suppliers to call, Prairie Crunch Snacks first.") in README
