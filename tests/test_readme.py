@@ -159,7 +159,7 @@ def test_issue_words_stay_true_after_the_reviewer_acts():
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
     assert "**Show all**" in step and not re.search(r"Show all \d", step)
-    assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs (measures SCO tracks). The rest are the Plan's cards." in step
+    assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
 
@@ -371,7 +371,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     assert face == "Worst case 94% humidity inside the 12 °C chocolate room"
     assert damp["severity"] == 2 and damp["why"] == weather.estimate_why() and damp["figure"]["qualifier"] == "Worst case"
     text = re.sub(r"\s*\n\s*", " ", README)
-    assert (f'The **Damp air coming** card is a Watch (one level below High: get ready): "{damp["figure"]["qualifier"]} '
+    assert (f'The **Damp air coming** card is a Watch, one level below High: "{damp["figure"]["qualifier"]} '
             f'{damp["figure"]["value"]} humidity inside", then "{damp["nextStep"].split(", under")[0]}"') in text
     # The action is the one that moves the number (weather.warm_step), said in the README too.
     assert damp["nextStep"] == "Warm the chocolate room to 18 °C: worst case 64%, under the damp line."
@@ -379,7 +379,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     # Where the estimate first appears (Sam's morning) it says what it assumes; "What the figures
     # mean" says a reading replaces it and that alone it is a Watch.
     assert "worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in)" in _story()
-    assert "A reading replaces it; alone, it is a Watch, never High." in text
+    assert "A damp reading replaces it; alone, it is a Watch, never High." in text
 
 
 def test_no_statistics_words_before_the_method_section():

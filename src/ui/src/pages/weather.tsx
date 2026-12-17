@@ -146,17 +146,18 @@ export default function WeatherPage() {
             </Button>
           }
         >
-          {/* A real reading leads, said as measured; the forecast's spell follows. */}
-          {/* A zone reading damp now: act now; the forecast's spell comes after (as the Plan card says). */}
+          {/* A zone reading damp now: act now; the forecast's spell comes after (as the Plan card says).
+              A reading under the damp line follows the spell, as on the Plan card (panel 57). */}
           {h?.actNow ? (
             <span className="block" data-user-content data-measured-first data-act-now>{h.actNow.text}</span>
-          ) : h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}
+          ) : !spells[0] && h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}
           {spells[0]
             ? h?.actNow
               ? <>More damp air forecast <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>.</>
               : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {h?.step ?? rule?.advice}
                   {/* The peak is an estimate: what it assumes and what replaces it (weather.estimate_line). */}
-                  {h?.worstCase && <span className="text-muted-foreground block" data-user-content data-worst-case>{h.worstCase}</span>}</>
+                  {h?.worstCase && <span className="text-muted-foreground block" data-user-content data-worst-case>{h.worstCase}</span>}
+                  {h?.fromReadings && <span className="text-muted-foreground block" data-user-content data-measured>{h.fromReadings.text}</span>}</>
             : "No damp spell in the forecast."}
         </NextStep>
       )}

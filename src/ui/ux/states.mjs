@@ -81,7 +81,7 @@ export const STATES = [
       const form = p.locator("[data-reading-form]")
       await form.getByRole("combobox", { name: "Zone" }).click()
       await p.getByRole("option", { name: "Candy aisle" }).click()
-      await form.getByLabel("Humidity, %").fill("58")
+      await form.getByLabel("Humidity, %").fill("40")
       await form.getByRole("button", { name: "Save the reading" }).click()
       await form.locator("[data-reading-saved]").waitFor()
     },

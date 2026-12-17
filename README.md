@@ -32,21 +32,21 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). He has the chocolate room warmed to 18 °C.
 - **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
-December brings late suppliers, short-dated stock and damp air together.
+December brings all three together.
 
 ## Try it: Sam's morning in 8 steps
 
 Walk it once, in order, on a fresh install (`./setup.sh --reset`, then `./setup.sh`; not `--live`): steps change later figures.
-Figures are from a plain `./setup.sh`. Cards are named by title; their numbers change.
+Figures are from a plain `./setup.sh`.
 
 1. **Read the Plan.** The **Expiring soon** card is High and reads "21,721 units to mark down this week".
-   - The **Damp air coming** card is a Watch (one level below High: get ready): "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
+   - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf**: "104 short now" and "4,530 on the way" for Candy Canes.
-3. **Tap Done on the Pull expired stock card** (closing its SCO issues, SCO's to-do records), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
-   - Most are lot issues: SCO raises one per lot from Packline's stock KPIs (measures SCO tracks). The rest are the Plan's cards.
+3. **Tap Done on the Pull expired stock card** (this closes its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
+   - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
-   - Open **10 more orders**, date the 5 Dec PO ($450) 17 Dec 2026, press **Log the call**: "1 of 14 answered".
+   - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: "1 of 14 answered".
    - **Call**, **All others on time**, **Log the call**: "14 of 14 answered".
 
    ![Call](docs/call.png)
@@ -60,8 +60,8 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
    - **Pick plan** for 150 uses three lots and skips one with 21 days left (the 21-day rule: stores take only lots with more).
    - For 500, **Order the 267 short** places an order.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
-   - **Type in a meter reading**: Candy aisle, 58, **Save the reading**. **Readings inside** marks it "your meter reading".
-   - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 58%" (under the damp line), still due before Tue 15 Dec, 03:00.
+   - **Type in a meter reading**: Candy aisle, 40, **Save the reading**. **Readings inside** marks it "your meter reading".
+   - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 40%" (under the damp line), still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
 8. Open **Warehouse dashboard** (IRIS BI): no second sign-in.
@@ -80,7 +80,7 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
 - **Humidity inside**: the forecast's air at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
-  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A reading replaces it; alone, it is a Watch, never High.
+  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading replaces it; alone, it is a Watch, never High.
 
 ## How it works
 
@@ -98,9 +98,9 @@ flowchart LR
   web -->|"Done, calls, orders"| t
 ```
 
-- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production (its running integration jobs) beside its Bulk Upload: business service, field mapping (DTL), process (BPL) saving the SCO object.
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: business service, field mapping (DTL), process (BPL) saving the SCO object.
 - **Issues:** three KPIs raise SCO issues, three options each.
-- **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python (Python inside IRIS).
+- **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
 ## The four tasks
 
@@ -177,6 +177,7 @@ Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
 - **Arrival chances:** a supplier's past deliveries in by each day; with few, pulled towards all suppliers' average (empirical Bayes).
   Error on held-back deliveries (Brier score, lower is better): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
+- **Humidity inside:** the room's air, replaced 1.5 times an hour (EPA mean), takes on outdoor moisture hourly (ASHRAE tracer-gas balance).
 
 </details>
 

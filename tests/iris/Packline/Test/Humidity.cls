@@ -194,7 +194,7 @@ Method TestDampCardRestsOnTheForecast()
     while it.%GetNext(, .d) { set all = all_d_" | " }
     // The card's one line of why says what the estimate assumes; the 12 °C set point and where
     // it comes from are in Settings (weather.setting_line), the card names the 12 °C room.
-    do $$$AssertEquals(card.why, "No dehumidifier, outdoor air coming in. A reading replaces it.")
+    do $$$AssertEquals(card.why, "No dehumidifier, outdoor air coming in. A damp reading replaces it.")
     do $$$AssertTrue(all [ "Warmer aisles stay at 64% or less.", all)
     do $$$AssertEquals(card.severity, 2, "the estimate alone is a watch, one level under High")
     do $$$AssertTrue(all '[ "fitted on", all)

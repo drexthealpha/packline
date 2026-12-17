@@ -137,7 +137,7 @@ Method TestDampCardUsesReadings()
             do $$$AssertTrue($extract(card.why, 1, 27) = "Measured: chocolate room 99", "the why line is the reading: "_card.why)
             set all = "", d = card.details.%GetIterator()
             while d.%GetNext(, .x) { set all = all_x_" | " }
-            do $$$AssertTrue(all [ "A reading replaces it", "what the estimate assumes, and that a reading replaces it: "_all)
+            do $$$AssertTrue(all [ "A damp reading replaces it", "what the estimate assumes, and that a reading replaces it: "_all)
             do $$$AssertEquals(card.severity, 1, "rated by the reading: high")
             do $$$AssertTrue(card.details.%Size() <= 3, "Details: three lines at most")
         }

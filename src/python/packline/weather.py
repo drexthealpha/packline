@@ -406,13 +406,13 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
         return None
     at = f"about {plain.num(inside_c, 1)} °C, as your sensors measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
     return (f"How {peak}% is worked out: outdoor air (dew point up to {plain.num(dew_c, 1)} °C) gets in through doors and gaps; "
-            f"at {at} it is about {peak}% humidity. A meter or sensor reading replaces this estimate.")
+            f"at {at} it is about {peak}% humidity. A damp meter or sensor reading replaces this estimate.")
 
 
 def estimate_line():
     """What the estimate assumes and that readings replace it, in one plain line (the damp
     card's Details)."""
-    return "Worst case: no dehumidifier, outdoor air coming in. A reading replaces it."
+    return "Worst case: no dehumidifier, outdoor air coming in. A damp reading replaces it."
 
 
 def estimate_why():
