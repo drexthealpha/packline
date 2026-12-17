@@ -228,10 +228,15 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     write "Adding the custom object WeatherReading to SCO's data model", !
     // The damp-air rules and the cube PacklineHumidity read the forecast SCO holds there.
     $$$QuitOnError(##class(Packline.WeatherIntegration).Define())
-    write "SCO Data Integration pipeline Weather (HTTP fetch -> message -> DTL -> WeatherReading) into the production", !
+    // The weather folder the pipeline's file source polls: /external/weather-in in the Docker
+    // setup (SCO's durable volume), else weather-in under the manager directory (an IPM install).
+    set dir = $select(##class(%File).DirectoryExists("/external"): "/external/weather-in/", 1: ##class(%File).NormalizeDirectory($system.Util.ManagerDirectory()_"weather-in"))
+    do ##class(%File).CreateDirectoryChain(dir)
+    set ^Packline("WeatherDir") = dir
+    write "SCO Data Integration pipeline Weather (HTTP fetch -> file in ", dir, " -> file source -> message -> DTL -> WeatherReading) into the production", !
     // Its DTL compiles only once its source message and its target, SC.Data.WeatherReading,
     // exist: loaded from src/di, one class after the other in that order.
-    for part = "Message/WeatherRequest", "Message/ForecastRequest", "Message/ForecastPayload", "Message/ForecastLoaded", "Message/ForecastChoice", "BO/WeatherOperation", "BS/WeatherService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
+    for part = "Message/WeatherRequest", "Message/ForecastRequest", "Message/ForecastPayload", "Message/ForecastLoaded", "Message/ForecastChoice", "BO/WeatherOperation", "BS/WeatherService", "BS/WeatherFileService", "DTL/WeatherTransformation", "BP/WeatherProcess" {
         $$$QuitOnError($system.OBJ.Load(appDir_"src/di/Packline/Integration/"_part_".cls", "cku-d"))
     }
     // The live forecast is https: a TLS client configuration for the operation's HTTP adapter.
@@ -240,6 +245,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     $$$QuitOnError(..AddService("Packline.Integration.BO.WeatherOperation"))
     // No adapter: the service runs in the caller's job (Ens.Director.CreateBusinessService).
     $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherService", , 0))
+    // The file source: picks up each fetched forecast within a second.
+    $$$QuitOnError(..AddService("Packline.Integration.BS.WeatherFileService", 1))
     // The forecast setup was asked for (setup.sh: recorded unless --live), as the operation's
     // production setting; the Settings panel changes it later.
     $$$QuitOnError(##class(Packline.WeatherIntegration).UseForecast($select($get(^Packline("WeatherAtSetup")) = "live": "live", 1: "recorded")))

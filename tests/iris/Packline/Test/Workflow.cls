@@ -10,17 +10,19 @@ Class Packline.Test.Workflow Extends Packline.Test.Case
 
 Parameter LOC = "LOC-PACKLINE-TEST";
 
-/// The pipeline is in SCO's production, enabled: its service, its HTTP operation, its process;
-/// the operation fetches with the standard HTTP outbound adapter.
+/// The pipeline is in SCO's production, enabled: its service, its file source, its HTTP
+/// operation, its process; the operation fetches with the standard HTTP outbound adapter and the
+/// file source loads with the standard File inbound adapter.
 Method TestPipelineIsInTheProduction()
 {
     set prod = ##class(Ens.Config.Production).%OpenId(##class(Ens.Director).GetActiveProductionName())
-    for name = "Packline.Integration.BS.WeatherService", "Packline.Integration.BO.WeatherOperation", "Packline.Integration.BP.WeatherProcess" {
+    for name = "Packline.Integration.BS.WeatherService", "Packline.Integration.BS.WeatherFileService", "Packline.Integration.BO.WeatherOperation", "Packline.Integration.BP.WeatherProcess" {
         set found = 0
         for i = 1:1:prod.Items.Count() { if (prod.Items.GetAt(i).Name = name) && prod.Items.GetAt(i).Enabled { set found = 1 } }
         do $$$AssertTrue(found, name_" is enabled in the production")
     }
     do $$$AssertEquals($parameter("Packline.Integration.BO.WeatherOperation", "ADAPTER"), "EnsLib.HTTP.OutboundAdapter", "the fetch uses the HTTP outbound adapter")
+    do $$$AssertEquals($parameter("Packline.Integration.BS.WeatherFileService", "ADAPTER"), "EnsLib.File.InboundAdapter", "the load goes through a Data Integration file source")
     do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId("Packline.Integration.DTL.WeatherTransformation"), "the DTL is compiled")
 }
 
@@ -54,6 +56,13 @@ Method TestForecastThroughSCODataIntegration()
     // Each fetch is a message in the production's trace, from the service to the operation.
     &sql(SELECT COUNT(*) INTO :msgs FROM Ens.MessageHeader WHERE SourceConfigName = 'Packline.Integration.BS.WeatherService' AND TargetConfigName = 'Packline.Integration.BO.WeatherOperation')
     do $$$AssertTrue(msgs >= 2, msgs_" fetch messages in the trace")
+    // Each load comes from the file source: hour messages from it to the business process.
+    &sql(SELECT COUNT(*) INTO :hrs FROM Ens.MessageHeader WHERE SourceConfigName = 'Packline.Integration.BS.WeatherFileService' AND TargetConfigName = 'Packline.Integration.BP.WeatherProcess')
+    do $$$AssertTrue(hrs >= (2 * n), hrs_" hour messages from the file source")
+    // The weather folder is empty again: each file is deleted once loaded.
+    set rs = ##class(%ResultSet).%New("%File:FileSet") do rs.Execute(^Packline("WeatherDir"), "*.json*")
+    set left = 0 while rs.Next() { set left = left + 1 }
+    do $$$AssertEquals(left, 0, "no forecast file left in "_^Packline("WeatherDir"))
     do ..DeleteRows()
     &sql(SELECT COUNT(*) INTO :m FROM SC_Data.WeatherReading WHERE locationId = :loc)
     do $$$AssertEquals(m, 0, "the test's rows are gone again")

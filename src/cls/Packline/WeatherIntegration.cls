@@ -3,10 +3,14 @@
 /// package Packline.Integration). It has the four parts SCO's Data Integration wizard
 /// generates (request message, business service, DTL field mapping, BPL process that saves the
 /// SCO object); the wizard's sources are file, FTP/SFTP, SQL and S3, with no web source, so a
-/// business operation with the standard HTTP outbound adapter does the fetch. The zone readings
-/// use the wizard's own file source (pipeline Readings, Packline.Integration.BS.ReadingsFileService).
+/// business operation with the standard HTTP outbound adapter does the fetch and the forecast is
+/// saved as a file that the pipeline's file source loads, as the zone readings' file source does
+/// (pipeline Readings, Packline.Integration.BS.ReadingsFileService).
 ///   business service  Packline.Integration.BS.WeatherService: the entry point, one request
-///                     per warehouse (Load calls it)
+///                     per warehouse (Load calls it); saves the fetched forecast in the weather
+///                     folder and waits for the file source's load
+///   file source       Packline.Integration.BS.WeatherFileService: the File inbound adapter on
+///                     the weather folder, one message per hour to the business process
 ///   business operation Packline.Integration.BO.WeatherOperation: fetches the hourly forecast
 ///                     with the standard HTTP outbound adapter, from api.weather.gov (Live) or
 ///                     the weather-mock container's recorded 10 Dec forecast (Recorded), as its
