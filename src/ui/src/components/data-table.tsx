@@ -68,6 +68,9 @@ type Props<T> = {
   /** A heading row above each run of rows in one group (the order says why), while no column
    * header sorts the table another way. */
   groupOf?: (row: T) => string | undefined
+  /** Rows become cards whenever the table's box is narrower than the table needs, not only on
+   * a phone (index.css, table[data-stack="box"]). */
+  stackInBox?: boolean
 }
 
 export function DataTable<T>({
@@ -86,6 +89,7 @@ export function DataTable<T>({
   caption,
   primarySearch,
   groupOf,
+  stackInBox,
 }: Props<T>) {
   // Callers pass filters as a new array on every render. Held by value here: a new
   // identity each render made the table reset its page on every render, and pressing Back
@@ -158,7 +162,7 @@ export function DataTable<T>({
         </DropdownMenu>
       </div>
       <div className="min-w-0 overflow-x-auto rounded-md border max-sm:px-2" data-user-content>
-        <Table aria-label={caption}>
+        <Table aria-label={caption} {...(stackInBox ? { "data-stack": "box" } : {})}>
           <TableHeader>
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>

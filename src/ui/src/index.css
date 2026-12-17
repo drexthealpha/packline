@@ -270,3 +270,63 @@ input[type="datetime-local"]:focus-within {
     padding-block: 0.375rem;
   }
 }
+
+/* The same cards for a table marked data-stack="box" (Suppliers) whenever its own box is
+   narrower than its columns need, as on a tablet beside the menu: nothing scrolls sideways. */
+[data-slot="table-container"]:has(> table[data-stack="box"]) {
+  container-type: inline-size;
+}
+@container (max-width: 47.99rem) {
+  table[data-stack="box"] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table[data-stack="box"],
+  table[data-stack="box"] > tbody,
+  table[data-stack="box"] > tbody > tr {
+    display: block;
+    width: 100%;
+  }
+  table[data-stack="box"] > tbody > tr {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.625rem;
+  }
+  table[data-stack="box"] > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: 0 0.25rem;
+    text-align: end;
+    white-space: normal;
+  }
+  /* A long value moves under its label instead of being squeezed beside it. */
+  table[data-stack="box"] > tbody > tr > td > * {
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+  table[data-stack="box"] > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    color: var(--muted-foreground);
+    text-align: start;
+  }
+  table[data-stack="box"] > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+  /* A cell across the whole row (a group heading, an empty table) has no column name: it
+     takes the card's full width, its text from the left edge. */
+  table[data-stack="box"] > tbody > tr > td[colspan] {
+    display: block;
+    text-align: start;
+    padding-block: 0.375rem;
+  }
+}

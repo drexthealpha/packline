@@ -504,6 +504,15 @@ export async function signOut(): Promise<void> {
   setSignedOut(true)
 }
 
+// SCO Community Edition allows 8 connections, and each signed-in browser holds one until its
+// session ends, 3 minutes after its last request (Packline.Setup SESSIONTIMEOUT). An open page
+// keeps its session with one light request a minute; a closed one lets it go.
+if (typeof window !== "undefined" && !offline) {
+  window.setInterval(() => {
+    if (!signedOut) fetch("me", { credentials: "same-origin" }).catch(() => undefined)
+  }, 60_000)
+}
+
 // One check before the first request: a page opened without a sign-in (a typed address, a
 // bookmark) shows the form without asking the API for data first, so no 401 reaches the
 // browser's console. The page paints at once; only its data waits for this answer.

@@ -242,6 +242,8 @@ export default function SuppliersPage() {
                 // A heading over each reason on the call list, so the order explains itself:
                 // chase today (an overdue shipment of a short item) before review (lowest on time).
                 groupOf={(s) => (s.callGroup && !s.called ? b.callGroups?.[s.callGroup] : b.suppliers.some((x) => x.callGroup && !x.called) ? "The rest: lowest on time first" : undefined)}
+                // Five columns need about 750 px: in a narrower box (a tablet) each row is a card.
+                stackInBox
                 rowLabel={(s) => `${s.name}, open the details`}
                 emptyText="No supplier matches."
                 toolbar={

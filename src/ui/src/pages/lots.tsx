@@ -245,6 +245,12 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
               <AlertDescription>Take them in this order.</AlertDescription>
             </Alert>
           )}
+          {plan.skipped.length > 0 && (
+            // The newest lot skipped, as README step 6 names it: the one with 21 days left.
+            <p className="text-muted-foreground" data-skipped-lots>
+              Skipped: {count(plan.skipped.length, "older lot")}; the newest has {count(plan.skipped[plan.skipped.length - 1].daysLeft ?? 0, "day")} left.
+            </p>
+          )}
           {plan.plan.length > 0 && (
             <p data-find-lots>
               {plan.plan.every((k) => k.find?.startsWith("lot "))

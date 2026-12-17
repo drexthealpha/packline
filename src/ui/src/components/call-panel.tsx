@@ -11,6 +11,9 @@ import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, undoDate, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
 import { TODAY, count, day, logged, money, num1, pct, poName, shipRef, units, weekEnd } from "@/lib/format"
 
+// The call sheet opens on the right: its messages show bottom left, so they cover none of it.
+const SHEET_SIDE = "bottom-left" as const
+
 type OpenPO = SupplierDetail["openPOs"][number]
 
 /** How many of the orders to ask about show open; the rest are folded (about four things held
@@ -121,26 +124,26 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
                 try {
                   for (const id of [...dates].reverse()) await undoDate(id)
                   reload()
-                  toast.success(dates.length > 1 ? "Dates put back in SCO" : "Date put back in SCO", { description: `${supplier.name}. The call stays logged.` })
+                  toast.success(dates.length > 1 ? "Dates put back in SCO" : "Date put back in SCO", { position: SHEET_SIDE, description: `${supplier.name}. The call stays logged.` })
                 } catch (e) {
-                  toast.error("SCO did not take the date back", { description: (e as Error).message })
+                  toast.error("SCO did not take the date back", { position: SHEET_SIDE, description: (e as Error).message })
                 }
               })(),
           }
         : undefined
       if (r.status === "open") {
-        toast.success("Call logged in SCO; the call stays open", {
+        toast.success("Call logged in SCO; the call stays open", { position: SHEET_SIDE,
           description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? " Saved in SCO." : ""}`,
           action: undoDates,
         })
       } else {
-        toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", {
+        toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", { position: SHEET_SIDE,
           description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? " Saved in SCO." : ""}`,
           action: undoDates ?? { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
         })
       }
     } catch (e) {
-      toast.error("SCO did not take the call", { description: `${(e as Error).message} Your note is kept: try again.` })
+      toast.error("SCO did not take the call", { position: SHEET_SIDE, description: `${(e as Error).message} Your note is kept: try again.` })
     } finally {
       sending.current = false
       setBusy(false)
@@ -274,8 +277,8 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
           variant="outline"
           onClick={() => {
             navigator.clipboard?.writeText(`${supplier.name}\n` + points.map((p, i) => `${i + 1}. ${p}`).join("\n") + (due ?? []).map((p) => `\n- ${poLine(p)}: ${poItems(p)}`).join("")).then(
-              () => toast.success("Talking points copied"),
-              () => toast.error("Could not copy: select the text instead"),
+              () => toast.success("Talking points copied", { position: SHEET_SIDE }),
+              () => toast.error("Could not copy: select the text instead", { position: SHEET_SIDE }),
             )
           }}
         >
