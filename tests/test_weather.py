@@ -1,3 +1,4 @@
+import os
 import threading
 
 from packline import weather
@@ -462,3 +463,18 @@ def test_warming_the_room_is_the_action_that_moves_the_worst_case(weather_payloa
     assert weather.warm_rh(key) == 64 and weather.warm_step(key) == step and "64% at 18 °C" in weather.issue_text(key)
     # Still damp at 18 °C: no warming step, the dock advice stays.
     assert weather.warm_step(dict(sp, inDewC=14.0)) is None
+
+
+def test_the_inside_air_model_against_a_real_building():
+    """The inside-air model (weather.indoors) on 3,290 measured hours of a real house (UCI
+    Appliances Energy Prediction, Candanedo 2017, CC BY 4.0; outdoor dew point from Chievres
+    airport), read at each room's own temperature. In the unused ironing room it runs 0.6 points
+    low on average (4.9 typical); rooms with people run higher than the model (living room 6.0,
+    bathroom 14.9 points), as the README says: a damp reading replaces the estimate."""
+    import csv
+    rows = list(csv.DictReader(open(os.path.join(os.path.dirname(__file__), "fixtures", "uci-appliances-energy-hourly.csv"))))
+    assert weather.check_model(rows, "ironing") == {"hours": 3290, "bias": -0.6, "typical": 4.9}
+    assert weather.check_model(rows, "living")["bias"] == -6.0
+    assert weather.check_model(rows, "bath")["bias"] == -14.9
+    readme = open(os.path.join(os.path.dirname(__file__), "..", "README.md")).read()
+    assert "Against 3,290 measured hours in a real building" in readme and "0.6 points low in its unused room, up to 15 low in rooms with people" in readme

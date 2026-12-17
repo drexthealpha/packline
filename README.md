@@ -80,6 +80,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
 - **Humidity inside**: outdoor air from the forecast replaces the room's air 1.5 times an hour (EPA mean; ASHRAE balance), read at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
   (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading replaces it; alone, it is a Watch, never High.
+  Against 3,290 measured hours in a real building ([UCI](https://doi.org/10.24432/C5VC8G)): 0.6 points low in its unused room, up to 15 low in rooms with people.
 
 ## How it works
 
@@ -183,7 +184,7 @@ Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
 - [Contest data](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit 90f15b9); [`docs/DATASET.md`](docs/DATASET.md).
 - [SCO 2026.1 documentation](https://docs.intersystems.com/supplychain20261/csp/docbook/DocBook.UI.Page.cls).
-- [NWS API](https://www.weather.gov/documentation/services-web-api); [GCCA candy storage](https://www.gcca.org/system/files/Candy_4_0.pdf); [EPA air exchange](https://www.epa.gov/sites/default/files/2015-09/documents/efh-chapter19.pdf).
+- [NWS API](https://www.weather.gov/documentation/services-web-api); [UCI Appliances Energy Prediction](https://doi.org/10.24432/C5VC8G) (Candanedo 2017, CC BY 4.0: `tests/fixtures/uci-appliances-energy-hourly.csv`); [GCCA candy storage](https://www.gcca.org/system/files/Candy_4_0.pdf); [EPA air exchange](https://www.epa.gov/sites/default/files/2015-09/documents/efh-chapter19.pdf).
 
 ## Contributing
 

@@ -204,6 +204,23 @@ def indoors(rows, inside_c=WAREHOUSE_TEMP_C, air_changes=AIR_CHANGES):
     return out
 
 
+def check_model(rows, room, air_changes=AIR_CHANGES):
+    """The inside-air model (indoors) against measured indoor humidity: rows are hours with the
+    outdoor dew point ("outdoorDewC") and a room's measured temperature and humidity
+    ("<room>C", "<room>RH"), such as tests/fixtures/uci-appliances-energy-hourly.csv (UCI
+    Appliances Energy Prediction, Candanedo 2017, CC BY 4.0: a house in Belgium, outdoor weather
+    from Chievres airport). Each hour the model's humidity is read at the room's own temperature.
+    {"hours", "bias" (model minus measured, points, averaged), "typical" (mean absolute
+    difference, points)}."""
+    est = indoors([{"time": r["time"], "dewC": float(r["outdoorDewC"])} for r in rows], air_changes=air_changes)
+    diffs = []
+    for r, e in zip(rows, est):
+        t, m = float(r[room + "C"]), float(r[room + "RH"])
+        diffs.append(100 * _vapour(e["inDewC"]) / _vapour(t) - m)
+    n = len(diffs)
+    return {"hours": n, "bias": round(sum(diffs) / n, 1), "typical": round(sum(abs(d) for d in diffs) / n, 1)}
+
+
 def readings(payload, inside_c=WAREHOUSE_TEMP_C):
     """Hourly forecast JSON -> [{"time": "2026-12-10T06:00", "rh": 89, "tempC": 0.0,
     "dewC": -1.7, "inDewC": -1.7, "inRH": 39, "rainPct": 0}]. rh and dewC are outdoors; inDewC

@@ -57,7 +57,10 @@ def test_tldr_says_what_for_whom_and_the_command():
 
 def test_tldr_first_and_short():
     assert README.splitlines()[2].startswith("**TL;DR**")
-    assert len(README.split()) <= 1500          # readable in about five minutes
+    # RULES-UPDATE line 59 (Ramon Kolb): "a good first impression in about 5 minutes": the TL;DR,
+    # install and walk come first; the whole README stays under 1,600 words, written in whole
+    # sentences (panel 58 took a point for terse, cryptic steps).
+    assert len(README.split()) <= 1600
 
 
 def test_bonus_table_has_the_required_columns():

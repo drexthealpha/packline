@@ -35,6 +35,8 @@ export const STATES = [
     hash: "/suppliers",
     ready: async (p) => {
       await p.getByRole("button", { name: /^Call Prairie Crunch Snacks/ }).first().click()
+      // Every order answered: the call is done, the sheet closes and the message says so.
+      await p.getByRole("button", { name: "All others on time" }).click()
       await p.getByRole("button", { name: "Log the call" }).click()
       await p.locator("[data-sonner-toast]").first().waitFor()
       await p.waitForTimeout(500)
