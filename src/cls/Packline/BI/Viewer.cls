@@ -42,6 +42,19 @@ Method %OnAfterCreatePage() As %Status
 	quit sc
 }
 
+/// The dashboard is laid out at least 880 px tall: in a shorter window its tables keep every row
+/// (panel 62: at 1280 x 900 in a browser the supplier total and the last rows were cut off) and
+/// the page scrolls instead.
+ClientMethod onAdjustSizes(load, contentWidth, contentHeight) [ Language = javascript ]
+{
+	var h = Math.max(contentHeight, 880);
+	var ret = this.invokeSuper('onAdjustSizes', [load, contentWidth, h]);
+	// The viewer's content box hides what does not fit: it scrolls instead.
+	var box = document.getElementById('contentsInner');
+	if (box) box.style.overflowY = (h > contentHeight) ? 'auto' : '';
+	return ret;
+}
+
 ClientMethod onServerMethodError(err, errObject) [ Language = javascript ]
 {
 	if (this.packlineLeaving) return true;
