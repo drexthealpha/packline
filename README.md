@@ -45,8 +45,8 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
 3. **Tap Done on the Pull expired stock card** (closing its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
-   - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: "1 of 14 answered".
-   - Then **All others on time**, **Log the call**: "14 of 14 answered".
+   - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
+   - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
 
    ![Call](docs/call.png)
 5. **See the new date in SCO**: its REST API and SQL show `committedDeliveryDate` 2026-12-17.
@@ -57,7 +57,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
    ```
 6. **Open Lots**: for Gingerbread Cookies the next lot expires 4 Jan, so stores take it until Sun 13 Dec.
    - **Pick plan** for 150 uses three lots and skips one with 21 days left.
-   - For 500, **Order the 267 short** places an order.
+   - For 500 it is 267 short, and two open orders due that day (390 units) cover it, so the page says to chase them, not to order more.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 40, **Save the reading**. **Readings inside** marks it "your meter reading".
    - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 40%" (under the damp line), still due before Tue 15 Dec, 03:00.
@@ -170,7 +170,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-
 
 Both restore your data (`iris session -B`: open browsers don't block).
 
-Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
+Optional screen checks (Node.js 20.19+, Playwright; about 550 MB of downloads: `cd src/ui && npm ci && npx playwright install --only-shell chromium`): `scripts/test-all.sh`.
 
 <details>
 <summary>How the numbers are worked out</summary>

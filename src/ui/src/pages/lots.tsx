@@ -235,7 +235,17 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                     ))}
                   </ul>
                 )}
-                <OrderTheRest item={plan.item} qty={plan.shortfall} />
+                {/* A new order only for what the open orders listed above do not cover (panel 59:
+                    it ordered 267 while 390 were due that day on two open POs). */}
+                {(() => {
+                  const coming = (plan.arrivals ?? []).filter((a) => !a.daysOverdue).reduce((n, a) => n + a.quantity, 0)
+                  const rest = Math.max(0, plan.shortfall - coming)
+                  return rest > 0 ? (
+                    <OrderTheRest item={plan.item} qty={rest} />
+                  ) : (
+                    <p className="mt-1" data-no-order>These open orders cover the {units(plan.shortfall)}: chase them, no new order needed.</p>
+                  )
+                })()}
               </AlertDescription>
             </Alert>
           ) : (

@@ -128,7 +128,10 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       reload()
       // Every order answered: the call is done and the sheet closes. Orders still to answer: the
       // sheet stays open on them, its line saying what SCO saved (panel 58: it closed unsaid).
-      if (r.status !== "open") onLogged()
+      // By the orders left, not the issue's status word: SCO's own words for an open issue vary
+      // (panel 59: the sheet closed after a partial call on the real stack).
+      const stillOpen = (r.left?.length ?? 0) > 0
+      if (!stillOpen) onLogged()
       const progress = r.asked ? `${r.answered} of ${r.asked} answered.` : ""
       setSaved(`Saved in SCO. ${progress}`.trim())
       // New dates written into SCO can be put back: each change stays on record, marked undone.
@@ -148,7 +151,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
               })(),
           }
         : undefined
-      if (r.status === "open") {
+      if (stillOpen) {
         toast.success("Call logged in SCO; the call stays open", { position: SHEET_SIDE,
           description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? " Saved in SCO." : ""}`,
           action: undoDates,

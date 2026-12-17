@@ -51,7 +51,8 @@ export function serve(port = 0, { keep = false } = {}) {
           const answer = () => {
             if (keep) status.set(uid, to)
             res.writeHead(200, { "Content-Type": "application/json" })
-            res.end(JSON.stringify({ uid, status: to, note: m[2] === "call" && to === "closed" ? "Call logged by Sam." : "",
+            // SCO's own word for a call line still open is "workflow" (its SOP runs), never "open".
+            res.end(JSON.stringify({ uid, status: m[2] === "call" && to === "open" ? "workflow" : to, note: m[2] === "call" && to === "closed" ? "Call logged by Sam." : "",
                                      ...(m[2] === "call" ? { asked: 14, answered: to === "closed" ? 14 : (body.answers ?? []).length, left: to === "closed" ? [] : ["6 Dec PO ($1,275)"] } : {}) }))
           }
           // A call takes a moment, as SCO does: long enough for a double click to land twice.

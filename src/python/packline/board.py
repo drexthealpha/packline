@@ -267,6 +267,7 @@ def plan_cards(items, ctx):
             sup.update(headline=face["headline"], nextStep=face["nextStep"], callsLeft=len(calls))
             if face.get("shipment"):
                 sup["details"].insert(0, face["shipment"])
+                sup["owed"] = face["owed"]
             sup["details"].append("Log each call with Call: a new date or on time per order. Its SCO issue closes when all have one.")
         else:       # no call due: the card is the overdue shipments alone, Purchasing's
             ch = ctx["chase"]
@@ -333,7 +334,7 @@ def card_face(card, ctx=None):
         # The call list itself is the Details (lines, three at most on the card).
         # Why this call comes first: the overdue shipment it chases, as Sam names it on the phone.
         sh = next((x for x in d if x.startswith("The shipment: ")), None)
-        why = (f"Owed: {sh[len('The shipment: '):].split(';')[0].split(' by ')[0]}, due {sh.split(', due ')[1].split(';')[0].rstrip('.')}." if sh and ", due " in sh else
+        why = (card.get("owed") if sh and card.get("owed") else
                "First a supplier late with an item we are short of, then the worst on time." if k == "suppliers" else None)
         rest = [] if card.get("lines") else d
     elif k == "damp":
@@ -426,6 +427,9 @@ def call_face(calls, by):
         out["nextStep"] = f"Short of {c['part']}: get a date for the {what}."
         out["shipment"] = (f"The shipment: {ship_ref(c)}, due {plain.day(c['date'])}"
                            f"{'' if c.get('tracking') else '; ask for its tracking number too'}.")
+        # The card's why line, from the same fields (panel 59: cut out of the sentence above, it
+        # read "due Sat 12 Dec, due Sat 12 Dec" once the ref itself held a date).
+        out["owed"] = f"Owed: {po_name(c.get('poId') or (c.get('poIds') or [None])[0])}, due {plain.day(c['date'])}."
     else:
         out["nextStep"] = f"Ask for a ship date for each PO due by {plain.day(by)}."
     return out

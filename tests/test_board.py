@@ -894,3 +894,12 @@ def test_this_weeks_markdown_by_type_adds_up(data):
     line = stock.by_type(m, data["products"], top=10)
     nums = [int(x.replace(",", "")) for x in __import__("re").findall(r"\d[\d,]*", line)]
     assert sum(nums) == 21721 and line.startswith("By type: snacks 8,162, cookies 5,290")
+
+
+def test_the_supplier_cards_why_line_names_the_due_date_once(data):
+    """Panel 59: the Mon 14 Dec preview read "Owed: 8 Dec PO ($4,132), due Sat 12 Dec, due Sat
+    12 Dec." The why line is built from the PO and its date, not cut out of a sentence."""
+    from packline import board as b_
+    for asof in ("2026-12-11", "2026-12-14"):
+        card = next(c for c in b_.monday_board(data, asof)["cards"] if c["kind"] in ("suppliers", "chase"))
+        assert card["why"].count(", due ") <= 1, card["why"]
