@@ -173,6 +173,26 @@ def open_supply(purchase_orders, po_lines, shipment_lines):
     return out
 
 
+# A supplier's trade, read from the words in its name in the contest data, and the product
+# categories (products.csv Category) that trade makes. The contest PO history has every
+# supplier on every item, so the history alone would send a candy reorder to the box maker.
+TRADE_WORDS = {"Confections": {"Candy", "Chocolate"}, "Bakery": {"Cookies"},
+               "Chocolatiers": {"Chocolate", "Beverage"}, "Nut": {"Nuts"},
+               "Snacks": {"Snacks"}, "Packaging": {"Packaging"}}
+
+
+def trades(suppliers):
+    """{supplierId: the product categories its trade makes}, for suppliers whose name has a
+    trade word (TRADE_WORDS); a supplier without one is left out (it can be asked for anything)."""
+    out = {}
+    for s in suppliers:
+        words = str(_get(s, "Name") or "").replace(".", " ").split()
+        cats = set().union(*[TRADE_WORDS[w] for w in words if w in TRADE_WORDS])
+        if cats:
+            out[_get(s, "uid")] = cats
+    return out
+
+
 def part_sources(data):
     """Per (part, supplier), from the deliveries in the data: how many, how many by the PO
     requested date, and the median days from PO placed to delivered (the lead time); and
@@ -206,7 +226,7 @@ def part_sources(data):
     # The part's PO history: how many PO lines each supplier had for it. A regular supplier of
     # the part is one with at least the average number of lines among its suppliers (panel 57:
     # a reorder of Gingerbread Cookies went to the box maker, which had the fewest but the
-    # best on-time record). A reorder goes only to a regular supplier (best_source).
+    # best on-time record). best_source asks the suppliers whose trade makes the part first.
     lines = defaultdict(int)
     for l in data["purchaseOrderLines"]:
         p = po.get(_get(l, "OrderId") or _get(l, "purchaseOrderId"))
@@ -219,17 +239,36 @@ def part_sources(data):
         mean = sum(per_part[part]) / len(per_part[part])
         r = out.setdefault((part, sid), {"delivered": 0, "onTime": 0, "leadDays": None})
         r.update(lines=n, regular=n >= mean)
+    # Whether the supplier's trade makes the part (None: no trade word in its name).
+    cat = {_get(p, "uid"): _get(p, "productCategory") or _get(p, "Category") for p in data.get("products", ())}
+    trade = trades(data.get("suppliers", ()))
+    strategic = {_get(s, "uid") for s in data.get("suppliers", ())
+                 if str(_get(s, "Type") or "").lower() == "strategic"}
+    for (part, sid), r in out.items():
+        if part is not None and sid in trade:
+            r["trade"] = cat.get(part) in trade[sid]
+        r["strategic"] = sid in strategic
     return out
 
 
 def best_source(sources, part, min_deliveries=5):
-    """The supplier to order `part` from: among its regular suppliers (part_sources: at least
-    the average number of PO lines for the part), the best on-time share for this part over at
+    """The supplier to order `part` from: among the suppliers whose trade makes it (trades) and
+    are 80% or more on time overall; else the strategic suppliers that are; else its regular
+    suppliers (part_sources: at least the average number of PO lines for the part), the best on-time share for this part over at
     least `min_deliveries` deliveries of it (ties: the shorter lead time); when none has
     delivered it that often, the regular supplier with the best overall record. Returns
     (supplierId, its record, scope "part" or "all"), or None when no supplier has had a PO
     line for the part and none has delivered anything that often."""
-    regular = {sid for (p, sid), s in sources.items() if p == part and s.get("regular")}
+    # Who can be asked for the part, first set that has anyone: the suppliers whose trade makes
+    # it (a candy reorder never goes to the box maker); then the strategic suppliers (suppliers.csv
+    # Type), which carry every line; then its regular suppliers. In the first two, a supplier
+    # under 80% on time overall (the scorecard's Poor line) is passed over.
+    ok = lambda sid: (sources.get((None, sid)) or {}).get("delivered", 0) and \
+        sources[(None, sid)]["onTime"] / sources[(None, sid)]["delivered"] >= 0.8
+    ids = {sid for (p, sid) in sources if p == part}
+    regular = ({sid for sid in ids if sources[(part, sid)].get("trade") and ok(sid)}
+               or {sid for sid in ids if sources[(part, sid)].get("strategic") and ok(sid)}
+               or {sid for sid in ids if sources[(part, sid)].get("regular")})
     for scope in (part, None):
         best = None
         for (p, sid), s in sources.items():
