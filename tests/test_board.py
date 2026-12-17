@@ -634,6 +634,10 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
     assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
     assert now["text"].startswith("Damp now: the candy aisle read 72%")
+    # Panel 60: in the Mon 14 Dec preview, Friday's 72% is three days old: not "now".
+    pv = next(c for c in board.monday_board(data, "2026-12-14", dict(hum, fromReadings=fr))["cards"] if c["kind"] == "damp")
+    assert not pv.get("actNow") and not pv["nextStep"].startswith("Now: "), pv
+    assert zones.act_now(fr, weather.DEFAULT_THRESHOLD, "2026-12-14T07:00") is None
     # 58% measured (under 65%): the face stays the spell's worst case (panel 57: a harmless
     # reading hid Tuesday's risk), the reading is the supporting line, the deadline the spell's start.
     fr, card = card_for(58)

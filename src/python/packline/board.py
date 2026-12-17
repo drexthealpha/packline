@@ -249,7 +249,9 @@ def plan_cards(items, ctx):
             # When to act, said once for the page (the line under Precautions taken): before the
             # spell starts, or now when a zone already reads damp (zones.act_now, as the SCO
             # issue and the Weather page say it).
-            now = act_now(fr, damp_threshold(ctx["humidity"]))
+            # In a preview of a later day, a reading from days before is not "now".
+            at = f"{ctx['asof']}T07:00" if ctx.get("asof") and str(ctx["asof"])[:10] > str(ctx["humidity"].get("now") or "")[:10] else None
+            now = act_now(fr, damp_threshold(ctx["humidity"]), at)
             ends = f" Clears by itself after {plain.at(card['endsAt'])}."
             card["when"] = (now["when"] if now else f"Do it before {plain.at(sp['start'])}.") + ends
             if now:
@@ -507,9 +509,9 @@ def damp_threshold(humidity):
     return humidity.get("threshold") or (humidity.get("rule") or {}).get("threshold") or DEFAULT_THRESHOLD
 
 
-def act_now(fr, threshold):
+def act_now(fr, threshold, now=None):
     from .zones import act_now as zones_act_now
-    return zones_act_now(fr, threshold)
+    return zones_act_now(fr, threshold, now)
 
 
 def _damp_level(humidity):

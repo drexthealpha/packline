@@ -400,4 +400,20 @@ Method TestDampLineTakesItsScoIssue()
     do $$$AssertEquals($lg(order, 1)_" "_$lg(order, 2), "late expiring", "the late orders and the mark-down, both High, come first")
 }
 
+
+/// Panel 60: the stock, order and supplier cubes count for one day. When today moves on (with
+/// --today, at midnight) the hourly service builds them again (LotIssues.RefreshCubes), so SCO's
+/// KPIs and the dashboard follow the Plan; on the same day it builds nothing.
+Method TestCubesFollowTheDay()
+{
+    set was = $get(^Packline("CubesAsOf"))
+    set ^Packline("CubesAsOf") = "2000-01-01"
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RefreshCubes(.rebuilt))
+    do $$$AssertEquals(rebuilt, 1, "a new day: the cubes are built again")
+    do $$$AssertEquals(^Packline("CubesAsOf"), ##class(Packline.Today).Date(), "for today")
+    do $$$AssertStatusOK(##class(Packline.LotIssues).RefreshCubes(.again))
+    do $$$AssertEquals(again, 0, "the same day: nothing to build")
+    set:was'="" ^Packline("CubesAsOf") = was
+}
+
 }

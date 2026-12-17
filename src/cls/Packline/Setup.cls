@@ -273,6 +273,8 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
         write "Building cube ", cube, !
         $$$QuitOnError(##class(Packline.LotIssues).BuildCube(cube))
     }
+    // The day they count for: the hourly service builds them again when today moves on.
+    set ^Packline("CubesAsOf") = ##class(Packline.Today).Date()
     do ..NewJournal()
     do ..Weather()
     write "Building cube PacklineHumidity", !

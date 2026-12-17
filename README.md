@@ -28,17 +28,17 @@ cd packline
 
 At 7:00 on Friday 11 December, Sam opens Packline.
 
+- **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
-- **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
-December brings all three. For Monday morning: **See Mon 14 Dec**, below the cards.
+December brings all three. Monday morning: **See Mon 14 Dec**, below the cards.
 
 ## Try it: Sam's morning in 8 steps
 
 Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setup.sh`, not `--live`): steps change later figures.
 
-1. **Read the Plan.** The **Expiring soon** card is High and reads "21,721 units to mark down this week".
+1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".

@@ -20,6 +20,11 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
     }
     if $$$ISOK(sc), raised + changes.updated + changes.closed $$$LOGINFO("damp-spell issues raised: "_raised_", updated: "_changes.updated_", closed: "_changes.closed)
     if $$$ISOK(sc), $isobject(changes.outdoor), changes.outdoor.raised + changes.outdoor.updated + changes.outdoor.closed $$$LOGINFO("outdoor-humidity watch issues raised: "_changes.outdoor.raised_", updated: "_changes.outdoor.updated_", closed: "_changes.outdoor.closed)
+    // A new day (--today): the stock, order and supplier cubes count for it, before SCO's KPIs
+    // and issues are read again below.
+    set scC = ##class(Packline.LotIssues).RefreshCubes(.rebuilt)
+    if $$$ISERR(scC) $$$LOGWARNING("Cubes for the new day: "_$system.Status.GetErrorText(scC))
+    if $get(rebuilt) $$$LOGINFO("Cubes counted again for "_##class(Packline.Today).Date())
     set sc4 = ##class(Packline.Actions).Reconcile(, .cleared)
     if $$$ISERR(sc4) $$$LOGWARNING("Do-first re-check: "_$system.Status.GetErrorText(sc4))
     if +$get(cleared) $$$LOGINFO("Do-first issues closed, problem cleared: "_cleared)

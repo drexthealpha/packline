@@ -211,7 +211,12 @@ def gap_text(z):
             f"({hours}), so it may be {guess} there.")
 
 
-def act_now(fr, threshold=weather.DEFAULT_THRESHOLD):
+# A reading counts as "now" for this long after it was taken (panel 60: the Mon 14 Dec preview
+# said "Damp air now" from a Fri 11 Dec 07:00 reading).
+NOW_HOURS = 12
+
+
+def act_now(fr, threshold=weather.DEFAULT_THRESHOLD, now=None):
     """A zone whose last real reading is at the damp line or over is damp now: the precautions
     are for now, not for the forecast spell's start. The damp card, its SCO issue, the issue's
     SOP and the Weather page all say it from here, so they agree. Returns {"zoneId", "zone",
@@ -220,6 +225,13 @@ def act_now(fr, threshold=weather.DEFAULT_THRESHOLD):
     z = top_zone(fr)
     if not z or z["last"]["rh"] < threshold:
         return None
+    if now:
+        from datetime import datetime, timedelta
+        try:
+            if datetime.fromisoformat(str(z["last"]["time"])[:16]) < datetime.fromisoformat(str(now)[:16]) - timedelta(hours=NOW_HOURS):
+                return None
+        except ValueError:
+            pass
     name, rh, at = z["name"].lower(), z["last"]["rh"], plain.at(z["last"]["time"])
     return {"zoneId": z["zoneId"], "zone": z["name"], "rh": rh, "time": z["last"]["time"],
             "step": f"Now: {DAMP_STEP[0].lower()}{DAMP_STEP[1:]}",

@@ -48,6 +48,28 @@ ClassMethod RunKpiTask() As %Status
 /// Panel 57: ./setup.sh --ipm stopped 1 time in 2 with "SQLCODE -51 ... LITERAL (1) found" or
 /// "<INVALID OREF>ExtractDrillThroughSelect" in SCO's KPI task: the hourly service, started a
 /// moment before, was rebuilding PacklineDampAir while setup's run of the task queried it.
+/// The cubes whose counts depend on today's date (late store orders, stock that can't reach
+/// stores in time, on time in full so far, revenue shipped).
+Parameter DATECUBES = "PacklineSupplierOTIF,PacklineStock,PacklineStoreOrders,PacklineRevenue";
+
+/// Builds the date-dependent cubes again when today has moved on since they were built
+/// (^Packline("CubesAsOf")): with --today the date changes at midnight, and SCO's KPIs and the
+/// dashboard read these cubes (panel 60: they kept Fri 11 Dec's counts on Mon 14 Dec).
+/// rebuilt: 1 when it built them.
+ClassMethod RefreshCubes(Output rebuilt As %Boolean) As %Status
+{
+    set rebuilt = 0, today = ##class(Packline.Today).Date()
+    quit:$get(^Packline("CubesAsOf")) = today $$$OK
+    set sc = $$$OK
+    for i = 1:1:$length(..#DATECUBES, ",") {
+        set sc = ..BuildCube($piece(..#DATECUBES, ",", i))
+        quit:$$$ISERR(sc)
+    }
+    quit:$$$ISERR(sc) sc
+    set ^Packline("CubesAsOf") = today, rebuilt = 1
+    quit $$$OK
+}
+
 ClassMethod BuildCube(cube As %String) As %Status
 {
     quit:'##class(%DeepSee.Utils).%CubeExists(cube) $$$OK
