@@ -80,9 +80,6 @@ export const TERMS = {
   otif: "On time in full: the share of PO lines that came in full by the date asked for.",
   bands: "Standing: Reliable 90% or more, Watch 80 to 90%, Poor 60 to 80%, Very poor under 60%.",
   dewPoint: "Dew point: the temperature at which the air's moisture turns to water. Air near its dew point is damp.",
-  // The estimate of humidity inside, labelled where its number is shown: the same words as
-  // the damp card's Details (weather.estimate_line; tests/test_ui.py keeps them equal).
-  worstCase: "Worst case: no dehumidifier, outdoor air coming in. A reading replaces it.",
 } as const
 
 /** SCO's note on a closed issue, in Sam's words: Packline's own notes say only who did it

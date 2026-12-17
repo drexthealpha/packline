@@ -16,7 +16,7 @@ def test_readme_first_screen_then_walk_then_depth():
     """A judge's first screen (published README studies, RULES-UPDATE's 5 minutes): what Packline
     does, a picture, the install commands and a quick start of 5 lines or fewer with what to
     expect; then why (Sam's morning) and the walk; how it works and the rest after the walk.
-    How it works keeps 4 to 6 lines and the picture."""
+    How it works keeps its diagram (Mermaid, drawn by GitHub) and 3 to 6 lines."""
     order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start",
                                        "## Why: Sam's morning", WALK, "## How it works", "## Status",
                                        "## References", "## Contributing", "## Bonus Table")]
@@ -25,7 +25,7 @@ def test_readme_first_screen_then_walk_then_depth():
     assert len(quick) <= 5 and "packline-demo" in quick[1] and "five cards" in quick[-1]
     assert len(README[:README.index("## Quick start")].splitlines()) + len(quick) <= 50
     how = README.split("## How it works", 1)[1].split("\n## ", 1)[0]
-    assert "docs/architecture.png" in how and 4 <= len([l for l in how.splitlines() if l.startswith("- ")]) <= 6
+    assert "```mermaid" in how and 3 <= len([l for l in how.splitlines() if l.startswith("- ")]) <= 6
     assert "curl -" not in README.split(WALK, 1)[0]
 
 

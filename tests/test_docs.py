@@ -47,7 +47,15 @@ def test_architecture_picture_names_every_container_compose_runs():
         w, h = struct.unpack(">II", f.read(24)[16:24])
     sw, sh = map(int, re.search(r'<svg[^>]* width="(\d+)" height="(\d+)"', svg).groups())
     assert (w, h) == (round(sw * 1.5), round(sh * 1.5))
-    assert "docs/architecture.png" in _read("README.md") and "rsvg-convert -z 1.5" in svg
+    assert "rsvg-convert -z 1.5" in svg
+    # The README draws the same architecture as a Mermaid diagram: each container compose runs
+    # is named in it, with its data flow (contest CSVs, Data Integration, KPIs, the pages and BI).
+    readme = _read("README.md")
+    diagram = readme.split("```mermaid", 1)[1].split("```", 1)[0]
+    for s in services:
+        assert f'"{s}: ' in diagram, s
+    for part in ("Contest CSVs", "Data Integration", "SC_Data tables", "KPIs", "Issues", "IRIS BI"):
+        assert part in diagram, part
 
 
 def test_platform_statement_agrees_with_compose():

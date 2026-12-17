@@ -155,8 +155,8 @@ export default function WeatherPage() {
             ? h?.actNow
               ? <>More damp air forecast <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>.</>
               : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}
-                  {/* The peak is an estimate: what it assumes and what replaces it, said with the spell. */}
-                  <span className="text-muted-foreground block" data-worst-case>{TERMS.worstCase}</span></>
+                  {/* The peak is an estimate: what it assumes and what replaces it (weather.estimate_line). */}
+                  {h?.worstCase && <span className="text-muted-foreground block" data-user-content data-worst-case>{h.worstCase}</span>}</>
             : "No damp spell in the forecast."}
         </NextStep>
       )}
@@ -167,7 +167,15 @@ export default function WeatherPage() {
           {wc.state === "failing" ? <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> : <CircleCheckBig className="mt-0.5 size-5 shrink-0" aria-hidden />}
           <span>
             <span className="font-medium">Weather check: </span>
-            <span data-user-content>{wc.text}</span>{" "}
+            {/* Working: a badge says it (earlier failures are counted on For IT); failing: the
+                whole sentence, as Sam must act. */}
+            {wc.state === "failing" ? (
+              <span data-user-content>{wc.text}</span>
+            ) : (
+              <Badge variant="secondary" data-user-content title={wc.text}>
+                Working
+              </Badge>
+            )}{" "}
             {wc.state === "failing" && (
               <Link to="/it" className="inline-flex min-h-12 items-center underline underline-offset-4">
                 What IT sees
@@ -178,11 +186,8 @@ export default function WeatherPage() {
       )}
       {!offline && !preview && h && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-forecast-switch={live ? "live" : "recorded"}>
-          <p className="text-muted-foreground max-w-[75ch]" data-user-content>
-            {live
-              ? "Today's live forecast from the National Weather Service."
-              : `Recorded forecast of ${h.issuedAt ? day(h.issuedAt.slice(0, 10)) : "10 Dec"}, so the guide's figures hold.`}
-          </p>
+          {/* The header's badge says which forecast is shown ("10 Dec weather"); here only the switch. */}
+          {live && <p className="text-muted-foreground max-w-[75ch]" data-user-content>Today&apos;s live forecast.</p>}
           <Button variant="outline" className="min-h-12" onClick={() => void switchForecast(live ? "recorded" : "live")} disabled={switching}>
             {switching ? <Spinner /> : <CloudDownload aria-hidden />} {live ? "Use the recorded forecast" : "Use today's live forecast"}
           </Button>

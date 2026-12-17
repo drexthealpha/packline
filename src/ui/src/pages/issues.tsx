@@ -420,7 +420,7 @@ export default function IssuesPage() {
               {plan && <span data-plan-line>{plan}</span>}
               {kind === "open" ? (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("all")} data-show-all>
-                  Show all, closed too
+                  Show all
                 </Button>
               ) : (
                 <Button variant="link" className="min-h-12 px-0" onClick={() => setKind("open")} data-show-open>

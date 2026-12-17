@@ -285,12 +285,15 @@ def test_every_screen_has_a_word_budget():
 
 
 def test_worst_case_label_is_the_same_on_the_card_and_weather():
-    """The estimate of humidity inside is labelled a worst case wherever its number is shown,
-    in one set of words: the damp card's Details (weather.estimate_line) and the Weather page,
-    under its damp spells, whose peak column says "worst case" (TERMS.worstCase)."""
+    """The estimate of humidity inside is labelled a worst case wherever its number is shown, in
+    one set of words (weather.estimate_line): the damp card (its why line beside the "Worst case"
+    face), and the Weather page, beside the spell (the humidity answer's worstCase, from
+    Packline.Humidity), whose peak column says "worst case"."""
     from packline import weather
-    fmt = open(os.path.join(UI, "src", "lib", "format.ts"), encoding="utf-8").read()
     page = open(os.path.join(UI, "src", "pages", "weather.tsx"), encoding="utf-8").read()
-    assert f'worstCase: "{weather.estimate_line()}"' in fmt
+    cls = open(os.path.join(ROOT, "src", "cls", "Packline", "Humidity.cls"), encoding="utf-8").read()
+    routes = json.load(open(os.path.join(UI, "ux", "fixtures", "api.json"), encoding="utf-8"))["routes"]
+    assert '"worstCase": weather.estimate_line() if spells else None' in cls
+    assert routes["humidity"]["worstCase"] == weather.estimate_line()
     assert weather.estimate_line().startswith("Worst case: ") and "reading replaces it" in weather.estimate_line()
-    assert "{TERMS.worstCase}" in page and "Peak, worst case" in page and "Peak, estimate" not in page
+    assert "{h.worstCase}" in page and "Peak, worst case" in page and "Peak, estimate" not in page

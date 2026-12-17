@@ -357,6 +357,8 @@ export type Humidity = {
   measured?: MeasuredSpell[]
   /** How the first spell's estimated inside humidity is worked out, in one line. */
   method?: string | null
+  /** What the worst-case estimate assumes, and that a reading replaces it (weather.estimate_line). */
+  worstCase?: string | null
   /** Real readings, shown first: null before any came in. */
   fromReadings?: FromReadings | null
   /** A zone reading at the damp line or over: act now (zones.act_now). */

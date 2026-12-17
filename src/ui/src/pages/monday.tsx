@@ -168,7 +168,11 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
                 <UserRound className="size-5" aria-hidden /> {card.owner}
               </span>
               {/* By when: today, before the damp air starts, or now (its own item, so it wraps). */}
-              {!done && card.by && <span data-by>{card.by}</span>}
+              {!done && card.by && (
+                <span className="inline-flex items-center gap-1" data-by>
+                  <Clock className="size-5" aria-hidden /> {card.by}
+                </span>
+              )}
               {/* High severity (as its SCO issue): the mark-down at SCO's warning level, an order that cannot wait. */}
               {!done && card.severity <= 1 && <SeverityBadge severity={card.severity} />}
               {/* The damp-air estimate alone is a watch, one level under High (only a reading makes it High). */}

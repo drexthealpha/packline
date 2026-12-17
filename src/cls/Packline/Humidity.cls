@@ -814,7 +814,9 @@ ClassMethod Json() As %String [ Language = python ]
                        # A zone reading damp now: act now, not before the spell (zones.act_now).
                        "actNow": zones.act_now(readings, t),
                        # How the first spell's estimate is worked out, in one line (the Weather page).
-                       "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None})
+                       "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None,
+                       # What the worst-case estimate assumes, and that a reading replaces it (Weather, beside the spell).
+                       "worstCase": weather.estimate_line() if spells else None})
 }
 
 }
