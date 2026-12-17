@@ -111,6 +111,10 @@ if [ "$MODE" = "--start" ]; then
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q sco)")" = healthy ] &&
       curl -s -o /dev/null -w '%{http_code}' -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$BASE/packline/issues" | grep -q 200 && break
     printf '.'; sleep 5
+    # After an unclean stop IRIS can come up healthy while the web gateway's link to it stays
+    # broken (Packline answers 500): after 2 minutes the gateway starts again, after 3 IRIS does.
+    [ "$i" = 24 ] && { printf ' (starting the web gateway again)'; docker compose restart webgateway >/dev/null 2>&1 || true; }
+    [ "$i" = 36 ] && { printf ' (starting IRIS again)'; docker compose restart sco >/dev/null 2>&1 || true; }
     [ "$i" = 60 ] && fail "Packline did not answer in 5 minutes." "Look at: docker compose logs sco"
   done
   echo
