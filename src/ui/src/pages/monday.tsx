@@ -59,6 +59,10 @@ const KIND: Record<CardKind, { icon: LucideIcon; label: string; tone: string; li
   suppliers: { icon: Phone, label: "Supplier calls", tone: "text-warning bg-warning/15", link: () => "/suppliers", go: "See the suppliers" },
 }
 
+/** A card's title. The damp-air card follows the act-now rule: "Damp air now" once a zone
+ * reads at the damp line or over (the server's actNow), else "Damp air coming". */
+const cardLabel = (c: PlanCard) => (c.kind === "damp" && c.actNow ? "Damp air now" : KIND[c.kind].label)
+
 /** Cards ticked off this morning (today only). A card stands for "Do first" lines and each
  * line for SCO issues: "Done" closes them all in SCO and "Not done" opens them again, so
  * everyone sees the same ticks. A card is done when all its lines are. The offline board
@@ -78,7 +82,7 @@ function useDone(b: Board | undefined, reload: () => void) {
         // A line can stand for several SCO issues (the mark-down lots): all of them change.
         if (!offline && a.uid && lineDone(a, local) !== done) {
           for (const uid of a.uids ?? [a.uid]) {
-            await (done ? closeIssue(uid, `Done on the plan page: ${KIND[c.kind].label.toLowerCase()}.`) : reopenIssue(uid))
+            await (done ? closeIssue(uid, `Done on the plan page: ${cardLabel(c).toLowerCase()}.`) : reopenIssue(uid))
           }
         }
         setTick(a.text, done)
@@ -195,13 +199,15 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
           </div>
           <div className="contents">
             <CardDescription className="flex flex-wrap items-center gap-x-2">
-              <span className="font-medium">{n}.</span> {k.label}
+              <span className="font-medium">{n}.</span> {cardLabel(card)}
               {/* Who acts, at every width: the line a manager forwarding work needs. */}
               <span className="inline-flex items-center gap-1" data-owner>
                 <UserRound className="size-5" aria-hidden /> {card.owner}
               </span>
               {/* High severity (as its SCO issue): the mark-down at SCO's warning level, an order that cannot wait. */}
               {!done && card.severity <= 1 && <SeverityBadge severity={card.severity} />}
+              {/* The damp-air estimate alone is a watch, one level under High (only a reading makes it High). */}
+              {!done && card.kind === "damp" && card.severity === 2 && <SeverityBadge severity={2} watch />}
               {done && (
                 <Badge variant="secondary" data-status>
                   <Check aria-hidden /> Done
@@ -228,7 +234,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, kp
           main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
       <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
         <p className="text-muted-foreground" data-user-content data-next-step>
-          Next: {card.nextStep}
+          {/* A step that already says when ("Now: ...") is not prefixed again. */}
+          {card.nextStep.startsWith("Now: ") ? card.nextStep : `Next: ${card.nextStep}`}
           {done && note ? ` SCO note: ${note}` : ""}
         </p>
         {more && (
@@ -647,7 +654,7 @@ export default function MondayPage() {
     const was = isDone(card)
     if (!(await set(card, !was)) || was || !b) return
     const n = b.cards.filter((c) => c === card || isDone(c)).length
-    toast.success(`Done: ${KIND[card.kind].label.toLowerCase()}`, {
+    toast.success(`Done: ${cardLabel(card).toLowerCase()}`, {
       description: offline ? `${n} of ${b.cards.length} done this morning.` : `${n} of ${b.cards.length} done. Closed in SCO.`,
       action: { label: "Undo", onClick: () => void set(card, false) },
     })

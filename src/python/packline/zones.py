@@ -466,40 +466,30 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
     when = plain.span(spell["start"], plain.hour_after(spell["end"]))
     stored = {z[0]: z[2] for z in ZONES}
     estimate = spell["zoneId"] == ESTIMATE
-    z = top_zone(readings) if estimate else None
-    now = act_now(readings, threshold) if estimate else None
-    if z:
-        # Real readings lead: the measured figure, then the forecast's estimate, labelled so.
-        text = f"{z['name']} {z['last']['rh']}% measured. Damp air {when}: estimated {spell['peak']}%."
-    if now:
-        # Damp now: the step is for now, the forecast spell follows (act_now, as the card says).
-        text = (f"{now['zone']} {now['rh']}% measured {plain.at(now['time'])}: damp now. "
-                f"More damp air {when}: estimated {spell['peak']}%.")
+    owner = "Warehouse floor"
     if estimate:
-        if not z:
-            text = weather.issue_text(spell, threshold, inside_c)
-        owner = "Warehouse floor"
+        # The forecast's spell keeps its own words and its watch severity: readings open or
+        # update their own zone's spell issue, never this one.
+        text = weather.issue_text(spell, threshold, inside_c)
         step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
-        if now:
-            step = f"{now['step']} {DAMP_MORE}"
-        if dehumidifier and not z:
+        if dehumidifier:
             step = f"Before {plain.at(spell['start'])}: {DEHUMIDIFIER_STEP} If it reads {threshold}% or more: {DAMP_STEP}"
     else:
         text = (f"Damp air measured in the {spell['zoneName'].lower()} {when}: up to {spell['peak']}% "
                 f"(measured). Check the {stored.get(spell['zoneId'], 'stock')} cases stored there.")
-        owner = "Warehouse floor"
         step = (f"Open and check the {stored.get(spell['zoneId'], 'stock')} cases put away in the "
                 f"{spell['zoneName'].lower()} that day for sticky or soft goods; close this issue when done.")
+        # This zone reads damp now, in this spell: act now first (act_now, as the card says).
+        now = act_now(readings, threshold)
+        if now and now["zoneId"] == spell["zoneId"] and spell["start"] <= now["time"][:16] <= spell["end"]:
+            step = f"{now['step']} {step}"
     data = {"owner": owner, "nextStep": step, "raisedBy": "SCO KPI WarehouseHumidityHigh", "wordedBy": "Packline",
             "zoneId": spell["zoneId"], "source": spell["source"], **weather.window_data(spell),
             "hours": spell["hours"], "peak": spell["peak"]}
-    if z:
-        data["measured"] = {"zone": z["name"], "rh": z["last"]["rh"], "time": z["last"]["time"], "now": bool(now)}
-        if z.get("gap") is not None:
-            data["estimateGap"] = z["gap"]
     return {"description": sco_description("", text),
-            # A measured spell is real readings over the threshold: high, like a reading on the card.
-            "severity": (damp_level(spell["peak"], readings, threshold, dehumidifier) if estimate
+            # The forecast's estimate alone is a watch (issues.damp_severity); a measured spell is
+            # real readings over the threshold: high, like a reading on the card.
+            "severity": (damp_severity(spell["peak"], dehumidifier) if estimate
                          else 1 if spell["peak"] >= threshold else damp_severity(spell["peak"])),
             "issueData": json.dumps(data)}
 

@@ -404,20 +404,10 @@ def method_line(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
             f"at {at} it is about {peak}% humidity. A meter or sensor reading replaces this estimate.")
 
 
-def method_brief(dew_c, inside_c=WAREHOUSE_TEMP_C, peak=None, fitted=False):
-    """method_line in two short sentences, for what the damp card's Details opens with."""
-    if dew_c is None or peak is None:
-        return []
-    at = f"about {plain.num(inside_c, 1)} °C, as measured" if fitted else f"the chocolate room's {plain.num(inside_c, 1)} °C"
-    out = [f"Estimated from the forecast: about {peak}% at {at}.",
-           assumption_line(),
-           "No dehumidifier assumed. A meter reading typed in on Weather replaces it."]
-    return out
-
-
-def assumption_line():
-    """What the estimate assumes, in one plain line (the damp card's Details)."""
-    return f"Assumes outdoor air replaces the air inside {plain.num(AIR_CHANGES, 1)} times an hour."
+def estimate_line():
+    """What the estimate assumes and that readings replace it, in one plain line (the damp
+    card's Details)."""
+    return "The estimate assumes outdoor air gets in and no dehumidifier runs; a meter or sensor reading replaces it."
 
 
 def estimate_words(inside_c=WAREHOUSE_TEMP_C, fitted=False):
@@ -569,12 +559,8 @@ WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this durin
 
 
 def sop_recommendation(spell):
-    """The forecast issue's recommendation: seal the dock before the spell starts, or now when
-    a zone's reading already is at the damp line or over (issueData "measured", now: true,
-    written by zones.spell_issue from zones.act_now, as the card and the Weather page say it)."""
-    m = spell.get("measured") or {}
-    if m.get("now"):
-        return f"Option 1 now: seal the dock. The {str(m.get('zone', 'zone')).lower()} read {m.get('rh')}% at {plain.at(m['time'])}."
+    """The forecast issue's recommendation: seal the dock before the spell starts. Readings
+    never reword the forecast's issue: a damp reading opens its own zone's issue."""
     start = spell.get("start")
     return f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock."
 

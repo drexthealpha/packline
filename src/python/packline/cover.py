@@ -196,7 +196,7 @@ def basis(p):
     late = [a for a in p["arrivals"] if a.get("odds")]
     if not due and not late:
         return None
-    out = [f"That {p['chance']}% counts every shipment on the way, each by its supplier's last 20 deliveries:"]
+    out = [f"That {p['chance']}% counts every shipment on the way:"]
     for a in due[:3]:
         out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}, due "
                    f"{'today' if a['date'] == p['today'] else plain.day(a['date'])}")
@@ -205,7 +205,7 @@ def basis(p):
     for a in late[:2]:
         po = f" on the {po_name(a['poId'])}" if a.get("poId") else ""
         out.append(f"- {plain.num(a['quantity'])} from {a['supplier']}{po}, "
-                   f"{plain.count(a['daysOverdue'], 'day')} overdue: this shipment alone is {a.get('oddsShort') or a['odds']}")
+                   f"{plain.count(a['daysOverdue'], 'day')} overdue: {a.get('oddsShort') or a['odds']}")
     return out
 
 

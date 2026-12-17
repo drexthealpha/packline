@@ -74,8 +74,8 @@ def test_an_overdue_arrival_lowers_the_chance():
     # One short sentence: how late, one chance and its day. What the counts are (past
     # deliveries of the supplier, not open orders) and the range go under Details.
     assert a["odds"] == "2 days overdue: 60% likely by Sun 13 Dec, 100% by Tue 15 Dec."
-    assert cover.basis(p) == ["That 100% counts every shipment on the way, each by its supplier's last 20 deliveries:",
-                              "- 150 from Zed on the 1 Dec PO ($300), 2 days overdue: this shipment alone is 60% likely by Sun 13 Dec"]
+    assert cover.basis(p) == ["That 100% counts every shipment on the way:",
+                              "- 150 from Zed on the 1 Dec PO ($300), 2 days overdue: 60% likely by Sun 13 Dec"]
     # The chance by day is a small table under Details: "2 of 5" counts those past deliveries.
     assert cover.odds_tables(p) == [{"label": "150 from Zed on the 1 Dec PO ($300), 2 days overdue",
                                      "basis": "From the 5 of its last 20 deliveries that ran this late.",
@@ -111,10 +111,10 @@ def test_candy_canes_on_real_data(data):
     assert late["details"][0] == "The other 31 wait on Candy Canes (12 ct), which are on the way: no extra order."
     assert late["details"][1] == "Tell those stores: Candy Canes (12 ct) are 94% likely in by Sat 12 Dec, counting every shipment."
     assert late["details"][2:6] == [
-        "That 94% counts every shipment on the way, each by its supplier's last 20 deliveries:",
+        "That 94% counts every shipment on the way:",
         "- 210 from Harvest Hollow Nut Co., due today",
         "- 430 from Golden Oven Bakery, due Sat 12 Dec",
-        "- 440 from Cocoa Ridge Chocolatiers on the 2 Dec PO ($3,605), 1 day overdue: this shipment alone is 62% likely by Mon 14 Dec"]
+        "- 440 from Cocoa Ridge Chocolatiers on the 2 Dec PO ($3,605), 1 day overdue: 62% likely by Mon 14 Dec"]
     assert late["oddsTables"][0]["rows"][1] == {"day": "2026-12-12", "pct": 35, "low": 15, "high": 59, "came": 2, "of": 5}
     # The supplier sheet says the same of the same shipment.
     sheet = board.supplier_detail(data, "SUP-0003", "2026-12-11")["overdueInTransit"]

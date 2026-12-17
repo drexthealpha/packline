@@ -20,6 +20,15 @@ type OpenPO = SupplierDetail["openPOs"][number]
  * in mind at once, UX law U3 R2). */
 const FIRST = 4
 
+/** What the call's count is made of, so it reads beside the Suppliers page's "Due this week":
+ * "3 overdue shipments and 11 orders due this week". */
+function askedWords(asks: { kind: "PO" | "shipment" }[]): string {
+  const ships = asks.filter((a) => a.kind === "shipment").length
+  const pos = asks.length - ships
+  const out = [ships ? count(ships, "overdue shipment") : "", pos ? `${count(pos, "order")} due this week` : ""].filter(Boolean).join(" and ")
+  return out.charAt(0).toUpperCase() + out.slice(1)
+}
+
 /** What Sam says on the phone, at most four points (UX law U3 R2: about four things held in
  * mind): the record, the POs due this week (listed in full below the points), and what is
  * on the way but already late. */
@@ -113,7 +122,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setRest(false)
       reload()
       onLogged()
-      const progress = r.asked ? `${r.answered} of ${r.asked} open ${r.asked === 1 ? "order" : "orders"} answered.` : ""
+      const progress = r.asked ? `${r.answered} of ${r.asked} answered.` : ""
       // New dates written into SCO can be put back: each change stays on record, marked undone.
       const dates = r.savedInSco?.changeIds ?? []
       const undoDates = dates.length
@@ -198,9 +207,10 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
             // The most urgent first (the server's order: overdue shipments, then POs by due date);
             // the rest folded, so the answers and Log the call come before a long list.
             <fieldset className="grid gap-3" data-new-date>
-              <legend className="mb-2 font-medium">
-                Answered: {asks.length - open_.length} of {asks.length} open orders.
+              <legend className="font-medium">
+                Answered: {asks.length - open_.length} of {asks.length}.
               </legend>
+              <p className="text-muted-foreground mb-2" data-asked>{askedWords(asks)}.</p>
               <ul className="grid gap-3" data-user-content>
                 {asks.slice(0, FIRST).map(askRow)}
               </ul>

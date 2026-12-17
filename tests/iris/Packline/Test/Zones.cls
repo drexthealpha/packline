@@ -109,9 +109,9 @@ Method TestEstimateCheckedAgainstAReading()
 }
 
 /// Readings beat the estimate (panel 52): once real readings come in for a zone, the plan's
-/// damp-air card leads with the measured figure, says how far the estimate ran from them,
-/// rates the card by them, and the Weather answer corrects the spell's peak; readings with
-/// temperatures also calibrate the zone (packline.fit), and the card's estimate says so.
+/// damp-air card leads with the measured figure, says what the estimate assumes and that the
+/// readings replace it, rates the card by them, and the Weather answer keeps the spell's
+/// estimated peak; readings with temperatures also calibrate the zone (packline.fit).
 /// Sixteen hours in the chocolate room on Sat 12 Dec (the walk uses none of them), sent as a
 /// sensor sends them, deleted again after.
 Method TestDampCardUsesReadings()
@@ -137,8 +137,7 @@ Method TestDampCardUsesReadings()
             do $$$AssertTrue($extract(card.details.%Get(0), 1, 27) = "Measured: chocolate room 99", "Details opens with it: "_card.details.%Get(0))
             set all = "", d = card.details.%GetIterator()
             while d.%GetNext(, .x) { set all = all_x_" | " }
-            do $$$AssertTrue(all [ "Your chocolate room readings ran ", "the estimate checked against them: "_all)
-            do $$$AssertTrue(all [ "(calibrated)", "the estimate uses the zone's calibrated temperature: "_all)
+            do $$$AssertTrue(all [ "a meter or sensor reading replaces it", "what the estimate assumes, and that readings replace it: "_all)
             do $$$AssertEquals(card.severity, 1, "rated by the reading: high")
             do $$$AssertTrue((card.brief.%Size() > 0) && ($extract(card.brief.%Get(0), 1, 9) = "Measured:"), "the brief starts with the reading")
         }

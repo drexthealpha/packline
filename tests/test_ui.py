@@ -201,6 +201,8 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
             # and the plot keeps its width (panel 53 saw two legends and a cut-off axis title).
             assert '<property name="legendPos">top</property>' in body and "legendVisible:'false'" in body, name
             assert "seriesColorsOverride:'#c66c00,#1f744f'" in body, name
+            # Panels 55A and 55C: the legend's heading said "Measures"; it says which line is which.
+            assert "{legendTitle:'Orange: your readings. Green: the estimate.',_type:'chartLegend'}" in body, name
             continue
         assert '<property name="legendPos">none</property>' in body, name
         assert "{hidden:true,_type:'chartLegend'}" in body, name
@@ -213,6 +215,10 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         src = open(os.path.join(ROOT, "src", "dfi", "Packline", f"{pivot}.pivot.xml")).read()
         assert f'cubeName="{cube}"' in src, pivot
     assert xml.count("_type:'scoreCard'") == 3
+    # Panel 55C: "On time in full % 59.4" read like the overall 81.0; it is the worst supplier's,
+    # and says so beside its name. Panel 55A: no resize handles, as on the Packline pages.
+    assert 'label="Worst supplier so far"' in xml and 'label="Its on time %"' in xml
+    assert 'canResize="false" canModify="false"' in xml
 
 
 def test_bi_supplier_table_gives_otif_rates_next_to_the_counts():

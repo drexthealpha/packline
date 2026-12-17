@@ -25,7 +25,15 @@ def line_issues(kind, ref, asof, humidity):
     issue. The expiring line stands for the mark-down issues SCO's StockExpiringRate KPI
     raises, one per lot; their uids are SCO's, filled in by Packline.Board on the stack."""
     if kind == "damp" and humidity and humidity.get("spells"):
-        return [damp_uid(humidity["spells"][0])]
+        # A zone reading damp now: the card is that zone's spell issue first (High), then the
+        # forecast's watch issue.
+        from .zones import act_now
+        threshold = humidity.get("threshold") or (humidity.get("rule") or {}).get("threshold") or 65
+        now = humidity.get("actNow") or act_now(humidity.get("fromReadings"), threshold) or {}
+        mine = [m["issue"] for m in humidity.get("measured") or ()
+                if now and m.get("issue") and m.get("zoneId") == now.get("zoneId")
+                and m["start"] <= now["time"][:16] <= m["end"]]
+        return mine[-1:] + [damp_uid(humidity["spells"][0])]
     if kind == "expiring":
         return []
     return [action_uid(kind, ref, asof)]
@@ -33,12 +41,12 @@ def line_issues(kind, ref, asof, humidity):
 
 def damp_severity(peak, dehumidifier=False):
     """One rule for a damp spell's severity, wherever it shows: the SCO issue its KPI raised
-    (zones.spell_issue, the Issues page) and the plan's damp card. 80% or more inside is high.
-    dehumidifier: the spell is only the forecast's estimate and Sam's setting says the room has
-    a dehumidifier or air conditioning, so the estimate is likely too damp: one level lower
-    (high to normal, normal to low). A spell a meter or sensor measured never passes it."""
-    level = 1 if peak >= 80 else 2
-    return min(level + 1, 3) if dehumidifier else level
+    (zones.spell_issue, the Issues page) and the plan's damp card. An estimate alone is a watch
+    (2), one level under high: only a real reading at the threshold or over makes it high
+    (zones.damp_level). dehumidifier: Sam's setting says the room has a dehumidifier or air
+    conditioning, so the estimate is likely too damp: one level lower again (low). A spell a
+    meter or sensor measured never passes it."""
+    return 3 if dehumidifier else 2
 
 
 SEVERITY = {"short": 1, "chase": 2, "call": 2, "pull": 2, "expiring": 2, "late": 2, "damp": 2}

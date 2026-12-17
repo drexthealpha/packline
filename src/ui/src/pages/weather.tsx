@@ -416,7 +416,7 @@ export default function WeatherPage() {
                   {[...openDamp, ...damp.filter((i) => i.status === "closed")].map((i) => (
                     <TableRow key={i.uid}>
                       <TableCell>
-                        <SeverityBadge severity={i.severity} />
+                        <SeverityBadge severity={i.severity} watch />
                       </TableCell>
                       <TableCell>
                         {i.status === "closed" ? (

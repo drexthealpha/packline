@@ -113,6 +113,34 @@ def test_a_forecast_spell_keeps_its_issue_as_it_moves_and_passes():
     assert zones.damp_keys(zones.inside_rows(_est(10, {12, 13, 14, 15}), []), "2030-01-07T17:00")[0]["state"] == "passed"
 
 
+def test_one_damp_morning_is_one_issue_and_the_forecast_keeps_its_own():
+    """Panel 55B: after the README's own-dataset steps, Issues showed three open High damp-air
+    issues for one damp morning, one of them the Tuesday forecast spell renamed "Candy aisle
+    72% measured". Readings open or update the issue of their own spell only: the README's
+    readings (REST, then the same hours as a file) are one candy aisle spell, one issue, High;
+    the forecast's spell keeps its words and its watch severity. The Plan's damp card stands
+    for the zone's issue first, then the forecast's."""
+    import json
+    from packline import issues
+    est = _est(0, set(range(3, 8)), n=10, day="2026-12-15")       # Tue 15 Dec 03:00 to 08:00
+    sent = _sent("CANDY", "2026-12-11", (5, 6, 7), 72)
+    once = zones.damp_keys(zones.inside_rows(est, sent), "2026-12-11T07:00")
+    again = zones.damp_keys(zones.inside_rows(est, sent + sent), "2026-12-11T07:00")   # the file, same hours
+    assert once == again
+    assert [(s["zoneId"], s["key"]) for s in once] == [("CANDY", "CANDY-2026121105"), ("ALL", "ALL-2026121503")]
+    fr = zones.from_readings([dict(r, source="sensor") for r in sent])
+    words = [zones.spell_issue(s, readings=fr) for s in once]
+    assert [w["severity"] for w in words] == [1, 2]
+    assert words[0]["description"].startswith("Damp air measured in the candy aisle Fri 11 Dec, 05:00-08:00")
+    assert json.loads(words[0]["issueData"])["nextStep"].startswith("Now: ")
+    # The forecast's issue reads the same with or without the readings.
+    assert words[1] == zones.spell_issue(once[1]) and words[1]["description"].startswith("Damp air Tue 15 Dec, 03:00-08:00")
+    hum = {"spells": [dict(once[1], issue="HUM-forecast")], "fromReadings": fr, "threshold": 65,
+           "measured": [dict(once[0], issue="HUM-candy")]}
+    assert issues.line_issues("damp", None, "2026-12-11", hum) == ["HUM-candy", "HUM-forecast"]
+    assert issues.line_issues("damp", None, "2026-12-11", dict(hum, fromReadings=None)) == ["HUM-forecast"]
+
+
 def test_another_location_has_its_own_records():
     assert zones.hour_uid("ALL", "2030-01-07T12:00", "LOC-TEST") == "LOC-TEST-ALL-2030010712"
     assert zones.hour_uid("CANDY", "2026-12-09 10:00:00") == "CANDY-2026120910"

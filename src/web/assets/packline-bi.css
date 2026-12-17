@@ -105,3 +105,9 @@ body,
   border-radius: 6px;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+
+/* No resize handle in a widget's corner: the dashboard opens view only (NOMODIFY=1), as the
+   Packline pages have none. */
+.dragGroup > img[src*="DragResize"] {
+  display: none !important;
+}

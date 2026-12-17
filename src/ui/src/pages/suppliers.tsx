@@ -95,14 +95,14 @@ export default function SuppliersPage() {
             )}
             {!row.original.called && !!row.original.answered && (
               <Badge variant="outline" data-status data-answered>
-                <PhoneCall aria-hidden /> {row.original.answered} of {row.original.asked} open orders answered
+                <PhoneCall aria-hidden /> {row.original.answered} of {row.original.asked} answered
               </Badge>
             )}
             {row.original.called && row.original.lastCall && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge variant="secondary" data-status>
-                    <PhoneCall aria-hidden /> {row.original.asked && (row.original.answered ?? 0) >= row.original.asked ? `Called: all ${row.original.asked} open orders answered` : "Called"}
+                    <PhoneCall aria-hidden /> {row.original.asked && (row.original.answered ?? 0) >= row.original.asked ? `Called: all ${row.original.asked} answered` : "Called"}
                   </Badge>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -262,8 +262,8 @@ export default function SuppliersPage() {
                   </Select>
                 }
               />
-              {/* What the "Due this week" column counts, next to the table, apart from a call's
-                  answers, which count every open order. */}
+              {/* What the "Due this week" column counts, next to the table. A call's count adds
+                  the overdue shipments to these orders, and says so in the call. */}
               <p className="text-muted-foreground mt-3" data-legend-ship>
                 Due this week: by {weekEnd(b.asof ?? TODAY)}.
               </p>

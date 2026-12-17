@@ -248,11 +248,10 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} today.")
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
-    # Details: what Sam needs to act, four lines (the panel of 16 Dec found 14 too many): this
-    # week's job, the other options, the sign-off, where the lots are.
+    # Details: what Sam needs to act, three lines (the panel of 16 Dec found 14 too many, panel
+    # 55B the options too): this week's job, the sign-off, where the lots are.
     assert card["details"] == [
         "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
-        "Or: an outlet takes the 42,848 units with 8 days or more left; donate the 8,392 with 3 days or fewer.",
         "Over SCO's 25% warning level: a manager signs off.",
         "Each lot is an SCO issue, on Issues."]
     # The full count stays in the API (figures): expired, expiring within the 21-day rule, and of
@@ -526,14 +525,17 @@ def test_late_orders_say_what_holds_them_up(data):
 
 def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
     """The plan's damp card and the Issues page show one severity for a spell: the one its SCO
-    issue gets (zones.spell_issue, from issues.damp_severity): a High badge on both."""
+    issue gets (zones.spell_issue, from issues.damp_severity). The forecast's estimate alone is
+    a watch, one level under High, whatever its peak; only a real reading makes it High."""
     from packline import weather, zones
     hum = weather.summary(weather.readings(weather_payload))
     b = board.monday_board(data, "2026-12-11", hum)
     sp = hum["spells"][0]
     sco = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"))["severity"]
     card = next(c for c in b["cards"] if c["kind"] == "damp")
-    assert card["severity"] == sco == (1 if sp["peak"] >= 80 else 2)
+    assert sp["peak"] >= 80 and card["severity"] == sco == 2
+    # The estimate's card says in one plain line what it assumes and that a reading replaces it.
+    assert card["brief"] == [weather.estimate_line()] and len(card["details"]) <= 4
 
 
 def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
@@ -544,18 +546,18 @@ def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
     the number, on or off."""
     from packline import issues, weather, zones
     from packline.common import DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP
-    assert [issues.damp_severity(p) for p in (94, 70)] == [1, 2]
-    assert [issues.damp_severity(p, True) for p in (94, 70)] == [2, 3]
+    assert [issues.damp_severity(p) for p in (94, 70)] == [2, 2]
+    assert [issues.damp_severity(p, True) for p in (94, 70)] == [3, 3]
     hum = weather.summary(weather.readings(weather_payload))
     off = next(c for c in board.monday_board(data, "2026-12-11", hum)["cards"] if c["kind"] == "damp")
     on = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, dehumidifier=True))["cards"] if c["kind"] == "damp")
     assert off["figure"]["qualifier"] == on["figure"]["qualifier"] == "Estimated"
-    assert off["severity"] == 1 and on["severity"] == 2
-    assert on["nextStep"] == DEHUMIDIFIER_STEP and on["brief"] == list(DEHUMIDIFIER_NOTE)
+    assert off["severity"] == 2 and on["severity"] == 3
+    assert on["nextStep"] == DEHUMIDIFIER_STEP and on["brief"] == [DEHUMIDIFIER_NOTE[0], weather.estimate_line()]
     assert off["nextStep"] != DEHUMIDIFIER_STEP and not set(DEHUMIDIFIER_NOTE) & set(off["details"])
     sp = hum["spells"][0]
     forecast = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), dehumidifier=True)
-    assert forecast["severity"] == 2 and DEHUMIDIFIER_STEP in forecast["issueData"]
+    assert forecast["severity"] == 3 and DEHUMIDIFIER_STEP in forecast["issueData"]
     measured = dict(sp, zoneId="CANDY", zoneName="Candy aisle", source="sensor")
     assert zones.spell_issue(measured, dehumidifier=True)["severity"] == zones.spell_issue(measured)["severity"] == 1
 
@@ -565,8 +567,9 @@ def test_readings_beat_the_estimate(data, weather_payload):
     about 42%. The card's face is the reading ("Measured"), Details opens with it and with how
     far the estimate ran from it, in one plain line. The readings do not move the forecast's
     figure (a 30-point gap seen at 42% says nothing sure about 94%, and humidity stops at 100%):
-    no "correctedPeak" anywhere. The card and the SCO issue are rated by the measured value
-    against the threshold (72% >= 65%: high). The generated samples never count."""
+    no "correctedPeak" anywhere. The card is rated by the measured value against the threshold
+    (72% >= 65%: high); the forecast's SCO issue keeps its own words and its watch severity.
+    The generated samples never count."""
     from packline import weather, zones
     hum = weather.summary(weather.readings(weather_payload))
     sp = hum["spells"][0]
@@ -579,16 +582,15 @@ def test_readings_beat_the_estimate(data, weather_payload):
     card = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, dehumidifier=True))["cards"] if c["kind"] == "damp")
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
     assert card["details"][0] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
-    assert card["details"][1] == ("Your candy aisle readings ran 30 points above the estimate (3 hours), "
-                                  "so it may be low there.")
+    assert card["brief"] == [card["details"][0], weather.estimate_line()]
     assert "100%" not in " ".join(card["details"] + card["brief"])
-    assert card["brief"] == card["details"][:2]
     assert card["severity"] == 1, "72% measured is over the 65% threshold: high, whatever the dehumidifier setting"
+    # The forecast's own issue keeps its words and its watch severity: readings never reword it.
     issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr, dehumidifier=True)
-    assert issue["description"].startswith("Candy aisle 72% measured Fri 11 Dec, 10:00: damp now.") and len(issue["description"]) <= 128
-    assert f"estimated {sp['peak']}%." in issue["description"] and "100%" not in issue["description"]
+    assert issue == zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), dehumidifier=True)
+    assert issue["description"].startswith("Damp air ") and "measured" not in issue["description"]
     data_ = json.loads(issue["issueData"])
-    assert issue["severity"] == 1 and data_["measured"]["rh"] == 72 and "correctedPeak" not in data_
+    assert issue["severity"] == 3 and "measured" not in data_ and "correctedPeak" not in data_
     # Fewer than 3 hours with both: the reading leads, no gap line.
     one = zones.from_readings(rows[:1], est)
     assert one["zones"][0]["gap"] is None and zones.gap_text(one["zones"][0]) is None
@@ -597,8 +599,8 @@ def test_readings_beat_the_estimate(data, weather_payload):
 def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     """Panel 54: with "Measured 72% in the candy aisle" on its face, the damp card still said
     "Do it before Tue 15 Dec, 03:00", the forecast spell's start. A reading at the damp line or
-    over is damp now: the card's step and its deadline line say now, and so do the SCO issue,
-    its SOP's recommendation and the Weather page's line (all from zones.act_now). A reading
+    over is damp now: the card's step and its deadline line say now, and so do the zone's own
+    SCO issue and the Weather page's line (all from zones.act_now). A reading
     under the line leaves the forecast spell's start as the deadline."""
     from packline import weather, zones
     hum = weather.summary(weather.readings(weather_payload))
@@ -620,11 +622,14 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     assert card["nextStep"] == now["step"] and card["nextStep"].startswith("Now: ")
     assert card["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 10:00")
     assert "before" not in card["when"] and start not in card["when"]
-    issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)
+    # The candy aisle's own spell issue says now; the forecast's issue keeps "Before" its start.
+    mine = dict(zoneId="CANDY", zoneName="Candy aisle", source="sensor", start="2026-12-11T08:00",
+                end="2026-12-11T10:00", hours=3, peak=72)
+    issue = zones.spell_issue(mine, readings=fr)
     d = json.loads(issue["issueData"])
-    assert d["nextStep"].startswith("Now: ") and not d["nextStep"].startswith("Before")
-    assert "damp now" in issue["description"] and len(issue["issueData"]) <= 512
-    assert weather.sop_recommendation(d).startswith("Option 1 now: seal the dock.")
+    assert d["nextStep"].startswith("Now: ") and issue["severity"] == 1 and len(issue["issueData"]) <= 512
+    d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
+    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option 1 before {start}")
     assert now["text"].startswith("Damp now: the candy aisle read 72%")
     # 58% measured (under 65%): the reading leads the face, the deadline stays the spell's start.
     fr, card = card_for(58)
@@ -644,9 +649,9 @@ def test_severity_rests_on_measured_values_against_the_threshold():
         return {"measured": rh, "top": "CANDY", "zones": []}
     assert zones.damp_level(None, fr(T), T) == 1
     assert zones.damp_level(None, fr(T - 1), T) == 2
-    assert zones.damp_level(70, fr(T - 10), T) == 2            # estimate under 80: normal
-    assert zones.damp_level(94, fr(T - 10), T) == 1            # the forecast's own estimate still warns
-    assert zones.damp_level(94, None, T, dehumidifier=True) == 2   # an unchecked estimate, dehumidifier on
+    assert zones.damp_level(70, fr(T - 10), T) == 2            # an estimate alone: a watch
+    assert zones.damp_level(94, fr(T - 10), T) == 2            # however high: only a reading makes it high
+    assert zones.damp_level(94, None, T, dehumidifier=True) == 3   # an unchecked estimate, dehumidifier on
     z = {"name": "Candy aisle", "gap": -12, "paired": 4}
     assert zones.gap_text(z) == "Your candy aisle readings ran 12 points below the estimate (4 hours), so it may be high there."
 
@@ -660,7 +665,7 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     from packline import weather
     b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
     cards = b["cards"]
-    assert [c["kind"] for c in cards] == ["expiring", "damp", "late", "pull", "suppliers"]
+    assert [c["kind"] for c in cards] == ["expiring", "late", "pull", "suppliers", "damp"]
     # High first, by the severity each card's SCO issue has (the order a reader sees the badges in).
     assert [c["severity"] for c in cards] == sorted(c["severity"] for c in cards)
     # One headline: the sentence GET /board gives says what the card's face shows.
@@ -672,12 +677,12 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
         assert c["owner"] and c["nextStep"] and len(re.findall(r"[.!?](\s|$)", c["headline"])) == 1, c["headline"]
         assert len(c["headline"].split()) <= 16, c["headline"]
         assert board.split_first(c["nextStep"])[1] == "", c["nextStep"]     # one sentence
-    sup = cards[4]
+    sup = cards[3]
     assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
     assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
     assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
-    assert cards[2]["headline"] == "82 store orders are late."
-    assert "$4,909.04 still to ship." in cards[2]["details"][-1]
+    assert cards[1]["headline"] == "82 store orders are late."
+    assert cards[1]["details"][-1] == "$4,909.04 still to ship; the list is on Orders."
     # Few numbers on a card's face (headline and next step); the rest are under Details.
     for c in cards:
         face = c["headline"] + " " + c["nextStep"]
@@ -799,7 +804,7 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     assert suppliers.find_ask(asks, "nope") is None and suppliers.find_ask(asks, "") is None
     one = suppliers.call_progress(asks, {po["ref"]: "2026-12-17"})
     assert (one["asked"], one["answered"], len(one["left"])) == (14, 1, 13)
-    assert suppliers.still_to_confirm(one).startswith("1 of 14 open orders answered. Still to confirm: 29 Nov PO ($1,230) by DHL; 4 Dec PO ($900) by FedEx; ")
+    assert suppliers.still_to_confirm(one).startswith("1 of 14 answered. Still to confirm: 29 Nov PO ($1,230) by DHL; 4 Dec PO ($900) by FedEx; ")
     every = {a["ref"]: suppliers.ON_TIME for a in asks}
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
@@ -819,7 +824,7 @@ def test_the_second_call_leaves_no_stale_still_to_confirm(data):
     done = suppliers.call_progress(asks, answers)
     assert (done["answered"], done["left"]) == (14, [])
     step = suppliers.all_answered(done)
-    assert step == "14 of 14 open orders answered: nothing left to confirm."
+    assert step == "14 of 14 answered: nothing left to confirm."
     assert "Still to confirm" not in step and "1 of 14" not in step
 
 
@@ -854,6 +859,5 @@ def test_more_about_this_holds_a_few_lines_only(data):
         assert len(c["more"]) <= board.MORE_LINES, c["kind"]
         assert not set(c["more"]) & set(c["brief"]), c["kind"]
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
-    assert card["rule"].endswith(card["more"][0]) and card["more"][0].startswith("Why so many: ") and len(card["more"]) == 4
-    assert card["more"][1] == "Or: an outlet takes the 42,848 units with 8 days or more left; donate the 8,392 with 3 days or fewer."
-    assert card["more"][2].endswith("a manager signs off.") and card["more"][3].startswith("Each lot is an SCO issue")
+    assert card["rule"].endswith(card["more"][0]) and card["more"][0].startswith("Why so many: ") and len(card["more"]) == 3
+    assert card["more"][1].endswith("a manager signs off.") and card["more"][2].startswith("Each lot is an SCO issue")

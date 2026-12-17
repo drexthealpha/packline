@@ -203,7 +203,7 @@ type Names = { supplier: Record<string, string>; product: Record<string, string>
 function IssueTable({ issues, onChange, readOnly, kind, setKind, names }: { issues: Row[]; onChange: () => void; readOnly: boolean; kind: string; setKind: (k: string) => void; names: Names }) {
   const columns = React.useMemo<ColumnDef<Row, unknown>[]>(
     () => [
-      { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ getValue }) => <SeverityBadge severity={getValue() as number} /> },
+      { accessorKey: "severity", meta: { label: "Severity" }, header: ({ column }) => <SortHeader column={column} title="Severity" />, cell: ({ row, getValue }) => <SeverityBadge severity={getValue() as number} watch={row.original.kind === "damp"} /> },
       {
         accessorKey: "kind",
         meta: { label: "Kind" },

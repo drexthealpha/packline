@@ -140,9 +140,9 @@ Method TestSensorReadingBeatsEstimate()
 
 }
 
-/// Sam's setting "The chocolate room has a dehumidifier or air conditioning": a spell only the
-/// forecast shows is one severity lower and its next step is a meter reading; a spell a meter
-/// or sensor measured keeps its severity, whatever the setting.
+/// A spell only the forecast shows is a watch (severity 2), one level under High. Sam's setting
+/// "The chocolate room has a dehumidifier or air conditioning" lowers it one more level and its
+/// next step is a meter reading; a spell a meter or sensor measured stays High, whatever the setting.
 Method TestDehumidifierLowersOnlyTheEstimate()
 {
     do ..Clean()
@@ -153,12 +153,12 @@ Method TestDehumidifierLowersOnlyTheEstimate()
     quit:'$data(l(1))
     set uid = $list(l(1))
     &sql(SELECT severity INTO :sev FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertEquals(sev, 1, "100% estimated inside, no dehumidifier: high")
+    do $$$AssertEquals(sev, 2, "100% estimated inside, no dehumidifier: a watch, as only a reading makes it high")
     set ^||PacklineSetting("Dehumidifier") = 1
     set r = ..Raise("2030-01-07T06:00")
     do $$$AssertEquals(r.updated, 1, "the setting rewords the open issue")
     &sql(SELECT severity, issueData INTO :sev, :data FROM SC_Data.Issue WHERE uid = :uid)
-    do $$$AssertEquals(sev, 2, "with a dehumidifier the estimate alone is one level lower")
+    do $$$AssertEquals(sev, 3, "with a dehumidifier the estimate alone is one level lower again")
     set step = ##class(%DynamicObject).%FromJSON(data).nextStep
     do $$$AssertTrue(step [ "type the reading in on Weather", "its step asks for a meter reading first: "_step)
     // A measured spell: three hours at 85% from the candy aisle's sensor.
@@ -175,8 +175,8 @@ Method TestDehumidifierLowersOnlyTheEstimate()
 }
 
 /// No sensor is connected on a fresh install: SCO's damp-air KPI reads forecast estimates
-/// only, and the plan's damp-air card says which hours come from where, its figure an estimate
-/// at the set point, and where the 12 °C comes from.
+/// only, and the plan's damp-air card says its figure is an estimate at the set point, what the
+/// estimate assumes and that a reading replaces it, and where the 12 °C comes from.
 Method TestDampCardRestsOnTheForecast()
 {
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE source NOT IN ('estimate', 'sensor'))
@@ -192,10 +192,9 @@ Method TestDampCardRestsOnTheForecast()
     do $$$AssertTrue(card.figure.label [ "the 12 °C chocolate room", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "Past hours: none, as no reading has come in.", all)
+    do $$$AssertTrue(all [ "The estimate assumes outdoor air gets in and no dehumidifier runs; a meter or sensor reading replaces it.", all)
     do $$$AssertTrue(all [ "Inside temperature: 12 °C, the cool end of the 12–18 °C chocolate storage range", all)
-    do $$$AssertTrue(all [ "Calibration: none yet", all)
-    do $$$AssertTrue(all [ "estimated from forecast at the chocolate room's 12 °C", all)
+    do $$$AssertEquals(card.severity, 2, "the estimate alone is a watch, one level under High")
     do $$$AssertTrue(all '[ "fitted on", all)
     do $$$AssertTrue(all '[ "Candy aisle damp", all)
 }
