@@ -175,8 +175,8 @@ Method TestDehumidifierLowersOnlyTheEstimate()
 }
 
 /// No sensor is connected on a fresh install: SCO's damp-air KPI reads forecast estimates
-/// only, and the plan's damp-air card says its figure is an estimate at the set point, what the
-/// estimate assumes and that a reading replaces it, and where the 12 °C comes from.
+/// only, and the plan's damp-air card says its figure is the worst case in the 12 °C room, what
+/// the estimate assumes and that a reading replaces it.
 Method TestDampCardRestsOnTheForecast()
 {
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.InsideHumidity WHERE source NOT IN ('estimate', 'sensor'))
@@ -192,8 +192,10 @@ Method TestDampCardRestsOnTheForecast()
     do $$$AssertTrue(card.figure.label [ "the 12 °C chocolate room", card.figure.label)
     set all = "", it = card.details.%GetIterator()
     while it.%GetNext(, .d) { set all = all_d_" | " }
-    do $$$AssertTrue(all [ "The estimate assumes outdoor air gets in and no dehumidifier runs; a meter or sensor reading replaces it.", all)
-    do $$$AssertTrue(all [ "Inside temperature: 12 °C, the cool end of the 12–18 °C chocolate storage range", all)
+    // The card's one line of why says what the estimate assumes; the 12 °C set point and where
+    // it comes from are in Settings (weather.setting_line), the card names the 12 °C room.
+    do $$$AssertEquals(card.why, "No dehumidifier, outdoor air coming in. A reading replaces it.")
+    do $$$AssertTrue(all [ "Warmer aisles stay at 64% or less.", all)
     do $$$AssertEquals(card.severity, 2, "the estimate alone is a watch, one level under High")
     do $$$AssertTrue(all '[ "fitted on", all)
     do $$$AssertTrue(all '[ "Candy aisle damp", all)

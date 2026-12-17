@@ -6,7 +6,7 @@ ISO text whatever the column type.
 TS = "TO_CHAR({0},'YYYY-MM-DD HH24:MI:SS')"
 
 QUERIES = {
-    "suppliers": ("SELECT uid, name FROM SC_Data.Supplier", ["uid", "Name"]),
+    "suppliers": ("SELECT uid, name, %EXACT(type) FROM SC_Data.Supplier", ["uid", "Name", "Type"]),
     "supplyShipments": (
         "SELECT uid, supplierId, " + TS.format("deliveredDateTime") + ", "
         + TS.format("committedTimeOfArrival") + ", " + TS.format("requestedTimeOfArrival") + ", "
@@ -34,7 +34,7 @@ QUERIES = {
         "SELECT uid, productId, siteLocationId, quantity, " + TS.format("expirationDate")
         + ", lotNumber, locationNumber FROM SC_Data.ProductInventory",
         ["uid", "ProductId", "siteLocationId", "Quantity", "expirationDate", "lotNumber", "locationNumber"]),
-    "products": ("SELECT uid, name FROM SC_Data.Product", ["uid", "Name"]),
+    "products": ("SELECT uid, name, %EXACT(productCategory) FROM SC_Data.Product", ["uid", "Name", "productCategory"]),
     "customers": ("SELECT uid, name FROM SC_Data.Customer", ["uid", "Name"]),
     "salesOrders": (
         "SELECT uid, customerId, %EXACT(orderStatus), " + TS.format("committedShipDate") + ", "
