@@ -382,7 +382,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     # Where the estimate first appears (Sam's morning) it says what it assumes; "What the figures
     # mean" says a reading replaces it and that alone it is a Watch.
     assert "worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in)" in _story()
-    assert "A damp reading replaces it; alone, it is a Watch, never High." in text
+    assert "A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch." in text
 
 
 def test_no_statistics_words_before_the_method_section():

@@ -196,7 +196,8 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
         <SheetTitle className="flex items-center gap-2 pr-28 text-xl">
           <PhoneCall className="size-5" aria-hidden /> Call <span data-user-content>{supplier.name}</span>
         </SheetTitle>
-        <SheetDescription data-user-content>
+        {/* Clear of the Close button too, which reaches below the title (panel 61). */}
+        <SheetDescription className="pr-28" data-user-content>
           {supplier.callWhy ? `Call today: ${supplier.callWhy}. ` : ""}
           {supplier.advice}
         </SheetDescription>

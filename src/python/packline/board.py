@@ -540,6 +540,25 @@ def forecast_words(humidity):
     return "forecast"
 
 
+def _fresh_readings(humidity, asof):
+    """In a preview of a later day, readings taken more than zones.NOW_HOURS before that day's
+    07:00 are not shown as the room's state (panel 61: the Mon 14 Dec preview led the damp card
+    with Friday 07:00's 72%). The forecast still rates the card; today's own board is untouched."""
+    from datetime import datetime, timedelta
+    from .zones import NOW_HOURS
+    if not humidity or not humidity.get("fromReadings"):
+        return humidity
+    day = str(to_date(asof))
+    if day <= str(humidity.get("now") or "")[:10]:
+        return humidity
+    cut = datetime.fromisoformat(f"{day}T07:00") - timedelta(hours=NOW_HOURS)
+    zones_ = [z for z in humidity["fromReadings"].get("zones", ())
+              if datetime.fromisoformat(str(z["last"]["time"])[:16]) >= cut]
+    if zones_:
+        return humidity
+    return dict(humidity, fromReadings=None, measured=[], actNow=None)
+
+
 def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                  otif_source="SCO KPI SupplierOTIF", window=SHIP_WINDOW_DAYS,
                  basket_near_dated=False):
@@ -551,6 +570,7 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
     window: the ship rule (lots.window_for, the day21Ships setting); every count follows it.
     basket_near_dated: the basketNearDated setting: this week's baskets may take lots with
     more than 14 days left before the mark-down (markdown.py); off, they follow the stores' rule."""
+    humidity = _fresh_readings(humidity, asof)
     suppliers = supplier_scorecard(data["suppliers"], data["supplyShipments"],
                                    data["supplyShipmentLines"], data["purchaseOrders"], asof,
                                    po_lines=data["purchaseOrderLines"])

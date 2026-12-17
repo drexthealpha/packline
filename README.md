@@ -42,7 +42,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
-3. **Tap Done on the Pull expired stock card** (closing its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
+3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), **Show all**: the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
@@ -79,7 +79,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
 - **Humidity inside**: outdoor air from the forecast replaces the room's air 1.5 times an hour (EPA mean; ASHRAE balance), read at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
-  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading replaces it; alone, it is a Watch, never High.
+  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch.
   Against 3,290 measured hours in a real building ([UCI](https://doi.org/10.24432/C5VC8G)): 0.6 points low in its unused room, up to 15 low in rooms with people.
 
 ## How it works
