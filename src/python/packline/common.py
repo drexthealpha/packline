@@ -116,3 +116,21 @@ def split_first(text):
     import re
     parts = re.split(r"(?<=[.!?])(?<!Co\.)\s+(?=[A-Z])", (text or "").strip(), maxsplit=1)
     return parts[0], (parts[1] if len(parts) > 1 else "")
+
+
+# SCO's Business KPI thresholds behind the plan's cards (kpi/*.json; tests/test_board.py keeps
+# them equal): (watching, warning, higher is worse). A card's severity and badge follow its
+# KPI's level, so the Plan and SCO agree (panel 57: 82 late orders, past the warning of 50,
+# had no badge).
+KPI_THRESHOLDS = {"LateStoreOrders": (20, 50, True), "StockExpiringRate": (10, 25, True),
+                  "SupplierOTIF": (90, 80, False)}
+
+
+def kpi_level(name, value):
+    """1 at the KPI's warning level or past it (High), 2 at its watching level (Watch), 3 under
+    it; None without a value."""
+    if value is None:
+        return None
+    watch, warn, up = KPI_THRESHOLDS[name]
+    past = (lambda t: value >= t) if up else (lambda t: value <= t)
+    return 1 if past(warn) else 2 if past(watch) else 3

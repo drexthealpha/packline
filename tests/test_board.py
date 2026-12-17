@@ -132,12 +132,12 @@ def test_action_items_match_the_sentences(data):
     b = board.monday_board(data, "2026-12-11")
     assert [a["text"] for a in b["actionItems"]] == b["actions"]
     kinds = [a["kind"] for a in b["actionItems"]]
-    # High severity first, as in SCO (the mark-down at SCO's warning level), then what Sam acts
-    # on today (board.PRIORITY); the Candy Canes gap that this week's arrivals cover is an info
-    # line, not a line to act on.
-    assert kinds == ["expiring", "late", "pull", "call", "call", "call", "chase"]
+    # High severity first, as in SCO (the late orders past LateStoreOrders' warning level of 50,
+    # the mark-down at StockExpiringRate's), then what Sam acts on today (board.PRIORITY); the
+    # Candy Canes gap that this week's arrivals cover is an info line, not a line to act on.
+    assert kinds == ["late", "expiring", "pull", "call", "call", "call", "chase"]
     sev = [a["severity"] for a in b["actionItems"]]
-    assert sev == sorted(sev) and sev[0] == 1
+    assert sev == sorted(sev) and sev[:2] == [1, 1]
     # One story with the late-orders card (the 31 orders that wait) and the call card (the
     # late delivery it chases): short now, on the way, so no extra order.
     assert b["covered"] == ["104 Candy Canes (12 ct) short now and 31 late store orders wait on them; 94% likely in "
@@ -634,10 +634,12 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
     assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
     assert now["text"].startswith("Damp now: the candy aisle read 72%")
-    # 58% measured (under 65%): the reading leads the face, the deadline stays the spell's start.
+    # 58% measured (under 65%): the face stays the spell's worst case (panel 57: a harmless
+    # reading hid Tuesday's risk), the reading is the supporting line, the deadline the spell's start.
     fr, card = card_for(58)
     assert zones.act_now(fr, weather.DEFAULT_THRESHOLD) is None and not card.get("actNow")
-    assert card["figure"]["qualifier"] == "Measured" and card["when"].startswith(f"Do it before {start}.")
+    assert card["figure"]["qualifier"] == "Worst case" and card["when"].startswith(f"Do it before {start}.")
+    assert card["why"].startswith("Measured: candy aisle 58%") and card["severity"] == 2 and card["by"] == f"before {start}"
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
     assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
 
@@ -668,13 +670,13 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     from packline import weather
     b = board.monday_board(data, "2026-12-11", weather.summary(weather.readings(weather_payload)))
     cards = b["cards"]
-    assert [c["kind"] for c in cards] == ["expiring", "late", "pull", "suppliers", "damp"]
+    assert [c["kind"] for c in cards] == ["late", "expiring", "pull", "suppliers", "damp"]
     # High first, by the severity each card's SCO issue has (the order a reader sees the badges in).
     assert [c["severity"] for c in cards] == sorted(c["severity"] for c in cards)
     # One headline: the sentence GET /board gives says what the card's face shows.
     for c in cards:
         assert c["kind"] == "damp" or c["figure"]["value"] in c["headline"], (c["figure"], c["headline"])
-    assert cards[0]["headline"] == "21,721 units to mark down this week."
+    assert cards[1]["headline"] == "21,721 units to mark down this week."
     assert sorted(i for c in cards for i in c["members"]) == list(range(len(b["actionItems"])))
     for c in cards:
         assert c["owner"] and c["nextStep"] and len(re.findall(r"[.!?](\s|$)", c["headline"])) == 1, c["headline"]
@@ -684,8 +686,8 @@ def test_plan_cards_are_few_short_and_ordered_by_today(data, weather_payload):
     assert sup["headline"] == "Call 3 suppliers today, Cocoa Ridge Chocolatiers first."
     assert {b["actionItems"][i]["kind"] for i in sup["members"]} == {"call", "chase"}
     assert [l["supplierId"] for l in sup["lines"]] == ["SUP-0003", "SUP-0005", "SUP-0002"]
-    assert cards[1]["headline"] == "82 store orders are late."
-    assert cards[1]["details"][-1] == "$4,909.04 still to ship; the list is on Orders."
+    assert cards[0]["headline"] == "82 store orders are late."
+    assert cards[0]["details"][-1] == "$4,909.04 still to ship; the list is on Orders."
     # Few numbers on a card's face (headline and next step); the rest are under Details.
     for c in cards:
         face = c["headline"] + " " + c["nextStep"]
@@ -866,3 +868,20 @@ def test_cards_show_who_when_why_and_three_detail_lines_at_most(data):
         assert not c["why"] or len(c["why"].split()) <= 18, c["why"]
     card = next(c for c in b["cards"] if c["kind"] == "expiring")
     assert card["details"][-1].endswith("a manager signs off.")
+
+def test_card_severity_and_badges_follow_their_sco_kpis(data):
+    """Panel 57: 82 late store orders, past SCO's LateStoreOrders warning of 50, showed no
+    badge. Each card with an SCO KPI takes its KPI's level (High at warning, Watch at
+    watching); the thresholds are the KPIs' own (kpi/*.json)."""
+    import json
+    from packline.common import KPI_THRESHOLDS, kpi_level
+    for name, (watch, warn, up) in KPI_THRESHOLDS.items():
+        k = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kpi", name + ".json")))
+        assert (k["watchingThreshold"], k["warningThreshold"]) == (watch, warn), name
+    assert [kpi_level("LateStoreOrders", v) for v in (82, 50, 20, 19)] == [1, 1, 2, 3]
+    assert [kpi_level("SupplierOTIF", v) for v in (79.9, 81.0, 95)] == [1, 2, 3]
+    cards = {c["kind"]: c for c in board.monday_board(data, "2026-12-11")["cards"]}
+    assert (cards["late"]["severity"], cards["late"]["badge"], cards["late"]["kpi"]) == (1, "High", "LateStoreOrders")
+    assert (cards["expiring"]["severity"], cards["expiring"]["badge"]) == (1, "High")
+    assert (cards["suppliers"]["severity"], cards["suppliers"]["badge"], cards["suppliers"]["kpi"]) == (2, "Watch", "SupplierOTIF")
+    assert cards["pull"]["badge"] is None

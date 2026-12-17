@@ -166,3 +166,25 @@ def test_setup_rerun_replaces_no_class_under_a_running_job():
     assert "./setup.sh\n          ./scripts/production-errors.sh check" in ci[i:i + 400]
     assert "== 1b ./setup.sh again" in _read("scripts", "test-all.sh")
     assert "IsError = 1" in _read("scripts", "production-errors.sh") and "failed production messages" in _read("scripts", "test-iris.sh")
+
+
+def test_cubes_the_kpis_read_are_never_rebuilt_during_a_kpi_run():
+    """Panel 57: ./setup.sh --ipm stopped 1 time in 2 inside SCO's KPI task ("SQLCODE -51 ...
+    LITERAL (1) found", here also "<INVALID OREF>ExtractDrillThroughSelect"): the hourly
+    service, started a moment before, rebuilt PacklineDampAir while setup's run of the task
+    queried it. Every cube build goes through Packline.LotIssues.BuildCube, which takes the
+    KPI task's own lock (^Packline("KpiTask"), as RunKpiTask does)."""
+    cls_dir = os.path.join(ROOT, "src", "cls", "Packline")
+    hits = []
+    for base, _, files in os.walk(cls_dir):
+        for f in files:
+            text = open(os.path.join(base, f), encoding="utf-8").read()
+            if "%BuildCube(" in text:
+                hits.append(os.path.relpath(os.path.join(base, f), cls_dir))
+    assert hits == ["LotIssues.cls"], hits
+    lot = _read("src/cls/Packline/LotIssues.cls")
+    build = lot.split("ClassMethod BuildCube(", 1)[1].split("\n}\n", 1)[0]
+    run = lot.split("ClassMethod RunKpiTask(", 1)[1].split("\n}\n", 1)[0]
+    assert 'lock +^Packline("KpiTask")' in build and 'lock -^Packline("KpiTask")' in build
+    assert 'lock +^Packline("KpiTask")' in run
+    assert 'LotIssues).BuildCube("PacklineDampAir")' in _read("src/cls/Packline/Humidity.cls")

@@ -157,8 +157,8 @@ call GET  humidity                                                              
 expect 'Weather: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00' 'd["spells"][0]["start"] == "2026-12-15T03:00" and d["spells"][0]["end"] == "2026-12-16T03:00"'
 call POST zones/readings '{"zone":"CANDY","time":"2026-12-11T07:00","humidity":58,"source":"meter"}'
 call GET  board
-expect 'Step 7 changes the damp-air card: "Measured 58% in the candy aisle", due before Tue 15 Dec, 03:00' \
-  'board("damp")["figure"] == {"qualifier": "Measured", "value": "58%", "label": "in the candy aisle"} and board("damp")["by"] == "before Tue 15 Dec, 03:00" and board("damp")["when"].startswith("Do it before Tue 15 Dec, 03:00.")' walked
+expect 'Step 7: the damp-air card still leads with "Worst case 94%", adds "Measured: candy aisle 58%", due before Tue 15 Dec, 03:00' \
+  '(board("damp")["figure"]["qualifier"], board("damp")["figure"]["value"]) == ("Worst case", "94%") and board("damp")["why"].startswith("Measured: candy aisle 58%") and board("damp")["by"] == "before Tue 15 Dec, 03:00" and board("damp")["when"].startswith("Do it before Tue 15 Dec, 03:00.")' walked
 call GET  kpis                                                                    # 8
 expect 'Dashboard: 64,569 can'"'"'t reach stores in time, 52.6% of stock; 82 late store orders; 1,989 of 2,455 PO lines (81.0%)' \
   '(lambda k: k["StockExpiringRate"]["raw"] == 64569 and k["StockExpiringRate"]["value"] == 52.6 and k["LateStoreOrders"]["value"] == 82 and (k["SupplierOTIF"]["raw"], k["SupplierOTIF"]["base"], k["SupplierOTIF"]["value"]) == (1989, 2455, "81.0"))({x["name"]: x for x in d["kpis"]})'

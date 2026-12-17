@@ -11,7 +11,7 @@ from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
 from .weather import no_damp_note, warm_step
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
-from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, WORST_CASE, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
+from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, WORST_CASE, kpi_level, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, po_name, po_names, ship_ref, split_first)
 from .issues import (LABEL, SCO_DESCRIPTION, SCO_ISSUE_DATA, SEVERITY, action_issue, action_uid,  # noqa: F401
                      damp_severity, damp_uid, fit, line_issues, sco_description)
@@ -276,7 +276,31 @@ def plan_cards(items, ctx):
     for c in cards:
         c["figure"] = card_figure(c, ctx)
         card_face(c, ctx)
+        card_badge(c, ctx)
     return cards
+
+
+# The SCO KPI behind a card, and its value on the board's data (common.KPI_THRESHOLDS).
+CARD_KPI = {"late": ("LateStoreOrders", lambda ctx: ctx["late"]["count"]),
+            "expiring": ("StockExpiringRate", lambda ctx: ctx["expiring"].get("pctExpiring")),
+            "suppliers": ("SupplierOTIF", lambda ctx: _otif(ctx.get("suppliers") or {}))}
+
+
+def _otif(by_supplier):
+    due = sum(s.get("linesDue") or 0 for s in by_supplier.values())
+    return round(100.0 * sum(s.get("linesOtif") or 0 for s in by_supplier.values()) / due, 1) if due else None
+
+
+def card_badge(card, ctx):
+    """A card's severity from its SCO KPI's level where it has one (High at the warning level,
+    Watch at the watching level), and the badge the Plan shows: "High" for severity 1, "Watch"
+    for 2 on a card with a KPI or the damp air (its own rule: only a reading makes it High)."""
+    kpi = CARD_KPI.get(card["kind"])
+    level = kpi_level(kpi[0], kpi[1](ctx)) if kpi else None
+    if level is not None:
+        card["severity"], card["kpi"] = level, kpi[0]
+    s = card["severity"]
+    card["badge"] = "High" if s <= 1 else "Watch" if s == 2 and (level is not None or card["kind"] == "damp") else None
 
 
 # A plan card shows only what Sam needs at a glance (coordinator's rule, 17 Dec 2026): the
@@ -348,7 +372,11 @@ def card_figure(card, ctx):
         # A real reading leads: the measured figure, never mixed with the estimate.
         from .zones import top_zone
         z = top_zone(ctx["humidity"].get("fromReadings"))
-        if z:
+        # A damp reading (at the line or over) leads; a reading under the line does not hide a
+        # damp spell still ahead (panel 57): the face stays the spell's worst case, and the
+        # reading is the card's supporting line (card_face).
+        spells = ctx["humidity"].get("spells") or []
+        if z and (z["last"]["rh"] >= damp_threshold(ctx["humidity"]) or not spells):
             return {"qualifier": "Measured", "value": f"{z['last']['rh']}%", "label": f"in the {z['name'].lower()}"}
         # A modelled figure (forecast air brought indoors), never shown as a measurement.
         sp, fit = ctx["humidity"]["spells"][0], ctx["humidity"].get("fit") or {}
@@ -658,6 +686,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
                              # A damp spell: the severity its SCO issue has (one rule, issues.damp_severity).
                              # Real readings first: measured against the threshold (zones.damp_level).
                              else _damp_level(humidity) if k == "damp"
+                             # Late store orders: SCO's KPI LateStoreOrders' level (its SCO issue too).
+                             else kpi_level("LateStoreOrders", late["count"]) if k == "late"
                              else SEVERITY[k]})
         if k == "chase":
             action_items[-1]["lines"] = chase_card[1]

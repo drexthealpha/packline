@@ -105,15 +105,19 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
   const given = Object.entries(answers).filter(([, v]) => v)
   const today = b?.asof ?? TODAY
   const [busy, setBusy] = React.useState(false)
+  // What the line under the answers says once SCO has the call (panel 57: it said "Not saved
+  // yet" for the 6 s the save took).
+  const [saved, setSaved] = React.useState("")
   // A double click fires twice before the button re-renders disabled: one call at a time.
   const sending = React.useRef(false)
   const id = `call-note-${supplier.supplierId}`
-  const set = (ref: string, v: string) => setAnswers((a) => ({ ...a, [ref]: a[ref] === v ? "" : v }))
+  const set = (ref: string, v: string) => (setSaved(""), setAnswers((a) => ({ ...a, [ref]: a[ref] === v ? "" : v })))
   // The call goes into SCO; its line closes once every order it asks about has an answer.
   const log = async () => {
     if (sending.current) return
     sending.current = true
     setBusy(true)
+    setSaved("")
     try {
       const sent: CallAnswer[] = given.map(([ref, v]) => (v === "onTime" ? { ref, onTime: true } : { ref, date: v }))
       const r = await logCall(supplier.supplierId, note.trim(), sent, rest)
@@ -123,6 +127,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       reload()
       onLogged()
       const progress = r.asked ? `${r.answered} of ${r.asked} answered.` : ""
+      setSaved(`Saved in SCO. ${progress}`.trim())
       // New dates written into SCO can be put back: each change stays on record, marked undone.
       const dates = r.savedInSco?.changeIds ?? []
       const undoDates = dates.length
@@ -227,15 +232,24 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
                   )}
                 </details>
               )}
-              <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => setRest((v) => !v)}>
+              <Button type="button" variant={rest ? "default" : "outline"} className="min-h-12 justify-self-start" aria-pressed={rest} onClick={() => (setSaved(""), setRest((v) => !v))}>
                 {rest ? <CircleCheck aria-hidden /> : null} All others on time
               </Button>
               {/* An answer is kept only with the call: said as soon as one is chosen. */}
-              {(rest || given.length > 0) && (
+              {/* Saving at once, saved when SCO answers; an answer not yet sent says so. */}
+              {busy ? (
+                <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status" data-saving>
+                  <Spinner /> Saving to SCO…
+                </p>
+              ) : rest || given.length > 0 ? (
                 <p className="text-muted-foreground text-sm" role="status" data-not-saved>
                   Not saved yet: press Log the call.
                 </p>
-              )}
+              ) : saved ? (
+                <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status" data-saved>
+                  <CircleCheck className="size-4" aria-hidden /> {saved}
+                </p>
+              ) : null}
             </fieldset>
           )}
           {!offline && (
@@ -243,7 +257,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
               <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
               <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
               <Button onClick={() => void log()} disabled={busy} className="min-h-12 justify-self-start" data-primary>
-                {busy ? <Spinner /> : <PhoneCall aria-hidden />} {supplier.called ? "Log another call" : "Log the call"}
+                {busy ? <Spinner /> : <PhoneCall aria-hidden />} {busy ? "Saving…" : supplier.called ? "Log another call" : "Log the call"}
               </Button>
             </div>
           )}

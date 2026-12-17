@@ -208,9 +208,7 @@ ClassMethod Check(Output raised As %Integer, Output changes As %DynamicObject, O
         set raised = changes.raised
         // A few hundred rows: rebuilding is quicker to reason about than syncing.
         set stage = "cube"
-        if ##class(%DeepSee.Utils).%CubeExists("PacklineHumidity") {
-            $$$ThrowOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
-        }
+        $$$ThrowOnError(##class(Packline.LotIssues).BuildCube("PacklineHumidity"))
         set stage = ""
     } catch ex {
         set sc = ex.AsStatus()
@@ -580,9 +578,8 @@ ClassMethod FeedRows(loc As %String, now As %String) As %String [ Language = pyt
 /// is over (Packline.LotIssues.RunKpiTask; SCO's own schedule runs it every minute too).
 ClassMethod RunKpi() As %Status
 {
-    if ##class(%DeepSee.Utils).%CubeExists("PacklineDampAir") {
-        $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineDampAir", 0, 0))
-    }
+    // Under the KPI task's lock (LotIssues.BuildCube): never rebuilt while a run reads it.
+    $$$QuitOnError(##class(Packline.LotIssues).BuildCube("PacklineDampAir"))
     quit ##class(Packline.LotIssues).RunKpiTask()
 }
 

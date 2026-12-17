@@ -173,10 +173,10 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
                   <Clock className="size-5" aria-hidden /> {card.by}
                 </span>
               )}
-              {/* High severity (as its SCO issue): the mark-down at SCO's warning level, an order that cannot wait. */}
-              {!done && card.severity <= 1 && <SeverityBadge severity={card.severity} />}
-              {/* The damp-air estimate alone is a watch, one level under High (only a reading makes it High). */}
-              {!done && card.kind === "damp" && card.severity === 2 && <SeverityBadge severity={2} watch />}
+              {/* The card's SCO KPI level (board.card_badge): High at its warning level, Watch at its watching level. */}
+              {!done && card.badge === "High" && <SeverityBadge severity={1} />}
+              {/* The damp-air estimate alone is a Watch too (only a reading makes it High). */}
+              {!done && card.badge === "Watch" && <SeverityBadge severity={2} watch />}
               {done && (
                 <Badge variant="secondary" data-status>
                   <Check aria-hidden /> Done

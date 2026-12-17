@@ -1,7 +1,7 @@
 # Packline
 
-**TL;DR** Packline gives Sam, who runs the CrunchCo warehouse, one morning plan inside InterSystems Supply Chain
-Orchestrator (SCO): what to mark down, ship, pull, chase and shield from damp air, most urgent first.
+**TL;DR** Packline gives Sam, CrunchCo's warehouse manager, one morning plan inside InterSystems Supply Chain
+Orchestrator (SCO): stock, orders, suppliers and damp air, most urgent first.
 `./setup.sh` takes about 3 minutes, after SCO's 4.3 GB image downloads once.
 
 ![The Plan page: five cards, most urgent first](docs/monday.png)
@@ -61,7 +61,7 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
    - For 500, **Order the 267 short** places an order.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 58, **Save the reading**. **Readings inside** marks it "your meter reading".
-   - The damp-air card: "Measured 58% in the candy aisle", under the damp line: still due before Tue 15 Dec, 03:00.
+   - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 58%" (under the damp line), still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
 8. Open **Warehouse dashboard** (IRIS BI): no second sign-in.
@@ -95,7 +95,6 @@ flowchart LR
   end
   iss --> web["webgateway: Packline pages, IRIS BI"]
   py --> web
-  cube --> web
   web -->|"Done, calls, orders"| t
 ```
 
@@ -142,12 +141,11 @@ older forecast; then press **Check the forecast now**. **For IT** shows the coun
 
 ## Status
 
-- **Works:** four tasks, the walk, `--ipm`, tests.
 - **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse,
   moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast
   (the **Settings** panel (sidebar, or `#/settings`)). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
-- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone.
+- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone. Check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC | grep packline`.
 
 ## Challenges and how they were solved
 

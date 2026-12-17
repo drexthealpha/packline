@@ -274,9 +274,28 @@ def test_whatif_a_delay_stock_covers_breaks_nothing(data):
 
 
 def test_order_the_rest_goes_to_the_most_reliable_source(data):
-    """The pick plan's "Order the rest": the supplier with the best on-time record for the part,
-    its lead time and arrival, and the value at the part's PO unit cost."""
+    """The pick plan's "Order the rest": among the part's regular suppliers (at least the
+    average number of PO lines for it), the best on-time record for the part, its lead time
+    and arrival, and the value at the part's PO unit cost. Panel 57: Gingerbread Cookies went
+    to Ribbon & Box Packaging (28 lines, the second fewest, 100% on time); now Harvest Hollow
+    (40 lines, the most)."""
     o = packweek.order_choice(data, "PART004", "2026-12-11", 350)
-    assert (o["supplier"], o["onTimePct"], o["deliveries"], o["leadDays"], o["arrives"]) == ("Ribbon & Box Packaging", 100.0, 27, 5, "2026-12-16")
+    assert (o["supplier"], o["onTimePct"], o["deliveries"], o["leadDays"], o["arrives"]) == ("Harvest Hollow Nut Co.", 90.9, 33, 5, "2026-12-16")
     assert (o["unitCost"], o["value"]) == (4.5, 1575.0)
     assert packweek.order_choice(data, "NOPE", "2026-12-11", 1)["onTimeFor"] == "all"
+
+
+def test_every_reorder_goes_to_a_supplier_that_has_supplied_the_item(data):
+    """Panel 57: a reorder must go to a supplier that supplies the item in the contest data.
+    For every part, "Order the rest" names a supplier with PO lines for that part, and one of
+    its regular suppliers (at least the average number of lines among them)."""
+    from collections import Counter
+    po = {p["uid"]: p["SupplierId"] for p in data["purchaseOrders"]}
+    lines = Counter((l["ProductId"], po[l["purchaseOrderId"]]) for l in data["purchaseOrderLines"] if l["purchaseOrderId"] in po)
+    parts = sorted({p for p, _ in lines})
+    assert len(parts) == 16
+    for part in parts:
+        o = packweek.order_choice(data, part, "2026-12-11", 10)
+        counts = [n for (p, _), n in lines.items() if p == part]
+        assert lines[(part, o["supplierId"])] > 0, part
+        assert lines[(part, o["supplierId"])] >= sum(counts) / len(counts), (part, o["supplier"])

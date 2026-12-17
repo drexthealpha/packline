@@ -43,6 +43,20 @@ ClassMethod RunKpiTask() As %Status
     quit ..Dedupe()
 }
 
+/// Rebuilds a cube that SCO's KPIs read, never while a run of SCO's KPI task is reading it:
+/// under the same lock as RunKpiTask (re-entrant, so RunKpiTask's own callers may hold it).
+/// Panel 57: ./setup.sh --ipm stopped 1 time in 2 with "SQLCODE -51 ... LITERAL (1) found" or
+/// "<INVALID OREF>ExtractDrillThroughSelect" in SCO's KPI task: the hourly service, started a
+/// moment before, was rebuilding PacklineDampAir while setup's run of the task queried it.
+ClassMethod BuildCube(cube As %String) As %Status
+{
+    quit:'##class(%DeepSee.Utils).%CubeExists(cube) $$$OK
+    lock +^Packline("KpiTask"):120 else  quit $$$ERROR($$$GeneralError, "a run of SCO's KPI task did not finish in 2 minutes; the cube "_cube_" was not rebuilt")
+    try { set sc = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch ex { set sc = ex.AsStatus() }
+    lock -^Packline("KpiTask")
+    quit sc
+}
+
 /// Holds off SCO's scheduled tasks for one run of its KPI task (Packline.Setup.HoldScoTasks),
 /// and returns 1 when this call did, so the caller lets them run again. Returns 0 when setup
 /// holds them already, or the caller may not suspend a task. A hold left by a process that

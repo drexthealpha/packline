@@ -264,12 +264,12 @@ ClassMethod Run(dataDir As %String, appDir As %String) As %Status
     do ..NewJournal()
     for cube = "PacklineSupplierOTIF", "PacklineStock", "PacklineStoreOrders", "PacklineRevenue" {
         write "Building cube ", cube, !
-        $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube(cube, 0, 0))
+        $$$QuitOnError(##class(Packline.LotIssues).BuildCube(cube))
     }
     do ..NewJournal()
     do ..Weather()
     write "Building cube PacklineHumidity", !
-    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineHumidity", 0, 0))
+    $$$QuitOnError(##class(Packline.LotIssues).BuildCube("PacklineHumidity"))
     // Earlier releases raised the pack-first issues themselves (EXP-...); SCO's StockPackFirst
     // KPI raises them now, so any still open from such an install are closed, saying why.
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE uid %STARTSWITH 'EXP-' AND status <> 'closed'")

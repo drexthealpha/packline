@@ -37,7 +37,7 @@ ClassMethod BasketNearDated() As %Boolean
 /// first" issues.
 ClassMethod ApplyRule() As %Status
 {
-    $$$QuitOnError(##class(%DeepSee.Utils).%BuildCube("PacklineStock", 0, 0))
+    $$$QuitOnError(##class(Packline.LotIssues).BuildCube("PacklineStock"))
     $$$QuitOnError(##class(Packline.LotIssues).RunKpiTask())
     $$$QuitOnError(##class(Packline.LotIssues).Describe(1))
     $$$QuitOnError(##class(Packline.Actions).Reconcile())

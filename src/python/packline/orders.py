@@ -103,8 +103,11 @@ def late_step(late, short_rows=None):
     on_way = ", already on the way" if days and len(days) == len(parts) else ""
     out += f"{'The other ' if free else ''}{plain.num(len(held))} wait on {', '.join(parts)}{on_way}."
     if days:
-        return out + " Tell those stores: " + "; ".join(
-            f"{n} are {cover.when(p)}" for n, p in days) + ", counting every shipment."
+        said = [f"{n} are {cover.when(p)}" for n, p in days]
+        if len(said) == 1:
+            return out + f" Tell those stores: {said[0]}, counting every shipment."
+        # One sentence per part, so each stays short (screen check S6).
+        return out + " Tell those stores: " + ". ".join(said) + "; each counts every shipment."
     return out + " Tell the stores the new date."
 
 

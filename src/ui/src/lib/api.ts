@@ -43,6 +43,10 @@ export type PlanCard = {
   details: string[]
   /** When it must be done, said after who does it: "today", "before Tue 15 Dec, 03:00", "now". */
   by: string
+  /** The badge the card shows (board.card_badge): its SCO KPI's level where it has one. */
+  badge?: "High" | "Watch" | null
+  /** The SCO KPI whose thresholds set the card's severity, if any. */
+  kpi?: string
   /** One line of why, on the card's face (board.card_face). */
   why: string | null
   /** An overdue arrival's chance by day, from its supplier's past deliveries that ran as late

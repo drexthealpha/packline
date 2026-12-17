@@ -203,7 +203,47 @@ def part_sources(data):
         lead = sorted(r["lead"])
         out[k] = {"delivered": r["delivered"], "onTime": r["onTime"],
                   "leadDays": lead[len(lead) // 2] if lead else None}
+    # The part's PO history: how many PO lines each supplier had for it. A regular supplier of
+    # the part is one with at least the average number of lines among its suppliers (panel 57:
+    # a reorder of Gingerbread Cookies went to the box maker, which had the fewest but the
+    # best on-time record). A reorder goes only to a regular supplier (best_source).
+    lines = defaultdict(int)
+    for l in data["purchaseOrderLines"]:
+        p = po.get(_get(l, "OrderId") or _get(l, "purchaseOrderId"))
+        if p and _get(l, "ProductId"):
+            lines[(_get(l, "ProductId"), _get(p, "SupplierId"))] += 1
+    per_part = defaultdict(list)
+    for (part, sid), n in lines.items():
+        per_part[part].append(n)
+    for (part, sid), n in lines.items():
+        mean = sum(per_part[part]) / len(per_part[part])
+        r = out.setdefault((part, sid), {"delivered": 0, "onTime": 0, "leadDays": None})
+        r.update(lines=n, regular=n >= mean)
     return out
+
+
+def best_source(sources, part, min_deliveries=5):
+    """The supplier to order `part` from: among its regular suppliers (part_sources: at least
+    the average number of PO lines for the part), the best on-time share for this part over at
+    least `min_deliveries` deliveries of it (ties: the shorter lead time); when none has
+    delivered it that often, the regular supplier with the best overall record. Returns
+    (supplierId, its record, scope "part" or "all"), or None when no supplier has had a PO
+    line for the part and none has delivered anything that often."""
+    regular = {sid for (p, sid), s in sources.items() if p == part and s.get("regular")}
+    for scope in (part, None):
+        best = None
+        for (p, sid), s in sources.items():
+            # No PO-line history for the part at all (a test's data): every supplier counts.
+            if regular and sid not in regular:
+                continue
+            if p != scope or s["delivered"] < min_deliveries or s["leadDays"] is None:
+                continue
+            key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
+            if best is None or key < best[0]:
+                best = (key, sid, s)
+        if best:
+            return best[1], best[2], "part" if scope else "all"
+    return None
 
 
 def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, poor=()):
@@ -221,16 +261,8 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
       skipped   the first on-time arrival from a poor supplier that was not counted on
       chase     the other overdue arrivals of the part, to chase as well"""
     asof = to_date(asof)
-    best = None
-    for scope in (row["productId"], None):
-        for (part, sid), s in sources.items():
-            if part != scope or s["delivered"] < min_deliveries or s["leadDays"] is None:
-                continue
-            key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
-            if best is None or key < best[0]:
-                best = (key, sid, s)
-        if best:
-            break
+    found = best_source(sources, row["productId"], min_deliveries)
+    best = (None, found[0], found[1]) if found else None
     by = horizon
     if best:
         by = min(horizon, (asof + timedelta(days=best[2]["leadDays"])).isoformat())
@@ -254,7 +286,7 @@ def reorder(row, supply, sources, sup_names, asof, horizon, min_deliveries=5, po
     if best:
         _, sid, s = best
         out.update(supplierId=sid, supplier=sup_names.get(sid, sid), deliveries=s["delivered"],
-                   onTimeFor="part" if scope else "all",
+                   onTimeFor=found[2],
                    onTimePct=round(100.0 * s["onTime"] / s["delivered"], 1), leadDays=s["leadDays"],
                    arrives=(asof + timedelta(days=s["leadDays"])).isoformat())
     return out
@@ -453,25 +485,15 @@ def order_choice(data, part, asof, qty):
     (median days from PO placed to delivered), the day an order placed today should arrive,
     and the order's value at the part's PO unit cost. None when no supplier has delivered it."""
     from .lots import unit_costs
-    sources = part_sources(data)
-    best = None
-    for scope in (part, None):
-        for (p, sid), s in sources.items():
-            if p != scope or s["delivered"] < 5 or s["leadDays"] is None:
-                continue
-            key = (-s["onTime"] / s["delivered"], s["leadDays"], sid)
-            if best is None or key < best[0]:
-                best = (key, sid, s, scope)
-        if best:
-            break
-    if not best:
+    found = best_source(part_sources(data), part)
+    if not found:
         return None
-    _, sid, s, scope = best
+    sid, s, scope = found
     names = {_get(x, "uid"): _get(x, "Name") for x in data["suppliers"]}
     cost = unit_costs(data["purchaseOrderLines"]).get(part, 0.0)
     asof = to_date(asof)
     return {"productId": part, "quantity": int(qty), "supplierId": sid, "supplier": names.get(sid, sid),
             "onTimePct": round(100.0 * s["onTime"] / s["delivered"], 1), "deliveries": s["delivered"],
-            "onTimeFor": "part" if scope else "all", "leadDays": s["leadDays"],
+            "onTimeFor": scope, "leadDays": s["leadDays"],
             "arrives": (asof + timedelta(days=s["leadDays"])).isoformat(),
             "unitCost": round(cost, 4), "value": round(cost * int(qty), 2)}
