@@ -160,12 +160,12 @@ After changing `src/ui`, run `npm ci && npm run build` there (Node.js 20.19+), t
 ## Tests
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install pytest
-./setup.sh --data-only && .venv/bin/python -m pytest -q tests      # no Docker, about 20 s
+python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: apt install python3-venv
+./setup.sh --data-only && .venv/bin/python -m pytest -q tests      # no Docker, 20 s
 ./scripts/test-iris.sh                                    # ObjectScript, stack running, 2 to 3 min
 ```
 
-They restore your data and ignore open browsers (`iris session -B`).
+They restore your data, ignoring open browsers.
 
 Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
