@@ -128,7 +128,8 @@ expect 'Card 1 (mark-down) is High' 'd["cards"][0]["kind"] == "expiring" and d["
 expect 'Card 5 (damp air) is a Watch: it reads "Estimated 94% humidity inside"' 'd["cards"][4]["kind"] == "damp" and d["cards"][4]["severity"] == 2 and board("damp")["figure"]["qualifier"] == "Estimated" and board("damp")["figure"]["value"] == "94%"' walked
 expect 'Sam'"'"'s morning: 21,721 units to mark down this week' 'board("expiring")["figure"]["value"] == "21,721"'
 expect 'Card 2 (late store orders): "The other 31 wait on Candy Canes (12 ct)", "94% likely in by Sat 12 Dec"' \
-  'd["cards"][1]["kind"] == "late" and any("The other 31 wait on Candy Canes (12 ct)" in x for x in d["cards"][1]["details"]) and any("94% likely in by Sat 12 Dec" in x for x in d["cards"][1]["details"])'
+  'any("The other 31 wait on Candy Canes (12 ct)" in x for x in board("late")["details"]) and any("94% likely in by Sat 12 Dec" in x for x in board("late")["details"])'
+expect 'Card 2 is the late store orders (once readings make the damp air High, it moves up)' 'd["cards"][1]["kind"] == "late"' walked
 expect 'Short on the shelf: "104 short now", "4,530 on the way" for Candy Canes' 'any(p["name"].startswith("Candy Canes") and p["gap"] == 104 and p["arriving"] == 4530 for p in d["week"]["parts"])'
 call POST issues/DO-2026-12-11-pull/done '{"note":""}'                            # 3
 call GET  issues

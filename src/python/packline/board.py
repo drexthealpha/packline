@@ -219,8 +219,8 @@ def plan_cards(items, ctx):
             card["startsOn"] = sp["start"][:10]     # not Done before its day (the page)
             card["startsAt"], card["endsAt"] = sp["start"], plain.hour_after(sp["end"])
             # Details: only the few lines Sam needs. What the estimate assumes and that a reading
-            # replaces it (one line), where the damp air reaches, the rule and the temperature
-            # setting; the forecast's source and the outdoor counts are on Weather.
+            # replaces it (one line), where the damp air reaches, the rule, the temperature
+            # setting and where the forecast comes from; the outdoor counts are on Weather.
             from .weather import estimate_line, rule_line, setting_line
             card["nextStep"] = DAMP_STEP
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
@@ -231,7 +231,8 @@ def plan_cards(items, ctx):
             rule = (rule_line(ctx["humidity"]) or "").split(". ")[0].rstrip(".")
             card["details"] = [d for d in (estimate_line(), ctx["humidity"].get("exposureText"),
                                            rule + "." if rule else None,
-                                           setting_line(setting, fit.get("fitted")) if setting is not None else None) if d]
+                                           setting_line(setting, fit.get("fitted")) if setting is not None else None,
+                                           f"Forecast: {forecast_words(ctx['humidity'])}.") if d]
             card["details"] += measured_lines(ctx["humidity"])
             # The room has a dehumidifier or air conditioning (Sam's setting): the estimate is
             # likely too damp, so the first step is a meter reading, and Details says why.

@@ -535,7 +535,7 @@ def test_damp_card_has_the_severity_of_its_sco_issue(data, weather_payload):
     card = next(c for c in b["cards"] if c["kind"] == "damp")
     assert sp["peak"] >= 80 and card["severity"] == sco == 2
     # The estimate's card says in one plain line what it assumes and that a reading replaces it.
-    assert card["brief"] == [weather.estimate_line()] and len(card["details"]) <= 4
+    assert card["brief"] == [weather.estimate_line()] and len(card["details"]) <= 5
 
 
 def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
