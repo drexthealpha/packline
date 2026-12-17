@@ -131,7 +131,7 @@ export default function OrdersPage() {
                   emptyText="No late order for that store."
                   toolbar={
                     <Select value={customer} onValueChange={setCustomer}>
-                      <SelectTrigger className="min-w-48" aria-label="Filter by store">
+                      <SelectTrigger className="w-full sm:w-fit sm:min-w-48" aria-label="Filter by store">
                         <Store className="text-muted-foreground" aria-hidden />
                         <SelectValue />
                       </SelectTrigger>

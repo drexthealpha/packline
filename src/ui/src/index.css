@@ -136,6 +136,19 @@
   * {
     @apply border-border outline-ring;
   }
+  /* Cards and their parts may shrink below their content's width: a wide table or a long word
+     then scrolls or wraps inside its own box and never widens the page (200% text, U5 R13). */
+  [data-slot="card"],
+  [data-slot="card-header"],
+  [data-slot="card-content"],
+  [data-slot="table-container"] {
+    min-width: 0;
+  }
+  /* A one-column grid (no grid-cols class) is one column of the box's width, not of its widest
+     child, so a wide child scrolls in its own box at 200% text. */
+  .grid:not([class*="grid-cols"]):not([class*="grid-rows"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     /* No px root size: the browser's own text size setting wins (U5 R20). */
     scroll-padding-top: 5rem;

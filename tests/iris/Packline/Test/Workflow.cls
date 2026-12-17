@@ -79,14 +79,17 @@ ClassMethod DeleteRows()
     &sql(DELETE FROM SC_Data.WeatherReading WHERE uid %STARTSWITH :like)
 }
 
-/// The SOP's words for a spell: why, the risk, and three options, the first recommended.
+/// The SOP's words for a spell: why, the risk, and three options. 82% at the 12 °C set point
+/// is 56% at 18 °C, under the damp line, so warming the room (option 2) is the one recommended.
 Method TestSopText()
 {
     set sop = ##class(%DynamicObject).%FromJSON(##class(Packline.Workflow).Text("{""start"":""2030-01-07T12:00"",""end"":""2030-01-07T15:00"",""peak"":82}"))
     do $$$AssertTrue(sop.rootCause [ "82%", "root cause names the peak")
     do $$$AssertEquals(sop.options.%Size(), 3, "three options")
     do $$$AssertEquals(sop.options.%Get(0).name, "Seal the dock")
-    do $$$AssertEquals(sop.options.%Get(0).recommended, 1, "the first is recommended")
+    do $$$AssertEquals(sop.options.%Get(0).recommended, 0, "sealing the dock alone is not the recommended one")
+    do $$$AssertEquals(sop.options.%Get(1).recommended, 1, "warming the room is recommended: it brings 82% under the line")
+    do $$$AssertTrue(sop.options.%Get(1).description [ "56%", sop.options.%Get(1).description)
 }
 
 /// The lot and late-supplier issues get their own SOPs: each is an SCO issue-analysis business

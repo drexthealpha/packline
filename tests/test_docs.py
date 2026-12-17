@@ -138,7 +138,7 @@ def test_dashboard_axis_titles_fit_their_charts():
     dash = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml"), encoding="utf-8").read()
     titles = re.findall(r"yAxisList:\[\{[^\]]*?title:'([^']*)'", dash)
     assert titles and all(len(t) <= 12 for t in titles), titles
-    assert 'title="Peak humidity inside: measured, then estimated (shaded: damp)"' in dash
+    assert 'title="Peak humidity inside: measured, then worst case (shaded: damp)"' in dash
 
 
 def test_setup_rerun_replaces_no_class_under_a_running_job():

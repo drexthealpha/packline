@@ -954,6 +954,18 @@ try {
     await ctx.close()
   }
 
+  // ---- U5 R13, U7 R11 at a tablet width too: 200% text at 768 px, every screen and state
+  // (coordinator, 17 Dec 2026: the Plan scrolled sideways there by 185 px; only 1280 was tested).
+  for (const state of STATES) {
+    const ctx = await browser.newContext({ viewport: { width: 768, height: 1024 }, colorScheme: "light", reducedMotion: "no-preference" })
+    const page = await ctx.newPage()
+    await page.addInitScript(HELPERS)
+    await open(page, base, { ...state, primary: PRIMARY.has(state.name) })
+    await page.evaluate(HELPERS)
+    await resizeCheck(page, `${state.name} 768x1024 light`, "zoom")
+    await ctx.close()
+  }
+
   // ---- every screen and state, at every test viewport
   for (const vp of VIEWPORTS) {
     for (const state of STATES) {
@@ -971,7 +983,7 @@ try {
           await screenChecks(page, where, state)
           await tableFitCheck(page, where, state.name)
           if (!state.name.includes("dialog") && !state.name.includes("menu") && !state.name.includes("sheet")) await focusCheck(page, where)
-          if (vp.width === 1280) await resizeCheck(page, where, "zoom")
+          if (vp.width === 1280 || vp.width === 390) await resizeCheck(page, where, "zoom")
           if (vp.width === 390) await resizeCheck(page, where, "spacing")
         } else {
           // Contrast of the edges and the colour signs in dark too.

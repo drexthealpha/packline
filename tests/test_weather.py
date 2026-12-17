@@ -336,9 +336,13 @@ def test_damp_air_sop_explains_and_offers_three_options():
     sop = weather.damp_sop({"start": "2030-01-07T12:00", "end": "2030-01-07T13:00", "peak": 82}, rows)
     assert "12 °C" in sop["rootCause"] and "82%" in sop["rootCause"] and "2 hours" in sop["rootCause"]
     assert [o["n"] for o in sop["options"]] == ["1", "2", "3"]
-    assert sop["options"][0]["recommended"] == 1 and sum(o["recommended"] for o in sop["options"]) == 1
-    warm = weather.inside_rh(12.0, weather.WARM_C)
-    assert warm < 82 and f"{warm}%" in sop["options"][1]["description"]
+    # One option recommended: warming the room when that brings the worst case under the line
+    # (weather.warm_step: 82% at 12 °C is the same water as 56% at 18 °C), else sealing the dock.
+    spell = {"start": "2030-01-07T12:00", "end": "2030-01-07T13:00", "peak": 82}
+    warm = weather.warm_rh(spell)
+    assert warm == 56 and weather.warm_step(spell)
+    assert [o["recommended"] for o in sop["options"]] == [0, 1, 0]
+    assert f"{warm}%" in sop["options"][1]["description"]
 
 
 def test_a_new_warehouse_temperature_updates_the_issue_text(weather_payload):
@@ -424,3 +428,37 @@ def test_inside_humidity_formula_agrees_with_the_published_steam_table():
         assert abs(100 * weather._vapour(dew) / weather._vapour(t) - table) < 0.1, (dew, t)
         assert weather.inside_rh(dew, t) == round(table), (dew, t)
     assert weather.inside_rh(11.1, 12) == 94
+
+def test_warming_the_room_is_the_action_that_moves_the_worst_case(weather_payload):
+    """Coordinator, 17 Dec: shut doors leave the worst case at 94% (the model has no moisture
+    sink), but the same water in warmer air is less humid. The recorded spell's inside dew point
+    (11.1 °C) is about 94% at the chocolate room's 12 °C, 78% at 15 °C and 64% at 18 °C, the top
+    of Callebaut's 12 to 18 °C range: under the 65% line. The damp card's action, the SCO issue's
+    text and step, and the SOP's recommendation give that figure, from weather.warm_rh; the
+    Watch/High rule does not change (the issue's severity is still the estimate's)."""
+    import importlib.util
+    import json
+    import os
+    from packline import zones
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location("weather_mock", os.path.join(root, "mock", "weather_mock.py"))
+    mock = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mock)
+    rows = weather.readings(mock.shifted(weather_payload))
+    sp = weather.damp_spells(rows, since="2026-12-11T00:00")[0]
+    assert (sp["peak"], sp["inDewC"]) == (94, 11.1)
+    assert [weather.inside_rh(sp["inDewC"], c) for c in (12, 15, 18)] == [94, 78, 64]
+    assert weather.WARM_C == 18 and weather.warm_rh(sp) == 64
+    step = "Warm the chocolate room to 18 °C: worst case 64%, under the damp line."
+    assert weather.warm_step(sp) == step
+    assert weather.issue_text(sp).endswith(": worst case 94% humidity inside at 12 °C, 64% at 18 °C.")
+    issue = zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"))
+    assert step in json.loads(issue["issueData"])["nextStep"] and issue["severity"] == 2
+    assert weather.sop_recommendation(sp).startswith("Option 2 before Tue 15 Dec, 03:00: warm the chocolate room to 18 °C")
+    sop = weather.damp_sop(sp, [r for r in rows if sp["start"] <= r["time"] <= sp["end"]])
+    assert [o["recommended"] for o in sop["options"]] == [0, 1, 0] and "64%" in sop["options"][1]["description"]
+    # An SCO issue's spell is kept with its peak only (zones.damp_keys): the same figure.
+    key = {k: sp[k] for k in ("start", "end", "hours", "peak")}
+    assert weather.warm_rh(key) == 64 and weather.warm_step(key) == step and "64% at 18 °C" in weather.issue_text(key)
+    # Still damp at 18 °C: no warming step, the dock advice stays.
+    assert weather.warm_step(dict(sp, inDewC=14.0)) is None

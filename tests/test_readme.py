@@ -371,7 +371,11 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     assert face == "Worst case 94% humidity inside the 12 °C chocolate room"
     assert damp["severity"] == 2 and damp["why"] == weather.estimate_why() and damp["figure"]["qualifier"] == "Worst case"
     text = re.sub(r"\s*\n\s*", " ", README)
-    assert f'The **Damp air coming** card is a Watch (one level below High: get ready): it reads "{damp["figure"]["qualifier"]} {damp["figure"]["value"]} humidity inside"' in text
+    assert (f'The **Damp air coming** card is a Watch (one level below High: get ready): "{damp["figure"]["qualifier"]} '
+            f'{damp["figure"]["value"]} humidity inside", then "{damp["nextStep"].split(", under")[0]}"') in text
+    # The action is the one that moves the number (weather.warm_step), said in the README too.
+    assert damp["nextStep"] == "Warm the chocolate room to 18 °C: worst case 64%, under the damp line."
+    assert "at 18 °C the same air is 64%" in text and "warmed to 18 °C" in _story()
     # Where the estimate first appears (Sam's morning) it says what it assumes; "What the figures
     # mean" says a reading replaces it and that alone it is a Watch.
     assert "worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in)" in _story()

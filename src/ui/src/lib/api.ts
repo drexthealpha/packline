@@ -359,6 +359,8 @@ export type Humidity = {
   method?: string | null
   /** What the worst-case estimate assumes, and that a reading replaces it (weather.estimate_line). */
   worstCase?: string | null
+  /** The action for the first spell, as on the damp card (weather.warm_step, else DAMP_STEP). */
+  step?: string | null
   /** Real readings, shown first: null before any came in. */
   fromReadings?: FromReadings | null
   /** A zone reading at the damp line or over: act now (zones.act_now). */

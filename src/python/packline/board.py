@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from . import cover, lots, markdown, packweek, plain, scorecard
 from .dates import to_date
-from .weather import no_damp_note
+from .weather import no_damp_note, warm_step
 # The board's parts, by topic. Everything they define is still reachable as board.<name>.
 from .common import (DAMP_MORE, DAMP_STEP, DEHUMIDIFIER_NOTE, DEHUMIDIFIER_STEP, ESTIMATED, NEXT_STEP, WORST_CASE, OPEN_SALES_STATUSES, OWNER, SHIP_WINDOW_DAYS, SNAPSHOT,  # noqa: F401
                      _g, po_name, po_names, ship_ref, split_first)
@@ -222,9 +222,11 @@ def plan_cards(items, ctx):
             # Details: only the few lines Sam needs. What the estimate assumes and that a reading
             # replaces it (one line), where the damp air reaches, the rule, the temperature
             # setting and where the forecast comes from; the outdoor counts are on Weather.
-            from .weather import estimate_line, rule_line, setting_line
-            card["nextStep"] = DAMP_STEP
+            from .weather import estimate_line, rule_line, setting_line, warm_step
             inside = ((ctx["humidity"].get("rule") or {}).get("insideC"))
+            # The action that moves the number: the room warmed to the top of its range, when
+            # that brings the worst case under the damp line (weather.warm_step); else DAMP_STEP.
+            card["nextStep"] = warm_step(sp, damp_threshold(ctx["humidity"]), inside if inside is not None else 12) or DAMP_STEP
             # The chocolate room set point (a setting), or each zone's temperature calibrated
             # on real readings (fit.py) where those have arrived.
             fit = ctx["humidity"].get("fit") or {}
@@ -634,7 +636,8 @@ def monday_board(data, asof=SNAPSHOT, humidity=None, otif=None,
         dew = f", outdoor dew point up to {plain.num(sp['dewC'], 1)} °C" if sp.get("dewC") is not None else ""
         todo.append(("damp", None,
                      f"Damp air {plain.span(sp['start'], plain.hour_after(sp['end']))} ({forecast_words(humidity)}): "
-                     f"{WORST_CASE.lower()} {sp['peak']}% inside at {plain.num(inside, 1)} °C. {DAMP_STEP}"))
+                     f"{WORST_CASE.lower()} {sp['peak']}% inside at {plain.num(inside, 1)} °C. "
+                     f"{warm_step(sp, damp_threshold(humidity), inside) or DAMP_STEP}"))
     todo.sort(key=lambda t: PRIORITY[t[0]])
     action_items = []
     for k, r, t in todo:

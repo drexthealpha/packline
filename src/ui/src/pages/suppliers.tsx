@@ -248,7 +248,7 @@ export default function SuppliersPage() {
                 emptyText="No supplier matches."
                 toolbar={
                   <Select value={standing} onValueChange={setStanding}>
-                    <SelectTrigger className="min-w-48" aria-label="Filter by standing">
+                    <SelectTrigger className="w-full sm:w-fit sm:min-w-48" aria-label="Filter by standing">
                       <Filter className="text-muted-foreground" aria-hidden />
                       <SelectValue />
                     </SelectTrigger>

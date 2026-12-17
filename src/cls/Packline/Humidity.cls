@@ -816,7 +816,9 @@ ClassMethod Json() As %String [ Language = python ]
                        # How the first spell's estimate is worked out, in one line (the Weather page).
                        "method": weather.method_line(spells[0].get("dewC"), spells[0].get("inC", inside), spells[0].get("peak"), fitted) if spells else None,
                        # What the worst-case estimate assumes, and that a reading replaces it (Weather, beside the spell).
-                       "worstCase": weather.estimate_line() if spells else None})
+                       "worstCase": weather.estimate_line() if spells else None,
+                       # The action that moves the number (the damp card's): the room warmed to 18 °C.
+                       "step": (weather.warm_step(spells[0], t, inside) or weather.DAMP_STEP) if spells else None})
 }
 
 }

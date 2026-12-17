@@ -12,8 +12,8 @@ export function NextStep({ icon: Icon, children, action }: { icon: LucideIcon; c
           <Icon className="text-primary mt-1 size-5 shrink-0" aria-hidden />
           <span>{children}</span>
         </p>
-        {/* The button keeps its one line: the sentence wraps, not the button (at 1280 px too). */}
-        <div className="shrink-0 [&_button]:whitespace-nowrap">{action}</div>
+        {/* The action keeps one line while it fits; with 200% text it wraps instead of widening the page. */}
+        <div className="max-w-full min-w-0 shrink-0 [&_button]:h-auto [&_button]:min-h-12 [&_button]:whitespace-normal">{action}</div>
       </CardContent>
     </Card>
   )

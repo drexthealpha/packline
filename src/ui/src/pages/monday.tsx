@@ -151,7 +151,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
   // A card for an event still ahead is not done before its day (it can be opened again if it was).
   const later = !done && !!card.startsOn && !!asof && card.startsOn > asof.slice(0, 10)
   return (
-    <Card className={cn("gap-2 py-3 sm:gap-3 sm:py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind} data-headline={card.headline}>
+    <Card className={cn("@container/card gap-2 py-3 sm:gap-3 sm:py-4", done && "bg-muted/60")} data-action-card data-card-kind={card.kind} data-headline={card.headline}>
       <CardHeader className="px-4">
         {/* On a phone the sentence runs under the icon, across the whole card. */}
         {/* On a phone the face is compact (screen check S6: half the screen at most): no icon
@@ -201,7 +201,9 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
       </CardHeader>
       {/* The next step is shown at every width; on a phone it follows the buttons, so the
           main action stays whole and mid-screen on the first screen (screen check U5 R9). */}
-      <div className="grid gap-1 px-4 max-sm:order-last sm:pl-17">
+      {/* The indent under the icon only while the card is wide enough (a container query: at
+          200% text a narrow card keeps its width for the words and buttons). */}
+      <div className="grid gap-1 px-4 max-sm:order-last sm:@[24rem]/card:pl-17">
         <p className="text-muted-foreground" data-user-content data-next-step>
           {/* The action itself, no "Next:" label: the face is number, action, who and when, why. */}
           {card.nextStep}
@@ -236,7 +238,7 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
       {/* On a phone the main action of the page is a full-width button; on the other cards the
           button and Done share one row, so the cards stay short, unless Done waits for a later
           day: its longer label then takes a row of its own, so neither button is squeezed. */}
-      <CardContent className={cn("gap-2 px-4 sm:flex sm:flex-wrap sm:pl-17", primary || (later && !preview) ? "grid grid-cols-1" : "flex")}>
+      <CardContent className={cn("min-w-0 gap-2 px-4 sm:flex sm:flex-wrap sm:@[24rem]/card:pl-17", primary || (later && !preview) ? "grid grid-cols-1" : "flex")}>
         <Button asChild variant={primary ? "default" : "outline"} size="sm" className="max-sm:flex-1" data-primary={primary || undefined}>
           <Link to={link?.to ?? k.link(card.ref)}>
             {link?.go ?? k.go} <ArrowRight />
@@ -246,13 +248,13 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
           later ? (
             // Damp air still ahead: what Sam does now is take the precautions and say so; the
             // card (its SCO issue) clears by itself once the damp air has passed.
-            <span className="grid gap-1" data-later>
+            <span className="grid min-w-0 max-w-full gap-1" data-later>
               {note?.startsWith("Precautions taken") || note?.startsWith("Ready:") ? (
-                <Badge variant="secondary" data-status data-ready className="w-fit">
+                <Badge variant="secondary" data-status data-ready className="h-auto w-fit whitespace-normal">
                   <Check aria-hidden /> Precautions taken: noted in SCO
                 </Badge>
               ) : (
-                <Button variant="outline" size="sm" className="w-fit" onClick={onReady} disabled={busy || offline} title="Notes in SCO that the dock doors are shut and soft stock is covered">
+                <Button variant="outline" size="sm" className="h-auto min-h-12 w-fit whitespace-normal" onClick={onReady} disabled={busy || offline} title="Notes in SCO that the precautions are taken">
                   {busy ? <Spinner /> : <Check />} Precautions taken
                 </Button>
               )}

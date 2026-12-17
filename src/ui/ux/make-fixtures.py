@@ -122,7 +122,8 @@ def main():
                        "outdoor": weather.outdoor_high(rows, since, threshold=t),
                        "state": alerts.state_at(rows, NOW, t), "readings": rows,
                        "basis": hum["basis"], "spells": hum["spells"], "measured": hum["measured"],
-                       "worstCase": weather.estimate_line() if hum["spells"] else None}
+                       "worstCase": weather.estimate_line() if hum["spells"] else None,
+                       "step": (weather.warm_step(hum["spells"][0], t, inside) or weather.DAMP_STEP) if hum["spells"] else None}
     for s in b["suppliers"]:
         out[f"suppliers/{s['supplierId']}"] = dict(board.supplier_detail(data, s["supplierId"], ASOF), answers={})
 

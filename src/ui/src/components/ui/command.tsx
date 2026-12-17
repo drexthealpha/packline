@@ -43,7 +43,7 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       <DialogContent
-        className={cn("overflow-hidden p-0", className)}
+        className={cn("max-h-[calc(100dvh-2rem)] overflow-auto p-0", className)}
         showCloseButton={showCloseButton}
       >
         {/* Inside the content, so the dialog is named by its title. */}
@@ -90,7 +90,7 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "max-h-[300px] scroll-py-1 overflow-x-hidden overflow-y-auto",
+        "max-h-[300px] scroll-py-1 overflow-auto",
         className
       )}
       {...props}

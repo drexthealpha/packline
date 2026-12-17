@@ -29,7 +29,7 @@ cd packline
 At 7:00 on Friday 11 December, Sam opens Packline.
 
 - **21,721 units to mark down this week.** He marks them down.
-- **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). He has the doors shut and candy covered.
+- **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). He has the chocolate room warmed to 18 °C.
 - **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
 December brings late suppliers, short-dated stock and damp air together.
@@ -40,7 +40,7 @@ Walk it once, in order, on a fresh install (`./setup.sh --reset`, then `./setup.
 Figures are from a plain `./setup.sh`. Cards are named by title; their numbers change.
 
 1. **Read the Plan.** The **Expiring soon** card is High and reads "21,721 units to mark down this week".
-   - The **Damp air coming** card is a Watch (one level below High: get ready): it reads "Worst case 94% humidity inside".
+   - The **Damp air coming** card is a Watch (one level below High: get ready): "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf**: "104 short now" and "4,530 on the way" for Candy Canes.
 3. **Tap Done on the Pull expired stock card** (closing its SCO issues, SCO's to-do records), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
@@ -61,7 +61,7 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
    - For 500, **Order the 267 short** places an order.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 58, **Save the reading**. **Readings inside** marks it "your meter reading".
-   - The damp-air card: "Measured 58% in the candy aisle", under the 65% damp line, so due before Tue 15 Dec, 03:00.
+   - The damp-air card: "Measured 58% in the candy aisle", under the damp line: still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
 8. Open **Warehouse dashboard** (IRIS BI): no second sign-in.
@@ -78,9 +78,9 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
 - **Expiry** (the 21-day rule): **expired: 5,091 units**, to pull;
   **expire within 21 days: 64,569 units (52.6% of stock)**, too late for stores; **of those, 21,721
   expire within 7 days**: mark them down this week.
-- **On time in full**: a PO line due before Fri 11 Dec that came in full by the requested date.
+- **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
 - **Humidity inside**: the forecast's air at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
-  (Global Cold Chain Alliance). A reading replaces it; alone, it is a Watch, never High.
+  (Global Cold Chain Alliance); at 18 °C the same air is 64%. A reading replaces it; alone, it is a Watch, never High.
 
 ## How it works
 
@@ -88,7 +88,6 @@ Figures are from a plain `./setup.sh`. Cards are named by title; their numbers c
 flowchart LR
   csv["Contest CSVs"] -->|setup.sh| t
   mock["weather-mock: forecast"] --> di
-  meter["Readings"] --> di
   subgraph sco["sco: SCO on IRIS"]
     di["Data Integration: Weather, Readings"] --> t[("SC_Data tables")]
     t --> cube["Cubes"] --> kpi["8 KPIs"] --> iss["Issues, SOPs"]
@@ -101,7 +100,7 @@ flowchart LR
 ```
 
 - **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production (its running integration jobs) beside its Bulk Upload: business service, field mapping (DTL), process (BPL) saving the SCO object.
-- **Issues:** three KPIs raise SCO issues, each with three options (its SOP).
+- **Issues:** three KPIs raise SCO issues, three options each.
 - **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python (Python inside IRIS).
 
 ## The four tasks
@@ -143,7 +142,7 @@ older forecast; then press **Check the forecast now**. **For IT** shows the coun
 
 ## Status
 
-- **Works:** four tasks, this walk, `--ipm`, all tests.
+- **Works:** four tasks, the walk, `--ipm`, tests.
 - **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse,
   moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast
   (the **Settings** panel (sidebar, or `#/settings`)). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
@@ -171,7 +170,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-
 ./scripts/test-iris.sh                                    # stack running, 2-3 min
 ```
 
-Both restore your data; open browsers don't block them (`iris session -B`).
+Both restore your data (`iris session -B`: open browsers don't block).
 
 Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
@@ -187,11 +186,11 @@ Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
 - [Contest data](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit 90f15b9); [`docs/DATASET.md`](docs/DATASET.md).
 - [SCO 2026.1 documentation](https://docs.intersystems.com/supplychain20261/csp/docbook/DocBook.UI.Page.cls).
-- [National Weather Service API](https://www.weather.gov/documentation/services-web-api); [candy storage, Global Cold Chain Alliance](https://www.gcca.org/system/files/Candy_4_0.pdf); [air exchange, US EPA](https://www.epa.gov/sites/default/files/2015-09/documents/efh-chapter19.pdf).
+- [NWS API](https://www.weather.gov/documentation/services-web-api); [GCCA candy storage](https://www.gcca.org/system/files/Candy_4_0.pdf); [EPA air exchange](https://www.epa.gov/sites/default/files/2015-09/documents/efh-chapter19.pdf).
 
 ## Contributing
 
-Pull requests welcome, tests passing.
+Pull requests welcome.
 
 ## Bonus Table
 

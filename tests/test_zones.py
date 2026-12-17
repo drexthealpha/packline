@@ -83,7 +83,7 @@ def test_texts_say_where_the_damp_air_figures_come_from():
     assert board.measured_lines({"measured": k})[0].startswith("Measured: Candy aisle damp")
     assert weather.damp_sop(k[0], [], zone="Candy aisle", stored="candy")["rootCause"].startswith("Readings in the candy aisle showed")
     t = weather.issue_text({"start": "2026-12-15T00:00", "end": "2026-12-16T05:00", "peak": 94}, 60, 12)
-    assert t == "Damp air Tue 15 Dec 00:00 to Wed 16 Dec 06:00: worst case 94% humidity inside at 12 °C."
+    assert t == "Damp air Tue 15 Dec 00:00 to Wed 16 Dec 06:00: worst case 94% humidity inside at 12 °C, 64% at 18 °C."
 
 
 def test_a_reading_beats_the_estimate_for_its_zone_and_hour():

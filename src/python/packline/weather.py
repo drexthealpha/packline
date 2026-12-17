@@ -243,6 +243,11 @@ def damp_spells(rows, threshold=DEFAULT_THRESHOLD, min_hours=MIN_HOURS, since=No
             "dewC": max((r["dewC"] for r in s if r.get("dewC") is not None), default=None),
             "outdoorPeak": max((r["rh"] for r in s if r.get("rh") is not None), default=None)}
            for s in spells]
+    # The highest inside dew point of the spell, where the hours carry one (warm_rh).
+    for o, s in zip(out, spells):
+        d = [r["inDewC"] for r in s if r.get("inDewC") is not None]
+        if d:
+            o["inDewC"] = max(d)
     # The inside temperature the spell was judged at, where the hours carry one (fit.apply).
     for o, s in zip(out, spells):
         temps = [r["inC"] for r in s if r.get("inC") is not None]
@@ -452,8 +457,10 @@ def issue_text(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The SCO issue for one damp spell, in words Sam reads (SCO keeps 128 characters). The
     humidity inside is a model of the forecast, and says so; the step is the issue's nextStep."""
     inside_c = spell.get("inC", inside_c)
+    w = warm_rh(spell, inside_c)
+    warm = f", {w}% at {WARM_C} °C" if w is not None and spell.get("inC", inside_c) < WARM_C else ""
     return (f"Damp air {plain.span(spell['start'], plain.hour_after(spell['end']))}: {WORST_CASE.lower()} "
-            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C.")
+            f"{spell['peak']}% humidity inside at {plain.num(inside_c, 1)} °C{warm}.")
 
 
 # ---------------------------------------------------------------- one SCO issue per spell
@@ -562,14 +569,45 @@ def issue_of(spell, issues):
     return hits[0]["uid"] if hits else None
 
 
-WARM_C = 18     # option 2 of the damp-air SOP: the heating raised to this during the spell
+# The chocolate room warmed to the top of Callebaut's 12 to 18 °C storage range: the same water
+# in the air is less humid when warmer (inside_rh). The damp card's action, the SCO issue's
+# step and option 2 of its SOP, and the Weather page all give this figure, from warm_rh.
+WARM_C = 18
 
 
-def sop_recommendation(spell):
+def warm_rh(spell, inside_c=WAREHOUSE_TEMP_C):
+    """The spell's worst case with the room at WARM_C: the humidity its inside air (the highest
+    inside dew point of the spell, else the outdoor one) has at WARM_C. A spell kept with its
+    peak only (an SCO issue's key) gives the same water from the peak at the room's temperature.
+    None without either."""
+    d = spell.get("inDewC") if spell.get("inDewC") is not None else spell.get("dewC")
+    if d is not None:
+        return inside_rh(d, WARM_C)
+    if spell.get("peak") is None:
+        return None
+    e = spell["peak"] / 100 * _vapour(spell.get("inC", inside_c))
+    return min(100, round(100 * e / _vapour(WARM_C)))
+
+
+def warm_step(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
+    """The damp card's action when warming the room brings the worst case under the damp line:
+    "Warm the chocolate room to 18 °C: worst case 64%, under the damp line." None when the room
+    is at WARM_C already, there is no dew point, or 18 °C would still be damp (then the step is
+    common.DAMP_STEP)."""
+    w = warm_rh(spell, inside_c)
+    if w is None or spell.get("inC", inside_c) >= WARM_C or w >= threshold:
+        return None
+    return f"Warm the chocolate room to {WARM_C} °C: worst case {w}%, under the damp line."
+
+
+def sop_recommendation(spell, threshold=DEFAULT_THRESHOLD, inside_c=WAREHOUSE_TEMP_C):
     """The forecast issue's recommendation: seal the dock before the spell starts. Readings
     never reword the forecast's issue: a damp reading opens its own zone's issue."""
     start = spell.get("start")
-    return f"Option 1 before {plain.at(start) if start else 'the spell'}: seal the dock."
+    before = plain.at(start) if start else "the spell"
+    if warm_step(spell, threshold, inside_c):
+        return f"Option 2 before {before}: warm the chocolate room to {WARM_C} °C, then seal the dock."
+    return f"Option 1 before {before}: seal the dock."
 
 
 def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD, zone=None, stored=None, exposed=None):
@@ -602,7 +640,9 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
     dew = max(dews) if dews else None
     hours = len([r for r in rows if (r.get("inRH") or 0) >= threshold]) or len(rows)
     when = plain.span(start, plain.hour_after(end)) if start and end else "in the forecast"
-    warm = inside_rh(dew, WARM_C) if dew is not None else None
+    # The same figure as the card's action (warm_rh on the spell), else from the hours' dew point.
+    warm = warm_rh(spell, inside_c) if warm_rh(spell, inside_c) is not None else (inside_rh(dew, WARM_C) if dew is not None else None)
+    warm_first = warm_step(spell, threshold, inside_c) is not None
     dew_txt = f"Outdoor dew point up to {plain.num(dew, 1)} °C" if dew is not None else "Moist outdoor air"
     return {
         "rootCause": (f"{dew_txt} {when}: once inside at {plain.num(inside_c, 1)} °C that is up to {peak}% "
@@ -610,11 +650,11 @@ def damp_sop(spell, rows, inside_c=WAREHOUSE_TEMP_C, threshold=DEFAULT_THRESHOLD
         "impact": (exposed + " Open dock doors bring the air straight in.") if exposed else (
                    "Candy, chocolate and cookies near the dock can sweat or soften, and cartons take on "
                    "damp; open dock doors bring the air straight in."),
-        "recommendation": sop_recommendation(spell),
+        "recommendation": sop_recommendation(spell, threshold, inside_c),
         "options": [
-            {"n": "1", "name": "Seal the dock", "recommended": 1, "feasibility": 9, "hours": 1,
+            {"n": "1", "name": "Seal the dock", "recommended": 0 if warm_first else 1, "feasibility": 9, "hours": 1,
              "description": f"{DAMP_STEP} {DAMP_MORE}"},
-            {"n": "2", "name": f"Warm the air to {WARM_C} °C", "recommended": 0, "feasibility": 6, "hours": 0,
+            {"n": "2", "name": f"Warm the air to {WARM_C} °C", "recommended": 1 if warm_first else 0, "feasibility": 6, "hours": 0,
              "description": (f"Raise the heating to {WARM_C} °C for the spell: humidity inside falls to about "
                              f"{warm}%" + (", still damp: only with option 1, not instead." if warm >= threshold else ".")
                              if warm is not None else f"Raise the heating to {WARM_C} °C for the spell.")},

@@ -202,7 +202,7 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
             assert '<property name="legendPos">top</property>' in body and "legendVisible:'false'" in body, name
             assert "seriesColorsOverride:'#c66c00,#1f744f'" in body, name
             # Panels 55A and 55C: the legend's heading said "Measures"; it says which line is which.
-            assert "{legendTitle:'Orange: your readings. Green: the estimate.',_type:'chartLegend'}" in body, name
+            assert "{legendTitle:'Orange: your readings. Green: the worst case.',_type:'chartLegend'}" in body, name
             continue
         assert '<property name="legendPos">none</property>' in body, name
         assert "{hidden:true,_type:'chartLegend'}" in body, name

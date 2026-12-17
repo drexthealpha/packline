@@ -632,14 +632,14 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     d = json.loads(issue["issueData"])
     assert d["nextStep"].startswith("Now: ") and issue["severity"] == 1 and len(issue["issueData"]) <= 512
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
-    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option 1 before {start}")
+    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
     assert now["text"].startswith("Damp now: the candy aisle read 72%")
     # 58% measured (under 65%): the reading leads the face, the deadline stays the spell's start.
     fr, card = card_for(58)
     assert zones.act_now(fr, weather.DEFAULT_THRESHOLD) is None and not card.get("actNow")
     assert card["figure"]["qualifier"] == "Measured" and card["when"].startswith(f"Do it before {start}.")
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
-    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option 1 before {start}")
+    assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
 
 
 def test_severity_rests_on_measured_values_against_the_threshold():

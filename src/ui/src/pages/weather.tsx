@@ -154,7 +154,7 @@ export default function WeatherPage() {
           {spells[0]
             ? h?.actNow
               ? <>More damp air forecast <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>.</>
-              : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {rule?.advice}
+              : <>Damp air <span data-user-content>{span(spells[0].start, hourAfter(spells[0].end))}</span>. {h?.step ?? rule?.advice}
                   {/* The peak is an estimate: what it assumes and what replaces it (weather.estimate_line). */}
                   {h?.worstCase && <span className="text-muted-foreground block" data-user-content data-worst-case>{h.worstCase}</span>}</>
             : "No damp spell in the forecast."}

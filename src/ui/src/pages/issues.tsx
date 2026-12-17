@@ -346,7 +346,7 @@ function IssueTable({ issues, onChange, readOnly, kind, setKind, names }: { issu
       pageSize={10}
       toolbar={
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="min-w-56" aria-label="Show issues of one kind">
+          <SelectTrigger className="w-full sm:w-fit sm:min-w-56" aria-label="Show issues of one kind">
             <ListFilter className="text-muted-foreground" aria-hidden />
             <SelectValue />
           </SelectTrigger>

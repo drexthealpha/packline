@@ -471,7 +471,7 @@ def spell_issue(spell, inside_c=weather.WAREHOUSE_TEMP_C, threshold=weather.DEFA
         # The forecast's spell keeps its own words and its watch severity: readings open or
         # update their own zone's spell issue, never this one.
         text = weather.issue_text(spell, threshold, inside_c)
-        step = f"Before {plain.at(spell['start'])}: {DAMP_STEP} {DAMP_MORE}"
+        step = f"Before {plain.at(spell['start'])}: {weather.warm_step(spell, threshold, inside_c) or DAMP_STEP} {DAMP_MORE}"
         if dehumidifier:
             step = f"Before {plain.at(spell['start'])}: {DEHUMIDIFIER_STEP} If it reads {threshold}% or more: {DAMP_STEP}"
     else:
