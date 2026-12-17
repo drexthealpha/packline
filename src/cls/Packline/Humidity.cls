@@ -412,13 +412,17 @@ ClassMethod Band(loc As %String, time As %String) As %String
 ///   ^Packline("ReadRH", loc, hour)  the highest real reading in a storage zone that hour
 ///   ^Packline("HourRH", loc, hour)  what the damp-hour count reads: per storage zone its reading
 ///                                   where it has one, else the estimate, the highest of them
-///                                   (as the damp-air issues count, packline.zones.damp_keys)
+///                                   (as the damp-air issues count, packline.zones.damp_keys);
+///                                   an hour with readings and no forecast counts by its readings
+///   ^Packline("DampHour", loc, uid) 1 on one InsideHumidity record of each damp hour (the
+///                                   estimate's, else the first storage zone's reading), for the
+///                                   dashboard's damp hours by day (cube PacklineDampAir, DampHour)
 ClassMethod KeepInside(loc As %String, rows As %String) [ Language = python ]
 {
     import iris, json
     from packline import zones
     g = iris.gref("^Packline")
-    for k in ("InRH", "ReadRH", "HourRH"):
+    for k in ("InRH", "ReadRH", "HourRH", "DampHour"):
         g.kill([k, loc])
     g["InRH", loc] = 1
     est = {}
@@ -435,9 +439,24 @@ ClassMethod KeepInside(loc As %String, rows As %String) [ Language = python ]
                 read.setdefault(t.replace(" ", "T")[:13] + ":00", {})[zid] = int(rh)
     for t, by in read.items():
         g["ReadRH", loc, t] = max(by.values())
-    for t, e in est.items():
+    threshold = int(iris.cls("Packline.Humidity").Threshold())
+    order = [z[0] for z in zones.STORAGE]
+    for t in set(est) | set(read):
         by = read.get(t, {})
-        g["HourRH", loc, t] = max(by.get(z[0], e) for z in zones.STORAGE)
+        if t in est:
+            rh, zone = max(by.get(z, est[t]) for z in order), zones.ESTIMATE
+        else:
+            rh, zone = max(by.values()), next(z for z in order if z in by)
+        g["HourRH", loc, t] = rh
+        if rh >= threshold:
+            g["DampHour", loc, zones.hour_uid(zone, t, loc)] = 1
+}
+
+/// 1 on the one InsideHumidity record that stands for a damp hour (KeepInside), else 0: the
+/// cube PacklineDampAir's damp hours, so an hour with a reading and no forecast counts too.
+ClassMethod DampHour(loc As %String, uid As %String) As %Integer
+{
+    quit +$get(^Packline("DampHour", loc, uid))
 }
 
 /// The highest real reading in a storage zone for one hour, or "" (the dashboard's measured line).

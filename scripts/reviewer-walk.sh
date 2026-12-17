@@ -76,14 +76,37 @@ expect 'Dashboard: 64,569 can'"'"'t reach stores in time, 52.6% of stock; 82 lat
   '(lambda k: k["StockExpiringRate"]["raw"] == 64569 and k["StockExpiringRate"]["value"] == 52.6 and k["LateStoreOrders"]["value"] == 82 and (k["SupplierOTIF"]["raw"], k["SupplierOTIF"]["base"], k["SupplierOTIF"]["value"]) == (1989, 2455, "81.0"))({x["name"]: x for x in d["kpis"]})'
 damp_hours() {   # the dashboard's "Damp hours by day" pivot, as "day:hours" pairs
   docker compose exec -T sco iris session IRIS -B -U SC <<'OS' | tr -d '\r' | grep '^d ' | cut -d' ' -f2- | tr '\n' ' '
-set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT [Measures].[dampHours] ON 0, NON EMPTY [readingTime].[H1].[Day].Members ON 1 FROM [PacklineHumidity]")
+set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect("SELECT [Measures].[dampHours] ON 0, NON EMPTY [readingTime].[H1].[Day].Members ON 1 FROM [PacklineDampAir]")
 for r = 1:1:rs.%GetRowCount() { set v = rs.%GetOrdinalValue(1, r) if v { do rs.%GetOrdinalLabel(.l, 2, r) write "d ", $zdate($zdateh(l(1), 6), 3), ":", v, ! } }
 halt
 OS
 }
+# The dashboard and Weather show the same damp hours: per day, the dashboard's count is the
+# hours of the damp spells Weather lists (the forecast's, and each zone's measured ones).
+agree() {
+  local hours h z
+  hours=$(damp_hours); h=$(mktemp); z=$(mktemp)
+  curl -s -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$B/humidity" > "$h"; curl -s -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$B/zones" > "$z"
+  if python3 - "$h" "$z" "$hours" <<'PY'
+import json, sys
+from datetime import datetime, timedelta
+spells = json.load(open(sys.argv[1]))["spells"] + [s for z in json.load(open(sys.argv[2]))["zones"] for s in z.get("spells") or []]
+seen = {datetime.fromisoformat(s["start"]) + timedelta(hours=i) for s in spells for i in range(s["hours"])}
+weather = {}
+for t in seen:
+    weather[t.date().isoformat()] = weather.get(t.date().isoformat(), 0) + 1
+board = dict(p.split(":") for p in sys.argv[3].split())
+board = {d: int(n) for d, n in board.items()}
+print("  ok  Dashboard and Weather agree on damp hours by day:", board) if board == weather else print("  FAIL dashboard", board, "Weather", weather)
+sys.exit(board != weather)
+PY
+  then rm -f "$h" "$z"; else rm -f "$h" "$z"; exit 1; fi
+}
+
 hours=$(damp_hours)
 case " $hours" in *" 2026-12-15:21 2026-12-16:4 "*) echo "  ok  Dashboard: damp hours 21 on 15 Dec, 4 on 16 Dec" ;;
   *) echo "  FAIL README says: damp hours 21 on 15 Dec, 4 on 16 Dec; the dashboard has: $hours" >&2; exit 1 ;; esac
+agree
 
 echo "== For reviewers who prefer commands"
 call POST issues/DO-2026-12-11-pull/done
@@ -103,10 +126,10 @@ call POST humidity/check
 expect 'Task 3: "issuesRaised":0, "dampIssuesOpen":1' 'd["issuesRaised"] == 0 and d["dampIssuesOpen"] == 1' walked
 
 echo "== Own dataset"
-call POST zones/readings '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T09:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T10:00","humidity":72}]'
+call POST zones/readings '[{"zone":"CANDY","time":"2026-12-11T05:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T06:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T07:00","humidity":72}]'
 call POST humidity/check
 expect 'issuesRaised 1' 'd["issuesRaised"] == 1' walked
-printf 'zone,time,humidity\nCOOKIE,2026-12-11 08:00,72\nCOOKIE,2026-12-11 09:00,72\nCOOKIE,2026-12-11 10:00,72\n' > "$f"
+printf 'zone,time,humidity\nCOOKIE,2026-12-11 05:00,72\nCOOKIE,2026-12-11 06:00,72\nCOOKIE,2026-12-11 07:00,72\n' > "$f"
 chmod 644 "$f"     # as the README's printf leaves it: IRIS must be able to read it (mktemp makes it 600)
 docker compose cp "$f" sco:/external/readings-in/readings.csv >/dev/null && echo "ok   sensor file readings.csv"
 for _ in $(seq 30); do      # the file source reads the folder every 5 s
@@ -117,7 +140,7 @@ done
 expect 'The sensor file'"'"'s three cookie aisle readings are in' 'any(z["zoneId"] == "COOKIE" and z.get("readings", 0) >= 3 for z in d["zones"])'
 call GET  board
 expect 'Then the damp-air card reads "Measured 72% in the candy aisle" and says to act now' \
-  'board("damp")["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"} and board("damp")["nextStep"].startswith("Now: ") and board("damp")["when"].startswith("Do it now: ")'
+  'board("damp")["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"} and board("damp")["nextStep"].startswith("Now: ") and board("damp")["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 07:00,")'
 call GET  humidity
 expect 'Weather says to act now too' 'd["actNow"] and d["actNow"]["text"].startswith("Damp now: the candy aisle read 72%")'
 call GET  issues
@@ -125,6 +148,7 @@ expect 'Its SCO issue says to act now too' 'any(i["kind"] == "damp" and i["statu
 hours=$(damp_hours)
 case " $hours" in *" 2026-12-11:3 "*) echo "  ok  The dashboard adds 3 damp hours on 11 Dec" ;;
   *) echo "  FAIL README says: the dashboard adds 3 damp hours on 11 Dec; it has: $hours" >&2; exit 1 ;; esac
+agree
 
 echo "== Extra, not in the README: Done on card 1 (the mark-down), as in Sam's morning"
 call GET board >/dev/null

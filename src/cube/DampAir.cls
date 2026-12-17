@@ -4,7 +4,8 @@
 /// the first hour of each damp spell, Open or Passed (packline.zones.damp_keys, stored by
 /// Packline.Humidity.Feed just before each build); the KPI's condition picks the Open ones, so
 /// SCO's KPI engine raises one issue per spell on that hour's record, and closes it when the
-/// spell is over. Loaded by Packline.Setup after the custom object exists (a cube cannot
+/// spell is over. Its damp hours (one record per hour counts, Packline.Humidity.DampHour) are
+/// the dashboard's damp hours by day, hours with only a reading included. Loaded by Packline.Setup after the custom object exists (a cube cannot
 /// compile before its source class), so it lives outside src/cls.
 Class Packline.Cube.DampAir Extends %DeepSee.CubeDefinition [ DependsOn = SC.Data.InsideHumidity ]
 {
@@ -31,6 +32,7 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
     <hierarchy name="H1"><level name="Day" timeFunction="DayMonthYear"/></hierarchy>
   </dimension>
   <measure name="maxRH" displayName="Peak humidity inside %" sourceProperty="relativeHumidity" aggregate="MAX" type="integer"/>
+  <measure name="dampHours" displayName="Damp hours" sourceExpression="##class(Packline.Humidity).DampHour(%source.locationId,%source.uid)" aggregate="SUM" type="integer"/>
   <listing name="Hours" fieldList="uid,zoneId,zoneName,locationId,readingTime,relativeHumidity,source"/>
 </cube>
 }

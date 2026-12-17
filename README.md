@@ -130,14 +130,14 @@ printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid =
 **Own dataset**: send readings to raise a zone's issue:
 
 ```bash
-curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T08:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T09:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T10:00","humidity":72}]'
+curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T05:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T06:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T07:00","humidity":72}]'
 curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # issuesRaised 1
 ```
 
 or as a file (under **Sensor files** on **Weather**):
 
 ```bash
-printf 'zone,time,humidity\nCOOKIE,2026-12-11 08:00,72\nCOOKIE,2026-12-11 09:00,72\nCOOKIE,2026-12-11 10:00,72\n' > readings.csv
+printf 'zone,time,humidity\nCOOKIE,2026-12-11 05:00,72\nCOOKIE,2026-12-11 06:00,72\nCOOKIE,2026-12-11 07:00,72\n' > readings.csv
 docker compose cp readings.csv sco:/external/readings-in/
 ```
 
