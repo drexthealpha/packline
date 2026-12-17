@@ -274,7 +274,7 @@ def test_walk_step_1_numbers_are_the_boards(data):
     b = board.monday_board(data, "2026-12-11")
     text = re.sub(r"\s*\n\s*", " ", README)
     r = b["week"]["short"][0]
-    assert f'"{plain.num(r["gap"])} short now" and "{plain.num(r["arriving"])} on the way" for {r["name"].split(" (")[0]}' in text
+    assert f'{r["name"].split(" (")[0]} are "{plain.num(r["gap"])} short now", with "{plain.num(r["arriving"])} on the way"' in text
     cocoa = next(a for a in r["coverPlan"]["arrivals"] if a.get("odds"))
     # One plain line for Sam; the range the chance could be in stays in the table under Details.
     assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec' and "could be" not in text

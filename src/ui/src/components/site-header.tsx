@@ -45,8 +45,9 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
   // 1024 to 1535 px, beside the sidebar, the crumbs need the room: the same line, shorter.
   const mid = live
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
-    : `${humidity.issuedAt ? day(humidity.issuedAt.slice(0, 10)).replace(/^\w+ /, "") : "10 Dec"} weather`
-  // Under 1024 px one word fits in the header row ("Live" or "Recorded"), the full line is the
+    : "Recorded weather"
+  // Under 1024 px one word fits in the header row ("Live" or "Recorded": never a date, which read
+  // as a second "today" beside the page's date, panel 58), the full line is the
   // tooltip, and the Weather page says it in full too; under 390 px (one header row) only the Weather page does.
   return (
     <Badge
@@ -57,7 +58,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
     >
       {live ? <Radio aria-hidden className="max-sm:hidden" /> : <CloudOff aria-hidden className="max-sm:hidden" />}
       {/* The one word is the forecast's state, a value that changes with the data. */}
-      <span className="lg:hidden" data-user-content>{live ? "Live" : "10 Dec"}</span>
+      <span className="lg:hidden" data-user-content>{live ? "Live" : "Recorded"}</span>
       <span className="max-lg:hidden 2xl:hidden">{mid}</span>
       <span className="max-2xl:hidden">{text}</span>
     </Badge>

@@ -83,7 +83,8 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
 
 /** The call, on the supplier's own sheet: the sheet's details give way to what to say, the
  * orders to ask about and the answers, so the call is one surface (no window on top of the
- * sheet). Logging it saves the call and its dates in SCO and closes the sheet. */
+ * sheet). Logging it saves the call and its dates in SCO; the sheet closes once every order has
+ * an answer, and stays open on the rest until then. */
 export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Supplier; detail?: SupplierDetail; onBack: () => void; onLogged: () => void }) {
   const { reload, data: b } = useBoard()
   const by = weekEnd(b?.asof ?? TODAY)
@@ -125,7 +126,9 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setAnswers({})
       setRest(false)
       reload()
-      onLogged()
+      // Every order answered: the call is done and the sheet closes. Orders still to answer: the
+      // sheet stays open on them, its line saying what SCO saved (panel 58: it closed unsaid).
+      if (r.status !== "open") onLogged()
       const progress = r.asked ? `${r.answered} of ${r.asked} answered.` : ""
       setSaved(`Saved in SCO. ${progress}`.trim())
       // New dates written into SCO can be put back: each change stays on record, marked undone.

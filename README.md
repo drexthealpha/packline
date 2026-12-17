@@ -28,8 +28,8 @@ cd packline
 
 At 7:00 on Friday 11 December, Sam opens Packline.
 
-- **21,721 units to mark down this week.** He marks them down.
-- **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). He has the chocolate room warmed to 18 °C.
+- **21,721 units to mark down this week.** Sam marks them down.
+- **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 - **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
 
 December brings all three. For Monday morning: **See Mon 14 Dec**, below the cards.
@@ -41,12 +41,12 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
 1. **Read the Plan.** The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
-   - Below the cards, **Short on the shelf**: "104 short now" and "4,530 on the way" for Candy Canes.
+   - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
 3. **Tap Done on the Pull expired stock card** (closing its SCO issues), then **Issues** (under **More**), **Show all**: the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: "1 of 14 answered".
-   - **Call**, **All others on time**, **Log the call**: "14 of 14 answered".
+   - Then **All others on time**, **Log the call**: "14 of 14 answered".
 
    ![Call](docs/call.png)
 5. **See the new date in SCO**: its REST API and SQL show `committedDeliveryDate` 2026-12-17.
@@ -55,7 +55,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
    curl -s -u "superuser:$(cat .admin-password)" localhost:52773/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4
    printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid = '9c2e279b-358d-4d10-88ce-0f309e8a6ee4'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
    ```
-6. **Open Lots**: Gingerbread Cookies, next lot 4 Jan, which stores take until Sun 13 Dec.
+6. **Open Lots**: for Gingerbread Cookies the next lot expires 4 Jan, so stores take it until Sun 13 Dec.
    - **Pick plan** for 150 uses three lots and skips one with 21 days left.
    - For 500, **Order the 267 short** places an order.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
@@ -78,7 +78,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
   **expire within 21 days: 64,569 units (52.6% of stock)**, too late for stores; **of those, 21,721
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
-- **Humidity inside**: the forecast's air at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
+- **Humidity inside**: outdoor air from the forecast replaces the room's air 1.5 times an hour (EPA mean; ASHRAE balance), read at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line
   (Global Cold Chain Alliance); at 18 °C the same air is 64%. A damp reading replaces it; alone, it is a Watch, never High.
 
 ## How it works
@@ -164,7 +164,7 @@ older forecast; then press **Check the forecast now**. **For IT** shows the coun
 ```bash
 python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-venv
 ./setup.sh --data-only && .venv/bin/python -m pytest -q tests      # no Docker, 20 s
-./scripts/test-iris.sh                                    # stack running, 2-3 min
+./scripts/test-iris.sh                                    # stack running, 3-4 min
 ```
 
 Both restore your data (`iris session -B`: open browsers don't block).
@@ -176,7 +176,6 @@ Optional screen checks (Node.js 20.19+, Playwright): `scripts/test-all.sh`.
 
 - **Arrival chances:** a supplier's past deliveries in by each day; with few, pulled towards all suppliers' average (empirical Bayes).
   Error on held-back deliveries (Brier score, lower is better): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
-- **Humidity inside:** room air, replaced 1.5 times an hour (EPA mean), takes on outdoor moisture (ASHRAE tracer-gas balance).
 
 </details>
 

@@ -187,7 +187,7 @@ export default function WeatherPage() {
       )}
       {!offline && !preview && h && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-forecast-switch={live ? "live" : "recorded"}>
-          {/* The header's badge says which forecast is shown ("10 Dec weather"); here only the switch. */}
+          {/* The header's badge says which forecast is shown ("Recorded weather"); here only the switch. */}
           {live && <p className="text-muted-foreground max-w-[75ch]" data-user-content>Today&apos;s live forecast.</p>}
           <Button variant="outline" className="min-h-12" onClick={() => void switchForecast(live ? "recorded" : "live")} disabled={switching}>
             {switching ? <Spinner /> : <CloudDownload aria-hidden />} {live ? "Use the recorded forecast" : "Use today's live forecast"}
