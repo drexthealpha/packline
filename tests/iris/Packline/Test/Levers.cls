@@ -63,15 +63,16 @@ Method TestUndoADateFromACall()
     do ##class(Packline.Data.DateChange).%DeleteId(saved.changeId)
 }
 
-/// "Order the rest": a real purchase order in SCO, with its line, from the item's most reliable
-/// supplier; cancelling deletes it again; an order Packline did not place cannot be cancelled.
+/// "Order the rest": a real purchase order in SCO, with its line, from the most reliable of the
+/// item's regular suppliers (packweek.best_source: Harvest Hollow for Gingerbread Cookies, not
+/// the box maker); cancelling deletes it again; an order Packline did not place cannot be cancelled.
 Method TestOrderTheRest()
 {
     set r = ##class(Packline.Test.API).Call("POST", "/orders", {"item":"PART004","qty":350}.%ToJSON(), .status, , "application/json")
     do $$$AssertEquals(status, 201, "placed")
     set uid = $select($isobject(r): r.uid, 1: "")
     &sql(SELECT p.supplierId, p.orderStatus, l.quantity, l.value INTO :sup, :st, :qty, :val FROM SC_Data.PurchaseOrder p JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId = p.uid WHERE p.uid = :uid)
-    do $$$AssertEquals($get(sup)_" "_$get(st)_" "_$get(qty)_" "_$get(val), "SUP-0006 Open 350 1575", "in SCO, with its line")
+    do $$$AssertEquals($get(sup)_" "_$get(st)_" "_$get(qty)_" "_$get(val), "SUP-0004 Open 350 1575", "in SCO, with its line")
     set c = ##class(Packline.Test.API).Call("DELETE", "/orders/"_uid, "", .status)
     do $$$AssertEquals(status, 200, "cancelled")
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.PurchaseOrder WHERE uid = :uid)

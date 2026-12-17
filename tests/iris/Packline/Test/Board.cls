@@ -395,7 +395,9 @@ Method TestDampLineTakesItsScoIssue()
     // The plan's order: High (severity 1, as in SCO) before the rest, card by card.
     set it = b.cards.%GetIterator(), last = 0, order = ""
     while it.%GetNext(, .c) { do $$$AssertTrue(c.severity >= last, "card "_c.kind_" after severity "_last) set last = c.severity, order = order_$lb(c.kind) }
-    do $$$AssertEquals($lg(order, 1), "expiring", "the mark-down card, High, comes first")
+    // The late store orders are past SCO's LateStoreOrders warning (82 against 50): High, and
+    // first of the High cards (board.PRIORITY), then the mark-down, High at StockExpiringRate's.
+    do $$$AssertEquals($lg(order, 1)_" "_$lg(order, 2), "late expiring", "the late orders and the mark-down, both High, come first")
 }
 
 }
