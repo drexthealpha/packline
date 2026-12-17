@@ -10,8 +10,9 @@
 #    saves the SCO object). It has no web source.
 # 2. Packline's two Data Integration pipelines, as they run in SCO's own production beside SCO's
 #    Bulk Upload (src/di):
-#    Weather (an HTTP business operation fetches the forecast, as the wizard has no web source;
-#    then message, DTL and BPL into WeatherReading) and Readings (the wizard's file source,
+#    Weather (an HTTP business operation fetches the forecast, as the wizard has no web source,
+#    and it is saved in the weather folder; the wizard's file source loads it, then message, DTL
+#    and BPL into WeatherReading) and Readings (the wizard's file source,
 #    polling the readings folder for CSV files, and the Weather page's meter readings; then
 #    message, DTL and BPL into ZoneReading), with how many records each object holds.
 set -euo pipefail
@@ -28,6 +29,7 @@ for i = 1:1:prod.Items.Count() { set it = prod.Items.GetAt(i) if it.Name [ "Bulk
 for i = 1:1:prod.Items.Count() { set it = prod.Items.GetAt(i) if it.Name [ "Packline.Integration." { write "PIPELINE ", $select(it.Name["Reading":"Readings", 1:"Weather"), ": ", it.Name, $select(it.Enabled:" (enabled)", 1:" (disabled)"), ! } }
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.WeatherReading") do rs.%Next() write "HOLDS SC_Data.WeatherReading: ", rs.n, " forecast hours", !
 set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT SUM(CASE WHEN source = 'sample' THEN 1 ELSE 0 END) AS s, COUNT(*) AS n FROM SC_Data.ZoneReading") do rs.%Next() write "HOLDS SC_Data.ZoneReading: ", rs.n - rs.s, " readings from the pipeline Readings, plus ", +rs.s, " generated sample readings (labelled sample, loaded by setup, never counted)", !
+write "FOLDER weather file source polls ", $get(^Packline("WeatherDir")), "*.json", !
 write "FOLDER readings file source polls ", $get(^Packline("ReadingsDir")), "*.csv", !
 halt
 OS

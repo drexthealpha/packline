@@ -56,7 +56,7 @@ Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setu
    printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid = '9c2e279b-358d-4d10-88ce-0f309e8a6ee4'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
    ```
 6. **Open Lots**: Gingerbread Cookies, next lot 4 Jan, which stores take until Sun 13 Dec.
-   - **Pick plan** for 150 uses three lots and skips one with 21 days left (the 21-day rule: stores take only lots with more).
+   - **Pick plan** for 150 uses three lots and skips one with 21 days left.
    - For 500, **Order the 267 short** places an order.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 40, **Save the reading**. **Readings inside** marks it "your meter reading".
@@ -97,7 +97,7 @@ flowchart LR
   web -->|"Done, calls, orders"| t
 ```
 
-- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: business service, field mapping (DTL), process (BPL) saving the SCO object.
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: file source (business service), field mapping (DTL), process (BPL) saving the SCO object.
 - **Issues:** three KPIs raise SCO issues, three options each.
 - **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
@@ -152,7 +152,7 @@ older forecast; then press **Check the forecast now**. **For IT** shows the coun
 |---|---|
 | SCO rounded 81.0% up to 82%. | `SupplierOTIF` is a plain-number KPI. |
 | One damp spell raised an issue an hour. | The cube marks only its first hour. |
-| SCO's Data Integration has no web source. | An HTTP step fetches it (`scripts/sco-data-integration.sh`). |
+| SCO's Data Integration has no web source. | An HTTP step files it; the file source loads it (`scripts/sco-data-integration.sh`). |
 
 ## Setup options
 
