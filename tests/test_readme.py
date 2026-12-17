@@ -59,7 +59,7 @@ def test_tldr_first_and_short():
     assert README.splitlines()[2].startswith("**TL;DR**")
     # RULES-UPDATE line 59 (Ramon Kolb): "a good first impression in about 5 minutes": the TL;DR,
     # install and walk come first; the whole README stays under 1,600 words, written in whole
-    # sentences (panel 58 took a point for terse, cryptic steps).
+    # sentences (terse, cryptic steps are hard to follow).
     assert len(README.split()) <= 1750
 
 
@@ -161,7 +161,7 @@ def test_issue_words_stay_true_after_the_reviewer_acts():
     import json
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
-    assert "**Show all**" in step and not re.search(r"Show all \d", step)
+    assert "pick **All**" in step and "Show all" not in step
     assert "Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
@@ -511,7 +511,7 @@ def test_web_sessions_let_go_of_community_editions_connections():
 
 
 def test_data_integration_is_said_plainly_and_shown_by_the_script():
-    """Panels 45, 50, 53: say in a line what SCO's Data Integration does in Packline. The two
+    """Say in a line what SCO's Data Integration does in Packline. The two
     pipelines run in SCO's own production, beside SCO's Bulk Upload, and are the parts SCO's
     Data Integration deploys; the forecast's HTTP fetch is the one step its sources lack.
     scripts/sco-data-integration.sh shows each claim on the running stack."""

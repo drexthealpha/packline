@@ -40,6 +40,10 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         # of SCO's KPI WarehouseHumidityHigh, as the forecast's are): Packline.Humidity.Json.
         h = json.loads(hum.Json())
         humidity["basis"], humidity["measured"] = h.get("basis"), h.get("measured") or []
+        # Each measured spell's SCO issue status: a closed one no longer leads the card.
+        status = {i["uid"]: i["status"] for i in issues}
+        for m in humidity["measured"]:
+            m["issueStatus"] = status.get(m.get("issue"))
         humidity["fit"] = h.get("fit")         # each zone's fitted inside temperature (packline.fit)
         humidity["fromReadings"] = h.get("fromReadings")   # real readings first (zones.from_readings)
         humidity["source"] = hum.Source() or None           # "nws" live, "mock" recorded
@@ -102,6 +106,11 @@ ClassMethod Json(asof As %String = "2026-12-11", sco As %Boolean = 1) As %String
         for u in {u for a in b["actionItems"] for u in a["uids"]} - set(status):
             for r in iris.sql.exec("SELECT status, resolutionNote FROM SC_Data.Issue WHERE uid = ?", u):
                 status[u] = {"status": r[0], "note": r[1]}
+        # A call line whose close runs in the background (Packline.Actions.DoneSoon) counts as closed.
+        acts = iris.cls("Packline.Actions")
+        for u in {u for a in b["actionItems"] for u in a["uids"]}:
+            if u in status and acts.Closing(u):
+                status[u] = dict(status[u], status="closed")
         # A line is done when every SCO issue it stands for is closed.
         for a in b["actionItems"]:
             sts = [status.get(u) or {} for u in a["uids"]]

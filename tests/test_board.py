@@ -248,16 +248,16 @@ def test_markdown_is_a_decision_with_its_size_and_first_step(data):
                             f"the 21-day rule catches {plain.pct(m['pctUnits'])} today.")
     # The expiry figures, each once, in one story (the README says the same): expired, expiring
     # within the 21-day rule, and of those, this week's mark-down.
-    # The card: who and by when, one line of why, and Details of three lines at most (panels 55
-    # to 56 found the Details too long): this week's job, the same units by item type (panels 18
-    # and 57: the mark-down not split by type), the sign-off.
+    # The card: who and by when, one line of why, and Details of three lines at most (longer
+    # Details were too much to read): this week's job, the same units by item type (the
+    # mark-down split by type), the sign-off.
     assert (card["by"], card["why"]) == ("today", "Stores take only lots with more than 21 days left.")
     assert card["details"] == [
         "This week: 17 lots, 21,721 units with 7 days or fewer left, $100,981 at cost.",
         "By type: snacks 8,162, cookies 5,290, nuts 2,920, other 5,349 units.",
         "Over the 25% warning level: a manager signs off."]
     # The full count, one line in the API (figures): expired, expiring within the 21-day rule, and
-    # of those, this week's mark-down. The rest is no longer on the card (panels 56A, 56B).
+    # of those, this week's mark-down. The rest is no longer on the card.
     f = card["figures"]
     assert len(f) == 1
     assert f[0] == (f"Expired: 5,091 units, to pull. Expire within 21 days: 64,569 units ({plain.pct(m['pctUnits'])} of stock), "
@@ -566,7 +566,7 @@ def test_dehumidifier_setting_lowers_only_the_estimate(data, weather_payload):
 
 
 def test_readings_beat_the_estimate(data, weather_payload):
-    """Panels 52 and 53: three real readings of 72% in the candy aisle, where the estimate said
+    """Three real readings of 72% in the candy aisle, where the estimate said
     about 42%. The card's face is the reading ("Measured"), Details opens with it and with how
     far the estimate ran from it, in one plain line. The readings do not move the forecast's
     figure (a 30-point gap seen at 42% says nothing sure about 94%, and humidity stops at 100%):
@@ -600,7 +600,7 @@ def test_readings_beat_the_estimate(data, weather_payload):
 
 
 def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
-    """Panel 54: with "Measured 72% in the candy aisle" on its face, the damp card still said
+    """With "Measured 72% in the candy aisle" on its face, the damp card still said
     "Do it before Tue 15 Dec, 03:00", the forecast spell's start. A reading at the damp line or
     over is damp now: the card's step and its deadline line say now, and so do the zone's own
     SCO issue and the Weather page's line (all from zones.act_now). A reading
@@ -634,13 +634,13 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
     assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
     assert now["text"].startswith("Damp now: the candy aisle read 72%")
-    # Panel 60: in the Mon 14 Dec preview, Friday's 72% is three days old: not "now".
+    # In the Mon 14 Dec preview, Friday's 72% is three days old: not "now".
     pv = next(c for c in board.monday_board(data, "2026-12-14", dict(hum, fromReadings=fr))["cards"] if c["kind"] == "damp")
     assert not pv.get("actNow") and not pv["nextStep"].startswith("Now: "), pv
     assert zones.act_now(fr, weather.DEFAULT_THRESHOLD, "2026-12-14T07:00") is None
-    # Panel 61: nor does the preview's face lead with it: the forecast's worst case does.
+    # Nor does the preview's face lead with it: the forecast's worst case does.
     assert pv["figure"].get("qualifier") == "Worst case" and "72%" not in pv["why"], pv
-    # 58% measured (under 65%): the face stays the spell's worst case (panel 57: a harmless
+    # 58% measured (under 65%): the face stays the spell's worst case (a harmless
     # reading hid Tuesday's risk), the reading is the supporting line, the deadline the spell's start.
     fr, card = card_for(58)
     assert zones.act_now(fr, weather.DEFAULT_THRESHOLD) is None and not card.get("actNow")
@@ -648,6 +648,35 @@ def test_a_damp_reading_moves_the_deadline_to_now(data, weather_payload):
     assert card["why"].startswith("Measured: candy aisle 58%") and card["severity"] == 2 and card["by"] == f"before {start}"
     d = json.loads(zones.spell_issue(dict(sp, zoneId=zones.ESTIMATE, source="forecast"), readings=fr)["issueData"])
     assert d["nextStep"].startswith(f"Before {start}") and weather.sop_recommendation(d).startswith(f"Option {2 if weather.warm_step(d) else 1} before {start}")
+
+
+def test_an_open_measured_spell_leads_the_damp_card(data, weather_payload):
+    """Readings of 72% in the candy aisle from 03:00 to 06:00 raise a High SCO issue; a meter
+    reading of 40% at 07:00 comes after. While that issue is open the Plan's damp card is High,
+    its face is the measured 72% and its step is to check the candy cases now, as the issue says.
+    Once the issue is closed the card goes back to the forecast."""
+    from packline import weather, zones
+    hum = weather.summary(weather.readings(weather_payload))
+    rows = [{"zoneId": "CANDY", "readingTime": f"2026-12-11 {h:02d}:00", "relativeHumidity": 72, "source": "sensor"} for h in (3, 4, 5, 6)]
+    rows.append({"zoneId": "CANDY", "readingTime": "2026-12-11 07:00", "relativeHumidity": 40, "source": "meter"})
+    fr = zones.from_readings(rows)
+    spell = dict(zoneId="CANDY", zoneName="Candy aisle", source="sensor", start="2026-12-11T03:00",
+                 end="2026-12-11T06:00", hours=4, peak=72, state="open", issue="KPI-DAMP-0002")
+    def damp(measured):
+        b = board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, measured=measured))
+        return next(c for c in b["cards"] if c["kind"] == "damp")
+    card = damp([spell])
+    assert card["severity"] == 1 and card["badge"] == "High"
+    assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
+    assert card["nextStep"] == "Now: check the candy cases in the candy aisle." and card["by"] == "now"
+    assert card["why"].startswith("Measured: Candy aisle damp ") and "up to 72%" in card["why"]
+    # A reading at the line or over leads as before: its own figure and line.
+    fr = zones.from_readings(rows[:4])
+    now = damp([spell])
+    assert now["why"].startswith("Measured: candy aisle 72% at Fri 11 Dec, 06:00"), now["why"]
+    fr = zones.from_readings(rows)
+    closed = damp([dict(spell, issueStatus="closed")])
+    assert closed["severity"] == 2 and closed["figure"]["qualifier"] == "Worst case"
 
 
 def test_severity_rests_on_measured_values_against_the_threshold():
@@ -862,7 +891,7 @@ def test_each_card_face_is_one_number_and_a_few_words(data):
 
 
 def test_cards_show_who_when_why_and_three_detail_lines_at_most(data):
-    """Panels 50 to 56: dense cards. Each card shows its number and action, who does it and by
+    """Dense cards. Each card shows its number and action, who does it and by
     when, one line of why; Details holds board.DETAIL_LINES lines at most, and the rest stays
     on the page the card's button opens. No card carries the old "brief" or "more" lists."""
     from packline import board
@@ -876,7 +905,7 @@ def test_cards_show_who_when_why_and_three_detail_lines_at_most(data):
     assert card["details"][-1].endswith("a manager signs off.")
 
 def test_card_severity_and_badges_follow_their_sco_kpis(data):
-    """Panel 57: 82 late store orders, past SCO's LateStoreOrders warning of 50, showed no
+    """82 late store orders, past SCO's LateStoreOrders warning of 50, showed no
     badge. Each card with an SCO KPI takes its KPI's level (High at warning, Watch at
     watching); the thresholds are the KPIs' own (kpi/*.json)."""
     import json
@@ -903,7 +932,7 @@ def test_this_weeks_markdown_by_type_adds_up(data):
 
 
 def test_the_supplier_cards_why_line_names_the_due_date_once(data):
-    """Panel 59: the Mon 14 Dec preview read "Owed: 8 Dec PO ($4,132), due Sat 12 Dec, due Sat
+    """The Mon 14 Dec preview read "Owed: 8 Dec PO ($4,132), due Sat 12 Dec, due Sat
     12 Dec." The why line is built from the PO and its date, not cut out of a sentence."""
     from packline import board as b_
     for asof in ("2026-12-11", "2026-12-14"):

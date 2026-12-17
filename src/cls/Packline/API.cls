@@ -370,6 +370,8 @@ ClassMethod Issues() As %Status
                    "objectType":(rs.impactedObjectType), "objectId":(rs.impactedObjectId),
                    "trigger":(rs.triggerObjectId), "status":($select(rs.status = "closed": "closed", 1: "open")), "scoStatus":(rs.status), "note":(rs.resolutionNote),
                    "closed":(rs.closeTime), "owner":"", "nextStep":""}
+        // A call line SCO is closing in the background (Packline.Actions.DoneSoon): closed now.
+        if (row.status = "open") && ##class(Packline.Actions).Closing(rs.uid) set row.status = "closed", row.closed = $zdatetime($horolog, 3)
         try {
             set data = ##class(%DynamicObject).%FromJSON(rs.issueData)
             set row.owner = data.owner, row.nextStep = data.nextStep
@@ -851,6 +853,8 @@ ClassMethod Reply(sc As %Status, uid As %String, want As %String, saved As %Dyna
         quit $$$OK
     }
     if status = "" set status = want
+    // A call line SCO is closing in the background (Packline.Actions.DoneSoon): closed, with its note.
+    if (status '= "closed") && ##class(Packline.Actions).Closing(uid) set status = "closed", note = ##class(Packline.Actions).ClosingNote(uid)
     set out = {"uid":(uid), "status":(status), "note":(note)}
     if $isobject(saved) set out.savedInSco = saved
     // A call: how many of the orders it asks about have an answer, and which are left.

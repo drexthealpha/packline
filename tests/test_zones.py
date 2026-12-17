@@ -114,7 +114,7 @@ def test_a_forecast_spell_keeps_its_issue_as_it_moves_and_passes():
 
 
 def test_one_damp_morning_is_one_issue_and_the_forecast_keeps_its_own():
-    """Panel 55B: after the README's own-dataset steps, Issues showed three open High damp-air
+    """After the README's own-dataset steps, Issues showed three open High damp-air
     issues for one damp morning, one of them the Tuesday forecast spell renamed "Candy aisle
     72% measured". Readings open or update the issue of their own spell only: the README's
     readings (REST, then the same hours as a file) are one candy aisle spell, one issue, High;

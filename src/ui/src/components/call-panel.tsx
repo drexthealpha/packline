@@ -106,7 +106,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
   const given = Object.entries(answers).filter(([, v]) => v)
   const today = b?.asof ?? TODAY
   const [busy, setBusy] = React.useState(false)
-  // What the line under the answers says once SCO has the call (panel 57: it said "Not saved
+  // What the line under the answers says once SCO has the call (it said "Not saved
   // yet" for the 6 s the save took).
   const [saved, setSaved] = React.useState("")
   // A double click fires twice before the button re-renders disabled: one call at a time.
@@ -127,9 +127,9 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setRest(false)
       reload()
       // Every order answered: the call is done and the sheet closes. Orders still to answer: the
-      // sheet stays open on them, its line saying what SCO saved (panel 58: it closed unsaid).
+      // sheet stays open on them, its line saying what SCO saved (it closed unsaid).
       // By the orders left, not the issue's status word: SCO's own words for an open issue vary
-      // (panel 59: the sheet closed after a partial call on the real stack).
+      // (the sheet closed after a partial call on the real stack).
       const stillOpen = (r.left?.length ?? 0) > 0
       if (!stillOpen) onLogged()
       const progress = r.asked ? `${r.answered} of ${r.asked} answered.` : ""
@@ -151,14 +151,12 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
               })(),
           }
         : undefined
+      // Short, one or two lines: the sheet itself lists the orders still to confirm.
       if (stillOpen) {
-        toast.success("Call logged in SCO; the call stays open", { position: SHEET_SIDE,
-          description: `${supplier.name}. ${progress} Still to confirm: ${(r.left ?? []).slice(0, 3).join(", ")}${(r.left?.length ?? 0) > 3 ? ` and ${r.left!.length - 3} more` : ""}.${r.savedInSco ? " Saved in SCO." : ""}`,
-          action: undoDates,
-        })
+        toast.success(`Saved in SCO: ${progress}`, { position: SHEET_SIDE, description: supplier.name, action: undoDates })
       } else {
-        toast.success(given.length || rest ? "Call and answers saved in SCO" : "Call logged in SCO", { position: SHEET_SIDE,
-          description: `${supplier.name}. ${progress} ${r.note}${r.savedInSco ? " Saved in SCO." : ""}`,
+        toast.success(r.asked ? `Call saved in SCO: all ${r.asked} answered` : "Call logged in SCO", { position: SHEET_SIDE,
+          description: supplier.name,
           action: undoDates ?? { label: "Undo", onClick: () => void reopenIssue(r.uid).then(reload) },
         })
       }
@@ -196,7 +194,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
         <SheetTitle className="flex items-center gap-2 pr-28 text-xl">
           <PhoneCall className="size-5" aria-hidden /> Call <span data-user-content>{supplier.name}</span>
         </SheetTitle>
-        {/* Starts below the Close button, which reaches below the title (panel 61). */}
+        {/* Starts below the Close button, which reaches below the title. */}
         <SheetDescription className="mt-3" data-user-content>
           {supplier.callWhy ? `Call today: ${supplier.callWhy}. ` : ""}
           {supplier.advice}

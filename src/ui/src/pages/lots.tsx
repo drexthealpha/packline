@@ -235,8 +235,8 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                     ))}
                   </ul>
                 )}
-                {/* A new order only for what the open orders listed above do not cover (panel 59:
-                    it ordered 267 while 390 were due that day on two open POs). */}
+                {/* A new order only for what the open orders listed above do not cover (it once
+                    ordered 267 while 390 were due that day on two open POs). */}
                 {(() => {
                   const coming = (plan.arrivals ?? []).filter((a) => !a.daysOverdue).reduce((n, a) => n + a.quantity, 0)
                   const rest = Math.max(0, plan.shortfall - coming)

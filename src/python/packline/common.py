@@ -120,7 +120,7 @@ def split_first(text):
 
 # SCO's Business KPI thresholds behind the plan's cards (kpi/*.json; tests/test_board.py keeps
 # them equal): (watching, warning, higher is worse). A card's severity and badge follow its
-# KPI's level, so the Plan and SCO agree (panel 57: 82 late orders, past the warning of 50,
+# KPI's level, so the Plan and SCO agree (82 late orders, past the warning of 50,
 # had no badge).
 KPI_THRESHOLDS = {"LateStoreOrders": (20, 50, True), "StockExpiringRate": (10, 25, True),
                   "SupplierOTIF": (90, 80, False)}

@@ -123,7 +123,7 @@ try {
     await page.getByText(/^Damp air Tue/).first().waitFor({ timeout: 5000 }).catch(() => {})
     const rowsNow = () => page.locator("table tbody tr").count()
     const before = await rowsNow()
-    // Panel 53: the headline said 7 while the filter said "Open (8)" and 8 rows showed. One
+    // The headline said 7 while the filter said "Open (8)" and 8 rows showed. One
     // count now: the headline, the filter and the rows agree, and the line under the headline
     // ties them to the Plan's open cards (the menu's Plan badge).
     const head = Number((await page.locator("[data-open-count]").textContent()) ?? -1)

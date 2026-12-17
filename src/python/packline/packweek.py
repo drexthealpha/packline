@@ -224,8 +224,8 @@ def part_sources(data):
         out[k] = {"delivered": r["delivered"], "onTime": r["onTime"],
                   "leadDays": lead[len(lead) // 2] if lead else None}
     # The part's PO history: how many PO lines each supplier had for it. A regular supplier of
-    # the part is one with at least the average number of lines among its suppliers (panel 57:
-    # a reorder of Gingerbread Cookies went to the box maker, which had the fewest but the
+    # the part is one with at least the average number of lines among its suppliers (without
+    # this, a reorder of Gingerbread Cookies went to the box maker, which had the fewest but the
     # best on-time record). best_source asks the suppliers whose trade makes the part first.
     lines = defaultdict(int)
     for l in data["purchaseOrderLines"]:

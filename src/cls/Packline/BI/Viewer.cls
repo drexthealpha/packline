@@ -43,7 +43,7 @@ Method %OnAfterCreatePage() As %Status
 }
 
 /// The dashboard is laid out at least 880 px tall: in a shorter window its tables keep every row
-/// (panel 62: at 1280 x 900 in a browser the supplier total and the last rows were cut off) and
+/// (at 1280 x 900 in a browser the supplier total and the last rows were cut off) and
 /// the page scrolls instead.
 ClientMethod onAdjustSizes(load, contentWidth, contentHeight) [ Language = javascript ]
 {

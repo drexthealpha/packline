@@ -135,11 +135,19 @@ expect 'Late store orders card: why "The other 31 wait on Candy Canes (12 ct)", 
 expect 'Below the cards, Short on the shelf: "104 short now", "4,530 on the way" for Candy Canes' 'any(p["name"].startswith("Candy Canes") and p["gap"] == 104 and p["arriving"] == 4530 for p in d["week"]["parts"])'
 call POST issues/DO-2026-12-11-pull/done '{"note":""}'                            # 3
 call GET  issues
-expect 'Show all: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
+expect 'All: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
 call POST suppliers/SUP-0005/call '{"note":"","answers":[{"ref":"9c2e279b","date":"2026-12-17"}]}'   # 4
 expect '"1 of 14 answered"' 'd.get("answered") == 1 and d.get("asked") == 14' walked
 call POST suppliers/SUP-0005/call '{"note":"","rest":"onTime"}'
 expect '"14 of 14 answered"' 'd.get("answered") == 14 and d.get("asked") == 14' walked
+call GET board
+expect 'The row reads "Called: all 14 answered": Prairie Crunch is off the supplier card' 'not any(l["supplierId"] == "SUP-0005" for l in board("suppliers").get("lines", []))' walked
+# SCO closes the call line's workflow task in the background (about 5 s): its issue is closed soon after.
+for i in $(seq 1 30); do
+  st=$(printf "SELECT status FROM SC_Data.Issue WHERE uid = 'DO-2026-12-11-call-SUP-0005'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC | grep -c '| closed |' || true)
+  [ "$st" -ge 1 ] && break; sleep 1
+done
+[ "$st" -ge 1 ] && echo "  ok  Step 4, SCO: the call line's issue is closed" || { echo "  FAIL the call line's issue is not closed in SCO" >&2; exit 1; }
 # 5: the new date in SCO, through its REST API and its SQL (the README's two commands)
 date=$(curl -s -u "superuser:$(cat .admin-password)" "http://localhost:${PACKLINE_WEB_PORT:-52773}/api/SC/scdata/v1/purchaseorders/9c2e279b-358d-4d10-88ce-0f309e8a6ee4" |
        python3 -c 'import json,sys; print(json.load(sys.stdin).get("committedDeliveryDate", "")[:10])')

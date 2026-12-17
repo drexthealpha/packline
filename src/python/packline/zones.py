@@ -211,7 +211,7 @@ def gap_text(z):
             f"({hours}), so it may be {guess} there.")
 
 
-# A reading counts as "now" for this long after it was taken (panel 60: the Mon 14 Dec preview
+# A reading counts as "now" for this long after it was taken (the Mon 14 Dec preview
 # said "Damp air now" from a Fri 11 Dec 07:00 reading).
 NOW_HOURS = 12
 

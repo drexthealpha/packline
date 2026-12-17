@@ -108,7 +108,7 @@ Method TestEstimateCheckedAgainstAReading()
     kill ^Packline("ZoneFeed", uid), ^Packline("Fit")
 }
 
-/// Readings beat the estimate (panel 52): once real readings come in for a zone, the plan's
+/// Readings beat the estimate: once real readings come in for a zone, the plan's
 /// damp-air card leads with the measured figure, says what the estimate assumes and that the
 /// readings replace it, rates the card by them, and the Weather answer keeps the spell's
 /// estimated peak; readings with temperatures also calibrate the zone (packline.fit).

@@ -147,7 +147,7 @@ export default function WeatherPage() {
           }
         >
           {/* A zone reading damp now: act now; the forecast's spell comes after (as the Plan card says).
-              A reading under the damp line follows the spell, as on the Plan card (panel 57). */}
+              A reading under the damp line follows the spell, as on the Plan card. */}
           {h?.actNow ? (
             <span className="block" data-user-content data-measured-first data-act-now>{h.actNow.text}</span>
           ) : !spells[0] && h?.fromReadings && <span className="block" data-user-content data-measured-first>{h.fromReadings.text}</span>}

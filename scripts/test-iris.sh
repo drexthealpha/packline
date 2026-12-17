@@ -92,6 +92,8 @@ OS
 }
 
 settle
+# A supplier call's close may still run in the background (Packline.Actions.DoneSoon): it ends first.
+printf 'if ##class(Packline.Actions).Settle()\nhalt\n' | docker compose exec -T sco iris session IRIS -B -U SC >/dev/null
 snapshot > "$BEFORE"
 # Packline runs from a copy in a Docker volume (setup.sh): the tests are copied in afresh, so
 # the run uses this folder's tests as they are now.

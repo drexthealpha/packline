@@ -131,7 +131,7 @@ def test_scripts_keep_unix_line_endings():
 
 
 def test_dashboard_axis_titles_fit_their_charts():
-    """Panel 53: the humidity chart's y-axis title was cut off ("% inside (shaded: dan"), being
+    """The humidity chart's y-axis title was cut off ("% inside (shaded: dan"), being
     longer than the chart is tall. Axis titles stay a few characters; what the shading means
     goes in the widget's title, which has the chart's whole width."""
     import re
@@ -142,7 +142,7 @@ def test_dashboard_axis_titles_fit_their_charts():
 
 
 def test_setup_rerun_replaces_no_class_under_a_running_job():
-    """Judges rerun ./setup.sh (panel 52, 16 s after the first). A rerun recompiled every class,
+    """Reviewers rerun ./setup.sh (one rerun came 16 s after the first). A rerun recompiled every class,
     some under a running SOP ("CLASS DOES NOT EXIST ... Packline.ExpiringLotSOP.Thread1") or a
     running service (a "recompiled" warning). Now setup compiles only changed classes ("u"),
     each persistent class carries its storage in the source (else the compiler's storage made
@@ -169,7 +169,7 @@ def test_setup_rerun_replaces_no_class_under_a_running_job():
 
 
 def test_cubes_the_kpis_read_are_never_rebuilt_during_a_kpi_run():
-    """Panel 57: ./setup.sh --ipm stopped 1 time in 2 inside SCO's KPI task ("SQLCODE -51 ...
+    """./setup.sh --ipm stopped 1 time in 2 inside SCO's KPI task ("SQLCODE -51 ...
     LITERAL (1) found", here also "<INVALID OREF>ExtractDrillThroughSelect"): the hourly
     service, started a moment before, rebuilt PacklineDampAir while setup's run of the task
     queried it. Every cube build goes through Packline.LotIssues.BuildCube, which takes the

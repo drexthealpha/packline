@@ -45,7 +45,7 @@ ClassMethod RunKpiTask() As %Status
 
 /// Rebuilds a cube that SCO's KPIs read, never while a run of SCO's KPI task is reading it:
 /// under the same lock as RunKpiTask (re-entrant, so RunKpiTask's own callers may hold it).
-/// Panel 57: ./setup.sh --ipm stopped 1 time in 2 with "SQLCODE -51 ... LITERAL (1) found" or
+/// ./setup.sh --ipm stopped 1 time in 2 with "SQLCODE -51 ... LITERAL (1) found" or
 /// "<INVALID OREF>ExtractDrillThroughSelect" in SCO's KPI task: the hourly service, started a
 /// moment before, was rebuilding PacklineDampAir while setup's run of the task queried it.
 /// The cubes whose counts depend on today's date (late store orders, stock that can't reach
@@ -54,7 +54,7 @@ Parameter DATECUBES = "PacklineSupplierOTIF,PacklineStock,PacklineStoreOrders,Pa
 
 /// Builds the date-dependent cubes again when today has moved on since they were built
 /// (^Packline("CubesAsOf")): with --today the date changes at midnight, and SCO's KPIs and the
-/// dashboard read these cubes (panel 60: they kept Fri 11 Dec's counts on Mon 14 Dec).
+/// dashboard read these cubes (they kept Fri 11 Dec's counts on Mon 14 Dec).
 /// rebuilt: 1 when it built them.
 ClassMethod RefreshCubes(Output rebuilt As %Boolean) As %Status
 {

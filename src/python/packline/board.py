@@ -211,7 +211,7 @@ def plan_cards(items, ctx):
             # The full count in one line (the README defines the same figures): expired, too late for
             # stores, this week's mark-down. The rule under the other basket setting, the value,
             # the options and the later weeks are in stock.py for the pages, not on the card
-            # (panels 56A and 56B: about 10 lines of figures were more than Sam acts on).
+            # (about 10 lines of figures were more than Sam acts on).
             card["figures"] = [d for d in (markdown_context(e),) if d]
         elif k == "damp":
             sp = ctx["humidity"]["spells"][0]
@@ -256,6 +256,13 @@ def plan_cards(items, ctx):
             card["when"] = (now["when"] if now else f"Do it before {plain.at(sp['start'])}.") + ends
             if now:
                 card["nextStep"] = now["step"]
+                card["actNow"] = True
+            # A damp spell real readings measured, still open in SCO (a High issue), leads the
+            # card even when a later reading is under the line: the Plan and SCO agree.
+            m = open_measured(ctx["humidity"])
+            if m and not now:
+                card["nextStep"] = f"Now: check the {m['stored']} cases in the {m['zoneName'].lower()}."
+                card["when"] = f"Do it now: the {m['zoneName'].lower()} read up to {m['peak']}%."
                 card["actNow"] = True
         cards.append(card)
     if sup is not None:
@@ -323,7 +330,7 @@ def card_face(card, ctx=None):
         win = ((ctx or {}).get("expiring") or {}).get("windowDays", SHIP_WINDOW_DAYS)
         week = next((x for x in d if x.startswith("This week: ")), None)
         why = f"Stores take only lots with more than {win} days left."
-        # The week's mark-down by item type (panels 18, 57), else the units that can't reach stores.
+        # The week's mark-down by item type, else the units that can't reach stores.
         kind = ((ctx or {}).get("expiring") or {}).get("byType")
         reach = kind or split_first(card.get("rule") or "")[0] or None
         rest = [week, reach, next((x for x in d if x.startswith("Over the ")), None)]
@@ -341,7 +348,13 @@ def card_face(card, ctx=None):
         rest = [] if card.get("lines") else d
     elif k == "damp":
         from .weather import estimate_line, estimate_why
-        reading = [x for x in d if is_reading_line(x)][:1]
+        spell = [x for x in d if x.startswith("Measured: ") and x.endswith("(its own SCO issue).")]
+        # The spell's line leads when the face is the spell (a later reading under the line).
+        hum = (ctx or {}).get("humidity") or {}
+        from .zones import top_zone
+        z = top_zone(hum.get("fromReadings"))
+        damp_now = bool(z) and z["last"]["rh"] >= damp_threshold(hum)
+        reading = (spell if open_measured(hum) and not damp_now else [x for x in d if is_reading_line(x)])[:1]
         dehum = [x for x in d if x == DEHUMIDIFIER_NOTE[0]][:1]
         # The face already says "Worst case" in large type: the why line says what that assumes.
         why = (reading or dehum or [estimate_why()])[0]
@@ -378,11 +391,15 @@ def card_figure(card, ctx):
         from .zones import top_zone
         z = top_zone(ctx["humidity"].get("fromReadings"))
         # A damp reading (at the line or over) leads; a reading under the line does not hide a
-        # damp spell still ahead (panel 57): the face stays the spell's worst case, and the
+        # damp spell still ahead: the face stays the spell's worst case, and the
         # reading is the card's supporting line (card_face).
         spells = ctx["humidity"].get("spells") or []
         if z and (z["last"]["rh"] >= damp_threshold(ctx["humidity"]) or not spells):
             return {"qualifier": "Measured", "value": f"{z['last']['rh']}%", "label": f"in the {z['name'].lower()}"}
+        # A measured damp spell still open in SCO: its peak, even when a later reading is lower.
+        m = open_measured(ctx["humidity"])
+        if m:
+            return {"qualifier": "Measured", "value": f"{m['peak']}%", "label": f"in the {m['zoneName'].lower()}"}
         # A modelled figure (forecast air brought indoors), never shown as a measurement.
         sp, fit = ctx["humidity"]["spells"][0], ctx["humidity"].get("fit") or {}
         at = sp.get("inC", fit.get("settingC", (ctx["humidity"].get("rule") or {}).get("insideC", 12)))
@@ -429,7 +446,7 @@ def call_face(calls, by):
         out["nextStep"] = f"Short of {c['part']}: get a date for the {what}."
         out["shipment"] = (f"The shipment: {ship_ref(c)}, due {plain.day(c['date'])}"
                            f"{'' if c.get('tracking') else '; ask for its tracking number too'}.")
-        # The card's why line, from the same fields (panel 59: cut out of the sentence above, it
+        # The card's why line, from the same fields (cut out of the sentence above, it
         # read "due Sat 12 Dec, due Sat 12 Dec" once the ref itself held a date).
         out["owed"] = f"Owed: {po_name(c.get('poId') or (c.get('poIds') or [None])[0])}, due {plain.day(c['date'])}."
     else:
@@ -480,11 +497,24 @@ def measured_lines(humidity):
     stored = {z[0]: z[2] for z in ZONES}
     out = []
     for m in (humidity or {}).get("measured") or ():
-        if m.get("state") != "open":
+        if m.get("state") != "open" or m.get("issueStatus", "open") != "open":
             continue
         when = f"{m['zoneName']} damp {plain.span(m['start'], plain.hour_after(m['end']))}, up to {m['peak']}%"
         out.append(f"Measured: {when}: check the {stored.get(m['zoneId'], 'stock')} cases there (its own SCO issue).")
     return out
+
+
+def open_measured(humidity):
+    """The dampest measured spell whose SCO issue is still open (state "open"), with the stock
+    kept in its zone ("stored"), or None."""
+    from .zones import ZONES
+    stored = {z[0]: z[2] for z in ZONES}
+    ms = [m for m in (humidity or {}).get("measured") or () if m.get("state") == "open"
+          and m.get("issueStatus", "open") == "open" and m.get("peak") is not None and m["peak"] >= damp_threshold(humidity)]
+    if not ms:
+        return None
+    m = max(ms, key=lambda m: m["peak"])
+    return dict(m, stored=stored.get(m["zoneId"], "stock"))
 
 
 def is_reading_line(x):
@@ -518,6 +548,8 @@ def _damp_level(humidity):
     """The damp card's severity: a reading at the threshold or over makes it high, otherwise the
     forecast's estimate rates it (zones.damp_level, the same rule as the SCO issue)."""
     from .zones import damp_level
+    if open_measured(humidity):
+        return 1
     return damp_level(humidity["spells"][0]["peak"], humidity.get("fromReadings"),
                       damp_threshold(humidity), bool(humidity.get("dehumidifier")))
 
@@ -542,7 +574,7 @@ def forecast_words(humidity):
 
 def _fresh_readings(humidity, asof):
     """In a preview of a later day, readings taken more than zones.NOW_HOURS before that day's
-    07:00 are not shown as the room's state (panel 61: the Mon 14 Dec preview led the damp card
+    07:00 are not shown as the room's state (the Mon 14 Dec preview led the damp card
     with Friday 07:00's 72%). The forecast still rates the card; today's own board is untouched."""
     from datetime import datetime, timedelta
     from .zones import NOW_HOURS

@@ -169,8 +169,8 @@ def this_week(m):
 
 def by_type(markdown, products, top=3):
     """This week's mark-down (lots with 7 days or fewer left) by product category, the largest
-    first: 'By type: snacks 8,162, cookies 5,290, nuts 2,920, other 5,349 units.' (panels 18 and
-    57: the 21-day rule's mark-down, split by item type). None without such lots."""
+    first: 'By type: snacks 8,162, cookies 5,290, nuts 2,920, other 5,349 units.' (the 21-day
+    rule's mark-down, split by item type). None without such lots."""
     cat = {_g(p, "uid"): (_g(p, "productCategory") or _g(p, "Category") or "other") for p in products}
     units = {}
     for l in markdown:

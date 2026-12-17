@@ -53,8 +53,8 @@ echo "== 1 pytest"
 ./setup.sh --data-only >/dev/null
 "$PY" -m pytest -q tests
 
-# With FULL=1: ./setup.sh again on the running install, as reviewers do (panel 52 reran it 16 s
-# after the first): it must leave no new production error, warning or failed message.
+# With FULL=1: ./setup.sh again on the running install, as reviewers do (one rerun
+# came 16 s after the first): it must leave no new production error, warning or failed message.
 if [ "${FULL:-0}" = 1 ] && docker compose ps --status running 2>/dev/null | grep sco >/dev/null; then
   echo "== 1b ./setup.sh again on the running install"
   ./scripts/production-errors.sh mark

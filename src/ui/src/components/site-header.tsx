@@ -47,7 +47,7 @@ export function ForecastBadge({ humidity, className }: { humidity: Board["humidi
     ? `Weather: live${humidity.fetchedAt ? `, ${fetched(humidity.fetchedAt)}` : ""}`
     : "Recorded weather"
   // Under 1024 px one word fits in the header row ("Live" or "Recorded": never a date, which read
-  // as a second "today" beside the page's date, panel 58), the full line is the
+  // as a second "today" beside the page's date), the full line is the
   // tooltip, and the Weather page says it in full too; under 390 px (one header row) only the Weather page does.
   return (
     <Badge

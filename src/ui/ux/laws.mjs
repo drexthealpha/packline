@@ -45,7 +45,7 @@ const PURPOSE = {
 
 // C: each screen's word budget: every visible word as the state opens, the data included, at
 // any test width (the widest shows the most). Set from the screens of 17 Dec 2026, after the cards became number,
-// action, who and when, one line of why and three Details lines (panels 55 and 56), with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
+// action, who and when, one line of why and three Details lines, with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
 const WORD_BUDGET = {
   "call-sheet": 459,
   "call-toast": 340,
@@ -521,7 +521,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //      at most, sentences of 18 words or fewer, no second fold; below 640 px the first card
 //      takes at most half the screen's height, so the plan is scanned, not read
 //   S7 a table cell across a whole row (a group heading such as Suppliers' "Chase today: ...")
-//      carries no column name and spans its row, from the row's left edge (panel 54: at 390 px
+//      carries no column name and spans its row, from the row's left edge (at 390 px
 //      it sat squeezed and offset beside the first column's name)
 const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues", it: "For IT" }
 async function screenChecks(page, where, state) {

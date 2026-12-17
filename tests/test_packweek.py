@@ -277,8 +277,8 @@ def test_order_the_rest_goes_to_the_most_reliable_source(data):
     """The pick plan's "Order the rest": a supplier whose trade makes the part (its name: the
     Bakery for cookies), passed over under 80% on time overall (Golden Oven Bakery: Poor); then a
     strategic supplier (North Pole Confections), the best on-time record for the part, its lead
-    time and arrival, and the value at the part's PO unit cost. Panel 57: Gingerbread Cookies
-    went to Ribbon & Box Packaging."""
+    time and arrival, and the value at the part's PO unit cost. Gingerbread Cookies
+    once went to Ribbon & Box Packaging."""
     o = packweek.order_choice(data, "PART004", "2026-12-11", 350)
     assert (o["supplier"], o["onTimePct"], o["deliveries"]) == ("North Pole Confections", 96.4, 28)
     assert (o["unitCost"], o["value"]) == (4.5, 1575.0)
@@ -286,7 +286,7 @@ def test_order_the_rest_goes_to_the_most_reliable_source(data):
 
 
 def test_every_reorder_goes_to_a_supplier_that_has_supplied_the_item(data):
-    """Panel 57: a reorder must go to a supplier that supplies the item in the contest data.
+    """A reorder must go to a supplier that supplies the item in the contest data.
     For every part, "Order the rest" names a supplier with PO lines for that part."""
     from collections import Counter
     po = {p["uid"]: p["SupplierId"] for p in data["purchaseOrders"]}

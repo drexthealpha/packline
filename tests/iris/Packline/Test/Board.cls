@@ -401,7 +401,7 @@ Method TestDampLineTakesItsScoIssue()
 }
 
 
-/// Panel 60: the stock, order and supplier cubes count for one day. When today moves on (with
+/// The stock, order and supplier cubes count for one day. When today moves on (with
 /// --today, at midnight) the hourly service builds them again (LotIssues.RefreshCubes), so SCO's
 /// KPIs and the dashboard follow the Plan; on the same day it builds nothing.
 Method TestCubesFollowTheDay()
