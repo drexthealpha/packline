@@ -243,7 +243,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                   return rest > 0 ? (
                     <OrderTheRest item={plan.item} qty={rest} />
                   ) : (
-                    <p className="mt-1" data-no-order>Covered by these orders: chase them.</p>
+                    <p className="mt-1" data-no-order>Covered: chase these orders.</p>
                   )
                 })()}
               </AlertDescription>
