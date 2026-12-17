@@ -40,7 +40,7 @@ On Monday 14 December, Sam opens Packline again. The contest data stops on Frida
 
 ## Try it: Sam's morning in 8 steps
 
-Walk it in order, on a fresh install (`./setup.sh --reset`, then a plain `./setup.sh`, not `--live`): steps change later figures.
+Do the steps in order, on a fresh install, because each step changes data that later steps show. For a fresh install, run `./setup.sh --reset` and then a plain `./setup.sh` (without `--live`).
 
 1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
@@ -143,11 +143,11 @@ curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # 
 Either way, the card turns High, "Damp air now", reading "Measured 72% in the candy aisle"; its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
 
 **Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for an "error stats" view of a production:
-its errors grouped by kind and counted, instead of read one by one (status "Community Opportunity" on the live page, read 15 Dec 2026).
-Packline counts, by kind, the errors and warnings of the production that brings Sam's forecast in (`errstats.py`).
-For Sam that is one word on Weather, saying whether the damp-air warning can be trusted:
-Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an
-older forecast; then press **Check the forecast now**. **For IT** shows the counts.
+its errors grouped by kind and counted, so nobody has to read them one by one. Its status was "Community Opportunity" on the live page, read 15 Dec 2026.
+
+Packline builds that view for the production that loads Sam's forecast (`errstats.py`), and **For IT** shows the counts by kind.
+For Sam, Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast.
+When it says "Not working", press **Check the forecast now**.
 
 ## Status
 

@@ -429,7 +429,7 @@ def test_community_idea_says_how_it_helps_sam():
     from packline import errstats, zones
     part = re.sub(r"\s*\n\s*", " ", README.split("## Own dataset and Community Idea", 1)[1].split("\n## ", 1)[0])
     assert "https://ideas.intersystems.com/ideas/DPI-I-772" in part
-    assert 'status "Community Opportunity" on the live page, read 15 Dec 2026' in part
+    assert 'Its status was "Community Opportunity" on the live page, read 15 Dec 2026' in part
     assert 'Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast' in part
     assert "**Check the forecast now**" in part and "**For IT**" in part
     fail = {"component": errstats.WEATHER_SERVICE, "type": "error", "text": "x", "time": "2026-12-10 11:00:00"}
