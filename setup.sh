@@ -109,12 +109,16 @@ if [ "$MODE" = "--start" ]; then
   for i in $(seq 1 60); do
     [ "$(docker inspect -f '{{.State.Status}}' "$(docker compose ps -a -q sco)")" = exited ] && { echo; start_failed; }
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q sco)")" = healthy ] &&
-      curl -s -o /dev/null -w '%{http_code}' -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$BASE/packline/issues" | grep -q 200 && break
+      curl -s -m 10 -o /dev/null -w '%{http_code}' -u "$PACKLINE_USER:$PACKLINE_PASSWORD" "$BASE/packline/issues" | grep -q 200 && break
     printf '.'; sleep 5
-    # After an unclean stop IRIS can come up healthy while the web gateway's link to it stays
-    # broken (Packline answers 500): after 2 minutes the gateway starts again, after 3 IRIS does.
-    [ "$i" = 24 ] && { printf ' (starting the web gateway again)'; docker compose restart webgateway >/dev/null 2>&1 || true; }
-    [ "$i" = 36 ] && { printf ' (starting IRIS again)'; docker compose restart sco >/dev/null 2>&1 || true; }
+    # After an unclean stop (docker kill, a power cut) IRIS can come up healthy with its
+    # superserver, port 1972, never opened ("Super Server exited due to SIGTERM received"
+    # during start-up): the web gateway then has nothing to talk to. A clean restart of IRIS
+    # opens it. Checked from a minute on, once.
+    if [ "$i" -ge 12 ] && [ -z "${restarted:-}" ] && ! docker compose exec -T webgateway bash -c '</dev/tcp/sco/1972' 2>/dev/null; then
+      restarted=1; printf ' (IRIS came up without its port 1972: starting it again)'
+      docker compose restart sco >/dev/null 2>&1 || true
+    fi
     [ "$i" = 60 ] && fail "Packline did not answer in 5 minutes." "Look at: docker compose logs sco"
   done
   echo
