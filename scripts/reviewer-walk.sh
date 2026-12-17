@@ -89,6 +89,8 @@ sensor_file() {
 
 # The check after the readings, and what the README says follows: one High issue for the
 # candy aisle's damp morning, the card "Damp air now", and the forecast's issue as it was.
+# On walked data the candy aisle's issue may be closed already: step 7's reading ended its
+# spell before, SCO's KPI closed it, and SCO raises no second issue for the same first hour.
 check_after_readings() {
   call POST humidity/check
   expect 'Then check: issuesRaised 1' 'd["issuesRaised"] == 1' walked
@@ -99,7 +101,7 @@ check_after_readings() {
   expect 'Weather says to act now too' 'd["actNow"] and d["actNow"]["text"].startswith("Damp now: the candy aisle read 72%")'
   call GET  issues
   expect 'The candy aisle'"'"'s SCO issue says to act now too, and is the one High damp-air issue open' \
-    '[(i["severity"], (i.get("nextStep") or "")[:5], (i.get("description") or "")[:38]) for i in d["issues"] if i["kind"] == "damp" and i["status"] == "open" and i["severity"] == 1] == [(1, "Now: ", "Damp air measured in the candy aisle F")]'
+    '[(i["severity"], (i.get("nextStep") or "")[:5], (i.get("description") or "")[:38]) for i in d["issues"] if i["kind"] == "damp" and i["status"] == "open" and i["severity"] == 1] == [(1, "Now: ", "Damp air measured in the candy aisle F")]' walked
   expect 'The forecast'"'"'s Tuesday issue stays a Watch, in its own words' \
     'any(i["kind"] == "damp" and i["status"] == "open" and i["severity"] == 2 and (i.get("description") or "").startswith("Damp air Tue 15 Dec 03:00") for i in d["issues"])' walked
   hours=$(damp_hours)
@@ -108,9 +110,11 @@ check_after_readings() {
   agree
 }
 
-# Fresh data: the pull task still open, as after a plain ./setup.sh.
+# Fresh data: the pull task still open and no reading sent yet, as after a plain ./setup.sh.
 call GET issues >/dev/null
 FRESH=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "open" for i in d["issues"])))' "$OUT")
+call GET zones >/dev/null
+[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["feed"]["yours"])' "$OUT")" = 0 ] || FRESH=0
 [ "$FRESH" = 1 ] && echo "== fresh data: every quoted figure is checked" || echo "== data walked before: figures the walk changes are not checked again"
 
 if [ "${1:-}" = "--file-alone" ]; then
@@ -156,7 +160,9 @@ expect 'Dashboard: 64,569 can'"'"'t reach stores in time, 52.6% of stock; 82 lat
 hours=$(damp_hours)
 case " $hours" in *" 2026-12-15:21 2026-12-16:4 "*) echo "  ok  Dashboard: damp hours 21 on 15 Dec, 4 on 16 Dec" ;;
   *) echo "  FAIL README says: damp hours 21 on 15 Dec, 4 on 16 Dec; the dashboard has: $hours" >&2; exit 1 ;; esac
-agree
+# On walked data step 7's reading can end the readings' spell from before; the dashboard's
+# damp hours follow at the next damp-air check (the own-dataset check below, or the hourly one).
+if [ "$FRESH" = 1 ]; then agree; else echo "  -   Dashboard and Weather agree on damp hours by day (checked after the own-dataset check below)"; fi
 
 echo "== For reviewers who prefer commands"
 call POST issues/DO-2026-12-11-pull/done
