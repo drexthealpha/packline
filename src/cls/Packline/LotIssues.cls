@@ -59,7 +59,7 @@ Parameter DATECUBES = "PacklineSupplierOTIF,PacklineStock,PacklineStoreOrders,Pa
 ClassMethod RefreshCubes(Output rebuilt As %Boolean) As %Status
 {
     set rebuilt = 0, today = ##class(Packline.Today).Date()
-    quit:$get(^Packline("CubesAsOf")) = today $$$OK
+    quit:($get(^Packline("CubesAsOf")) = today) $$$OK
     set sc = $$$OK
     for i = 1:1:$length(..#DATECUBES, ",") {
         set sc = ..BuildCube($piece(..#DATECUBES, ",", i))
