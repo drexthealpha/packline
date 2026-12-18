@@ -10,8 +10,8 @@
 #    saves the SCO object). It has no web source.
 # 2. Packline's two Data Integration pipelines, as they run in SCO's own production beside SCO's
 #    Bulk Upload (src/di):
-#    Weather (an HTTP business operation fetches the forecast, as the wizard has no web source,
-#    and it is saved in the weather folder; the wizard's file source loads it, then message, DTL
+#    Weather (an HTTP business operation fetches the web forecast and saves it in the weather
+#    folder; the pipeline's file source loads it, then message, DTL
 #    and BPL into WeatherReading) and Readings (the wizard's file source,
 #    polling the readings folder for CSV files, and the Weather page's meter readings; then
 #    message, DTL and BPL into ZoneReading), with how many records each object holds.

@@ -1,11 +1,11 @@
-/// The forecast into SCO's own data model through an SCO Data Integration pipeline that runs
-/// in SCO's interoperability production, from the HTTP fetch to the saved record (src/di,
-/// package Packline.Integration). It has the four parts SCO's Data Integration wizard
-/// generates (request message, business service, DTL field mapping, BPL process that saves the
-/// SCO object); the wizard's sources are file, FTP/SFTP, SQL and S3, with no web source, so a
-/// business operation with the standard HTTP outbound adapter does the fetch and the forecast is
-/// saved as a file that the pipeline's file source loads, as the zone readings' file source does
-/// (pipeline Readings, Packline.Integration.BS.ReadingsFileService).
+/// The forecast into SCO's own data model through an SCO Data Integration pipeline in SCO's
+/// interoperability production (src/di, package Packline.Integration). The weather source is an
+/// external web API, so the pipeline is the standard pull-then-load shape: a business operation
+/// with IRIS's HTTP outbound adapter fetches the forecast and saves it in the weather folder, and
+/// the pipeline's file source loads it through a request message, a DTL field mapping and a BPL
+/// process that saves the SCO object. The zone readings use the same file source shape
+/// (pipeline Readings, Packline.Integration.BS.ReadingsFileService), so a site with a weather
+/// feed already landing as files only points the file source at it.
 ///   business service  Packline.Integration.BS.WeatherService: the entry point, one request
 ///                     per warehouse (Load calls it); saves the fetched forecast in the weather
 ///                     folder and waits for the file source's load
