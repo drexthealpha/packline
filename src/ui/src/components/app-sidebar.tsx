@@ -81,11 +81,19 @@ export function AppSidebar() {
   React.useEffect(() => { if (onMore) setMore(true) }, [onMore])
   // #/settings typed or bookmarked: the plan, with the Settings panel open over it.
   const navigate = useNavigate()
+  const opened = React.useRef(false)
   React.useEffect(() => {
     if (pathname !== "/settings") return
     if (!offline) setSettings(true)
+    opened.current = true
     navigate("/", { replace: true })
   }, [pathname, navigate])
+  // Any other move (a link, the browser's Back) closes the panel: it never covers the next page.
+  React.useEffect(() => {
+    if (pathname === "/settings") return
+    if (opened.current) { opened.current = false; return }
+    setSettings(false)
+  }, [pathname])
   // The settings sheet sits outside the menu: on a phone the menu closes (and unmounts) when
   // Settings is pressed.
   return (

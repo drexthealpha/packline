@@ -54,9 +54,9 @@ Do the steps in order on a fresh install: each step changes data that later step
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
-3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed.
+3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
-4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
+4. **On Suppliers, tap Call for Prairie Crunch Snacks**, worst on time (Cocoa Ridge comes first for its overdue Candy Canes).
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
 
@@ -90,10 +90,8 @@ Do the steps in order on a fresh install: each step changes data that later step
   **expire within 21 days: 64,569 units (52.6% of stock)**, too late for stores; **of those, 21,721
   expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
-- **Humidity inside** is an estimate from the hourly forecast. Outdoor air replaces the room's air
-  1.5 times an hour (EPA commercial mean), so the room holds the outdoor air's water.
-  At the chocolate room's 12 °C (Callebaut: 12 to 18 °C) that water is compared with candy's 65% line (GCCA).
-  It is the worst case: no dehumidifier; at 18 °C the same air is 64%, so the card says to warm the room.
+- **Humidity inside** is an estimate: the forecast's outdoor air, at the chocolate room's 12 °C (Callebaut: 12 to 18 °C), against candy's 65% line (GCCA).
+  It is the worst case: outdoor air coming in 1.5 times an hour (EPA commercial mean), no dehumidifier; at 18 °C the same air is 64%, so the card says to warm the room.
   A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch.
   How far to trust it: against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5.
   Rooms with people read up to 15 higher: water people add is not in a forecast.
