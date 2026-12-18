@@ -236,6 +236,8 @@ ClassMethod Recheck(Output changes As %DynamicObject) As %Status
     try {
         set it = ##class(%DynamicArray).%FromJSON(..Warehouses()).%GetIterator()
         while it.%GetNext(, .w) { do ..Fits(w.id, 1), ..Add(changes, ##class(%DynamicObject).%FromJSON(..RaiseIssues(w.id))) }
+        // The dashboard's humidity chart reads this cube: a meter reading just saved shows there too.
+        $$$ThrowOnError(##class(Packline.LotIssues).BuildCube("PacklineHumidity"))
     } catch ex {
         set sc = ex.AsStatus()
     }

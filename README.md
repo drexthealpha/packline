@@ -78,7 +78,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
 3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
-   - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
+   - Most are lot issues, one per lot from Packline's stock KPIs; the rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks**, worst on time (Cocoa Ridge comes first for its overdue Candy Canes).
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
@@ -98,7 +98,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
    - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 40%" (under the damp line), still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
-8. Open **Warehouse dashboard** (IRIS BI): no second sign-in; a phone gets its phone version.
+8. Open **Warehouse dashboard** (IRIS BI) from the menu: no second sign-in; phones get a phone version.
    - Stock: 21,721 to mark down this week; 64,569 can't reach stores in time, 52.6% of stock.
    - Orders: 82 late store orders.
    - Suppliers: 1,989 of 2,455 PO lines on time in full (Task 1's 81.0%).
@@ -117,7 +117,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
 - **Humidity inside** is an estimate from the forecast's outdoor air at the chocolate room's 12 °C (Callebaut: 12 to 18 °C). Candy's damp line is 65% (GCCA).
   - It is the worst case: no dehumidifier, outdoor air coming in 1.5 times an hour (EPA commercial mean); at 18 °C the same air is 64%, so the card says to warm the room.
   - A damp reading (65% or more) replaces the estimate. The estimate alone raises only a Watch.
-  - How far to trust it: against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5. Rooms with people read up to 15 higher (people add water).
+  - Checked against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5. Rooms with people read up to 15 higher (people add water).
 
 ## The four tasks
 
@@ -126,7 +126,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
 | 1 Supplier on-time KPI | `curl -u sam:packline-demo localhost:52773/packline/kpis` | `kpi/SupplierOTIF.json` |
 | 2 Next-expiring lot API | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` | `src/cls/Packline/Lots.cls`, `lots.py` |
 | 3 Humidity alerts | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`: `"issuesRaised":0`, `"dampIssuesOpen":1` | `src/di`, `Packline.DampAirSOP` |
-| 4 Warehouse dashboard | [the dashboard](http://localhost:52773/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline) | `src/dfi` |
+| 4 Warehouse dashboard | [the dashboard](http://localhost:52773/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline) (if asked: `sam`, `packline-demo`) | `src/dfi` |
 
 ## Own dataset and Community Idea
 
