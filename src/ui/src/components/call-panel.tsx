@@ -170,11 +170,19 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
       setBusy(false)
     }
   }
+  const owedLine = (ref: string) => {
+    const p = d?.openPOs.find((x) => x.poId === ref)
+    if (p) return `Due ${day(p.requestedDeliveryDate)}: ${poItems(p)}`
+    const t = d?.overdueInTransit.find((x) => x.shipmentId === ref)
+    return t ? `Due ${day(t.committedDate ?? t.requestedDate ?? "")}, ${count(t.daysLate, "day")} late` : ""
+  }
   const askRow = (a: (typeof asks)[number]) => (
     <li key={a.ref} className="grid gap-2" data-ask={a.ref}>
       <span>
         {a.label}
         {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? "on time" : day(before[a.ref])}</span>}
+        {/* What the order is, so Sam can say it on the phone: its due date and what it holds. */}
+        {owedLine(a.ref) && <span className="text-muted-foreground block text-base" data-ask-what>{owedLine(a.ref)}</span>}
       </span>
       <span className="grid grid-cols-[1fr_auto] gap-2">
         <Input

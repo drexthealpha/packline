@@ -254,6 +254,9 @@ def plan_cards(items, ctx):
             now = act_now(fr, damp_threshold(ctx["humidity"]), at)
             ends = f" Clears by itself after {plain.at(card['endsAt'])}."
             card["when"] = (now["when"] if now else f"Do it before {plain.at(sp['start'])}.") + ends
+            # The spell ahead's own step, kept for the card's why line when a reading takes the
+            # face (card_face): the advance warning stays on the Plan.
+            card["aheadStep"], card["aheadAt"], card["aheadPeak"] = card["nextStep"], sp["start"], sp["peak"]
             if now:
                 card["nextStep"] = now["step"]
                 card["actNow"] = True
@@ -362,11 +365,20 @@ def card_face(card, ctx=None):
         # The face already says "Worst case" in large type: the why line says what that assumes.
         why = (reading or dehum or [estimate_why()])[0]
         said = why == estimate_why()
+        # A reading leads the face (damp now, or a measured spell still open) while a forecast
+        # spell is still ahead: the why line keeps the advance warning, its worst case and its
+        # step; the reading's own line goes to Details.
+        if reading and card.get("actNow") and card.get("aheadStep"):
+            step = card["aheadStep"].split(":")[0].rstrip(".")
+            d = reading + d
+            why = f"Ahead {plain.at(card['aheadAt'])}: worst case {card['aheadPeak']}%; {step[:1].lower() + step[1:]}."
+            reading = []
         by = "now" if card.get("actNow") else f"before {plain.at(card['startsAt'])}" if card.get("startsAt") else "today"
         clears = f"Clears by itself after {plain.at(card['endsAt'])}." if card.get("endsAt") and not card.get("actNow") else None
         risk = next((x for x in d if x.startswith("At risk: ")), None) if not reading else None
-        rest = [estimate_line() if not said else None, risk if said else None,
-                clears, next((x for x in d if x.startswith("Forecast: ")), None)]
+        led = [d[0]] if why.startswith("Ahead ") else []
+        rest = led + [estimate_line() if not said else None, risk if said else None,
+                      clears, next((x for x in d if x.startswith("Forecast: ")), None)]
     else:
         why = split_first(d[0])[0] if d else None
         rest = d[1:]

@@ -584,8 +584,11 @@ def test_readings_beat_the_estimate(data, weather_payload):
     assert not hasattr(zones, "corrected_peak")
     card = next(c for c in board.monday_board(data, "2026-12-11", dict(hum, fromReadings=fr, dehumidifier=True))["cards"] if c["kind"] == "damp")
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
-    assert card["why"] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
-    assert card["details"][0] == weather.estimate_line() and card["by"] == "now"
+    # The reading leads the face; the why line keeps the forecast spell still ahead, its worst
+    # case and its step, and the reading's own line opens the Details.
+    assert card["why"].startswith("Ahead ") and "worst case 94%" in card["why"] and "18 °C" in card["why"], card["why"]
+    assert card["details"][0] == "Measured: candy aisle 72% at Fri 11 Dec, 10:00 (sensor)."
+    assert card["details"][1] == weather.estimate_line() and card["by"] == "now"
     assert "100%" not in " ".join(card["details"] + [card["why"]])
     assert card["severity"] == 1, "72% measured is over the 65% threshold: high, whatever the dehumidifier setting"
     # The forecast's own issue keeps its words and its watch severity: readings never reword it.
@@ -669,11 +672,12 @@ def test_an_open_measured_spell_leads_the_damp_card(data, weather_payload):
     assert card["severity"] == 1 and card["badge"] == "High"
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
     assert card["nextStep"] == "Now: check the candy cases in the candy aisle." and card["by"] == "now"
-    assert card["why"] == "Measured: candy aisle up to 72%, Fri 11 Dec, 03:00-07:00 (its own SCO issue).", card["why"]
+    assert card["details"][0] == "Measured: candy aisle up to 72%, Fri 11 Dec, 03:00-07:00 (its own SCO issue).", card["details"]
+    assert card["why"].startswith("Ahead ") and "worst case" in card["why"], card["why"]
     # A reading at the line or over leads as before: its own figure and line.
     fr = zones.from_readings(rows[:4])
     now = damp([spell])
-    assert now["why"].startswith("Measured: candy aisle 72% at Fri 11 Dec, 06:00"), now["why"]
+    assert now["details"][0].startswith("Measured: candy aisle 72% at Fri 11 Dec, 06:00") and now["why"].startswith("Ahead "), now
     fr = zones.from_readings(rows)
     closed = damp([dict(spell, issueStatus="closed")])
     assert closed["severity"] == 2 and closed["figure"]["qualifier"] == "Worst case"

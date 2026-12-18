@@ -97,6 +97,7 @@ check_after_readings() {
   call GET  board
   expect 'The damp-air card reads "Measured 72% in the candy aisle" and is High, titled "Damp air now", and says to act now' \
     'board("damp")["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"} and board("damp")["severity"] == 1 and board("damp").get("actNow") is True and board("damp")["nextStep"].startswith("Now: ") and board("damp")["by"] == "now" and board("damp")["when"].startswith("Do it now: the candy aisle read 72% at Fri 11 Dec, 07:00.")'
+  expect 'The card still warns of Tuesday: "Ahead Tue 15 Dec, 03:00: worst case 94%"' 'board("damp")["why"].startswith("Ahead Tue 15 Dec, 03:00: worst case 94%; warm the chocolate room to 18")'
   call GET  humidity
   expect 'Weather says to act now too' 'd["actNow"] and d["actNow"]["text"].startswith("Damp now: the candy aisle read 72%")'
   call GET  issues

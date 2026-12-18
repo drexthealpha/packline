@@ -134,9 +134,11 @@ Method TestDampCardUsesReadings()
         do $$$AssertTrue($isobject(card), "a damp-air card")
         if $isobject(card) {
             do $$$AssertEquals(card.figure.qualifier_" "_card.figure.value_" "_card.figure.label, "Measured 99% in the chocolate room", "the face is the reading")
-            do $$$AssertTrue($extract(card.why, 1, 27) = "Measured: chocolate room 99", "the why line is the reading: "_card.why)
             set all = "", d = card.details.%GetIterator()
             while d.%GetNext(, .x) { set all = all_x_" | " }
+            // The reading's line: the why line, or, while a forecast spell is still ahead (the why
+            // line then keeps that warning), the first line of the Details.
+            do $$$AssertTrue(($extract(card.why, 1, 27) = "Measured: chocolate room 99") || (($extract(card.why, 1, 6) = "Ahead ") && ($extract(all, 1, 27) = "Measured: chocolate room 99")), "the reading's line: "_card.why_" / "_all)
             do $$$AssertTrue(all [ "A damp reading replaces it", "what the estimate assumes, and that a reading replaces it: "_all)
             do $$$AssertEquals(card.severity, 1, "rated by the reading: high")
             do $$$AssertTrue(card.details.%Size() <= 3, "Details: three lines at most")

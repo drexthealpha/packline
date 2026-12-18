@@ -148,7 +148,7 @@ Then check:
 curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # issuesRaised 1
 ```
 
-Either way, the card turns High, "Damp air now", reading "Measured 72% in the candy aisle"; its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
+Either way, the card turns High: "Measured 72% in the candy aisle", still warning "Ahead Tue 15 Dec, 03:00: worst case 94%". Its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
 
 **Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for an "error stats" view of a production:
 its errors grouped by kind and counted, so nobody has to read them one by one. Its status was "Community Opportunity" on the live page, read 15 Dec 2026.

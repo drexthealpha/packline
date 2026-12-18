@@ -127,7 +127,8 @@ function planLine(rows: Row[], b: Board | undefined): string | null {
   if (!per.size) return null
   const split = [...per].filter(([, k]) => k > 1).map(([n, k]) => `${CARD_WORDS[b.cards[n].kind] ?? b.cards[n].kind}: ${k} rows`)
   return [
-    `The Plan's ${count(per.size, "card")}${split.length ? `; ${split.join(", ")}` : ""}.`,
+    // How the open rows add up: the cards' rows, one card's several rows said in brackets.
+    `The Plan's ${count(per.size, "card")} make ${count([...per.values()].reduce((t, k) => t + k, 0), "row")}${split.length ? ` (${split.join(", ")})` : ""}.`,
     other ? `${count(other, "row")} not on the Plan.` : "",
   ].filter(Boolean).join(" ")
 }
@@ -415,6 +416,8 @@ export default function IssuesPage() {
             <CardTitle className="flex items-center gap-2" data-today>
               <ListFilter className="size-5" aria-hidden /> <span data-user-content data-open-count>{openRows.length}</span> open {openRows.length === 1 ? "row" : "rows"}
               {later ? "" : " for today"}
+              {/* With All chosen the table also lists the closed ones: said, so the counts agree. */}
+              {kind === "all" && shown.length > openRows.length ? `, ${shown.length - openRows.length} closed shown` : ""}
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-x-2">
               {plan && <span data-plan-line>{plan}</span>}
