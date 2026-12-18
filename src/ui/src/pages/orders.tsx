@@ -36,7 +36,7 @@ export default function OrdersPage() {
       {
         id: "store",
         accessorFn: (o) => o.customer ?? o.customerId,
-        meta: { label: "Store" },
+        meta: { label: "Store", className: "whitespace-normal" },
         filterFn: "equalsString",
         header: ({ column }) => <SortHeader column={column} title="Store" />,
         cell: ({ getValue }) => (
@@ -49,7 +49,7 @@ export default function OrdersPage() {
         // What holds it up (board.hold_ups): its basket, and the part of it short on the shelf.
         id: "held",
         accessorFn: (o) => (o.short ?? []).map((p) => p.name).join(", "),
-        meta: { label: "Basket", className: "whitespace-normal" },
+        meta: { label: "Basket", className: "whitespace-normal min-w-40" },
         header: ({ column }) => <SortHeader column={column} title="Basket" />,
         cell: ({ row }) => (
           <span className="grid gap-0.5">
