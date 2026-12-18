@@ -216,3 +216,16 @@ def test_a_meter_reading_reaches_the_dashboard_at_once():
     main = _read("src", "ui", "src", "main.tsx")
     assert '"NOBORDER", "NOMODIFY", "NOTITLE", "WORKLISTS"' in main and "history.replaceState" in main
     assert "getItem('packline.theme')" in _read("src", "cls", "Packline", "BI", "Viewer.cls")
+
+
+def test_each_sco_bug_has_its_report_and_repro():
+    """Each SCO bug found while building Packline has a report (ISSUE.md: product, what happens,
+    expected, steps, result) and a runnable repro.sh, for the Find a Bug bonus."""
+    base = os.path.join(ROOT, "bugs")
+    names = sorted(os.listdir(base))
+    assert names == ["kpi-task-twice-closes-issues", "percentage-kpi-rounds-up"]
+    for n in names:
+        issue = _read("bugs", n, "ISSUE.md")
+        for part in ("**Product:**", "**What happens:**", "**Expected:**", "**Steps to reproduce**", "**Result, "):
+            assert part in issue, (n, part)
+        assert os.access(os.path.join(base, n, "repro.sh"), os.X_OK)
