@@ -538,5 +538,5 @@ def test_the_monday_paragraph_quotes_the_monday_preview(data):
     assert cards["late"]["figure"]["value"] == "127" and cards["expiring"]["figure"]["value"] == "27,618"
     assert cards["pull"]["figure"]["value"] == "13,483" and cards["suppliers"]["figure"]["value"] == "5"
     assert "Prairie Crunch Snacks first" in cards["suppliers"]["headline"]
-    assert ("127 late store orders, 27,618 units to mark down that week,\n13,483 expired units to pull and five "
-            "suppliers to call, Prairie Crunch Snacks first.") in README
+    assert ("- 127 late store orders;\n- 27,618 units to mark down that week;\n- 13,483 expired units to pull;\n"
+            "- five suppliers to call, Prairie Crunch Snacks first.") in README

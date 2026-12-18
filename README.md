@@ -41,10 +41,13 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
+On Monday 14 December, Sam looks again. The data ends Friday, so **See Mon 14 Dec**
+(below the cards) shows Monday's plan from it:
 
-On Monday 14 December, Sam opens Packline again. The contest data stops on Friday, so **See Mon 14 Dec**
-(below the cards) shows Monday's plan from it: 127 late store orders, 27,618 units to mark down that week,
-13,483 expired units to pull and five suppliers to call, Prairie Crunch Snacks first.
+- 127 late store orders;
+- 27,618 units to mark down that week;
+- 13,483 expired units to pull;
+- five suppliers to call, Prairie Crunch Snacks first.
 
 ## How it works
 
