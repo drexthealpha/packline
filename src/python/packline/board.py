@@ -354,7 +354,10 @@ def card_face(card, ctx=None):
         from .zones import top_zone
         z = top_zone(hum.get("fromReadings"))
         damp_now = bool(z) and z["last"]["rh"] >= damp_threshold(hum)
-        reading = (spell if open_measured(hum) and not damp_now else [x for x in d if is_reading_line(x)])[:1]
+        m = open_measured(hum) if not damp_now else None
+        # The step already says what to check: the why line is what was measured, and when.
+        spell = [f"Measured: {m['zoneName'].lower()} up to {m['peak']}%, {plain.span(m['start'], plain.hour_after(m['end']))} (its own SCO issue)."] if m else spell
+        reading = (spell if m else [x for x in d if is_reading_line(x)])[:1]
         dehum = [x for x in d if x == DEHUMIDIFIER_NOTE[0]][:1]
         # The face already says "Worst case" in large type: the why line says what that assumes.
         why = (reading or dehum or [estimate_why()])[0]

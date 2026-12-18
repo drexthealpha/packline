@@ -669,7 +669,7 @@ def test_an_open_measured_spell_leads_the_damp_card(data, weather_payload):
     assert card["severity"] == 1 and card["badge"] == "High"
     assert card["figure"] == {"qualifier": "Measured", "value": "72%", "label": "in the candy aisle"}
     assert card["nextStep"] == "Now: check the candy cases in the candy aisle." and card["by"] == "now"
-    assert card["why"].startswith("Measured: Candy aisle damp ") and "up to 72%" in card["why"]
+    assert card["why"] == "Measured: candy aisle up to 72%, Fri 11 Dec, 03:00-07:00 (its own SCO issue).", card["why"]
     # A reading at the line or over leads as before: its own figure and line.
     fr = zones.from_readings(rows[:4])
     now = damp([spell])

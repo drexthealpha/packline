@@ -46,7 +46,7 @@ Do the steps in order, on a fresh install, because each step changes data that l
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
-3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), pick **All**: the pull task shows Closed.
+3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed.
    - Most are lot issues: SCO raises one per lot from Packline's stock KPIs. The rest are the Plan's cards.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks.**
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."

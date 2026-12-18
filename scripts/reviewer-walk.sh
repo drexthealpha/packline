@@ -135,7 +135,7 @@ expect 'Late store orders card: why "The other 31 wait on Candy Canes (12 ct)", 
 expect 'Below the cards, Short on the shelf: "104 short now", "4,530 on the way" for Candy Canes' 'any(p["name"].startswith("Candy Canes") and p["gap"] == 104 and p["arriving"] == 4530 for p in d["week"]["parts"])'
 call POST issues/DO-2026-12-11-pull/done '{"note":""}'                            # 3
 call GET  issues
-expect 'All: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
+expect 'Show all: the pull task shows Closed' 'any(i["uid"] == "DO-2026-12-11-pull" and i["status"] == "closed" for i in d["issues"])'
 call POST suppliers/SUP-0005/call '{"note":"","answers":[{"ref":"9c2e279b","date":"2026-12-17"}]}'   # 4
 expect '"1 of 14 answered"' 'd.get("answered") == 1 and d.get("asked") == 14' walked
 call POST suppliers/SUP-0005/call '{"note":"","rest":"onTime"}'
