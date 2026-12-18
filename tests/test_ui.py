@@ -166,7 +166,7 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
          for m in re.finditer(r'<widget name="(\w+)" type="(\w+)".*?homeRowL="(\d+)" homeColL="(\d+)" colSpanL="\d+" rowSpanL="(\d+)"', xml)}
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 24
-    assert all(span == 3 for name, (t, row, span) in w.items() if t == "scoreCardWidget")
+    assert all(span == (4 if name == "Today" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
     assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (8, 7, 5, 5)
     for col in (("Today", "Suppliers", "Stock", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "LateOrders", "DampHours")):
         at = 0
