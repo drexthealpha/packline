@@ -26,7 +26,7 @@ const chartConfig = {
   otifPct: { label: "On time in full", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
-function OtifChart({ suppliers }: { suppliers: Supplier[] }) {
+export function OtifChart({ suppliers, brief = false }: { suppliers: Supplier[]; brief?: boolean }) {
   const mobile = useIsMobile()
   return (
     <Card>
@@ -34,7 +34,7 @@ function OtifChart({ suppliers }: { suppliers: Supplier[] }) {
         <CardTitle className="flex items-center gap-2">
           <ChartColumn className="size-5" aria-hidden /> On time in full, per supplier
         </CardTitle>
-        <CardDescription>PO lines due that came in full by the PO date. Dashed line: 80%.</CardDescription>
+        {!brief && <CardDescription>PO lines due that came in full by the PO date. Dashed line: 80%.</CardDescription>}
       </CardHeader>
       <CardContent data-user-content>
         <ChartContainer config={chartConfig} className="aspect-auto h-96 w-full">

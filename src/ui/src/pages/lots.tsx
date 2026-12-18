@@ -313,7 +313,7 @@ const BAND_COLOR: Record<string, string> = {
 const BAND_LABEL: Record<string, string> = { "pack first": "ship first" }
 const bandConfig = { units: { label: "Units", color: "var(--chart-1)" } } satisfies ChartConfig
 
-function BandsChart({ b }: { b: Board }) {
+export function BandsChart({ b }: { b: Board }) {
   // Folded: the title says the number that matters (the units stores can no longer take).
   return (
     <Card>

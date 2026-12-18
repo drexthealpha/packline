@@ -95,7 +95,8 @@ def test_bi_dashboard_has_a_way_back_and_the_apps_name():
     assert "DASHBOARD=Packline/Warehouse.dashboard" in url and "EMBED=1" in url
     for page in (("components", "app-sidebar.tsx"), ("pages", "monday.tsx")):
         src = _read("src", "ui", "src", *page)
-        link = re.search(r"<a href=\{BI_DASHBOARD\}[^>]*>", src).group(0)
+        # The menu opens the phone page (#/warehouse) on a phone, the IRIS BI dashboard otherwise.
+        link = re.search(r"<a href=\{(?:mobile \? \"#/warehouse\" : )?BI_DASHBOARD\}[^>]*>", src).group(0)
         assert "_blank" not in link, page
         assert "Warehouse dashboard" in src, page
     readme = _read("README.md")
@@ -188,3 +189,18 @@ def test_cubes_the_kpis_read_are_never_rebuilt_during_a_kpi_run():
     assert 'lock +^Packline("KpiTask")' in build and 'lock -^Packline("KpiTask")' in build
     assert 'lock +^Packline("KpiTask")' in run
     assert 'LotIssues).BuildCube("PacklineDampAir")' in _read("src/cls/Packline/Humidity.cls")
+
+
+def test_bi_dashboard_on_a_phone_opens_its_phone_page():
+    """The IRIS BI dashboard is laid out for a laptop (a phone draws it at about 40%). On a phone
+    its viewer opens Packline's phone page of the same figures (#/warehouse), which links back
+    with FULL=1; the menu's link goes there too on a phone."""
+    viewer = _read("src", "cls", "Packline", "BI", "Viewer.cls")
+    assert "window.screen.width < 768" in viewer and "location.replace('/packline/#/warehouse')" in viewer
+    assert "indexOf('FULL=1') < 0" in viewer
+    app = _read("src", "ui", "src", "App.tsx")
+    assert '<Route path="/warehouse" element={<WarehousePage />} />' in app
+    page = _read("src", "ui", "src", "pages", "warehouse.tsx")
+    assert "<BiTiles always />" in page and "${BI_DASHBOARD}&FULL=1" in page
+    side = _read("src", "ui", "src", "components", "app-sidebar.tsx")
+    assert 'href={mobile ? "#/warehouse" : BI_DASHBOARD}' in side

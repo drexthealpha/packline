@@ -35,6 +35,15 @@ ClientMethod onloadHandler() [ Language = javascript ]
 	return ret;
 }
 
+/// On a phone the dashboard (laid out for a laptop: a phone draws it about 40% of its size) opens
+/// Packline's phone page of the same figures instead (#/warehouse), which links back here with
+/// FULL=1 for anyone who wants this page on the phone anyway.
+Method %OnDrawHTMLHead() As %Status
+{
+	write "<script>if (window.screen && window.screen.width < 768 && location.search.indexOf('FULL=1') < 0) location.replace('/packline/#/warehouse');</script>",!
+	quit ##super()
+}
+
 /// The charts draw through Packline.BI.SVGPage: IRIS's chart page without its empty unload
 /// handler, which Chrome refuses with a console error per chart.
 Method %OnAfterCreatePage() As %Status

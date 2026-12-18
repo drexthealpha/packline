@@ -382,7 +382,7 @@ type BiTile = { name: string; label: string; format: string; value: number | nul
 
 /** The IRIS BI dashboard's "Warehouse today" numbers, read through IRIS BI from the same KPI
  * (GET /bi: Packline/Warehouse), so Sam sees them here without the dashboard's own sign-in. */
-function BiTiles() {
+export function BiTiles({ always = false }: { always?: boolean } = {}) {
   const { data } = useApi<{ caption: string; tiles: BiTile[] }>(offline ? null : "bi")
   if (offline || !data?.tiles?.length) return null
   const isPct = (t: BiTile) => t.label.includes("%")
@@ -391,15 +391,17 @@ function BiTiles() {
     t.value == null ? "n/a" : t.format.startsWith("$") ? money0(t.value) : isPct(t) ? pct(t.value) : units(t.value)
   return (
     // From 640 px up, as the dashboard itself (a desktop view); a phone has the SCO KPIs above.
-    <div className="grid gap-2 max-sm:hidden" data-bi-tiles>
+    <div className={always ? "grid gap-2" : "grid gap-2 max-sm:hidden"} data-bi-tiles>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{data.caption}, as on the warehouse dashboard (IRIS BI)</h3>
+        <h3 className="font-semibold">{always ? data.caption : `${data.caption}, as on the warehouse dashboard (IRIS BI)`}</h3>
         {/* On a phone the link is in the menu, marked as a desktop view. */}
-        <a href={BI_DASHBOARD} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
-          <Monitor className="size-5" aria-hidden /> Warehouse dashboard
-        </a>
+        {!always && (
+          <a href={BI_DASHBOARD} className="inline-flex min-h-12 items-center gap-1.5 underline underline-offset-4 max-sm:hidden">
+            <Monitor className="size-5" aria-hidden /> Warehouse dashboard
+          </a>
+        )}
       </div>
-      <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-x-4 gap-y-3 rounded-xl border p-4" data-user-content>
+      <dl className={`grid ${always ? "grid-cols-2" : "grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))]"} gap-x-4 gap-y-3 rounded-xl border p-4`} data-user-content>
         {data.tiles.map((t) => (
           <div key={t.name} data-bi-tile={t.name}>
             <dt className="text-muted-foreground" title={t.label.includes("OTIF") ? TERMS.otif : undefined}>

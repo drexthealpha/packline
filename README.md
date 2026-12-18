@@ -71,7 +71,7 @@ flowchart LR
 
 ## Try it: Sam's morning in 8 steps
 
-Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline's data, then plain `./setup.sh`, not `--live`). Steps build on each other.
+Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline's data, then plain `./setup.sh`, not `--live`).
 
 1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
@@ -98,7 +98,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
    - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 40%" (under the damp line), still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
-8. Open **Warehouse dashboard** (IRIS BI): no second sign-in.
+8. Open **Warehouse dashboard** (IRIS BI): no second sign-in; a phone gets its phone version.
    - Stock: 21,721 to mark down this week; 64,569 can't reach stores in time, 52.6% of stock.
    - Orders: 82 late store orders.
    - Suppliers: 1,989 of 2,455 PO lines on time in full (Task 1's 81.0%).
@@ -115,7 +115,7 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
   - **of those, 21,721 expire within 7 days**: mark them down this week.
 - **On time in full**: a PO line due before Fri 11 Dec, in full by the requested date.
 - **Humidity inside** is an estimate from the forecast's outdoor air at the chocolate room's 12 °C (Callebaut: 12 to 18 °C). Candy's damp line is 65% (GCCA).
-  - It is the worst case: no dehumidifier, outdoor air coming in 1.5 times an hour (EPA commercial mean). Warm air holds more water: at 18 °C the same air is 64%, so the card says to warm the room.
+  - It is the worst case: no dehumidifier, outdoor air coming in 1.5 times an hour (EPA commercial mean); at 18 °C the same air is 64%, so the card says to warm the room.
   - A damp reading (65% or more) replaces the estimate. The estimate alone raises only a Watch.
   - How far to trust it: against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5. Rooms with people read up to 15 higher (people add water).
 
@@ -152,7 +152,7 @@ curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # 
 Either way, the card turns High: "Measured 72% in the candy aisle", still warning "Ahead Tue 15 Dec, 03:00: worst case 94%". Its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
 
 **Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for an "error stats" view of a production:
-its errors grouped by kind and counted, so nobody has to read them one by one. Its status was "Community Opportunity" on the live page, read 15 Dec 2026.
+its errors grouped by kind and counted, so nobody has to read them one by one. Status: "Community Opportunity" (live page, read 15 Dec 2026).
 
 Packline builds that view for the production that loads Sam's forecast (`errstats.py`), and **For IT** shows the counts by kind.
 For Sam, Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast.
@@ -177,7 +177,7 @@ When it says "Not working", press **Check the forecast now**.
 ## Setup options
 
 - Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep the data; `--reset` deletes it; `--today` uses the server's date; `--live`, today's forecast.
-- After changing `src/ui`, run `npm ci && npm run build` there (Node.js 20.19+), then `./setup.sh`.
+- Setup copies the code: after any code change, run `./setup.sh` again (for `src/ui`, first `npm ci && npm run build` there, Node.js 20.19+).
 
 ## Tests
 

@@ -40,6 +40,7 @@ const PURPOSE = {
   Orders: "Which store orders are late",
   Issues: "What Packline raised in SCO",
   "For IT": "Why the weather check failed",
+  "Warehouse dashboard": "How the warehouse stands today",
   "No such page": "This page does not exist",
 }
 
@@ -66,6 +67,7 @@ const WORD_BUDGET = {
   "settings-sheet": 257,
   "supplier-sheet": 724,
   "suppliers": 318,
+  "warehouse": 200,
   "weather": 444,
   "what-if": 430,
 }
@@ -523,7 +525,7 @@ async function pageChecks(page, where, vp, theme, state = {}) {
 //   S7 a table cell across a whole row (a group heading such as Suppliers' "Chase today: ...")
 //      carries no column name and spans its row, from the row's left edge (at 390 px
 //      it sat squeezed and offset beside the first column's name)
-const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues", it: "For IT" }
+const TITLES = { "": "Plan", suppliers: "Suppliers", lots: "Lots", weather: "Weather", orders: "Orders", issues: "Issues", it: "For IT", warehouse: "Warehouse dashboard" }
 async function screenChecks(page, where, state) {
   const d = await page.evaluate(() => {
     const U = window.__ux

@@ -89,6 +89,8 @@ export const STATES = [
     },
   },
   { name: "it", hash: "/it", ready: (p) => p.getByText(/Errors by kind/).waitFor() },
+  // The warehouse dashboard's phone page (the IRIS BI dashboard opens it on a phone).
+  { name: "warehouse", hash: "/warehouse", ready: (p) => p.locator("[data-bi-tiles]").waitFor() },
   {
     // "Check everything": one check per contest task, each a pass or a fail in words.
     name: "it-checked", press: true,

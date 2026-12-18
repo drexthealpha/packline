@@ -72,7 +72,7 @@ export function AppSidebar() {
   const current = pageFor(pathname)
   const { loading, data, reload } = useBoard()
   const counts = useCounts()
-  const { setOpenMobile } = useSidebar()
+  const { setOpenMobile, isMobile: mobile } = useSidebar()
   const [settings, setSettings] = React.useState(false)
   const preview = useAsOf()
   // "More": Issues, Settings and For IT, folded at the foot of the menu; open on those pages.
@@ -165,11 +165,11 @@ export function AppSidebar() {
           {!offline && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild>
-                <a href={BI_DASHBOARD}>
+                {/* On a phone the IRIS BI dashboard (laid out for a laptop) is replaced by its
+                    phone page, with a link back to it. */}
+                <a href={mobile ? "#/warehouse" : BI_DASHBOARD} onClick={() => setOpenMobile(false)}>
                   <Monitor aria-hidden />
-                  <span>
-                    Warehouse dashboard<span className="md:hidden"> (desktop view)</span>
-                  </span>
+                  <span>Warehouse dashboard</span>
                 </a>
               </SidebarMenuButton>
             </SidebarMenuItem>
