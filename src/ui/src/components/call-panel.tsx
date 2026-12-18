@@ -174,7 +174,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
     const p = d?.openPOs.find((x) => x.poId === ref)
     if (p) return `Due ${day(p.requestedDeliveryDate)}: ${poItems(p)}`
     const t = d?.overdueInTransit.find((x) => x.shipmentId === ref)
-    return t ? `Due ${day(t.committedDate ?? t.requestedDate ?? "")}, ${count(t.daysLate, "day")} late` : ""
+    return t ? `${count(t.daysLate, "day")} late` : ""
   }
   const askRow = (a: (typeof asks)[number]) => (
     <li key={a.ref} className="grid gap-2" data-ask={a.ref}>
@@ -270,8 +270,8 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
           )}
           {!offline && (
             <div className="grid gap-2">
-              <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
-              <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
+              <Label htmlFor={id}>What they said</Label>
+              <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. ships Monday" onChange={(e) => setNote(e.target.value)} />
             </div>
           )}
           {/* What to say and the order lines: one press away, for the call itself. */}
