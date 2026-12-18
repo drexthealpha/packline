@@ -162,7 +162,8 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
           </div>
           <div className="contents">
             <CardDescription className="flex flex-wrap items-center gap-x-2">
-              <span className="font-medium">{n}.</span> {cardLabel(card)}
+              {/* A done card (moved after the open ones) shows no number, so the open ones read 1, 2, 3 in order. */}
+              {!done && <span className="font-medium">{n}.</span>} {cardLabel(card)}
               {/* Who acts, at every width: the line a manager forwarding work needs. */}
               <span className="inline-flex items-center gap-1" data-owner>
                 <UserRound className="size-5" aria-hidden /> {card.owner}
@@ -173,15 +174,18 @@ function ActionCard({ card: given, n, done, busy, primary, onToggle, onReady, li
                   <Clock className="size-5" aria-hidden /> {card.by}
                 </span>
               )}
-              {/* The card's SCO KPI level (board.card_badge): High at its warning level, Watch at its watching level. */}
-              {!done && card.badge === "High" && <SeverityBadge severity={1} />}
-              {/* The damp-air estimate alone is a Watch too (only a reading makes it High). */}
-              {!done && card.badge === "Watch" && <SeverityBadge severity={2} watch />}
-              {done && (
-                <Badge variant="secondary" data-status>
-                  <Check aria-hidden /> Done
-                </Badge>
-              )}
+              {/* The card's level on a line of its own on every card, so no card's badge wraps and
+                  another's does not: High at its SCO KPI's warning level, Watch at its watching level
+                  (board.card_badge; the damp-air estimate alone is a Watch, only a reading makes it High). */}
+              <span className="basis-full">
+                {!done && card.badge === "High" && <SeverityBadge severity={1} />}
+                {!done && card.badge === "Watch" && <SeverityBadge severity={2} watch />}
+                {done && (
+                  <Badge variant="secondary" data-status>
+                    <Check aria-hidden /> Done
+                  </Badge>
+                )}
+              </span>
             </CardDescription>
             {/* One number and a few words; the sentence and its cause are under Details. */}
             <CardTitle className="flex flex-wrap items-baseline gap-x-2 leading-snug font-medium sm:col-span-1 sm:col-start-2" data-user-content data-figure>
@@ -609,9 +613,10 @@ export default function MondayPage() {
               </EmptyState>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
-                {/* Done cards move after the open ones, keeping their number in the plan's order. */}
-                {b.cards.map((c, i) => [c, i] as const).sort(([x, i], [y, j]) => Number(done(x)) - Number(done(y)) || i - j).map(([c, i]) => (
-                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
+                {/* Done cards move after the open ones, with no number; the open ones are numbered 1, 2, 3
+                    in the plan's order, so the numbers always read in order down the page. */}
+                {b.cards.map((c, i) => [c, i] as const).sort(([x, i], [y, j]) => Number(done(x)) - Number(done(y)) || i - j).map(([c, i], shown) => (
+                  <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={shown + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>
             )}
