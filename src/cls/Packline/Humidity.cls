@@ -661,8 +661,17 @@ ClassMethod RaiseIssues(loc As %String = "", now As %String = "") As %String [ L
         return {i["uid"] for i in json.loads(me.Issues(loc)) if i["status"] == "open"}
 
     before = open_uids()
-    me.Feed(loc, now)
+    spells = json.loads(me.Feed(loc, now))
     ok(me.RunKpi())
+    # A spell whose issue SCO's KPI task closed as no longer valid (a setting took it under the
+    # line) and that is over the line again: SCO does not raise a second issue for the same
+    # record, so that issue opens again and is worded as new.
+    back = {s["key"] for s in spells if s.get("state") == "open"}
+    for uid, obj in iris.sql.exec("SELECT uid, impactedObjectId FROM SC_Data.Issue WHERE triggerType = 'KPI' "
+                                  "AND triggerObjectId = ? AND status = 'closed' AND resolutionType = 'noLongerValid'",
+                                  me._GetParameter("KPI")):
+        if obj in back:
+            ok(api.ReopenIssue(uid))
     counts = json.loads(me.WordIssues(loc))
     counts["closed"] = len(before - open_uids())
 

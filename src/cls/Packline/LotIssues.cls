@@ -29,6 +29,10 @@ ClassMethod RunKpiTask() As %Status
     // lot's issue twice, after Dedupe below has looked. A caller who may not (Packline's
     // sign-in user) runs as before, and Dedupe on a later run closes such a second issue.
     set held = ..HoldSco()
+    // An issue SCO's run closes ("noLongerValid", a setting changed back a moment ago) while
+    // its analysis still waits in SCO's queue makes that analysis fail in the production
+    // ("Issue is already closed", an error For IT counts): queued analyses run first.
+    do ..AnalysesDone()
     // SCO's task prints a line as it runs: to the null device, so that it cannot end up in
     // an answer of Packline's API (POST /humidity/check, /settings).
     set io = $io, null = ##class(%Device).GetNullDevice()
@@ -41,6 +45,21 @@ ClassMethod RunKpiTask() As %Status
     lock -^Packline("KpiTask")
     $$$QuitOnError(sc)
     quit ..Dedupe()
+}
+
+/// Waits (at most `seconds`) until no issue analysis waits in SCO's queue or runs (an SOP
+/// still waiting for Sam's choice is done here: status "workflow"). SCO's Queue Issue Analysis
+/// service starts the queued ones every 3 s.
+ClassMethod AnalysesDone(seconds As %Integer = 20) As %Boolean
+{
+    set end = $zh + seconds
+    for {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis a JOIN SC_Data.Issue i ON i.ID = a.issueId WHERE a.status IN ('created', 'in progress', 'running custom bp') AND i.status <> 'closed'")
+        quit:'(rs.%Next() && rs.n)
+        quit:$zh>end
+        hang 0.5
+    }
+    quit $zh '> end
 }
 
 /// Rebuilds a cube that SCO's KPIs read, never while a run of SCO's KPI task is reading it:

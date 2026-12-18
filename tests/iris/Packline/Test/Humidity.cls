@@ -92,6 +92,14 @@ Method TestSCORaisesOneIssuePerSpell()
     do $$$AssertEquals(..Open(), 0)
     &sql(SELECT resolutionType INTO :how FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals(how, "noLongerValid", "closed by SCO's KPI engine")
+
+    // The front comes back on the hours it first had (a setting moved back): the same issue
+    // opens again, as SCO raises no second issue on the same record.
+    do ..Forecast("2030-01-07 10:00:00")
+    set r = ..Raise("2030-01-07T08:00")
+    do $$$AssertEquals(..Open(.l), 1, "spell back: its issue is open again")
+    do $$$AssertEquals($select($data(l(1)): $list(l(1)), 1: ""), uid, "the same issue, reopened")
+    do $$$AssertEquals(r.open, 1, "and the check says one is open")
     do ..Clean()
 }
 
