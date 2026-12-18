@@ -204,3 +204,15 @@ def test_bi_dashboard_on_a_phone_opens_its_phone_page():
     assert "<BiTiles always />" in page and "${BI_DASHBOARD}&FULL=1" in page
     side = _read("src", "ui", "src", "components", "app-sidebar.tsx")
     assert 'href={mobile ? "#/warehouse" : BI_DASHBOARD}' in side
+
+
+def test_a_meter_reading_reaches_the_dashboard_at_once():
+    """Saving a meter reading rechecks the damp air from the stored forecast (Humidity.Recheck);
+    the recheck rebuilds the humidity cube the dashboard's chart reads, so the reading's orange
+    point is there when the dashboard opens next."""
+    cls = _read("src", "cls", "Packline", "Humidity.cls")
+    recheck = cls.split("ClassMethod Recheck(", 1)[1].split("\nClassMethod ", 1)[0]
+    assert 'BuildCube("PacklineHumidity")' in recheck
+    main = _read("src", "ui", "src", "main.tsx")
+    assert '"NOBORDER", "NOMODIFY", "NOTITLE", "WORKLISTS"' in main and "history.replaceState" in main
+    assert "getItem('packline.theme')" in _read("src", "cls", "Packline", "BI", "Viewer.cls")
