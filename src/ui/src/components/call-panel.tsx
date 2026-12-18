@@ -261,9 +261,6 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
             <div className="grid gap-2">
               <Label htmlFor={id}>What they said (goes into SCO with the call)</Label>
               <Input id={id} value={note} maxLength={300} autoComplete="off" placeholder="e.g. PO ships Monday, arrives Tue" onChange={(e) => setNote(e.target.value)} />
-              <Button onClick={() => void log()} disabled={busy} className="min-h-12 justify-self-start" data-primary>
-                {busy ? <Spinner /> : <PhoneCall aria-hidden />} {busy ? "Saving…" : supplier.called ? "Log another call" : "Log the call"}
-              </Button>
             </div>
           )}
           {/* What to say and the order lines: one press away, for the call itself. */}
@@ -313,6 +310,12 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
         >
           <ClipboardCopy aria-hidden /> Copy
         </Button>
+        {/* In the footer, always in view: no scrolling past a long list of orders to save. */}
+        {!offline && (
+          <Button onClick={() => void log()} disabled={busy} className="min-h-12" data-primary>
+            {busy ? <Spinner /> : <PhoneCall aria-hidden />} {busy ? "Saving…" : supplier.called ? "Log another call" : "Log the call"}
+          </Button>
+        )}
       </SheetFooter>
     </>
   )
