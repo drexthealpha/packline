@@ -257,7 +257,7 @@ def test_expiry_figures_are_said_once_and_match_the_card_and_dashboard():
     card = next(c for c in routes["board"]["cards"] if c["kind"] == "expiring")
     tiles = {t["name"]: t["value"] for t in routes["bi"]["tiles"]}
     words = README.split("## What the figures mean", 1)[1].split("\n## ", 1)[0]
-    words = re.sub(r"\s*\n\s*", " ", words).replace("**", "")
+    words = re.sub(r"\s*\n\s*(- )?", " ", words).replace("**", "")
     expired = int(routes["board"]["expiring"]["unitsExpired"])
     want = (f"expired: {expired:,} units, to pull; expire within 21 days: {tiles['UnitsLate']:,.0f} units "
             f"({tiles['PctExpiring']:.1f}% of stock), too late for stores; of those, {tiles['MarkDownWeek']:,.0f} "
@@ -386,7 +386,7 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
     # Where the estimate first appears (Sam's morning) it says what it assumes; "What the figures
     # mean" says a reading replaces it and that alone it is a Watch.
     assert "worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in)" in _story()
-    assert "A damp reading (65% or more) replaces the estimate; alone, the estimate raises only a Watch." in text
+    assert "A damp reading (65% or more) replaces the estimate. The estimate alone raises only a Watch." in text
 
 
 def test_no_statistics_words_before_the_method_section():

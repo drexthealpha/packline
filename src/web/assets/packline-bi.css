@@ -111,3 +111,10 @@ body,
 .dragGroup > img[src*="DragResize"] {
   display: none !important;
 }
+
+/* Dark, when the Packline pages are dark (Packline.BI.Viewer adds html.packline-dark): the page
+   turns over to dark and the colours keep their hue, so the green bars stay green. */
+html.packline-dark {
+  filter: invert(0.92) hue-rotate(180deg);
+  background: #0b0f0c;
+}

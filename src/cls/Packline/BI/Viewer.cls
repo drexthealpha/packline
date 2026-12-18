@@ -13,6 +13,14 @@ Class Packline.BI.Viewer Extends %DeepSee.UserPortal.DashboardViewer
 ClientMethod onloadHandler() [ Language = javascript ]
 {
 	var ret = this.invokeSuper('onloadHandler', arguments);
+	// The Packline pages' theme (next-themes keeps it in localStorage, same origin): in dark the
+	// dashboard turns dark too (packline-bi.css, html.packline-dark).
+	try {
+		var t = window.localStorage.getItem('theme');
+		if (t == 'dark' || ((!t || t == 'system') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+			document.documentElement.className += ' packline-dark';
+		}
+	} catch (e) {}
 	// Keeps the shared session while the dashboard is open (Packline.Setup SESSIONTIMEOUT).
 	window.setInterval(function () { var r = new XMLHttpRequest(); r.open('GET', '/packline/me'); r.send(); }, 60000);
 	var page = this, zenLeave = window.onbeforeunload;
