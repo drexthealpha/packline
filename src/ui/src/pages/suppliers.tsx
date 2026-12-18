@@ -200,11 +200,11 @@ export default function SuppliersPage() {
           }
         >
           {/* Why, from the board's one call rule; the button names the supplier. */}
-          Call this supplier first. Why: <span data-user-content>{toCall.callWhy}</span>.
+          First call today: <span data-user-content>{toCall.callWhy}</span>.
           {worst && worst.supplierId !== toCall.supplierId && (
             // The dashboard names the worst on time; this line says why the call list starts elsewhere.
             <span className="text-muted-foreground block text-sm" data-call-vs-worst>
-              Worst on time: <span data-user-content>{worst.name}</span>, {pct(worst.otifPct)}, but short items come first.
+              <span data-user-content>{worst.name}</span> is worst on time ({pct(worst.otifPct)}), but a short item comes first.
             </span>
           )}
         </NextStep>

@@ -49,8 +49,8 @@ export default function OrdersPage() {
         // What holds it up (board.hold_ups): its basket, and the part of it short on the shelf.
         id: "held",
         accessorFn: (o) => (o.short ?? []).map((p) => p.name).join(", "),
-        meta: { label: "Held up by", className: "whitespace-normal" },
-        header: ({ column }) => <SortHeader column={column} title="Held up by" />,
+        meta: { label: "Basket", className: "whitespace-normal" },
+        header: ({ column }) => <SortHeader column={column} title="Basket" />,
         cell: ({ row }) => (
           <span className="grid gap-0.5">
             <span>{(row.original.baskets ?? []).map((k) => (k.units === 1 ? k.name : `${units(k.units)} × ${k.name}`)).join(", ")}</span>
@@ -59,7 +59,7 @@ export default function OrdersPage() {
                 <PackageX className="mt-0.5 size-4 shrink-0" aria-hidden /> Short: {row.original.short.map((p) => p.name).join(", ")}
               </span>
             ) : (
-              <span className="text-muted-foreground text-sm">Every part on the shelf</span>
+              <span className="text-muted-foreground text-sm">Ready: every part on the shelf</span>
             )}
           </span>
         ),
@@ -124,7 +124,7 @@ export default function OrdersPage() {
                   searchPlaceholder="Find a store or basket"
                   primarySearch
                   initialSorting={[{ id: "daysLate", desc: true }]}
-                  // Status is in the order's row data; hidden so "Held up by" fits at 1280 px (Columns brings it back).
+                  // Status is in the order's row data; hidden so "Basket" fits at 1280 px (Columns brings it back).
                   initialHidden={["status"]}
                   pageSize={10}
                   columnFilters={customer === "all" ? [] : [{ id: "store", value: customer }]}

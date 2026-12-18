@@ -111,11 +111,12 @@ export function AlertStateBadge({ state, className }: { state: AlertState["state
   )
 }
 
-/** watch: a damp-air spell only the forecast estimates, one level under High, says "Watch". */
-export function SeverityBadge({ severity, watch }: { severity: number; watch?: boolean }) {
+/** One word per level on every page: High, Watch (one level under High, as the Plan says), Low.
+ * watch is kept for callers; severity 2 always reads "Watch". */
+export function SeverityBadge({ severity }: { severity: number; watch?: boolean }) {
   const [Icon, cls, label] =
     severity <= 1 ? ([OctagonX, tone.bad, "High"] as const)
-    : severity === 2 ? ([TriangleAlert, tone.warn, watch ? "Watch" : "Medium"] as const)
+    : severity === 2 ? ([TriangleAlert, tone.warn, "Watch"] as const)
     : ([CircleAlert, tone.muted, "Low"] as const)
   return (
     <Badge variant="outline" data-status className={cls}>
