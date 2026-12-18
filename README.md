@@ -24,6 +24,15 @@ cd packline
 2. Sign in as `sam`, password `packline-demo`.
 3. **Plan for the day** shows five cards, most urgent first.
 
+## Bonus Table
+
+| Bonus Title | Proof | Added |
+|---|---|---|
+| Build Your Own Dataset | [`docs/DATASET.md`](docs/DATASET.md): lot numbers, bins, zone readings | + |
+| Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
+| Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
+| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
+
 ## Why: Sam's morning
 
 At 7:00 on Friday 11 December, Sam opens Packline.
@@ -32,7 +41,6 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
-December brings all three.
 
 On Monday 14 December, Sam opens Packline again. The contest data stops on Friday, so **See Mon 14 Dec**
 (below the cards) shows Monday's plan from it: 127 late store orders, 27,618 units to mark down that week,
@@ -199,12 +207,3 @@ Optional screen checks (Node.js 20.19+, Playwright; about 550 MB of downloads: `
 ## Contributing
 
 Pull requests welcome.
-
-## Bonus Table
-
-| Bonus Title | Proof | Added |
-|---|---|---|
-| Build Your Own Dataset | [`docs/DATASET.md`](docs/DATASET.md): lot numbers, bins, zone readings | + |
-| Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
-| Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
-| Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |

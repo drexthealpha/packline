@@ -318,7 +318,6 @@ export default function WeatherPage() {
               </Table>
             )}
             {/* The estimate side by side with the readings for the same hours, once there are any. */}
-            {zones.data?.check && <p className="text-muted-foreground max-w-[75ch]" data-user-content data-estimate-check>{zones.data.check.text}</p>}
             {zones.data?.sample && (
               // Packline's own dataset: generated sample readings, shown apart and labelled; they raise nothing.
               <details className="text-muted-foreground" data-sample-readings>

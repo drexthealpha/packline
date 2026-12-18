@@ -47,14 +47,14 @@ ClassMethod RunKpiTask() As %Status
     quit ..Dedupe()
 }
 
-/// Waits (at most `seconds`) until no issue analysis waits in SCO's queue or runs (an SOP
-/// still waiting for Sam's choice is done here: status "workflow"). SCO's Queue Issue Analysis
-/// service starts the queued ones every 3 s.
+/// Waits (at most `seconds`) until no issue analysis waits in SCO's queue (status "created"):
+/// SCO's Queue Issue Analysis service starts the queued ones every 3 s, and a run that has
+/// started has its issue already. A run waiting for Sam's choice is not waited for.
 ClassMethod AnalysesDone(seconds As %Integer = 20) As %Boolean
 {
     set end = $zh + seconds
     for {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis a JOIN SC_Data.Issue i ON i.ID = a.issueId WHERE a.status IN ('created', 'in progress', 'running custom bp') AND i.status <> 'closed'")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis a JOIN SC_Data.Issue i ON i.ID = a.issueId WHERE a.status = 'created' AND i.status <> 'closed'")
         quit:'(rs.%Next() && rs.n)
         quit:$zh>end
         hang 0.5

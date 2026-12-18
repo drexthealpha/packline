@@ -8,8 +8,8 @@ WALK = "## Try it: Sam's morning in 8 steps"
 
 
 def _story():
-    """The morning itself: the Why section up to its closing line on the season."""
-    return README.split("## Why: Sam's morning", 1)[1].split("\n## ", 1)[0].split("\n\nDecember brings", 1)[0]
+    """The morning itself: the Why section up to Monday's paragraph."""
+    return README.split("## Why: Sam's morning", 1)[1].split("\n## ", 1)[0].split("\n\nOn Monday 14 December", 1)[0]
 
 
 def test_readme_first_screen_then_walk_then_depth():
@@ -17,9 +17,11 @@ def test_readme_first_screen_then_walk_then_depth():
     does, a picture, the install commands and a quick start of 5 lines or fewer with what to
     expect; then why (Sam's morning) and the walk; how it works and the rest after the walk.
     How it works keeps its diagram (Mermaid, drawn by GitHub) and 3 to 6 lines."""
-    order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start",
+    # The Bonus Table right after the quick start: the kick-off webinar asked for it
+    # "preferably at the top" (RULES-UPDATE).
+    order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start", "## Bonus Table",
                                        "## Why: Sam's morning", WALK, "## How it works", "## Status",
-                                       "## References", "## Contributing", "## Bonus Table")]
+                                       "## References", "## Contributing")]
     assert order == sorted(order)
     quick = README.split("## Quick start", 1)[1].split("\n## ", 1)[0].strip().splitlines()
     assert len(quick) <= 5 and "packline-demo" in quick[1] and "five cards" in quick[-1]
@@ -122,7 +124,7 @@ def test_clone_and_open_steps_work_as_written():
 
 
 def test_bonus_table_points_only_at_files_that_exist():
-    table = README.split("## Bonus Table", 1)[1]
+    table = README.split("## Bonus Table", 1)[1].split("\n## ", 1)[0]
     for path in re.findall(r"`([^`]+\.(?:cls|yml|sh|py|xml|json))`", table):
         name = path if "/" in path else os.path.join("src", "cls", "Packline", path)
         assert os.path.exists(os.path.join(ROOT, name)) or os.path.exists(os.path.join(ROOT, path)), path

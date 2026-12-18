@@ -532,7 +532,7 @@ def readings_lines(humidity):
     z = top_zone(humidity.get("fromReadings"))
     if not z:
         return []
-    # The measured figure only; how far off the estimate ran is on Weather (Estimate check).
+    # The measured figure only; the estimate checked against readings is in GET /zones (check).
     return [f"Measured: {z['name'].lower()} {z['last']['rh']}% at {plain.at(z['last']['time'])} ({z['last']['from']})."]
 
 

@@ -388,7 +388,7 @@ export type Zone = {
 }
 /** The zone sensors' readings (POST /zones/readings): none until a sensor sends some. */
 export type ZoneFeed = { state: "none" | "yours"; yours: number; rows: number; last: string | null; meter?: number; sensor?: number }
-/** The forecast estimate checked against the readings for the same hours (zones.estimate_check). */
+/** The forecast estimate checked against the readings for the same hours (zones.estimate_check); in the API, not on the page. */
 export type EstimateCheck = { hours: number; read: number; estimate: number; largestGap: number; text: string }
 /** Packline's generated sample readings (samples.py): shown apart, they count for nothing. */
 export type SampleZone = { zoneId: string; name: string; hours: number; low: number; high: number; average: number; tempC: number | null }
