@@ -71,7 +71,7 @@ flowchart LR
 
 ## Try it: Sam's morning in 8 steps
 
-Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline's data, then plain `./setup.sh`, not `--live`).
+**First run `./setup.sh --fresh`**: it deletes Packline's data, then runs plain `./setup.sh`, not `--live`.
 
 1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
@@ -161,8 +161,8 @@ When it says "Not working", press **Check the forecast now**.
 ## Status
 
 - **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse,
-  moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast
-  (the **Settings** panel (sidebar, or `#/settings`)). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
+  moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast, chosen in
+  the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
 - **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone. Check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC | grep packline`.
 

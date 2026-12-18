@@ -360,10 +360,13 @@ ON_TIME = "onTime"
 def call_asks(detail):
     """What one supplier's call asks about, from supplier_detail: each shipment on its way past
     its PO date (oldest first), then each PO owed by the week's end (earliest due first).
-    [{"ref": full uid, "kind": "shipment" | "PO", "label"}]."""
-    out = [{"ref": t["shipmentId"], "kind": "shipment", "label": ship_ref(t), "poId": (t.get("poIds") or [None])[0]}
+    [{"ref": full uid, "kind": "shipment" | "PO", "label", "late": past its date on the day}]."""
+    asof = detail.get("asof") or ""
+    out = [{"ref": t["shipmentId"], "kind": "shipment", "label": ship_ref(t), "poId": (t.get("poIds") or [None])[0], "late": True}
            for t in detail["overdueInTransit"]]
-    out += [{"ref": p["poId"], "kind": "PO", "label": po_name(p["poId"])} for p in detail["openPOs"] if p["dueSoon"]]
+    out += [{"ref": p["poId"], "kind": "PO", "label": po_name(p["poId"]),
+             "late": bool(p.get("requestedDeliveryDate")) and str(p["requestedDeliveryDate"])[:10] < asof}
+            for p in detail["openPOs"] if p["dueSoon"]]
     return out
 
 
@@ -392,7 +395,10 @@ def answers_note(given, asks):
     in SCO. On time as planned: 13 orders." given: [(ref, value)] in the order given."""
     label = {a["ref"]: a["label"] for a in asks}
     dated = [f"{plain.day(v)} for {label.get(r, po_name(r))}" for r, v in given if v != ON_TIME]
-    on_time = [label.get(r, po_name(r)) for r, v in given if v == ON_TIME]
+    # An order already past its date that is "as planned" is still coming, not on time.
+    late = {a["ref"] for a in asks if a.get("late")}
+    on_time = [label.get(r, po_name(r)) for r, v in given if v == ON_TIME and r not in late]
+    coming = [label.get(r, po_name(r)) for r, v in given if v == ON_TIME and r in late]
     out = []
     if len(dated) == 1:
         out.append(f"New date {dated[0]}, saved in SCO.")
@@ -400,6 +406,8 @@ def answers_note(given, asks):
         out.append("New dates, saved in SCO: " + "; ".join(dated) + ".")
     if on_time:
         out.append("On time as planned: " + (", ".join(on_time) if len(on_time) <= 3 else plain.count(len(on_time), "order")) + ".")
+    if coming:
+        out.append("Late, still coming, no new date: " + (", ".join(coming) if len(coming) <= 3 else plain.count(len(coming), "order")) + ".")
     return " ".join(out)
 
 

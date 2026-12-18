@@ -854,7 +854,10 @@ def test_a_call_asks_about_each_po_due_and_each_overdue_shipment(data):
     every = {a["ref"]: suppliers.ON_TIME for a in asks}
     assert suppliers.call_progress(asks, every)["left"] == []
     given = [(po["ref"], "2026-12-17")] + [(a["ref"], suppliers.ON_TIME) for a in asks if a is not po]
-    assert suppliers.answers_note(given, asks) == "New date Thu 17 Dec for 5 Dec PO ($450), saved in SCO. On time as planned: 13 orders."
+    # The three shipments already past their date are still coming, never "on time".
+    assert suppliers.answers_note(given, asks) == ("New date Thu 17 Dec for 5 Dec PO ($450), saved in SCO. On time as planned: 10 orders. "
+                                                   "Late, still coming, no new date: 29 Nov PO ($1,230) by DHL, 4 Dec PO ($900) by FedEx, 7 Dec PO ($2,115) by DHL.")
+    assert [a["late"] for a in asks][:3] == [True, True, True]
 
 
 def test_the_second_call_leaves_no_stale_still_to_confirm(data):

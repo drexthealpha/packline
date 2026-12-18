@@ -184,7 +184,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
     <li key={a.ref} className="grid gap-2" data-ask={a.ref}>
       <span>
         {a.label}
-        {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? "on time" : day(before[a.ref])}</span>}
+        {before[a.ref] && <span className="text-muted-foreground"> · {before[a.ref] === "onTime" ? (late(a.ref) ? "still coming" : "on time") : day(before[a.ref])}</span>}
         {/* What the order is, so Sam can say it on the phone: its due date and what it holds. */}
         {owedLine(a.ref) && <span className="text-muted-foreground block text-base" data-ask-what>{owedLine(a.ref)}</span>}
       </span>
