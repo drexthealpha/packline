@@ -318,8 +318,11 @@ ClassMethod TaskActions(context As SC.Core.BP.IssueContext) As %String
 /// IRIS Workflow task (analysis status "workflow", its workflowId) and the task is still open.
 ClassMethod Waiting(uid As %String) As %DynamicObject
 {
-    &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
+    &sql(SELECT ID, status INTO :issueId, :status FROM SC_Data.Issue WHERE uid = :uid)
     quit:SQLCODE ""
+    // SCO takes a choice only for an issue in workflow status: an issue opened again after a
+    // close (a spell back over the line) keeps its old run's task, which no longer counts.
+    quit:status'="workflow" ""
     &sql(SELECT TOP 1 ID INTO :id FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId ORDER BY runSequence DESC)
     quit:SQLCODE ""
     set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(id)

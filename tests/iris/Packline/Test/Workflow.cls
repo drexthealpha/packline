@@ -189,6 +189,13 @@ Method TestDampIssueGetsItsSop()
     &sql(SELECT status, resolutionUser, resolutionNote INTO :st, :who, :note FROM SC_Data.Issue WHERE uid = :uid)
     do $$$AssertEquals($get(st)_" "_$get(who), "closed "_$username, "closed, with who chose")
     do $$$AssertTrue($get(note) [ "Option 2: Warm the air", $get(note))
+    // Undo, then Done again: the issue is open, not in workflow status, so the old run's task
+    // no longer counts and Done closes it directly (SCO takes no choice for it).
+    do $$$AssertStatusOK(##class(Packline.Actions).Undo(uid))
+    do $$$AssertEquals(##class(Packline.Workflow).Waiting(uid), "", "no choice waits once it is open again")
+    do $$$AssertStatusOK(##class(Packline.Actions).Done(uid, "unit test again"))
+    &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :uid)
+    do $$$AssertEquals($get(st), "closed", "Done after Undo closes it")
     if $isobject(w) do ##class(EnsLib.Workflow.TaskResponse).%DeleteId(w.taskId)
     do ..DeleteIssue(uid)
     &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE uid = :uid)
