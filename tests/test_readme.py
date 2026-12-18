@@ -88,6 +88,8 @@ def test_walk_says_how_to_get_its_weather_figures():
     assert "plain `./setup.sh`" in walk and "--live" in walk
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     assert "WEATHER_MODE=recorded" in setup and "--live) WEATHER_MODE=live" in setup
+    # One command for the fresh install the walk needs: --reset, then setup with no option.
+    assert "`./setup.sh --fresh`" in walk and '"$0" --reset' in setup and 'exec "$0"' in setup
 
 
 def test_challenges_section_per_the_organisers():

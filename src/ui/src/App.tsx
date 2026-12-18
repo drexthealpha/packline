@@ -178,7 +178,9 @@ export default function App() {
       <BoardProvider>
         <TooltipProvider delayDuration={300}>
           {signedOut ? <SignIn /> : <Shell />}
-          <Toaster position="bottom-right" />
+          {/* Left of the screen means right of the sidebar (16rem wide on a desktop): a message
+              never covers the menu's foot (Warehouse dashboard, More, Sign out). */}
+          <Toaster position="bottom-right" offset={{ left: "17rem", right: "1rem", bottom: "1rem" }} />
         </TooltipProvider>
       </BoardProvider>
     </HashRouter>

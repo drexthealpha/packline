@@ -119,7 +119,7 @@ call GET zones >/dev/null
 [ "$FRESH" = 1 ] && echo "== fresh data: every quoted figure is checked" || echo "== data walked before: figures the walk changes are not checked again"
 
 if [ "${1:-}" = "--file-alone" ]; then
-  [ "$FRESH" = 1 ] || { echo "FAIL --file-alone needs fresh data: ./setup.sh --reset, then ./setup.sh" >&2; exit 1; }
+  [ "$FRESH" = 1 ] || { echo "FAIL --file-alone needs fresh data: ./setup.sh --fresh" >&2; exit 1; }
   echo "== Own dataset: the sensor file alone, on fresh data"
   sensor_file
   check_after_readings
@@ -197,4 +197,4 @@ for uid in $(python3 -c 'import json,sys; print(" ".join(u for a in json.load(op
   call POST "issues/$uid/done" '{"note":""}' >/dev/null
 done
 echo "ok   Done on the Expiring soon card"
-echo "== walk done: the data is now as a reviewer leaves it (./setup.sh --reset, then ./setup.sh, starts over)"
+echo "== walk done: the data is now as a reviewer leaves it (./setup.sh --fresh starts over)"

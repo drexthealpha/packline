@@ -170,6 +170,10 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
       setBusy(false)
     }
   }
+  const late = (ref: string) =>
+    !!d?.overdueInTransit.some((x) => x.shipmentId === ref) || !!d?.openPOs.some((x) => x.poId === ref && !!x.requestedDeliveryDate && x.requestedDeliveryDate < today)
+  // Late orders the "All others" answer would leave without a new date: said before saving.
+  const lateLeft = open_.filter((a) => !answers[a.ref] && late(a.ref)).length
   const owedLine = (ref: string) => {
     const p = d?.openPOs.find((x) => x.poId === ref)
     if (p) return `Due ${day(p.requestedDeliveryDate)}: ${poItems(p)}`
@@ -193,8 +197,9 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
           value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""}
           onChange={(e) => setAnswers((x) => ({ ...x, [a.ref]: e.target.value }))}
         />
+        {/* An order already late cannot be "on time": its button says it is still coming, as planned. */}
         <Button type="button" variant={answers[a.ref] === "onTime" ? "default" : "outline"} className="min-h-12" aria-pressed={answers[a.ref] === "onTime"} onClick={() => set(a.ref, "onTime")}>
-          On time
+          {late(a.ref) ? "Still coming" : "On time"}
         </Button>
       </span>
     </li>
@@ -259,7 +264,7 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
                 </p>
               ) : rest || given.length > 0 ? (
                 <p className="text-muted-foreground text-sm" role="status" data-not-saved>
-                  Not saved yet: press Log the call.
+                  {rest && lateLeft > 0 ? `${count(lateLeft, "late order")} with no new date. ` : ""}Not saved yet: press Log the call.
                 </p>
               ) : saved ? (
                 <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status" data-saved>

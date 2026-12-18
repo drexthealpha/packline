@@ -48,7 +48,7 @@ On Monday 14 December, Sam opens Packline again. The contest data stops on Frida
 
 ## Try it: Sam's morning in 8 steps
 
-Do the steps in order, on a fresh install, because each step changes data that later steps show. For a fresh install, run `./setup.sh --reset` and then a plain `./setup.sh` (without `--live`).
+Do the steps in order on a fresh install: each step changes data that later steps show. `./setup.sh --fresh` gives one: it deletes Packline's data, then runs a plain `./setup.sh` (not `--live`).
 
 1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".

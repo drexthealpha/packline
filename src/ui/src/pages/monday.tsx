@@ -607,7 +607,8 @@ export default function MondayPage() {
               </EmptyState>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] gap-3" data-user-content>
-                {b.cards.map((c, i) => (
+                {/* Done cards move after the open ones, keeping their number in the plan's order. */}
+                {b.cards.map((c, i) => [c, i] as const).sort(([x, i], [y, j]) => Number(done(x)) - Number(done(y)) || i - j).map(([c, i]) => (
                   <ActionCard key={c.kind + (c.ref ?? "")} card={c} n={i + 1} done={done(c)} busy={busy === c.headline} primary={i === firstOpen} onToggle={() => void toggle(c)} onReady={() => void ready(c)} link={cardLink(b, c, preview)} preview={preview} note={note(c)} asof={b.asof} />
                 ))}
               </div>

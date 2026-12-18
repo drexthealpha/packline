@@ -12,6 +12,7 @@
 #   ./setup.sh --start      start the stopped containers again, with the data as it was
 #   ./setup.sh --reset      stop the containers and delete their Docker volumes (the IRIS data and
 #                           the copy of Packline's files), to start over
+#   ./setup.sh --fresh      --reset, then a plain install: the demo data as the README walk expects
 # Packline runs from Docker volumes, not from this folder: setup copies the files in (copy_in),
 # so moving or deleting the clone does not stop a running Packline.
 set -euo pipefail
@@ -55,9 +56,15 @@ for arg in "$@"; do
     --recorded|--offline) WEATHER_MODE=recorded ;;      # the default (--offline: earlier name)
     --today) ASOF=clock ;;
     --reset|--stop|--start|--data-only) MODE=$arg ;;
-    *) printf 'Unknown option %s. Options: --live --recorded --today --ipm --data-only --stop --start --reset\n' "$arg"; exit 2 ;;
+    --fresh) MODE=--fresh ;;
+    *) printf 'Unknown option %s. Options: --live --recorded --today --ipm --data-only --stop --start --reset --fresh\n' "$arg"; exit 2 ;;
   esac
 done
+# --fresh: one command for "start over on the demo data": --reset, then setup with no option.
+if [ "$MODE" = "--fresh" ]; then
+  "$0" --reset
+  exec "$0"
+fi
 
 say()  { printf '\n== %s\n' "$*"; }
 fail() { printf '\nSTOP: %s\nFix:  %s\n' "$1" "$2"; exit 1; }

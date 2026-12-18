@@ -923,7 +923,7 @@ def test_card_severity_and_badges_follow_their_sco_kpis(data):
     assert (cards["late"]["severity"], cards["late"]["badge"], cards["late"]["kpi"]) == (1, "High", "LateStoreOrders")
     assert (cards["expiring"]["severity"], cards["expiring"]["badge"]) == (1, "High")
     assert (cards["suppliers"]["severity"], cards["suppliers"]["badge"], cards["suppliers"]["kpi"]) == (2, "Watch", "SupplierOTIF")
-    assert cards["pull"]["badge"] is None
+    assert cards["pull"]["badge"] == "Watch", "every card says how urgent it is"
 
 
 def test_this_weeks_markdown_by_type_adds_up(data):

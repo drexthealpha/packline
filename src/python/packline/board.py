@@ -307,13 +307,14 @@ def _otif(by_supplier):
 def card_badge(card, ctx):
     """A card's severity from its SCO KPI's level where it has one (High at the warning level,
     Watch at the watching level), and the badge the Plan shows: "High" for severity 1, "Watch"
-    for 2 on a card with a KPI or the damp air (its own rule: only a reading makes it High)."""
+    for 2 on a card with a KPI, the damp air (its own rule: only a reading makes it High) or the
+    pull of expired stock (stock already lost: a Watch, so every card says how urgent it is)."""
     kpi = CARD_KPI.get(card["kind"])
     level = kpi_level(kpi[0], kpi[1](ctx)) if kpi else None
     if level is not None:
         card["severity"], card["kpi"] = level, kpi[0]
     s = card["severity"]
-    card["badge"] = "High" if s <= 1 else "Watch" if s == 2 and (level is not None or card["kind"] == "damp") else None
+    card["badge"] = "High" if s <= 1 else "Watch" if s == 2 and (level is not None or card["kind"] in ("damp", "pull")) else None
 
 
 # A plan card shows only what Sam needs at a glance (coordinator's rule, 17 Dec 2026): the
