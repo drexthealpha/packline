@@ -10,7 +10,7 @@
 ///   GET  /week/whatif[?arrival=<uid>&days=2] one shipment or PO comes days late: which store orders of the week then
 ///                                            miss their ship date (no arrival: the arrivals to choose from)
 ///   GET  /humidity                           readings, current alert state, damp spells (task 3)
-///   POST /humidity/check                     fetch the forecast now and raise issues
+///   POST /humidity/check                     fetch the forecast now and raise issues (?forecast=keep: from the stored forecast)
 ///   GET  /zones                              zone sensor readings (none until a sensor sends some), damp spells per zone
 ///   POST /zones/readings {"zone", "time", "humidity", "temperatureC"} or a list of them
 ///                                            a real sensor's readings into SC_Data.ZoneReading; the same zone and hour replaces the earlier one
@@ -316,6 +316,14 @@ ClassMethod ProductionErrors() As %Status
 ClassMethod HumidityCheck() As %Status
 {
     quit:'..ReadBody(.body) $$$OK
+    // ?forecast=keep (the Weather page, right after a meter reading): the issues are raised again
+    // from the forecast already stored, without fetching it, so saving a reading takes no wait.
+    if $get(%request.Data("forecast", 1)) = "keep" {
+        set sc = ##class(Packline.Humidity).Recheck(.changes)
+        if $$$ISERR(sc) do ..Fail(..#HTTP500INTERNALSERVERERROR, "SCO's damp-air issues could not be updated: "_$system.Status.GetErrorText(sc)) quit $$$OK
+        write ##class(Packline.Humidity).Reply(changes.%ToJSON())
+        quit $$$OK
+    }
     set sc = ##class(Packline.Humidity).Check(.raised, .changes, .stage)
     // A forecast that could not be fetched is counted with the hourly service's own failures
     // (GET /production/errors): a 502 in a plain sentence, the raw error in the event log.

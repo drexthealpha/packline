@@ -85,7 +85,7 @@ export function ChaseList({ supplierId }: { supplierId: string }) {
  * orders to ask about and the answers, so the call is one surface (no window on top of the
  * sheet). Logging it saves the call and its dates in SCO; the sheet closes once every order has
  * an answer, and stays open on the rest until then. */
-export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Supplier; detail?: SupplierDetail; onBack: () => void; onLogged: () => void }) {
+export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { supplier: Supplier; detail?: SupplierDetail; onBack: () => void; onLogged: () => void; onSaved?: () => void }) {
   const { reload, data: b } = useBoard()
   const by = weekEnd(b?.asof ?? TODAY)
   const d = detail
@@ -126,6 +126,9 @@ export function CallPanel({ supplier, detail, onBack, onLogged }: { supplier: Su
       setAnswers({})
       setRest(false)
       reload()
+      // The sheet's own answers and dates come from the supplier's record: read again, so its
+      // "Answered" line and each order's date show what SCO now holds.
+      onSaved?.()
       // Every order answered: the call is done and the sheet closes. Orders still to answer: the
       // sheet stays open on them, its line saying what SCO saved (it closed unsaid).
       // By the orders left, not the issue's status word: SCO's own words for an open issue vary

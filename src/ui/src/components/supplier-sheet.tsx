@@ -169,7 +169,7 @@ export function SupplierSheet({ supplier, calling, onCall, onBack, onClose }: { 
   return (
     <Sheet open={!!supplier} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-xl">
-        {supplier && calling && !asof && <CallPanel supplier={supplier} detail={d} onBack={onBack} onLogged={onClose} />}
+        {supplier && calling && !asof && <CallPanel supplier={supplier} detail={d} onBack={onBack} onLogged={onClose} onSaved={detail.reload} />}
         {supplier && !(calling && !asof) && (
           <>
             <SheetHeader className="border-b">

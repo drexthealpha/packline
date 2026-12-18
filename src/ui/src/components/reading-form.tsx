@@ -82,7 +82,7 @@ export function ReadingForm({ now, threshold, onSaved }: { now: string; threshol
     let raised = 0
     let checked = true
     try {
-      raised = (await api<{ issuesRaised: number }>("humidity/check", { method: "POST" })).issuesRaised ?? 0
+      raised = (await api<{ issuesRaised: number }>("humidity/check?forecast=keep", { method: "POST" })).issuesRaised ?? 0
     } catch {
       checked = false
     }
