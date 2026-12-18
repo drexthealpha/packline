@@ -51,5 +51,5 @@ echo "== 4 the call is still in SCO"
 got=""
 for _ in $(seq 30); do got=$(sql "$call" || true); [ -n "$got" ] && break; sleep 2; done
 [ "$got" = "1 $DATE" ] || { echo "FAIL: after the restart SCO has '$got', expected '1 $DATE' (the call's issue, the PO's date)" >&2; exit 1; }
-docker compose logs --no-log-prefix sco 2>/dev/null | grep -E "No open transactions|rolled back" | tail -1 | sed 's/^[^]]*] /IRIS: /'
+docker compose logs --no-log-prefix sco 2>/dev/null | grep -E "No open transactions|rolled back" | tail -1 | sed 's/^[^]]*] /IRIS: /' || true
 echo "restart check passed: the call $call and PO ${PO:0:8}'s date $DATE survived docker kill"
