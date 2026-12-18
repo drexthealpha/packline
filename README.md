@@ -46,6 +46,26 @@ On Monday 14 December, Sam opens Packline again. The contest data stops on Frida
 (below the cards) shows Monday's plan from it: 127 late store orders, 27,618 units to mark down that week,
 13,483 expired units to pull and five suppliers to call, Prairie Crunch Snacks first.
 
+## How it works
+
+```mermaid
+flowchart LR
+  csv["Contest CSVs"] -->|setup.sh| t
+  mock["weather-mock: forecast"] --> di
+  subgraph sco["sco: SCO on IRIS"]
+    di["Data Integration: Weather, Readings"] --> t[("SC_Data tables")]
+    t --> cube["Cubes"] --> kpi["8 KPIs"] --> iss["Issues, SOPs"]
+    t --> py["Embedded Python rules"]
+  end
+  iss --> web["webgateway: Packline pages, IRIS BI"]
+  py --> web
+  web -->|"Done, calls, orders"| t
+```
+
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: file source (business service), field mapping (DTL), process (BPL) saving the SCO object.
+- **Issues:** three KPIs raise SCO issues, three options each.
+- **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
+
 ## Try it: Sam's morning in 8 steps
 
 Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline's data, then plain `./setup.sh`, not `--live`). Steps build on each other.
@@ -95,26 +115,6 @@ Do the steps in order on a fresh install (`./setup.sh --fresh`: deletes Packline
   - It is the worst case: no dehumidifier, outdoor air coming in 1.5 times an hour (EPA commercial mean). Warm air holds more water: at 18 °C the same air is 64%, so the card says to warm the room.
   - A damp reading (65% or more) replaces the estimate. The estimate alone raises only a Watch.
   - How far to trust it: against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5. Rooms with people read up to 15 higher (people add water).
-
-## How it works
-
-```mermaid
-flowchart LR
-  csv["Contest CSVs"] -->|setup.sh| t
-  mock["weather-mock: forecast"] --> di
-  subgraph sco["sco: SCO on IRIS"]
-    di["Data Integration: Weather, Readings"] --> t[("SC_Data tables")]
-    t --> cube["Cubes"] --> kpi["8 KPIs"] --> iss["Issues, SOPs"]
-    t --> py["Embedded Python rules"]
-  end
-  iss --> web["webgateway: Packline pages, IRIS BI"]
-  py --> web
-  web -->|"Done, calls, orders"| t
-```
-
-- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: file source (business service), field mapping (DTL), process (BPL) saving the SCO object.
-- **Issues:** three KPIs raise SCO issues, three options each.
-- **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
 ## The four tasks
 

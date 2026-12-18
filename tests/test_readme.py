@@ -15,12 +15,12 @@ def _story():
 def test_readme_first_screen_then_walk_then_depth():
     """A judge's first screen (published README studies, RULES-UPDATE's 5 minutes): what Packline
     does, a picture, the install commands and a quick start of 5 lines or fewer with what to
-    expect; then why (Sam's morning) and the walk; how it works and the rest after the walk.
+    expect; then why (Sam's morning), how it works (one picture) and the walk; the rest after the walk.
     How it works keeps its diagram (Mermaid, drawn by GitHub) and 3 to 6 lines."""
     # The Bonus Table right after the quick start: the kick-off webinar asked for it
     # "preferably at the top" (RULES-UPDATE).
     order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start", "## Bonus Table",
-                                       "## Why: Sam's morning", WALK, "## How it works", "## Status",
+                                       "## Why: Sam's morning", "## How it works", WALK, "## Status",
                                        "## References", "## Contributing")]
     assert order == sorted(order)
     quick = README.split("## Quick start", 1)[1].split("\n## ", 1)[0].strip().splitlines()
