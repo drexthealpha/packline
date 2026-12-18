@@ -80,7 +80,7 @@ export function SettingsSheet({ open, onOpenChange }: { open: boolean; onOpenCha
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full gap-0 sm:max-w-md">
         {/* Room on the right for the sheet's Close button, so it never covers the description. */}
-        <SheetHeader className="border-b pr-12">
+        <SheetHeader className="border-b pr-32">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <SettingsIcon className="size-5" aria-hidden /> Settings
           </SheetTitle>
