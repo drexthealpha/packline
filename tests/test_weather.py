@@ -477,4 +477,4 @@ def test_the_inside_air_model_against_a_real_building():
     assert weather.check_model(rows, "living")["bias"] == -6.0
     assert weather.check_model(rows, "bath")["bias"] == -14.9
     readme = open(os.path.join(os.path.dirname(__file__), "..", "README.md")).read()
-    assert "Against 3,290 measured hours in a real building" in readme and "0.6 points low in its unused room, up to 15 low in rooms with people" in readme
+    assert "against 3,290 measured hours of a real building" in readme and "0.6 points low in the empty room, typically within 5" in readme and "Rooms with people read up to 15 higher" in readme
