@@ -159,14 +159,14 @@ def test_sign_in_user_comes_from_packline_env():
 
 def test_issue_words_stay_true_after_the_reviewer_acts():
     """Step 3 quotes no count that changes as the reviewer acts (a Done, a reading): the button is
-    "Show all", said without its count, and "most are lot issues" (SCO raises one per lot from
-    Packline's stock KPIs StockExpiringRate and StockPackFirst) holds on day one (the screen
-    fixtures) and still holds after the walk's few added issues."""
+    "Show all", said without its count; the rows are the Plan's cards, and SCO's many lot issues
+    (one per lot from the stock KPIs StockExpiringRate and StockPackFirst) come grouped by expiry
+    week, on day one (the screen fixtures) and after the walk's few added issues."""
     import json
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
     assert "press **Show all** (the filter then reads All)" in step
-    assert "Most are lot issues, one per lot from Packline's stock KPIs; the rest are the Plan's cards." in step
+    assert "Rows are the Plan's cards; SCO's lot issues come grouped by expiry week." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
 

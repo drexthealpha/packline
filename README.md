@@ -78,7 +78,7 @@ flowchart LR
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
 3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
-   - Most are lot issues, one per lot from Packline's stock KPIs; the rest are the Plan's cards.
+   - Rows are the Plan's cards; SCO's lot issues come grouped by expiry week.
 4. **On Suppliers, tap Call for Prairie Crunch Snacks**, worst on time (Cocoa Ridge comes first for its overdue Candy Canes).
    - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
