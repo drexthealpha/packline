@@ -3,7 +3,7 @@
   <Document name="packline.ZPM">
     <Module>
       <Name>packline</Name>
-      <Version>1.0.0</Version>
+      <Version>1.0.1</Version>
       <Description>Monday-morning pages for a warehouse on InterSystems Supply Chain Orchestrator: shortfalls, supplier calls, lots to pack and pull, damp-air issues, Business KPIs and an IRIS BI dashboard.</Description>
       <Keywords>supply chain,SCO,KPI,IRIS BI,embedded python</Keywords>
       <Packaging>module</Packaging>

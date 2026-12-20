@@ -34,7 +34,7 @@ cd packline
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
-| IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the registry | + |
+| IPM Package Deployment | [`packline` 1.0.1](https://pm.community.intersystems.com/packages/packline) on the registry | + |
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
 | Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
 | Complete the Survey | Submitted 20 Dec 2026 | + |
