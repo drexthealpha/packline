@@ -5,7 +5,7 @@ The [README](../README.md) has the install, the walk and the Bonus Table. This p
 ## Setup options
 
 - Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep the data; `--reset` deletes it; `--today` uses the server's date; `--live`, today's forecast.
-- Setup copies the code: after any code change, run `./setup.sh` again (for `src/ui`, first `npm ci && npm run build` there, Node.js 20.19+).
+- Setup copies the code: after any code change, run `./setup.sh` again: about 1 minute, keeping the data and compiling only the classes that changed. For `src/ui`, first run `npm ci && npm run build` there (Node.js 20.19+).
 
 
 ## How the numbers are worked out

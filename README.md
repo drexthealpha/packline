@@ -75,16 +75,16 @@ flowchart LR
 
 ## Try it: Sam's morning in 8 steps
 
-**First run `./setup.sh --fresh`**: it deletes Packline's data, then runs plain `./setup.sh`, not `--live`.
+Start at step 1 right after a plain `./setup.sh` (not `--live`). Used the app already? `./setup.sh --fresh` puts the data back to the start.
 
 1. **Read the Plan.** Cards, most urgent first: Late store orders, Expiring soon, Pull expired stock, Supplier calls, Damp air coming. The **Expiring soon** card is High and reads "21,721 units to mark down this week".
    - The **Damp air coming** card is a Watch, one level below High: "Worst case 94% humidity inside", then "Warm the chocolate room to 18 °C: worst case 64%".
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
 3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
-   - Rows are the Plan's cards; SCO's lot issues come grouped by expiry week.
-4. **On Suppliers, tap Call for Prairie Crunch Snacks**, worst on time (Cocoa Ridge comes first for its overdue Candy Canes).
-   - In the sheet, open **10 more orders**, set the 5 Dec PO ($450) to 17 Dec 2026, press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
+   - The list has one row per Plan card; SCO's own lot issues are grouped by the week they expire.
+4. **Open Suppliers and tap Call for Prairie Crunch Snacks**, the supplier with the worst on-time record. (Cocoa Ridge is listed first: its Candy Canes are overdue.)
+   - In the sheet, open **10 more orders**. On the row "5 Dec PO ($450)", type 17 Dec 2026 in the date box left of **On time**, then press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
 
    ![Call](docs/call.png)

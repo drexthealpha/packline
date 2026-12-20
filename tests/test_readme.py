@@ -168,7 +168,7 @@ def test_issue_words_stay_true_after_the_reviewer_acts():
     issues = json.load(open(os.path.join(ROOT, "src", "ui", "ux", "fixtures", "api.json")))["routes"]["issues"]
     step = re.sub(r"\s*\n\s*", " ", README.split("\n3. ", 1)[1].split("\n4. ", 1)[0])
     assert "press **Show all** (the filter then reads All)" in step
-    assert "Rows are the Plan's cards; SCO's lot issues come grouped by expiry week." in step
+    assert "The list has one row per Plan card; SCO's own lot issues are grouped by the week they expire." in step
     own = sum(1 for i in issues["issues"] if i["kind"] in ("kpi", "packFirst"))
     assert own > (issues["count"] + 10) / 2
 

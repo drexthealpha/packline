@@ -158,7 +158,9 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
     4 of 24 grid rows for Stock today (it holds Back to Packline too), 3 for the call-first card
     and the revenue totals, so the four tables (suppliers, revenue, stock by days left, late
     orders by store: the last three on SCO's KPI cubes) get the rows they need and the charts
-    the rest; every column of widgets fills the grid exactly."""
+    the rest; every column of widgets fills the grid exactly. The two columns are balanced (late
+    orders and revenue on the left, suppliers and stock on the right) so that at 1366 x 800 every
+    table shows all its rows and both charts keep their axis labels, with no scrolling."""
     import re
     xml = open(os.path.join(ROOT, "src", "dfi", "Packline", "Warehouse.dashboard.xml")).read()
     rows = int(re.search(r'gridRows="(\d+)"', xml).group(1))
@@ -167,8 +169,8 @@ def test_bi_dashboard_sizes_the_score_rows_to_their_content():
     w = {k: (t, row, span) for k, (t, row, col, span) in w.items()}
     assert rows == 24
     assert all(span == (4 if name == "Today" else 3) for name, (t, row, span) in w.items() if t == "scoreCardWidget")
-    assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (8, 7, 5, 5)
-    for col in (("Today", "Suppliers", "Stock", "Humidity"), ("Calls", "RevenueTotal", "Revenue", "LateOrders", "DampHours")):
+    assert (w["Suppliers"][2], w["Revenue"][2], w["Stock"][2], w["LateOrders"][2]) == (7, 8, 5, 6)
+    for col in (("Today", "LateOrders", "Revenue", "Humidity"), ("Calls", "Suppliers", "RevenueTotal", "Stock", "DampHours")):
         at = 0
         for name in col:
             assert w[name][1] == at, name
@@ -196,13 +198,12 @@ def test_bi_charts_carry_overrides_the_viewer_applies():
         assert cls == {"columnChart": "barChart"}.get(subtype, subtype), name
         assert f'<override name="{cls}">' in body and f"_type:'{cls}'" in body, name
         if name == "Humidity":
-            # Two lines, measured (real readings) first, then the estimate: the widget's legend
-            # above the chart names them; the chart's own legend stays off, so it is not shown twice
-            # and the plot keeps its width (two legends once cut off the axis title).
-            assert '<property name="legendPos">top</property>' in body and "legendVisible:'false'" in body, name
+            # Two lines, measured (real readings) first, then the estimate. The widget's title names
+            # them by colour; no legend box, so at 1366 x 800 the chart keeps its axis labels
+            # (a legend above or beside the plot took their room).
+            assert "orange your readings, green worst case" in body and "legendVisible:'false'" in body, name
             assert "seriesColorsOverride:'#c66c00,#1f744f'" in body, name
-            # The legend's heading said "Measures"; it says which line is which.
-            assert "{legendTitle:'Orange: your readings. Green: the worst case.',_type:'chartLegend'}" in body, name
+            assert '<property name="legendPos">none</property>' in body, name
             continue
         assert '<property name="legendPos">none</property>' in body, name
         assert "{hidden:true,_type:'chartLegend'}" in body, name
