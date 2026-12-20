@@ -27,6 +27,7 @@ from datetime import timedelta
 
 from . import plain
 from .dates import to_date
+from .common import _g as _get
 
 LOOKBACK = 20
 MIN_DELIVERIES = 5
@@ -35,16 +36,6 @@ MIN_DELIVERIES = 5
 def _whole(x):
     """Rounded half up, as a person rounds (and as SQL does in the in-IRIS test)."""
     return int(x + 0.5)
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def records(data, asof, lookback=LOOKBACK):

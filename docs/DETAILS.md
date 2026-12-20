@@ -13,6 +13,16 @@ The [README](../README.md) has the install, the walk and the Bonus Table. This p
 - **Arrival chances:** a supplier's past deliveries in by each day; with few, pulled towards all suppliers' average (empirical Bayes).
   Error on held-back deliveries (Brier score, lower is better): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
 
+## Humidity inside
+
+- The chocolate room's 12 °C is the cool end of Callebaut's 12 to 18 °C.
+- It is the worst case: no dehumidifier, outdoor air coming in 1.5 times an hour (EPA commercial mean); at 18 °C the same air is 64%, so the card says to warm the room.
+- Checked against 3,290 measured hours of a real building ([UCI](https://doi.org/10.24432/C5VC8G)), it was 0.6 points low in the empty room, typically within 5. Rooms with people read up to 15 higher (people add water).
+
+## Community Idea
+
+Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast; then press **Check the forecast now**.
+
 ## References
 
 - [Contest data](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit 90f15b9); [`DATASET.md`](DATASET.md).

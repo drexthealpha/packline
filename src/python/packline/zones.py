@@ -347,7 +347,7 @@ def summary(rows, threshold=weather.DEFAULT_THRESHOLD, min_hours=weather.MIN_HOU
     for z in zones:
         if not z["storage"] and z["spells"]:
             text += (f" {z['name']}: {plain.count(len(z['spells']), 'damp spell')}, {z['hoursDamp']} damp hours,"
-                     f" normal while the doors are open for receiving.")
+                     f" expected while the doors are open for receiving; move pallets in from the dock sooner.")
     meter = sum(1 for r in rows if r.get("source") == "meter")
     return {"threshold": threshold, "minHours": min_hours, "from": first, "to": last, "zones": zones, "text": text,
             "check": estimate_check(rows, estimate), "sample": sample,

@@ -1,6 +1,6 @@
 /// Task 2 in IRIS: the lot API (GET /packline/lots/next) and its settings. The lot rules
 /// themselves are written once, in src/python/packline/lots.py, and Next calls them through
-/// Embedded Python (the stack is pinned to amd64, where Embedded Python runs):
+/// Embedded Python, in-process (on x86-64 and arm64 alike):
 ///   minDays      = the ship window, Window(): 21 by default, 20 with ^Packline("Day21Ships")
 ///   removal date = expiry - minDays: from that day a lot cannot ship (Next skips it)
 ///   last day to ship = removal date - 1: the last day Next offers the lot

@@ -15,6 +15,7 @@ from the cube PacklineSupplierOTIF; the screens show SCO's figure, this is the o
 from collections import defaultdict
 
 from .dates import to_date, to_number
+from .common import _g as _get
 
 # (lower bound, standing, what Sam does). Bands cover 0-100 with no gaps; the top band
 # includes 100. They sit on the same lines as the colours on the screens (red under 80,
@@ -32,16 +33,6 @@ RULE = ("On time in full: PO lines due before today that arrived in full by the 
 # the shipments carrying the line; a line with none keeps its requested date. The lines due are the
 # same on both bases, so the two shares sit side by side on one count.
 BASES = ("requested", "committed")
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def validate(standings=STANDINGS):

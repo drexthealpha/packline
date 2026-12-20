@@ -22,19 +22,10 @@ from datetime import timedelta
 from . import forecast
 from .common import po_name
 from .dates import to_date
+from .common import _g as _get
 
 SURE = 90          # percent: "9 times in 10"
 MIN_DELIVERIES = 5  # deliveries of the part before a supplier's lead time for it is trusted
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def arrival_chances(r, f, asof):

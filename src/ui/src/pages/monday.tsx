@@ -134,7 +134,7 @@ function cardLink(b: Board, card: PlanCard, preview: boolean): { to: string; go:
   if (card.kind === "suppliers" && card.lines[0]) return { to: `/suppliers/${card.lines[0].supplierId}`, go: "Open the first call" }
   if (card.kind !== "short") return undefined
   const c = b.week.atRisk.find((r) => r.productId === card.ref)?.cover.find((x) => x.overdue)
-  return c ? { to: `/suppliers/${c.supplierId}`, go: c.kind === "shipment" ? "Open the shipment to chase" : "Open the PO to chase" } : undefined
+  return c ? { to: `/suppliers/${c.supplierId}`, go: c.kind === "shipment" ? "Call about the shipment" : "Call about the PO" } : undefined
 }
 
 /** One plan card: what to do (headline), who does it, the one next step, and the rest behind
@@ -436,7 +436,7 @@ function Fallback({ r }: { r: ShortPart }) {
         : got
           ? `${lead}${got} cover${covers.length === 1 ? "s" : ""} it.`
           : ""}
-      {o.supplier && o.leadDays != null
+      {o.quantity > 0 && o.supplier && o.leadDays != null
         ? ` Best source: ${o.supplier}, ${pct(o.onTimePct)} on time ${o.onTimeFor === "part" ? `for ${r.name} over ${count(o.deliveries ?? 0, "delivery", "deliveries")}` : "overall"}, about ${count(o.leadDays, "day")} from order to delivery.`
         : ""}
     </p>

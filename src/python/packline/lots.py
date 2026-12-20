@@ -14,6 +14,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from .dates import to_date, to_datetime, to_number
+from .common import _g as _get
 
 SHIP_WINDOW_DAYS = 21   # task 2: skip lots expiring "within the next 3 weeks"
 ALERT_DAYS = 30         # Sam's setting: a lot enters "pack first" 30 days before expiry
@@ -44,16 +45,6 @@ def bands(window=SHIP_WINDOW_DAYS):
 
 
 BANDS = bands()
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def ship_dates(exp, window=SHIP_WINDOW_DAYS, alert=ALERT_DAYS):

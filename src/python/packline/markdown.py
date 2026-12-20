@@ -22,6 +22,7 @@ from datetime import timedelta
 
 from . import packweek
 from .dates import to_date, to_number
+from .common import _g as _get
 
 WEEK_DAYS = 7      # baskets packed and shipped within this many days
 SHELF_DAYS = 7     # and then this long on the store shelf
@@ -32,16 +33,6 @@ def basket_min_days(window, near_dated=False):
     """Days a lot needs left to go into a basket: the stores' own rule (window) by default,
     NEAR_DATED_DAYS with the setting BasketNearDated."""
     return NEAR_DATED_DAYS if near_dated else window
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def plan_units(demand_plan, asof, days=WEEK_DAYS):

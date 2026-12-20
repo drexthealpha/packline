@@ -345,7 +345,7 @@ def outdoor_high(rows, since=None, level=OUTDOOR_HIGH, threshold=DEFAULT_THRESHO
     spells = outdoor_spells(rows, level, since=since)
     dry = [r["inRH"] for r in hours if r.get("inRH") is not None and r["inRH"] < threshold]
     head = (f"Outdoors {level}% or more: {plain.count(len(hours), 'hour')} on {plain.count(len(days), 'day')}, "
-            f"{len(damp)} of them damp inside.")
+            f"{len(damp)} of those hours damp inside.")
     if issue:
         tail = " Each spell is a low-severity watch issue."
     else:

@@ -12,18 +12,9 @@ from datetime import timedelta
 
 from . import cover, forecast, lots
 from .dates import to_date, to_number
+from .common import _g as _get
 
 OPEN = {"Open", "PartialShip"}
-
-
-def _get(row, key):
-    if key in row:
-        return row[key]
-    low = key.lower()
-    for k, v in row.items():
-        if k.lower() == low:
-            return v
-    return None
 
 
 def days_overdue(eta, delivered, asof):
