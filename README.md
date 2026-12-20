@@ -34,7 +34,7 @@ cd packline
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
 | IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the registry | + |
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
-| Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113) | + |
+| Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
 
 ## Why: Sam's morning
 
@@ -192,7 +192,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-
 
 Both restore your data (`iris session -B`: open browsers don't block).
 
-Optional screen checks (Node.js 20.19+, Playwright, about 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`.
+Optional screen checks (Node.js 20.19+, Playwright, 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`.
 
 <details>
 <summary>How the numbers are worked out</summary>
