@@ -4,6 +4,8 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+# Setup options, the method and the references live in docs/DETAILS.md, linked from the README.
+DETAILS = open(os.path.join(ROOT, "docs", "DETAILS.md"), encoding="utf-8").read()
 WALK = "## Try it: Sam's morning in 8 steps"
 
 
@@ -21,7 +23,7 @@ def test_readme_first_screen_then_walk_then_depth():
     # "preferably at the top" (RULES-UPDATE).
     order = [README.index(h) for h in ("**TL;DR**", "docs/monday.png", "## Install", "## Quick start", "## Bonus Table",
                                        "## Why: Sam's morning", "## How it works", WALK, "## Status",
-                                       "## References", "## Contributing")]
+                                       "docs/DETAILS.md", "## Contributing")]
     assert order == sorted(order)
     quick = README.split("## Quick start", 1)[1].split("\n## ", 1)[0].strip().splitlines()
     assert len(quick) <= 5 and "packline-demo" in quick[1] and "five cards" in quick[-1]
@@ -62,7 +64,7 @@ def test_tldr_first_and_short():
     # RULES-UPDATE line 59 (Ramon Kolb): "a good first impression in about 5 minutes": the TL;DR,
     # install and walk come first; the whole README stays under 1,600 words, written in whole
     # sentences (terse, cryptic steps are hard to follow).
-    assert len(README.split()) <= 1750
+    assert len(README.split()) <= 1600
 
 
 def test_bonus_table_has_the_required_columns():
@@ -113,7 +115,7 @@ def test_routes_in_readme_exist_in_the_api():
 def test_setup_modes_documented():
     setup = open(os.path.join(ROOT, "setup.sh")).read()
     for mode in ("--data-only", "--live", "--today", "--ipm", "--stop", "--start", "--reset"):
-        assert mode in setup and mode in README
+        assert mode in setup and mode in README + DETAILS
 
 
 def test_clone_and_open_steps_work_as_written():
@@ -287,7 +289,7 @@ def test_walk_step_1_numbers_are_the_boards(data):
     assert cocoa["oddsShort"] == f'{cocoa["chance"]}% likely by Mon 14 Dec' and "could be" not in text
     assert cocoa["oddsRows"][1] == {"day": "2026-12-12", "pct": 35, "low": 15, "high": 59, "came": 2, "of": 5}
     # "What the figures mean" names the method and its held-out scores (tests/test_forecast.py).
-    assert "empirical Bayes" in text and "0.264 to 0.173" in text and "0.056 unchanged" in text
+    assert "empirical Bayes" in DETAILS and "0.264 to 0.173" in DETAILS and "0.056 unchanged" in DETAILS
     assert f'"{r["when"]}"' in text
 
 
@@ -299,7 +301,7 @@ def test_setup_turns_journalling_back_on():
     off = re.search(r'set:db.GlobalJournalState\'=2 \^\|"SC"\|Packline\("JournalWas"\) = db.GlobalJournalState set db.GlobalJournalState = 2', setup)
     on = re.search(r'db.GlobalJournalState = \$get\(\^\|"SC"\|Packline\("JournalWas"\), 3\)', setup)
     assert off and on and off.start() < setup.index("Installing Packline") < on.start()
-    assert "Setup loads the data unjournaled, then turns journalling back on" in README
+    assert "Setup loads the data unjournaled, then turns journalling back on" in DETAILS
 
 
 def test_ports_can_be_overridden_with_todays_defaults():
@@ -392,7 +394,8 @@ def test_damp_card_face_is_quoted_as_an_estimate_at_the_room_temperature():
 def test_no_statistics_words_before_the_method_section():
     """A reviewer reads the README's first parts without knowing the code: the statistics
     words, and "set point", wait for the method section ("How the numbers are worked out")."""
-    head = README.split("<summary>How the numbers are worked out</summary>", 1)[0].lower()
+    head = README.lower()
+    assert "## How the numbers are worked out" in DETAILS
     for word in ("brier", "beta-binomial", "empirical bayes", "set point", "magnus"):
         assert word not in head, word
 

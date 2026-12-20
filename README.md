@@ -167,11 +167,6 @@ Weather says "Working" when the damp-air warning is current, or "Not working" wh
 | One damp spell raised an issue an hour. | The cube marks only its first hour. |
 | SCO's Data Integration has no web source. | An HTTP step files it for the file source (`scripts/sco-data-integration.sh`). |
 
-## Setup options
-
-- Setup loads the data unjournaled, then turns journalling back on. `--stop`/`--start` keep the data; `--reset` deletes it; `--today` uses the server's date; `--live`, today's forecast.
-- Setup copies the code: after any code change, run `./setup.sh` again (for `src/ui`, first `npm ci && npm run build` there, Node.js 20.19+).
-
 ## Tests
 
 ```bash
@@ -184,19 +179,9 @@ Both restore your data (`iris session -B`: open browsers don't block).
 
 Optional screen checks (Node.js 20.19+, Playwright, 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`.
 
-<details>
-<summary>How the numbers are worked out</summary>
+## More detail
 
-- **Arrival chances:** a supplier's past deliveries in by each day; with few, pulled towards all suppliers' average (empirical Bayes).
-  Error on held-back deliveries (Brier score, lower is better): 0.264 to 0.173 for overdue shipments, 0.056 unchanged otherwise.
-
-</details>
-
-## References
-
-- [Contest data](https://github.com/isc-chlangle/sc-developer-contest-setup) (commit 90f15b9); [`docs/DATASET.md`](docs/DATASET.md).
-- [SCO 2026.1 documentation](https://docs.intersystems.com/supplychain20261/csp/docbook/DocBook.UI.Page.cls).
-- [NWS API](https://www.weather.gov/documentation/services-web-api); [UCI Appliances Energy Prediction](https://doi.org/10.24432/C5VC8G) (Candanedo 2017, CC BY 4.0: `tests/fixtures/uci-appliances-energy-hourly.csv`); [GCCA candy storage](https://www.gcca.org/system/files/Candy_4_0.pdf); [EPA air exchange](https://www.epa.gov/sites/default/files/2015-09/documents/efh-chapter19.pdf).
+[`docs/DETAILS.md`](docs/DETAILS.md): setup options, how the numbers are worked out, references.
 
 ## Contributing
 
