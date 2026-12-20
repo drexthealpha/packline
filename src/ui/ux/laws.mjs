@@ -48,7 +48,8 @@ const PURPOSE = {
 // any test width (the widest shows the most). Set from the screens of 17 Dec 2026, after the cards became number,
 // action, who and when, one line of why and three Details lines, with a 3% margin; a screen that grows past its budget fails the check, so new features must fit.
 const WORD_BUDGET = {
-  "call-sheet": 459,
+  // call-sheet: 20 Dec, +7: each order row's date list carries the word "Date" (no icon-only control).
+  "call-sheet": 466,
   "call-toast": 340,
   "command-menu": 11,
   "issues": 812,

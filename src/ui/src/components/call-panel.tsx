@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowLeft, CircleCheck, ClipboardCopy, FileText, PhoneCall, Truck } from "lucide-react"
+import { ArrowLeft, CalendarDays, CircleCheck, ClipboardCopy, FileText, PhoneCall, Truck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { logCall, offline, reopenIssue, undoDate, useBoard, type CallAnswer, type Supplier, type SupplierDetail } from "@/lib/api"
 import { TODAY, count, day, logged, money, num1, pct, poName, shipRef, units, weekEnd } from "@/lib/format"
@@ -48,6 +49,16 @@ function talkingPoints(s: Supplier, due: OpenPO[] | undefined, by: string, d?: S
 }
 
 /** "380 × Gingerbread House Kit, 63 of 180 × Candy Canes (12 ct)": what is still to ship. */
+
+/** The next 60 days from the Plan's today, as ISO dates (local calendar, no time zone shift). */
+function nextDays(today: string): string[] {
+  const [y, m, d] = today.split("-").map(Number)
+  return Array.from({ length: 60 }, (_, i) => {
+    const t = new Date(Date.UTC(y, m - 1, d + i))
+    return t.toISOString().slice(0, 10)
+  })
+}
+
 export const poLines = (p: OpenPO) =>
   p.lines.map((l) => `${l.ordered != null && l.ordered > l.quantity ? `${units(l.quantity)} of ${units(l.ordered)}` : units(l.quantity)} × ${l.name}`).join(", ")
 const poItems = poLines
@@ -189,14 +200,20 @@ export function CallPanel({ supplier, detail, onBack, onLogged, onSaved }: { sup
         {owedLine(a.ref) && <span className="text-muted-foreground block text-base" data-ask-what>{owedLine(a.ref)}</span>}
       </span>
       <span className="grid grid-cols-[1fr_auto] gap-2">
-        <Input
-          type="date"
-          aria-label={`New date for ${a.label}`}
-          className="min-h-12"
-          min={today}
-          value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""}
-          onChange={(e) => setAnswers((x) => ({ ...x, [a.ref]: e.target.value }))}
-        />
+        {/* A list of days, not the browser's date box: the same words in every language and
+            on every phone ("Thu 17 Dec"), with no date format to type. */}
+        <Select value={answers[a.ref] && answers[a.ref] !== "onTime" ? answers[a.ref] : ""} onValueChange={(v) => setAnswers((x) => ({ ...x, [a.ref]: v }))}>
+          <SelectTrigger aria-label={`New date for ${a.label}`} className="h-auto min-h-12 w-full">
+            <SelectValue placeholder={<span className="inline-flex items-center gap-2"><CalendarDays className="size-5" aria-hidden />Date</span>} />
+          </SelectTrigger>
+          <SelectContent>
+            {nextDays(today).map((d) => (
+              <SelectItem key={d} value={d}>
+                {day(d)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {/* An order already late cannot be "on time": its button says it is still coming, as planned. */}
         <Button type="button" variant={answers[a.ref] === "onTime" ? "default" : "outline"} className="min-h-12" aria-pressed={answers[a.ref] === "onTime"} onClick={() => set(a.ref, "onTime")}>
           {late(a.ref) ? "Still coming" : "On time"}

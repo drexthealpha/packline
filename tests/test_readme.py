@@ -352,7 +352,8 @@ def test_settings_is_called_a_panel_as_it_opens():
     over the plan (app-sidebar.tsx; ux/nav.mjs checks it in a browser): the README says
     panel, never page."""
     assert "Settings** page" not in README and "Settings page" not in README
-    assert "**Settings** panel (sidebar, or `#/settings`)" in README
+    details = open(os.path.join(ROOT, "docs", "DETAILS.md"), encoding="utf-8").read()
+    assert "**Settings** panel (sidebar, or `#/settings`)" in README + details
     side = open(os.path.join(ROOT, "src", "ui", "src", "components", "app-sidebar.tsx")).read()
     assert 'pathname !== "/settings"' in side and "setSettings(true)" in side
 
@@ -419,7 +420,8 @@ def test_live_forecast_is_a_setting_and_the_flag_only_for_reviewers():
     """Sam switches the forecast in Settings; the setup flag appears only in the reviewer
     steps and the setup notes, never in the story or "What data is real". With no damp spell the Plan says so (weather.no_damp_note)."""
     head = README.split(WALK, 1)[0]
-    real = README.split("## Status", 1)[1].split("\n## ", 1)[0]
+    details = open(os.path.join(ROOT, "docs", "DETAILS.md"), encoding="utf-8").read()
+    real = README.split("## Status", 1)[1].split("\n## ", 1)[0] + details.split("## Weather", 1)[1].split("\n## ", 1)[0]
     assert "--live" not in head and "--live" not in real
     assert "Settings" in real and "No damp air forecast for the next 7 days" in real
     sheet = open(os.path.join(ROOT, "src", "ui", "src", "components", "settings-sheet.tsx")).read()
@@ -453,7 +455,8 @@ def test_community_idea_says_how_it_helps_sam():
 def test_readme_says_why_the_forecast_is_the_contest_week():
     """The recorded forecast's hours are moved onto the contest week because the contest data
     ends Fri 11 Dec, and Live uses today's forecast: said in the README, not only in the mock."""
-    real = re.sub(r"\s*\n\s*", " ", README.split("## Status", 1)[1].split("\n## ", 1)[0])
+    details = open(os.path.join(ROOT, "docs", "DETAILS.md"), encoding="utf-8").read()
+    real = re.sub(r"\s*\n\s*", " ", details.split("## Weather", 1)[1].split("\n## ", 1)[0])
     assert "the contest data ends Fri 11 Dec" in real and "issued 10 Dec for the warehouse" in real
     assert "moved onto the contest week" in real and "uses today's forecast" in real
 

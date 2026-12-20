@@ -85,7 +85,7 @@ Start at step 1 right after a plain `./setup.sh` (not `--live`). Used the app al
 3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
    - Each row is a Plan card; SCO's lot issues are grouped by the week they expire.
 4. **Open Suppliers and tap Call for Prairie Crunch Snacks**, whose on-time record is the worst. Cocoa Ridge is listed first because its Candy Canes are overdue.
-   - In the sheet, open **10 more orders**. On the row "5 Dec PO ($450)", set the date box left of **On time** to 17 Dec 2026 (US English: type 12/17/2026), then press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
+   - In the sheet, open **10 more orders**. On the row "5 Dec PO ($450)", pick Thu 17 Dec in its **Date** list, then press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered". The Plan's supplier card no longer lists Prairie Crunch.
 
    ![Call](docs/call.png)
@@ -151,11 +151,10 @@ Packline does this for the production that loads the forecast (`errstats.py`); *
 
 ## Status
 
-- **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse, moved onto the contest week, as the contest data ends Fri 11 Dec.
-  Live uses today's forecast, set in the **Settings** panel (sidebar, or `#/settings`); with no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
+- **Weather**: by default a real forecast, recorded and moved onto the contest week; Live, in the **Settings** panel, uses today's ([details](docs/DETAILS.md#weather)).
 - **Sample data** (labelled): readings inside, lot numbers, bins.
 - **Apple silicon:** Docker pulls SCO's own arm64 image; CI installs and tests it on an arm64 machine (`.github/workflows/arm64.yml`).
-- **IPM:** `./setup.sh --ipm` installs it as the IPM package.
+- **IPM:** `./setup.sh --registry` installs the published package (`zpm "install packline"`); `--ipm` installs it from this folder. Check: setup's log shows `Activate SUCCESS`, and `zpm "list"` in SCO's SC namespace lists `packline 1.0.1`.
 
 ## Challenges and how they were solved
 
@@ -177,7 +176,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-
 
 Both put your data back afterwards; the IRIS tests use `iris session -B`, so an open browser doesn't block them.
 
-Optional screen checks (Node.js 20.19+, Playwright, 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`.
+Optional screen checks (Node.js 20.19+, Playwright, 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`. `FULL=1 scripts/test-all.sh` also runs the README walk, a stop and start, and a crash check.
 
 ## More detail
 

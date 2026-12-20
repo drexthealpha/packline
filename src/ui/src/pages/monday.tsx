@@ -406,13 +406,19 @@ export function BiTiles({ always = false }: { always?: boolean } = {}) {
         )}
       </div>
       <dl className={`grid ${always ? "grid-cols-2" : "grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))]"} gap-x-4 gap-y-3 rounded-xl border p-4`} data-user-content>
-        {data.tiles.map((t) => (
+        {data.tiles.filter((t) => !(t.name === "PctExpiring" && data.tiles.some((u) => u.name === "UnitsLate"))).map((t) => (
           <div key={t.name} data-bi-tile={t.name}>
             <dt className="text-muted-foreground" title={t.label.includes("OTIF") ? TERMS.otif : undefined}>
               {label(t)}
               {t.who ? `: ${t.who}` : ""}
             </dt>
-            <dd className="text-xl font-semibold tabular-nums">{value(t)}</dd>
+            <dd className="text-xl font-semibold tabular-nums">
+              {value(t)}
+              {/* The same stock as a share, in one tile rather than two. */}
+              {t.name === "UnitsLate" && data.tiles.find((u) => u.name === "PctExpiring")?.value != null && (
+                <span className="text-muted-foreground text-base font-normal"> ({pct(data.tiles.find((u) => u.name === "PctExpiring")!.value!)} of stock)</span>
+              )}
+            </dd>
           </div>
         ))}
       </dl>

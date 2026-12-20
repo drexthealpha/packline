@@ -7,6 +7,7 @@
 #                           forecast later in Settings; --recorded sets the default choice.
 #   ./setup.sh --today      today is the server's date instead of Fri 11 Dec (with --live too)
 #   ./setup.sh --ipm        the same as no option, with Packline installed by IPM (module.xml)
+#   ./setup.sh --registry   the same, with the published package from the IPM registry (zpm "install packline")
 #   ./setup.sh --data-only  fetch the contest dataset only (tests and the offline board)
 #   ./setup.sh --stop       stop the containers and keep the data (after: ./setup.sh --start)
 #   ./setup.sh --start      start the stopped containers again, with the data as it was
@@ -48,16 +49,17 @@ BASE=http://localhost:$WEB_PORT
 # "" (install).
 # WEATHER_MODE: recorded (the default, the forecast recorded 10 Dec, replayed by the
 # weather-mock container) or live (api.weather.gov). ASOF: Packline's today (Packline.Today).
-MODE= IPM=0 WEATHER_MODE=recorded ASOF=2026-12-11
+MODE= IPM=0 REGISTRY=0 WEATHER_MODE=recorded ASOF=2026-12-11
 for arg in "$@"; do
   case "$arg" in
     --ipm) IPM=1 ;;
+    --registry) IPM=1 REGISTRY=1 ;;
     --live) WEATHER_MODE=live ;;
     --recorded|--offline) WEATHER_MODE=recorded ;;      # the default (--offline: earlier name)
     --today) ASOF=clock ;;
     --reset|--stop|--start|--data-only) MODE=$arg ;;
     --fresh) MODE=--fresh ;;
-    *) printf 'Unknown option %s. Options: --live --recorded --today --ipm --data-only --stop --start --reset --fresh\n' "$arg"; exit 2 ;;
+    *) printf 'Unknown option %s. Options: --live --recorded --today --ipm --registry --data-only --stop --start --reset --fresh\n' "$arg"; exit 2 ;;
   esac
 done
 # --fresh: one command for "start over on the demo data": --reset, then setup with no option.
@@ -350,10 +352,13 @@ halt
 OS
   grep -E "^IPM: " "$LOG" || true
   grep -q "^IPM FAILED" "$LOG" && fail "no IPM client: the SCO image's installer did not load and https://$IPM_HOST could not be reached from the container." "Allow HTTPS to $IPM_HOST from Docker, or run ./setup.sh without --ipm (the same install, without IPM)."
+  # --registry: the package published on the IPM registry, the same code at its released version.
+  if [ "$REGISTRY" = 1 ]; then IPM_CMD='zpm "repo -reset-defaults"
+zpm "install packline -v"'; else IPM_CMD='zpm "load /opt/packline -v"'; fi
   isc SC <<OS | tee "$LOG"
 set ^Packline("WeatherAtSetup") = "$WEATHER_MODE", ^Packline("AsOf") = "$ASOF"
 if ##class(%Dictionary.CompiledMethod).%ExistsId("Packline.Setup||Settle") { write "Rerun: SCO's tasks held while IPM loads Packline", ! do ##class(Packline.Setup).Settle() }
-zpm "load /opt/packline -v"
+$IPM_CMD
 halt
 OS
   grep -Eq 'Activate.{0,12}SUCCESS' "$LOG" || fail "IPM did not install Packline." "Read the lines above; or run ./setup.sh without --ipm."
