@@ -35,6 +35,7 @@ cd packline
 | IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the registry | + |
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
 | Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
+| Complete the Survey | Submitted 20 Dec 2026 | + |
 
 ## Why: Sam's morning
 
@@ -68,7 +69,7 @@ flowchart LR
   web -->|"Done, calls, orders"| t
 ```
 
-- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: file source (business service), field mapping (DTL), process (BPL) saving the SCO object.
+- **Data in:** SCO Data Integration pipelines **Weather** and **Readings** run in SCO's production beside its Bulk Upload: business service, DTL, BPL.
 - **Issues:** three KPIs raise SCO issues, three options each.
 - **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
@@ -139,33 +140,22 @@ flowchart LR
 curl -u sam:packline-demo -H 'Content-Type: application/json' localhost:52773/packline/zones/readings -d '[{"zone":"CANDY","time":"2026-12-11T05:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T06:00","humidity":72},{"zone":"CANDY","time":"2026-12-11T07:00","humidity":72}]'
 ```
 
-or as a file (**Sensor files** on **Weather**; loads in 10 s):
-
-```bash
-printf 'zone,time,humidity\nCANDY,2026-12-11 05:00,72\nCANDY,2026-12-11 06:00,72\nCANDY,2026-12-11 07:00,72\n' > readings.csv
-docker compose cp readings.csv sco:/external/readings-in/
-```
-
 Then check:
 
 ```bash
 curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check     # issuesRaised 1
 ```
 
-Either way, the card turns High: "Measured 72% in the candy aisle", still warning "Ahead Tue 15 Dec, 03:00: worst case 94%". Its issue and **Weather** say act now. The dashboard adds 3 damp hours on 11 Dec.
+The card turns High: "Measured 72% in the candy aisle", still warning "Ahead Tue 15 Dec, 03:00: worst case 94%".
 
-**Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for an "error stats" view of a production:
-its errors grouped by kind and counted, so nobody has to read them one by one. Status: "Community Opportunity" (live page, read 15 Dec 2026).
-
-Packline builds that view for the production that loads Sam's forecast (`errstats.py`), and **For IT** shows the counts by kind.
-For Sam, Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast.
-When it says "Not working", press **Check the forecast now**.
+**Community Idea: [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772)** asks for a production's errors grouped by kind and counted. Status: "Community Opportunity" (live page, read 15 Dec 2026).
+Packline does this for the production that loads the forecast (`errstats.py`); **For IT** shows the counts.
+Weather says "Working" when the damp-air warning is current, or "Not working" when it rests on an older forecast; then press **Check the forecast now**.
 
 ## Status
 
-- **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse,
-  moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast, chosen in
-  the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
+- **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse, moved onto the contest week, as the contest data ends Fri 11 Dec.
+  Live uses today's forecast, set in the **Settings** panel (sidebar, or `#/settings`); with no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
 - **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). `./setup.sh --ipm` installs the IPM package.
 
