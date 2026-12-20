@@ -32,8 +32,9 @@ cd packline
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
-| IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the IPM registry; `./setup.sh --ipm` | + |
+| IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the registry | + |
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
+| Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113) | + |
 
 ## Why: Sam's morning
 
@@ -166,7 +167,7 @@ When it says "Not working", press **Check the forecast now**.
   moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast, chosen in
   the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
-- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). IPM: `packline` is on the registry; `./setup.sh --ipm` installs it from the clone.
+- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). `./setup.sh --ipm` installs the IPM package.
 
 ## Challenges and how they were solved
 
@@ -174,7 +175,7 @@ When it says "Not working", press **Check the forecast now**.
 |---|---|
 | SCO rounded 81.0% up to 82%. | `SupplierOTIF` is a plain-number KPI. |
 | One damp spell raised an issue an hour. | The cube marks only its first hour. |
-| SCO's Data Integration has no web source. | An HTTP step files it; the file source loads it (`scripts/sco-data-integration.sh`). |
+| SCO's Data Integration has no web source. | An HTTP step files it for the file source (`scripts/sco-data-integration.sh`). |
 
 ## Setup options
 
@@ -191,7 +192,7 @@ python3 -m venv .venv && .venv/bin/pip install pytest   # Ubuntu: needs python3-
 
 Both restore your data (`iris session -B`: open browsers don't block).
 
-Optional screen checks (Node.js 20.19+, Playwright; about 550 MB of downloads: `cd src/ui && npm ci && npx playwright install --only-shell chromium`): `scripts/test-all.sh`.
+Optional screen checks (Node.js 20.19+, Playwright, about 550 MB): `cd src/ui && npm ci && npx playwright install --only-shell chromium`, then `scripts/test-all.sh`.
 
 <details>
 <summary>How the numbers are worked out</summary>
