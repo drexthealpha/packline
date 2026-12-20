@@ -1,0 +1,61 @@
+/// GET /suppliers/<supplierId> for each supplier: overdueInTransit (late shipments) and openPOs.
+table 'Shipments and orders'
+
+	column SupplierId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: SupplierId
+
+	column Type
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Type
+
+	column Reference
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Reference
+
+	column 'Carrier or items'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Carrier or items
+
+	column Due
+		dataType: dateTime
+		formatString: d mmm
+		summarizeBy: none
+		sourceColumn: Due
+
+	column 'Days late'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Days late
+
+	partition 'Shipments and orders' = m
+		mode: import
+		source =
+				let
+					ToDate = (d as any) as nullable date => if d = null then null else Date.FromText(Text.Start(d, 10), [Format = "yyyy-MM-dd"]),
+					Ids = List.Transform(GetJson("board")[suppliers], each [supplierId]),
+					RowsOf = (id as text) as list =>
+						let
+							Detail = GetJson("suppliers/" & id),
+							Late = List.Transform(Detail[overdueInTransit], each [
+								SupplierId = id, Type = "Late shipment", Reference = Text.Start([shipmentId], 8),
+								#"Carrier or items" = Record.FieldOrDefault(_, "carrier"),
+								Due = ToDate([requestedDate]), #"Days late" = [daysLate]]),
+							Open = List.Transform(Detail[openPOs], each [
+								SupplierId = id, Type = "Open PO", Reference = Text.Start([poId], 8),
+								#"Carrier or items" = Text.Combine(List.Distinct(List.Transform([lines], each [name])), ", "),
+								Due = ToDate([requestedDeliveryDate]),
+								#"Days late" = if [daysToDue] = null then null else List.Max({0, -[daysToDue]})])
+						in
+							Late & Open,
+					Table = Table.FromRecords(List.Combine(List.Transform(Ids, RowsOf)),
+						type table [SupplierId = text, Type = text, Reference = text, #"Carrier or items" = nullable text, Due = nullable date, #"Days late" = nullable Int64.Type])
+				in
+					Table
+

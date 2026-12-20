@@ -1,0 +1,25 @@
+/// Packline's address. Change it if Packline runs on another port.
+expression BaseUrl = "http://localhost:52773/packline" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+/// The demo sign-in, as in Packline's README.
+expression User = "sam" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression Password = "packline-demo" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+/// GET one path of Packline's API with Basic auth, as JSON. A busy server (500 to 504) is asked again, up to 5 times.
+expression GetJson =
+		(path as text) as any =>
+		let
+			Auth = "Basic " & Binary.ToText(Text.ToBinary(User & ":" & Password), BinaryEncoding.Base64),
+			Ask = (try_ as number) as binary => Web.Contents(BaseUrl, [RelativePath = path, Timeout = #duration(0, 0, 5, 0), ManualStatusHandling = {500, 502, 503, 504}, IsRetry = try_ > 1, Headers = [Authorization = Auth, Accept = "application/json"]]),
+			Busy = (reply as binary) as logical => List.Contains({500, 502, 503, 504}, Value.Metadata(reply)[Response.Status]),
+			Get = (try_ as number) as any =>
+				let
+					Reply = if try_ = 1 then Ask(1) else Function.InvokeAfter(() => Ask(try_), #duration(0, 0, 0, 30))
+				in
+					if not Busy(Reply) then Json.Document(Reply)
+					else if try_ < 5 then @Get(try_ + 1)
+					else error "Packline is too busy to answer " & path & ". Press Refresh again."
+		in
+			Get(1)
+

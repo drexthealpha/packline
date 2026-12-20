@@ -1,0 +1,69 @@
+/// GET /board, field suppliers: one row per supplier.
+table Suppliers
+
+	/// PO lines that came on time in full, percent.
+	measure 'On time in full %' = AVERAGE(Suppliers[OtifPct])
+		formatString: 0.0"%"
+
+	/// Packline's own call order (callRank), less suppliers called today: what its Suppliers page names first. Ignores the slicer.
+	measure 'Call first' = CALCULATE(SELECTEDVALUE(Suppliers[Supplier]), TOPN(1, FILTER(ALL(Suppliers), NOT ISBLANK(Suppliers[CallRank]) && NOT Suppliers[Called]), Suppliers[CallRank], ASC))
+
+	/// Packline's reason for that call.
+	measure 'Call first why' = CALCULATE(SELECTEDVALUE(Suppliers[CallWhy]), TOPN(1, FILTER(ALL(Suppliers), NOT ISBLANK(Suppliers[CallRank]) && NOT Suppliers[Called]), Suppliers[CallRank], ASC))
+
+	/// Red below 80%, green from 80%.
+	measure 'Bar colour' = IF([On time in full %] < 80, "#B3372F", "#1F7A55")
+
+	column SupplierId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: SupplierId
+
+	column Supplier
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Supplier
+
+	column OtifPct
+		dataType: double
+		isHidden
+		summarizeBy: none
+		sourceColumn: OtifPct
+
+	column Standing
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Standing
+
+	column CallRank
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: CallRank
+
+	column CallWhy
+		dataType: string
+		summarizeBy: none
+		sourceColumn: CallWhy
+
+	column Called
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: Called
+
+	partition Suppliers = m
+		mode: import
+		source =
+				let
+					Rows = GetJson("board")[suppliers],
+					Table = Table.FromRecords(
+						List.Transform(Rows, each [
+							SupplierId = [supplierId], Supplier = [name], OtifPct = [otifPct], Standing = [standing],
+							CallRank = Record.FieldOrDefault(_, "callRank"), CallWhy = Record.FieldOrDefault(_, "callWhy"),
+							Called = Record.FieldOrDefault(_, "called", false) = true]),
+						type table [SupplierId = text, Supplier = text, OtifPct = nullable number, Standing = nullable text,
+							CallRank = nullable Int64.Type, CallWhy = nullable text, Called = logical])
+				in
+					Table
+

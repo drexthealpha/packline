@@ -1,0 +1,4 @@
+relationship cff32830-c01f-54a2-9ea3-2cda0e246ef0
+	fromColumn: 'Shipments and orders'.SupplierId
+	toColumn: Suppliers.SupplierId
+

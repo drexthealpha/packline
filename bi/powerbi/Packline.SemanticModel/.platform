@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Packline"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "bed75b04-549f-504a-910d-6ff44c31d749"
+  }
+}

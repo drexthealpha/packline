@@ -32,6 +32,8 @@ cd packline
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
+| IPM Package Deployment | [`packline` 1.0.0](https://pm.community.intersystems.com/packages/packline) on the IPM registry; `./setup.sh --ipm` | + |
+| Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
 
 ## Why: Sam's morning
 
@@ -164,7 +166,7 @@ When it says "Not working", press **Check the forecast now**.
   moved onto the contest week, as the contest data ends Fri 11 Dec. Live uses today's forecast, chosen in
   the **Settings** panel (sidebar, or `#/settings`). With no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
-- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). The IPM package is not on the registry; `./setup.sh --ipm` installs it from the clone. Check: `printf 'zpm "list"\nhalt\n' | docker compose exec -T sco iris session IRIS -U SC | grep packline`.
+- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). IPM: `packline` is on the registry; `./setup.sh --ipm` installs it from the clone.
 
 ## Challenges and how they were solved
 

@@ -1,0 +1,41 @@
+/// GET /kpis: the Business KPIs as SCO reports them.
+table KPIs
+
+	/// SCO KPI LateStoreOrders.
+	measure 'Late store orders' = CALCULATE(MAX(KPIs[Value]), KPIs[Name] = "LateStoreOrders")
+		formatString: #,0
+
+	/// SCO KPI LatePOLines.
+	measure 'PO lines missed' = CALCULATE(MAX(KPIs[Value]), KPIs[Name] = "LatePOLines")
+		formatString: #,0
+
+	/// SCO KPI SupplierOTIF.
+	measure 'All suppliers on time' = CALCULATE(MAX(KPIs[Value]), KPIs[Name] = "SupplierOTIF")
+		formatString: 0.0"%"
+
+	column Name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+
+	column Label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Label
+
+	column Value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: Value
+
+	partition KPIs = m
+		mode: import
+		source =
+				let
+					Rows = GetJson("kpis")[kpis],
+					Table = Table.FromRecords(
+						List.Transform(Rows, each [Name = [name], Label = Record.FieldOrDefault(_, "label"), Value = Number.From(Record.FieldOrDefault(_, "value"), "en-US")]),
+						type table [Name = text, Label = nullable text, Value = nullable number])
+				in
+					Table
+
