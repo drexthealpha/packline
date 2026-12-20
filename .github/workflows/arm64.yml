@@ -1,4 +1,4 @@
-# Apple silicon check: an arm64 machine running SCO's own arm64 image natively (no emulation),
+# Apple silicon check: an arm64 machine, where Docker pulls SCO's own arm64 image (no emulation),
 # installed the way the README says, then both test suites and the README walk.
 name: arm64
 on:
@@ -10,11 +10,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Use the host's own image (arm64)
-        run: |
-          sed -i '/^    platform: linux\/amd64$/d' docker-compose.yml
-          grep -c platform docker-compose.yml || true
-          uname -m
+      - name: The machine is arm64
+        run: uname -m
       - name: Install (./setup.sh, as in the README)
         run: time ./setup.sh
       - name: Which image is running
@@ -22,7 +19,7 @@ jobs:
       - name: Python tests
         run: |
           python3 -m venv .venv && .venv/bin/pip install --quiet pytest
-          .venv/bin/python -m pytest -q tests || true
+          .venv/bin/python -m pytest -q tests
       - name: ObjectScript tests
         run: ./scripts/test-iris.sh
       - name: The README walk and the reviewer commands

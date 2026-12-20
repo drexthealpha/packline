@@ -10,10 +10,10 @@
 services:
   sco:
     image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
-    # Needs x86-64: every host gets the amd64 image. On an arm64 host QEMU emulation stops with
-    # "Unsupported CPU" (IRIS); Apple's Rosetta is untested. SCO's own arm64 image has a known Python fault
-    # (github.com/intersystems-community/sco-bug-reports/issues/41), so Embedded Python there is unchecked.
-    platform: linux/amd64
+    # SCO's image comes for x86-64 and arm64; Docker pulls the host's own. On arm64 (Apple
+    # silicon) the native image installs and passes the IRIS tests and the README walk
+    # (.github/workflows/arm64.yml). Packline runs its Python in-process, so SCO bug #41
+    # (the standalone irispython cannot import iris on arm64) does not touch it.
     hostname: sco
     ports:
       # This computer only: nothing documented needs it from elsewhere.

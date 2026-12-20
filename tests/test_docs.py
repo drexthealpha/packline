@@ -59,25 +59,18 @@ def test_architecture_picture_names_every_container_compose_runs():
 
 
 def test_platform_statement_agrees_with_compose():
-    """One statement about arm64: compose asks for the amd64 image on every host, and both the
-    README's platform line and compose's comment say arm64 hosts are untested under emulation.
-    Neither says arm64 works or is "Not supported" while the other says it is emulated."""
+    """Docker pulls the host's own SCO image (x86-64 or arm64): compose pins no platform, the
+    README names Apple silicon and the arm64 CI job that installs and tests it, and compose's
+    comment says why SCO bug #41 does not touch Packline (its Python runs in-process)."""
     compose = _read("docker-compose.yml")
     readme = _read("README.md")
-    assert re.search(r"^    platform: linux/amd64$", compose, re.M)
-    # The comment block right above the platform line.
-    lines = compose.splitlines()
-    at = lines.index("    platform: linux/amd64")
-    block = []
-    while lines[at - 1 - len(block)].strip().startswith("#"):
-        block.insert(0, lines[at - 1 - len(block)].strip("# "))
-    comment = " ".join(block)
-    line = next(l for l in readme.splitlines() if "arm64" in l)
-    for text in (comment, line):
-        assert "untested" in text and "emulat" in text, text
-        assert "Embedded Python" in text, text
-    assert "Not supported" not in readme and "x86-64" in readme
-    assert not re.search(r"arm64[^.\n]*\bworks\b", readme + compose)
+    assert "platform:" not in compose
+    assert "Apple silicon" in readme and ".github/workflows/arm64.yml" in readme
+    assert "issues/41" not in readme or "in-process" in readme
+    assert "in-process" in compose and "bug #41" in compose
+    ci = _read(".github", "workflows", "arm64.yml")
+    assert "runs-on: ubuntu-24.04-arm" in ci and "./setup.sh" in ci and "test-iris.sh" in ci and "reviewer-walk.sh" in ci
+    assert "|| true" not in ci and "platform" not in ci
 
 
 def test_bi_dashboard_has_a_way_back_and_the_apps_name():

@@ -14,7 +14,7 @@ cd packline
 ./setup.sh
 ```
 
-- Linux, Intel Mac or Windows (WSL2); Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
+- Linux, Mac (Intel or Apple silicon) or Windows (WSL2); Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
 - Disk: the 4.3 GB image plus 1 GB free (setup peaks at 918 MB, 751 MB stays installed).
 - Ports 52773 and 1972, local only (`PACKLINE_WEB_BIND=0.0.0.0` opens 52773). Busy? `PACKLINE_WEB_PORT=8080 ./setup.sh`.
 - Stop: `./setup.sh --stop` (keeps the data). Remove: `./setup.sh --reset`.
@@ -157,7 +157,8 @@ Weather says "Working" when the damp-air warning is current, or "Not working" wh
 - **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse, moved onto the contest week, as the contest data ends Fri 11 Dec.
   Live uses today's forecast, set in the **Settings** panel (sidebar, or `#/settings`); with no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
-- **Known limits:** x86-64 only. SCO's arm64 image breaks Embedded Python ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41)); its x86-64 image under QEMU emulation stops ("Unsupported CPU"); Rosetta is untested. `./setup.sh --ipm` installs the IPM package.
+- **Apple silicon:** Docker pulls SCO's own arm64 image; CI installs and tests it on an arm64 machine (`.github/workflows/arm64.yml`).
+- **IPM:** `./setup.sh --ipm` installs it as the IPM package.
 
 ## Challenges and how they were solved
 
