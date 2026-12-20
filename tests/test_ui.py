@@ -298,3 +298,17 @@ def test_worst_case_label_is_the_same_on_the_card_and_weather():
     assert routes["humidity"]["worstCase"] == weather.estimate_line()
     assert weather.estimate_line().startswith("Worst case: ") and "reading replaces it" in weather.estimate_line()
     assert "{h.worstCase}" in page and "Peak, worst case" in page and "Peak, estimate" not in page
+
+
+def test_phone_dashboard_has_the_dashboards_tables():
+    """Task 4 on a phone: #/warehouse shows the IRIS BI dashboard's tables and charts too (late
+    orders by store, revenue by basket, humidity and damp hours by day), read from the
+    dashboard's own pivots through GET /bi/tables, not worked out a second way."""
+    api = open(os.path.join(ROOT, "src", "cls", "Packline", "API.cls"), encoding="utf-8").read()
+    assert '<Route Url="/bi/tables" Method="GET" Call="BiTables"/>' in api
+    for pivot in ("LateOrdersByStore", "RevenueByBasket", "HumidityByDay", "DampHoursByDay"):
+        assert f'"{pivot}"' in api
+        assert os.path.exists(os.path.join(ROOT, "src", "dfi", "Packline", f"{pivot}.pivot.xml"))
+    assert "%GetMDXFromPivot" in api
+    page = open(os.path.join(ROOT, "src", "ui", "src", "pages", "warehouse.tsx"), encoding="utf-8").read()
+    assert '"bi/tables"' in page

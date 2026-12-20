@@ -264,7 +264,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
           {plan.plan.length > 0 && (
             <p data-find-lots>
               {plan.plan.every((k) => k.find?.startsWith("lot "))
-                ? `Find each lot of ${name} by its lot number and bin. ${SAMPLE_PLACES}`
+                ? `Find each lot by the lot number and bin below. ${SAMPLE_PLACES}`
                 : `Find each lot of ${name} by its expiry date and the quantity on hand.`}
             </p>
           )}
@@ -276,6 +276,7 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                 <TableRow>
                   <TableHead>#</TableHead>
                   <TableHead>Expires</TableHead>
+                  {plan.plan?.some((p) => p.lotNumber) && <TableHead>Lot</TableHead>}
                   {plan.plan?.some((p) => p.place) && <TableHead>Bin</TableHead>}
                   <TableHead className="text-right">Take</TableHead>
                   <TableHead className="text-right">Of</TableHead>
@@ -287,7 +288,8 @@ function PickPlan({ item, b }: { item: string; b: Board }) {
                   <TableRow key={p.lotId}>
                     <TableCell>{i + 1}</TableCell>
                     <TableCell>{day(p.expirationDate)}</TableCell>
-                    {plan.plan?.some((x) => x.place) && <TableCell>{p.place}</TableCell>}
+                    {plan.plan?.some((x) => x.lotNumber) && <TableCell className="whitespace-nowrap">{p.lotNumber}</TableCell>}
+                    {plan.plan?.some((x) => x.place) && <TableCell className="whitespace-nowrap">{p.place}</TableCell>}
                     <TableCell className="text-right font-medium">{units(p.take)}</TableCell>
                     <TableCell className="text-right">{p.onHand != null ? units(p.onHand) : ""}</TableCell>
                     <TableCell>{p.packFirst ? <LotStateBadge state="alert" /> : null}</TableCell>

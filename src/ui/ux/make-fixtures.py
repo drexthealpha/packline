@@ -26,6 +26,11 @@ NOW = weather.CONTEST_NOW
 OUT = os.path.join(HERE, "fixtures")
 
 
+# GET /bi/tables on a fresh stack, 20 Dec 2026 (the dashboard's four pivots, as rows).
+BI_TABLES = json.loads(r'''{"tables": [{"name": "LateOrdersByStore", "title": "Late store orders: the 5 stores with the most", "columns": ["Late orders", "Order value $"], "rows": [{"label": "Riverbend Pharmacy", "values": [14, 1299.73]}, {"label": "Hilltop General Store", "values": [12, 1404.73]}, {"label": "Giftly Online", "values": [12, 1034.78]}, {"label": "Evergreen Grocers", "values": [9, 809.84]}, {"label": "Northpoint Foods", "values": [8, 799.85]}]}, {"name": "RevenueByBasket", "title": "Revenue booked by basket", "columns": ["Revenue $", "Baskets"], "rows": [{"label": "Winter Wonderland Grand Basket", "values": [79641.15, 885]}, {"label": "Chocolate Deluxe Basket", "values": [53091.15, 885]}, {"label": "Office Party Sharing Tray", "values": [50370.84, 916]}, {"label": "Nutcracker Nut Sampler", "values": [43991.2, 880]}, {"label": "Gingerbread House Kit Basket", "values": [38781.38, 862]}, {"label": "Classic Holiday Cookie Basket", "values": [38510.37, 963]}, {"label": "Peppermint Lovers Basket", "values": [31491, 900]}, {"label": "Fireside Snack Box", "values": [26091.3, 870]}]}, {"name": "HumidityByDay", "title": "Peak humidity inside by day", "columns": ["Measured peak %", "Peak humidity inside %"], "rows": [{"label": "Dec 11 2026", "values": [null, 53]}, {"label": "Dec 12 2026", "values": [null, 55]}, {"label": "Dec 13 2026", "values": [null, 43]}, {"label": "Dec 14 2026", "values": [null, 57]}, {"label": "Dec 15 2026", "values": [null, 94]}, {"label": "Dec 16 2026", "values": [null, 80]}, {"label": "Dec 17 2026", "values": [null, 41]}]}, {"name": "DampHoursByDay", "title": "Damp hours by day", "columns": ["Damp hours"], "rows": [{"label": "Dec 11 2026", "values": [0]}, {"label": "Dec 12 2026", "values": [0]}, {"label": "Dec 13 2026", "values": [0]}, {"label": "Dec 14 2026", "values": [0]}, {"label": "Dec 15 2026", "values": [21]}, {"label": "Dec 16 2026", "values": [4]}, {"label": "Dec 17 2026", "values": [0]}]}]}''')
+
+
+
 def sco_view(b):
     """What Packline.Board adds on the stack, read back from SCO: the eight Business KPIs
     (worked out here from the same counts) and each line's issues, all open."""
@@ -211,6 +216,9 @@ def main():
     out["bi"] = {"kpi": "Packline/Warehouse", "caption": "Warehouse today",
                  "tiles": [dict({"name": n, "label": l, "format": f, "value": v},
                                 **({"who": b["suppliers"][0]["name"]} if n == "WorstOTIF" else {})) for n, l, f, v in tiles]}
+    # GET /bi/tables runs the IRIS BI dashboard's own pivots inside IRIS (Packline.API.BiTables),
+    # so it has no Python twin here: these rows were read from a fresh stack on 20 Dec 2026.
+    out["bi/tables"] = BI_TABLES
     # The Monday preview (Plan, "See Monday"): GET /board?asof=2026-12-14, Friday's data aged
     # three days; Packline.Board leaves SCO out of another day (no KPIs, no issue statuses).
     monday = board.monday_board(data, MONDAY, json.loads(json.dumps(hum)))

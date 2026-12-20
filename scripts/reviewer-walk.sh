@@ -158,7 +158,7 @@ sql=$(printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE
 case "$sql" in *2026-12-17*) true ;; *) false ;; esac && echo "  ok  Step 5, SQL: committedDeliveryDate 2026-12-17" || { echo "  FAIL SQL does not show 2026-12-17" >&2; exit 1; }
 call GET  'lots/next?item=PART004&qty=150'                                        # 6
 expect 'Lots: Gingerbread Cookies, next lot 4 Jan, which can go to stores until its last ship date, Sun 13 Dec' 'd["lot"]["expirationDate"] == "2027-01-04" and d["lot"]["lastShipDate"] == "2026-12-13"'
-expect 'Pick plan for 150 uses three lots and skips one with 21 days left' 'len(d["plan"]) == 3 and any(s["expirationDate"] == "2027-01-01" and s["daysLeft"] == 21 and "21 days" in s["reason"] for s in d["skipped"])'
+expect 'Pick plan for 150 uses three lots; the newest lot skipped has 21 days left' 'len(d["plan"]) == 3 and any(s["expirationDate"] == "2027-01-01" and s["daysLeft"] == 21 and "21 days" in s["reason"] for s in d["skipped"])'
 call GET  'lots/next?item=PART004&qty=500'
 expect 'For 500: 267 short, and the open orders due that day (390 units) cover it: no new order' 'd["shortfall"] == 267 and sum(a["quantity"] for a in d["arrivals"] if not a["daysOverdue"]) == 390'
 call GET  humidity                                                                # 7

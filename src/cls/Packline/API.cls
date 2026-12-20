@@ -32,6 +32,7 @@
 ///   GET  /check                              "Check everything": one pass or fail per contest task, with what it found
 ///   GET  /kpis                               Packline's eight Business KPIs, as SCO reports them
 ///   GET  /bi                                 the IRIS BI dashboard's "Warehouse today" tiles (KPI Packline/Warehouse)
+///   GET  /bi/tables                          the IRIS BI dashboard's four tables and charts as rows (its pivots), for the phone page
 ///   GET  /settings                           the settings: damp air (warehouse air, threshold, outdoor watch issues) and the ship rule
 ///   POST /settings {"setPointC", "humidityThreshold", "dehumidifier", "outdoorIssue", "day21Ships", "basketNearDated", "forecast"}   change them (400 on a bad value)
 /// Errors are JSON {"error": "..."}: 400 a bad argument or body (nothing is changed), 404 an
@@ -82,6 +83,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/orders/:uid" Method="DELETE" Call="CancelOrder"/>
 <Route Url="/kpis" Method="GET" Call="Kpis"/>
 <Route Url="/bi" Method="GET" Call="BiTiles"/>
+<Route Url="/bi/tables" Method="GET" Call="BiTables"/>
 <Route Url="/settings" Method="GET" Call="Settings"/>
 <Route Url="/settings" Method="POST" Call="SaveSettings"/>
 </Routes>
@@ -206,7 +208,7 @@ ClassMethod Info() As %Status
     write {"app":"packline","snapshot":(..#SNAPSHOT),"today":(##class(Packline.Today).Date()),
            "routes":["/lots/next?item=PART004","/lots/next?item=PART004&qty=150","/board","/humidity","POST /humidity/check","/zones","POST /zones/readings","/production/errors?days=7",
                      "/suppliers/SUP-0005","/issues","POST /issues/<uid>/done","POST /issues/<uid>/undo",
-                     "POST /suppliers/SUP-0005/call","POST /dates/<changeId>/undo","/week/whatif","POST /orders","DELETE /orders/<uid>","/check","/kpis","/bi","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
+                     "POST /suppliers/SUP-0005/call","POST /dates/<changeId>/undo","/week/whatif","POST /orders","DELETE /orders/<uid>","/check","/kpis","/bi","/bi/tables","/settings","POST /settings","POST /signin","POST /signout","/me"]}.%ToJSON()
     quit $$$OK
 }
 
@@ -575,6 +577,42 @@ ClassMethod BiTiles() As %Status
         do out.%Push(row)
     }
     write {"kpi":"Packline/Warehouse", "caption":(kpi.%GetKPICaption()), "tiles":(out)}.%ToJSON()
+    quit $$$OK
+}
+
+/// The IRIS BI dashboard's late orders by store, revenue by basket, peak humidity by day and damp
+/// hours by day, read by running the dashboard's own pivots through IRIS BI, so the phone page
+/// (#/warehouse) shows the same rows as the laptop dashboard. An empty cell is null.
+ClassMethod BiTables() As %Status
+{
+    set out = []
+    for i = 1:1:4 {
+        set name = $listget($listbuild("LateOrdersByStore", "RevenueByBasket", "HumidityByDay", "DampHoursByDay"), i)
+        set title = $listget($listbuild("Late store orders: the 5 stores with the most", "Revenue booked by basket", "Peak humidity inside by day", "Damp hours by day"), i)
+        set mdx = ##class(%DeepSee.Utils).%GetMDXFromPivot("Packline/"_name_".pivot", .sc)
+        $$$QuitOnError(sc)
+        set rs = ##class(%DeepSee.ResultSet).%New()
+        $$$QuitOnError(rs.%PrepareMDX(mdx))
+        $$$QuitOnError(rs.%Execute())
+        set cols = [], rows = []
+        for c = 1:1:rs.%GetColumnCount() {
+            kill l
+            do rs.%GetOrdinalLabel(.l, 1, c)
+            do cols.%Push($get(l(1)))
+        }
+        for r = 1:1:rs.%GetRowCount() {
+            kill l
+            do rs.%GetOrdinalLabel(.l, 2, r)
+            set vals = []
+            for c = 1:1:cols.%Size() {
+                set v = rs.%GetOrdinalValue(c, r)
+                if v = "" { do vals.%Push("", "null") } else { do vals.%Push(+v, "number") }
+            }
+            do rows.%Push({"label":($get(l(1))), "values":(vals)})
+        }
+        do out.%Push({"name":(name), "title":(title), "columns":(cols), "rows":(rows)})
+    }
+    write {"tables":(out)}.%ToJSON()
     quit $$$OK
 }
 

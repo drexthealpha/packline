@@ -17,6 +17,7 @@ cd packline
 - Linux, Intel Mac or Windows (WSL2); Docker Compose v2, git, bash, curl; no sudo; 2 GB RAM; internet once.
 - Disk: the 4.3 GB image plus 1 GB free (setup peaks at 918 MB, 751 MB stays installed).
 - Ports 52773 and 1972, local only (`PACKLINE_WEB_BIND=0.0.0.0` opens 52773). Busy? `PACKLINE_WEB_PORT=8080 ./setup.sh`.
+- Stop: `./setup.sh --stop` (keeps the data). Remove: `./setup.sh --reset`.
 
 ## Quick start
 
@@ -45,8 +46,7 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
-On Monday 14 December, Sam looks again. The data ends Friday, so **See Mon 14 Dec**
-(below the cards) shows Monday's plan from it:
+On Monday 14 December, **See Mon 14 Dec** (below the cards) shows Monday's plan from Friday's data:
 
 - 127 late store orders;
 - 27,618 units to mark down that week;
@@ -82,9 +82,9 @@ Start at step 1 right after a plain `./setup.sh` (not `--live`). Used the app al
 2. **Open Details on the Late store orders card**: "94% likely in by Sat 12 Dec", under "The other 31 wait on Candy Canes (12 ct)".
    - Below the cards, **Short on the shelf** says Candy Canes are "104 short now", with "4,530 on the way".
 3. **Tap Done on the Pull expired stock card**, then **Issues** (under **More**), press **Show all** (the filter then reads All): the pull task shows Closed today.
-   - The list has one row per Plan card; SCO's own lot issues are grouped by the week they expire.
-4. **Open Suppliers and tap Call for Prairie Crunch Snacks**, the supplier with the worst on-time record. (Cocoa Ridge is listed first: its Candy Canes are overdue.)
-   - In the sheet, open **10 more orders**. On the row "5 Dec PO ($450)", type 17 Dec 2026 in the date box left of **On time**, then press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
+   - Each row is a Plan card; SCO's lot issues are grouped by the week they expire.
+4. **Open Suppliers and tap Call for Prairie Crunch Snacks**, the supplier with the worst on-time record.
+   - In the sheet, open **10 more orders**. On the row "5 Dec PO ($450)", set the date box left of **On time** to 17 Dec 2026 (US English: type 12/17/2026), then press **Log the call**: the sheet stays open and says "Saved in SCO. 1 of 14 answered."
    - Then **All others on time**, **Log the call**: the sheet closes and the row reads "Called: all 14 answered".
 
    ![Call](docs/call.png)
@@ -95,14 +95,14 @@ Start at step 1 right after a plain `./setup.sh` (not `--live`). Used the app al
    printf "SELECT uid, committedDeliveryDate FROM SC_Data.PurchaseOrder WHERE uid = '9c2e279b-358d-4d10-88ce-0f309e8a6ee4'\nquit\n" | docker compose exec -T sco iris sql IRIS -U SC
    ```
 6. **Open Lots**: for Gingerbread Cookies the next lot expires 4 Jan, so stores take it until Sun 13 Dec.
-   - **Pick plan** for 150 uses three lots and skips one with 21 days left.
+   - **Pick plan** for 150 uses three lots and skips 5 older ones: "the newest has 21 days left".
    - For 500 it is 267 short, and two open orders due that day (390 units) cover it, so the page says to chase them, not to order more.
 7. **Open Weather**: the damp spell, Tue 15 Dec 03:00 to Wed 16 Dec 04:00.
    - **Type in a meter reading**: Candy aisle, 40, **Save the reading**. **Readings inside** marks it "your meter reading".
    - The damp-air card keeps "Worst case 94%", adds "Measured: candy aisle 40%" (under the damp line), still due before Tue 15 Dec, 03:00.
 
    ![Weather](docs/weather.png)
-8. Open **Warehouse dashboard** (IRIS BI) from the menu: no second sign-in; phones get a phone version.
+8. Open **Warehouse dashboard** (IRIS BI) from the menu: no second sign-in; phones get their own version.
    - Stock: 21,721 to mark down this week; 64,569 can't reach stores in time, 52.6% of stock.
    - Orders: 82 late store orders.
    - Suppliers: 1,989 of 2,455 PO lines on time in full (Task 1's 81.0%).
