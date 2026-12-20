@@ -11,7 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Use the host's own image (arm64)
-        run: sed -i '/^    platform: linux\/amd64$/d' docker-compose.yml && uname -m
+        run: |
+          sed -i '/^    platform: linux\/amd64$/d' docker-compose.yml
+          grep -c platform docker-compose.yml || true
+          uname -m
       - name: Install (./setup.sh, as in the README)
         run: time ./setup.sh
       - name: Which image is running
