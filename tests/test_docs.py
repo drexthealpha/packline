@@ -223,7 +223,7 @@ def test_each_sco_bug_has_its_report_and_repro():
     expected, steps, result) and a runnable repro.sh, for the Find a Bug bonus."""
     base = os.path.join(ROOT, "bugs")
     names = sorted(os.listdir(base))
-    assert names == ["kpi-task-twice-closes-issues", "percentage-kpi-rounds-up"]
+    assert names == ["kpi-task-twice-closes-issues", "kpi-value-calculated-member-is-text", "percentage-kpi-rounds-up"]
     for n in names:
         issue = _read("bugs", n, "ISSUE.md")
         for part in ("**Product:**", "**What happens:**", "**Expected:**", "**Steps to reproduce**", "**Result, "):
