@@ -1,0 +1,31 @@
+# An arm64 machine, as an Apple silicon Mac is: SCO's x86-64 image runs there under emulation
+# (QEMU), the way Docker runs amd64 images on an arm64 host. Installed the way the README says,
+# then both test suites and the README walk.
+name: arm64
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  install-and-test-on-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let Docker run x86-64 images (QEMU)
+        run: docker run --privileged --rm tonistiigi/binfmt --install amd64
+      - name: Install (./setup.sh, as in the README)
+        run: time ./setup.sh
+      - name: Python tests
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install --quiet pytest
+          .venv/bin/python -m pytest -q tests
+      - name: ObjectScript tests
+        run: ./scripts/test-iris.sh
+      - name: The README walk and the reviewer commands
+        run: ./scripts/reviewer-walk.sh
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200 sco
+      - name: Clean up
+        if: always()
+        run: ./setup.sh --reset
