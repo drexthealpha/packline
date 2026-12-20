@@ -46,7 +46,7 @@ At 7:00 on Friday 11 December, Sam opens Packline.
 - **21,721 units to mark down this week.** Sam marks them down.
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
-On Monday 14 December, **See Mon 14 Dec** (below the cards) shows Monday's plan from Friday's data:
+On Monday 14 December, **See Mon 14 Dec** shows Monday's plan from Friday's data:
 
 - 127 late store orders;
 - 27,618 units to mark down that week;
@@ -157,7 +157,7 @@ Weather says "Working" when the damp-air warning is current, or "Not working" wh
 - **Weather**: a real National Weather Service forecast issued 10 Dec for the warehouse, moved onto the contest week, as the contest data ends Fri 11 Dec.
   Live uses today's forecast, set in the **Settings** panel (sidebar, or `#/settings`); with no damp spell ahead the Plan says "No damp air forecast for the next 7 days".
 - **Sample data** (labelled): readings inside, lot numbers, bins.
-- **Known limits:** x86-64 only; Apple silicon emulation is untested ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41) breaks Embedded Python in SCO's arm64 image). `./setup.sh --ipm` installs the IPM package.
+- **Known limits:** x86-64 only. SCO's arm64 image breaks Embedded Python ([SCO bug #41](https://github.com/intersystems-community/sco-bug-reports/issues/41)); its x86-64 image under QEMU emulation stops ("Unsupported CPU"); Rosetta is untested. `./setup.sh --ipm` installs the IPM package.
 
 ## Challenges and how they were solved
 
