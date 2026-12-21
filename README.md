@@ -154,7 +154,7 @@ Packline does this for the production that loads the forecast (`errstats.py`); *
 - **Weather**: by default a real forecast, recorded and moved onto the contest week; Live, in the **Settings** panel, uses today's ([details](docs/DETAILS.md#weather)).
 - **Sample data** (labelled): readings inside, lot numbers, bins.
 - **Apple silicon:** Docker pulls SCO's own arm64 image; CI installs and tests it on an arm64 machine (`.github/workflows/arm64.yml`).
-- **IPM:** `./setup.sh --registry` installs the published package (`zpm "install packline"`); `--ipm` installs it from this folder. Check: setup's log shows `Activate SUCCESS`, and `zpm "list"` in SCO's SC namespace lists `packline 1.0.1`.
+- **IPM:** `./setup.sh --registry` installs the published package (`zpm "install packline"`); `--ipm`, from this folder. Check: setup's log shows `Activate SUCCESS`, and `zpm "list"` in `docker compose exec sco iris session IRIS -U SC` lists `packline 1.0.1`.
 
 ## Challenges and how they were solved
 
