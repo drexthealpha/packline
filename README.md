@@ -40,13 +40,15 @@ cd packline
 | Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
 | Complete the Survey | Submitted 20 Dec 2026 | + |
 | Video | [`docs/packline-demo.mp4`](docs/packline-demo.mp4) | + |
+| First Article | [Inside SCO's REST Answers](https://community.intersystems.com/post/inside-scos-rest-answers) | + |
+| Second Article | [Planning Sam's Morning](https://community.intersystems.com/post/planning-sams-morning-inside-intersystems-supply-chain-orchestrator) | + |
 
 ## Why: Sam's morning
 
 At 7:00 on Friday 11 December, Sam opens Packline.
 
 - **82 store orders are late.** Sam calls Cocoa Ridge Chocolatiers, whose Candy Canes shipment is overdue.
-- **21,721 units to mark down this week.** Sam marks them down.
+- **21,721 units to mark down this week.**
 - **Damp air from Tuesday, worst case 94% humidity inside** (an estimate: no dehumidifier, outdoor air coming in). Sam has the chocolate room warmed to 18 °C.
 
 On Monday 14 December, **See Mon 14 Dec** shows Monday's plan from Friday's data:
@@ -72,7 +74,7 @@ flowchart LR
   web -->|"Done, calls, orders"| t
 ```
 
-- **Data in:** two SCO Data Integration pipelines, **Weather** and **Readings**, run in SCO's production beside its Bulk Upload. Each has a business service that reads the file, a DTL that maps its fields and a BPL process that stores the rows.
+- **Data in:** two SCO Data Integration pipelines, **Weather** and **Readings**, run in SCO's production beside its Bulk Upload. Each has a business service, a DTL and a BPL process.
 - **Issues:** three KPIs raise SCO issues, three options each. A damp-air issue runs its SOP, a BPL process that finds the cause and asks Sam to pick an option.
 - **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
@@ -130,7 +132,7 @@ Start at step 1 right after a plain `./setup.sh` (not `--live`). Used the app al
 | 1 Supplier on-time KPI | Analytics cube, Business KPI | `curl -u sam:packline-demo localhost:52773/packline/kpis` | `kpi/SupplierOTIF.json` |
 | 2 Next-expiring lot API | SCO inventory data, IRIS REST API | `curl -u sam:packline-demo 'localhost:52773/packline/lots/next?item=PART004&qty=150'` | `src/cls/Packline/Lots.cls`, `lots.py` |
 | 3 Humidity alerts | Data Integration, Business KPI, Issue Management | `curl -u sam:packline-demo -X POST localhost:52773/packline/humidity/check`: `"issuesRaised":0`, `"dampIssuesOpen":1` | `src/di`, `Packline.DampAirSOP` |
-| 4 Warehouse dashboard | Analytics cubes, Business KPIs, IRIS BI dashboard | [the dashboard](http://localhost:52773/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline) (if asked: `sam`, `packline-demo`) | `src/dfi` |
+| 4 Warehouse dashboard | Analytics cubes, Business KPIs, IRIS BI dashboard | [the dashboard](http://localhost:52773/csp/packline-bi/Packline.BI.Viewer.cls?DASHBOARD=Packline/Warehouse.dashboard&EMBED=1&NOMODIFY=1&WORKLISTS=0&SCHEME=packline) | `src/dfi` |
 
 ## Own dataset and Community Idea
 
