@@ -2,9 +2,10 @@
 
 **TL;DR** Packline gives Sam, CrunchCo's warehouse manager, one morning plan built on InterSystems Supply Chain
 Orchestrator (SCO): stock, orders, suppliers and damp air, most urgent first.
-`./setup.sh` takes about 3 minutes, after SCO's 4.3 GB image downloads once (6 minutes at 100 Mbit/s).
+`./setup.sh` takes about 3 minutes, after SCO's 4.3 GB image downloads once.
 
 ![The Plan page: five cards, most urgent first](docs/monday.png)
+[Video](docs/packline-demo.mp4)
 
 ## Install
 
@@ -38,6 +39,7 @@ cd packline
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
 | Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
 | Complete the Survey | Submitted 20 Dec 2026 | + |
+| Video | [`docs/packline-demo.mp4`](docs/packline-demo.mp4) | + |
 
 ## Why: Sam's morning
 
@@ -71,7 +73,7 @@ flowchart LR
 ```
 
 - **Data in:** two SCO Data Integration pipelines, **Weather** and **Readings**, run in SCO's production beside its Bulk Upload. Each has a business service that reads the file, a DTL that maps its fields and a BPL process that stores the rows.
-- **Issues:** three KPIs raise SCO issues, three options each. A damp-air issue runs its SOP (standard operating procedure), a BPL process that finds the cause and asks Sam to pick an option.
+- **Issues:** three KPIs raise SCO issues, three options each. A damp-air issue runs its SOP, a BPL process that finds the cause and asks Sam to pick an option.
 - **Rules:** `board.py`, `packweek.py`, `forecast.py`, run as Embedded Python.
 
 ## Try it: Sam's morning in 8 steps
