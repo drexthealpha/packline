@@ -35,7 +35,7 @@ cd packline
 | Embedded Python | `src/cls/Packline/Board.cls`, `Humidity.cls`, `src/python/packline` | + |
 | Docker Container Usage | `docker-compose.yml`, `setup.sh` | + |
 | Implement an InterSystems Community Idea | [DPI-I-772](https://ideas.intersystems.com/ideas/DPI-I-772). `ProductionErrors.cls`, `src/python/packline/errstats.py` | + |
-| IPM Package Deployment | [`packline` 1.0.1](https://pm.community.intersystems.com/packages/packline), published 20 Dec 2026: `zpm "install packline"`. On a clean SCO, run `./setup.sh --registry`. Check: `zpm "list"` in namespace `SC` shows `packline 1.0.1` | + |
+| IPM Package Deployment | [`packline` 1.0.1](https://pm.community.intersystems.com/packages/packline), published 20 Dec 2026: in namespace `SC`, `set ^Packline("WeatherAtSetup")="live"`, then `zpm "install packline"`. The first line is needed when our weather test service is not running. `./setup.sh --registry` does it all. Check: `zpm "list"` in namespace `SC` shows `packline 1.0.1` | + |
 | Business Intelligence Visualization | [`bi/powerbi`](bi/powerbi/README.md), [screenshot](docs/powerbi.png) | + |
 | Find a bug in Supply Chain Orchestrator | [#113](https://github.com/intersystems-community/sco-bug-reports/issues/113), [#114](https://github.com/intersystems-community/sco-bug-reports/issues/114) | + |
 | Complete the Survey | Submitted 20 Dec 2026 | + |
